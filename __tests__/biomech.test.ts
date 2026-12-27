@@ -284,6 +284,86 @@ describe("answers that were wrong", () => {
   });
 });
 
+describe("one exercise for each rule", () => {
+  it.each<[string, JointAction[], Plane | null, Force | null, Position | null]>([
+    ["barbell-reverse-wrist-curl", ["Wrist extension"], "sagittal", "pull", "Kneeling"],
+    ["barbell-wrist-curl", ["Wrist flexion"], "sagittal", "pull", "Kneeling"],
+    ["lying-neck-curl", [], null, null, "Lying"],
+    ["seated-leg-curl", ["Knee flexion"], "sagittal", "pull", "Seated"],
+    ["band-terminal-knee-extension", ["Knee extension"], "sagittal", "push", "Standing"],
+    ["band-squat-to-row", [], null, null, "Standing"],
+    ["barbell-pullover-to-press", [], null, null, "Lying"],
+    ["barbell-squat-jerk", [], null, null, "Standing"],
+    ["band-lying-hip-internal-rotation", [], null, null, "Lying"],
+    ["band-external-rotation", ["Shoulder external rotation"], "transverse", "pull", "Standing"],
+    ["band-internal-rotation", ["Shoulder internal rotation"], "transverse", "push", "Standing"],
+    ["tibialis-raise", ["Ankle dorsiflexion"], "sagittal", "pull", null],
+    ["barbell-standing-calf-raise", ["Ankle plantar flexion"], "sagittal", "push", "Standing"],
+    ["cable-hip-abduction", ["Hip abduction"], "frontal", "push", "Standing"],
+    ["machine-hip-adduction", ["Hip adduction"], "frontal", "pull", "Seated"],
+    ["barbell-upright-row", ["Shoulder abduction", "Elbow flexion"], "frontal", "pull", "Standing"],
+    ["barbell-shrug", ["Shoulder blades up"], "frontal", "pull", "Standing"],
+    ["band-pull-apart", ["Shoulder horizontal abduction"], "transverse", "pull", null],
+    [
+      "cable-face-pull",
+      ["Shoulder horizontal abduction", "Shoulder external rotation", "Elbow flexion"],
+      "transverse",
+      "pull",
+      null,
+    ],
+    ["barbell-front-raise", ["Shoulder flexion"], "sagittal", "push", "Standing"],
+    ["band-y-raise", ["Shoulder abduction"], "frontal", "push", "Standing"],
+    ["barbell-pullover", ["Shoulder extension"], "sagittal", "pull", "Lying"],
+    ["scapular-pull-up", [], null, null, "Hanging"],
+    ["band-glute-kickback", ["Hip extension"], "sagittal", "push", "Standing"],
+    ["scapular-dip", [], null, null, null],
+    ["triceps-dip", ["Shoulder flexion", "Elbow extension"], "sagittal", "push", null],
+    ["band-triceps-pushdown", ["Elbow extension"], "sagittal", "push", "Standing"],
+    [
+      "pike-push-up",
+      ["Shoulder abduction", "Elbow extension"],
+      "frontal",
+      "push",
+      "Hands and feet on the floor",
+    ],
+    ["scapular-push-up", [], null, null, "Hands and feet on the floor"],
+    [
+      "barbell-landmine-press",
+      ["Shoulder flexion", "Elbow extension"],
+      "sagittal",
+      "push",
+      "Standing",
+    ],
+    [
+      "band-shoulder-press",
+      ["Shoulder abduction", "Elbow extension"],
+      "frontal",
+      "push",
+      "Standing",
+    ],
+    ["floor-back-extension", ["Spine extension"], "sagittal", "pull", "Lying"],
+    ["glute-bridge", ["Hip extension"], "sagittal", "push", "Lying"],
+    ["barbell-romanian-deadlift", ["Hip extension"], "sagittal", "pull", "Standing"],
+    ["superman", ["Spine extension", "Hip extension"], "sagittal", "pull", "Lying"],
+    [
+      "barbell-lateral-lunge",
+      ["Knee extension", "Hip extension", "Hip adduction"],
+      "frontal",
+      "push",
+      "Standing",
+    ],
+    ["barbell-back-squat", ["Knee extension", "Hip extension"], "sagittal", "push", "Standing"],
+    ["mcgill-curl-up", [], null, null, "Lying"],
+    ["barbell-curl", ["Elbow flexion"], "sagittal", "pull", "Standing"],
+    ["russian-twist", ["Spine rotation"], "transverse", "pull", "Seated"],
+    ["cable-seated-crunch", ["Spine flexion"], "sagittal", "pull", "Seated"],
+    ["seated-leg-raise", ["Hip flexion"], "sagittal", "pull", "Seated"],
+    ["cat-cow", [], null, null, "Hands and feet on the floor"],
+  ])("reads %s", (id, joints, plane, force, position) => {
+    expect(biomech(id)).toEqual(expect.objectContaining({ joints, plane, force, position }));
+  });
+});
+
 describe("position", () => {
   it.each([
     ["barbell-bench-press", "Lying"],
