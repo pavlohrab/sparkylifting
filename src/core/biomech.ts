@@ -330,12 +330,12 @@ const RULES: Rule[] = [
   { for: "biceps curl", name: /curl/, does: [["Elbow flexion"], "sagittal", "pull"] },
   {
     for: "sit-up or crunch with a turn",
-    name: /(twisting|rotational) (sit up|crunch)/,
+    name: /(twisting|rotational|bicycle|oblique) (sit up|crunch)/,
     does: [["Spine rotation", "Spine flexion"], "transverse", "pull"],
   },
   {
     for: "leg raise with a turn",
-    name: /twisting leg raise/,
+    name: /twisting leg raise|oblique knee raise/,
     does: [["Spine rotation", "Hip flexion"], "transverse", "pull"],
   },
   {

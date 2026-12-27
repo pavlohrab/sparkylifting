@@ -193,6 +193,16 @@ describe("answers that were wrong", () => {
       "pull",
       "Standing",
     ],
+    ["bicycle-crunch", ["Spine rotation", "Spine flexion"], "transverse", "pull", "Lying"],
+    ["band-bicycle-crunch", ["Spine rotation", "Spine flexion"], "transverse", "pull", "Lying"],
+    ["oblique-crunch", ["Spine rotation", "Spine flexion"], "transverse", "pull", "Lying"],
+    [
+      "hanging-oblique-knee-raise",
+      ["Spine rotation", "Hip flexion"],
+      "transverse",
+      "pull",
+      "Hanging",
+    ],
     ["cable-kayak-row", [...ROW, "Spine rotation"], "sagittal", "pull", "Standing"],
     [
       "cable-stability-ball-chest-press",
@@ -359,6 +369,20 @@ describe("one exercise for each rule", () => {
     ["cable-seated-crunch", ["Spine flexion"], "sagittal", "pull", "Seated"],
     ["seated-leg-raise", ["Hip flexion"], "sagittal", "pull", "Seated"],
     ["cat-cow", [], null, null, "Hands and feet on the floor"],
+    [
+      "neutral-grip-lat-pulldown",
+      ["Shoulder extension", "Elbow flexion"],
+      "sagittal",
+      "pull",
+      "Seated",
+    ],
+    [
+      "barbell-incline-bench-press",
+      ["Shoulder horizontal adduction", "Elbow extension"],
+      "transverse",
+      "push",
+      "Lying",
+    ],
   ])("reads %s", (id, joints, plane, force, position) => {
     expect(biomech(id)).toEqual(expect.objectContaining({ joints, plane, force, position }));
   });
