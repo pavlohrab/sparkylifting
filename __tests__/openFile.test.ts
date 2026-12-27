@@ -85,6 +85,7 @@ it("keeps all writes made at the same moment, each in an exclusive transaction",
   const database = expoDatabase();
   mockOpen.mockResolvedValue(database);
   const store = await startApp().openFile();
+  database.withExclusiveTransactionAsync.mockClear();
   const wrote = await Promise.all(
     [1, 2, 3].map((value) => store.write([{ kind: "workout", id: String(value), value }])),
   );

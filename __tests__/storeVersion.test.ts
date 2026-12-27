@@ -4,6 +4,7 @@ import { openStore, StoreTooNewError } from "../src/services/store/openStore";
 import { STEPS } from "../src/services/store/steps";
 import type { Steps } from "../src/services/store/steps";
 import type { LinkChange, Row } from "../src/services/store/storeTypes";
+import shapeCounts from "./fixtures/shape-counts.json";
 import v1 from "./fixtures/store-v1.json";
 import { createRawTestDb } from "./helpers/testDb";
 
@@ -350,4 +351,33 @@ it("opens a second store while a write of the first is refused", async () => {
   expect(rows).toHaveLength(old.rows.length);
   expect(rows.some(({ id }) => id === "new")).toBe(false);
   expect(await third.rows()).toEqual(rows);
+});
+
+describe("shape-counts.json", () => {
+  /** What is wrong, or null. The file has the number of functions of each kind, by version. */
+  const problemOf = ({ sql, shapes }: Steps): string | null => {
+    const known: Record<string, object> = shapeCounts;
+    const now = Object.fromEntries(
+      Object.entries(shapes).map(([kind, functions]) => [kind, functions.length]),
+    );
+    const version = sql.length;
+    if (!known[version]) {
+      return `Add version ${version} to shape-counts.json: ${JSON.stringify(now)}`;
+    }
+    try {
+      expect(now).toEqual(known[version]);
+      return null;
+    } catch {
+      return `The shapes of version ${version} changed. Add a version to sql in steps.ts, which may be [], and leave the old line of shape-counts.json as it is.`;
+    }
+  };
+
+  it("has the shapes of STEPS", () => {
+    expect(problemOf(STEPS)).toBeNull();
+  });
+
+  it("finds a new function without a new version", () => {
+    expect(problemOf({ ...STEPS, shapes: V2.shapes })).toContain("Add a version to sql");
+    expect(problemOf(V2)).toContain('Add version 2 to shape-counts.json: {"workout":1}');
+  });
 });
