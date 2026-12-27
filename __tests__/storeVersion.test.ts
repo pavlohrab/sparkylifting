@@ -247,12 +247,33 @@ describe("a real file, with a connection for each transaction", () => {
     rmSync(folder, { recursive: true });
   });
 
+  /** `db`, on which another opening with `steps` finishes just before the transaction. */
+  const overtakenBy = (steps: Steps): Db => ({
+    ...db,
+    transaction: async (task) => {
+      await openStore(other, steps);
+      return db.transaction(task);
+    },
+  });
+
   it("gets its version in the transaction of the steps", async () => {
     const outside = jest.spyOn(db, "exec");
     const store = await openStore(db, EXTRA);
     expect(outside).not.toHaveBeenCalled();
     expect(await store.list("workout")).toHaveLength(3);
     expect(await dump(other)).toMatchObject({ version: 2 });
+  });
+
+  it("runs a step once for two openings", async () => {
+    const store = await openStore(overtakenBy(EXTRA), EXTRA);
+    expect(await store.list("workout")).toHaveLength(3);
+    expect(await dump()).toMatchObject({ version: 2 });
+  });
+
+  it("is refused when a newer app updates it just before", async () => {
+    const newer = { ...EXTRA, sql: [...EXTRA.sql, []] };
+    await expect(openStore(overtakenBy(newer), V2)).rejects.toMatchObject({ found: 3 });
+    expect(await dump()).toMatchObject({ version: 3 });
   });
 });
 

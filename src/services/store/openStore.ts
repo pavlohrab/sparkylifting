@@ -181,14 +181,21 @@ async function reshape(tx: Db, kind: Kind, functions: ((old: unknown) => unknown
   }
 }
 
-/** In one transaction, so a phone that stops halfway still has the old file. */
-async function update(db: Db, steps: Steps): Promise<void> {
-  const newest = steps.sql.length;
+async function versionOf(db: Db, newest: number): Promise<number> {
   const stored = await db.first<{ user_version: number }>("PRAGMA user_version");
   const found = stored?.user_version ?? 0;
   if (found > newest) throw new StoreTooNewError(found);
-  if (found === newest) return;
+  return found;
+}
+
+/** In one transaction, so a phone that stops halfway still has the old file. */
+async function update(db: Db, steps: Steps): Promise<void> {
+  const newest = steps.sql.length;
+  if ((await versionOf(db, newest)) === newest) return;
   await db.transaction(async (tx) => {
+    // Again, because another opening may have been faster.
+    const found = await versionOf(tx, newest);
+    if (found === newest) return;
     for (const sql of steps.sql.slice(found).flat()) await tx.exec(sql);
     for (const [kind, functions] of Object.entries(steps.shapes)) {
       await reshape(tx, kind as Kind, functions);
