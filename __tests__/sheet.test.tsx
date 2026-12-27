@@ -1,4 +1,9 @@
-import { NavigationContainer } from "@react-navigation/native";
+import {
+  createNavigationContainerRef,
+  NavigationContainer,
+  useNavigation,
+  useRoute,
+} from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { act, fireEvent, render as draw, screen } from "@testing-library/react-native";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
@@ -18,6 +23,8 @@ import {
   getByGestureTestId,
 } from "react-native-gesture-handler/jest-utils";
 import * as Reanimated from "react-native-reanimated";
+import { mockServices } from "../src/services/mockServices";
+import { ServicesContext, useServices } from "../src/services/types";
 import { Button } from "../src/ui/Button";
 import { BehindSheet, Sheet, SheetHost } from "../src/ui/Sheet";
 import { SheetInput } from "../src/ui/SheetInput";
@@ -544,9 +551,13 @@ describe("Sheet", () => {
     layout();
     wait(20);
     swipe(200);
+    const place = styleOf(bodyOf(-1)).now as () => unknown;
+    const before = place();
     expect(down()).toBeCloseTo(200);
     wait(20);
     expect(title()).toBeNull();
+    // It never went up, also not in the moment before it was gone.
+    expect(place()).toEqual(before);
   });
 
   test("a swipe waits for a screen that is still saving, and then springs back", async () => {
@@ -814,6 +825,165 @@ describe("a second sheet", () => {
     expect(title()).toBeNull();
     expect(screen.getByText("Second")).toBeTruthy();
     expect(hidden()).toBe("no-hide-descendants");
+  });
+});
+
+describe("in the app", () => {
+  const onClose = jest.fn();
+  const mocks = mockServices();
+  const route = createNavigationContainerRef<{ Home: undefined; Exercise: undefined }>();
+  function Content() {
+    const [note, setNote] = useState("");
+    const navigation = useNavigation<typeof route>();
+    const services = useServices();
+    return (
+      <>
+        {services === mocks && <Text>Services</Text>}
+        <SheetInput label="Note" value={note} onChangeText={setNote} />
+        <Button label="Look" kind="main" onPress={() => navigation.navigate("Exercise")} />
+      </>
+    );
+  }
+  function Home({ content }: { content: ReactNode }) {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <Text onPress={() => setOpen(false)}>Finish</Text>
+        <Sheet title="Your plan" open={open} onClose={onClose}>
+          {content}
+        </Sheet>
+      </>
+    );
+  }
+  function Exercise() {
+    const [open, set] = useState(false);
+    return (
+      <>
+        <Text onPress={() => set(true)}>Squat</Text>
+        <Sheet title="Weight" open={open} onClose={() => set(false)}>
+          {null}
+        </Sheet>
+      </>
+    );
+  }
+  /** The order of App.tsx. */
+  const app = (content: ReactNode = <Content />) => (
+    <GestureHandlerRootView>
+      <ToastProvider>
+        <ServicesContext.Provider value={mocks}>
+          <NavigationContainer ref={route}>
+            <SheetHost>
+              <BehindSheet>
+                <Stack.Navigator screenOptions={{ headerShown: false }}>
+                  <Stack.Screen name="Home">{() => <Home content={content} />}</Stack.Screen>
+                  <Stack.Screen name="Exercise" component={Exercise} />
+                </Stack.Navigator>
+              </BehindSheet>
+            </SheetHost>
+          </NavigationContainer>
+        </ServicesContext.Provider>
+      </ToastProvider>
+    </GestureHandlerRootView>
+  );
+  const start = () => {
+    draw(app());
+    settle();
+    fireEvent.changeText(screen.getByLabelText("Note"), "Slow");
+    fireEvent.press(screen.getByRole("button", { name: "Look" }));
+  };
+
+  test("the content of a sheet reaches the services and the navigation, but no route", () => {
+    start();
+    expect(screen.getByText("Services", all)).toBeTruthy();
+    expect(route.getCurrentRoute()?.name).toBe("Exercise");
+    screen.unmount();
+    function NeedsRoute() {
+      useRoute();
+      return null;
+    }
+    jest.spyOn(console, "error").mockReturnValue();
+    expect(() => draw(app(<NeedsRoute />))).toThrow("Couldn't find a route object");
+  });
+
+  test.each([false, true])("a sheet stays with its screen, reduced %s", (reduced) => {
+    if (reduced) reduceMotion();
+    start();
+    if (!reduced) {
+      wait(100);
+      expect(down()).toBeGreaterThan(0);
+      expect(down()).toBeLessThan(HEIGHT);
+    }
+    wait(reduced ? 20 : 200);
+    expect(down()).toBeGreaterThanOrEqual(HEIGHT);
+    expect(screen.queryByText("Your plan")).toBeNull();
+    expect(hidden()).toBe("auto");
+    fireEvent.press(screen.getByLabelText("Close", all));
+    pressBeside();
+    fireEvent.press(screen.getByLabelText("Look", all));
+    expect(route.getRootState()?.routes).toHaveLength(2);
+
+    pressBack();
+    expect(route.getCurrentRoute()?.name).toBe("Home");
+    expect(leaveApp).not.toHaveBeenCalled();
+    wait(1000);
+    expect(down()).toBeCloseTo(0);
+    expect(screen.getByText("Your plan")).toBeTruthy();
+    expect(screen.getByLabelText("Note").props.value).toBe("Slow");
+    expect(hidden()).toBe("no-hide-descendants");
+    expect(onClose).not.toHaveBeenCalled();
+    pressBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(route.getCurrentRoute()?.name).toBe("Home");
+  });
+
+  test("a sheet of the second screen lies alone, and back closes it first", () => {
+    start();
+    wait(300);
+    fireEvent.press(screen.getByText("Squat"));
+    settle();
+    expect(screen.getByText("Weight")).toBeTruthy();
+    expect(down(0)).toBeGreaterThanOrEqual(HEIGHT);
+    pressBack();
+    expect(route.getCurrentRoute()?.name).toBe("Exercise");
+    wait(300);
+    expect(bodies()).toHaveLength(1);
+    pressBack();
+    wait(1000);
+    expect(route.getCurrentRoute()?.name).toBe("Home");
+    expect(down()).toBeCloseTo(0);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test("a sheet that another sheet opened goes and comes back with it", () => {
+    const second = (
+      <Sheet title="Sure?" open onClose={onClose}>
+        {null}
+      </Sheet>
+    );
+    draw(app(second));
+    settle();
+    expect(screen.getByText("Sure?")).toBeTruthy();
+    act(() => route.navigate("Exercise"));
+    wait(300);
+    expect(screen.queryByText("Sure?")).toBeNull();
+    expect(hidden()).toBe("auto");
+    pressBack();
+    wait(1000);
+    expect(screen.getByText("Sure?")).toBeTruthy();
+    expect(bodies()).toHaveLength(2);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test("closed behind another screen, it doesn't come back", () => {
+    start();
+    wait(300);
+    fireEvent.press(screen.getByText("Finish", all));
+    expect(hidden()).toBe("auto");
+    wait(300);
+    expect(bodies()).toHaveLength(0);
+    pressBack();
+    wait(1000);
+    expect(bodies()).toHaveLength(0);
   });
 });
 

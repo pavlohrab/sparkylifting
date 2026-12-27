@@ -1,3 +1,4 @@
+import { useIsFocused } from "@react-navigation/native";
 import {
   type ComponentRef,
   createContext,
@@ -47,23 +48,25 @@ type SheetProps = {
   children: ReactNode;
   footer?: ReactNode;
 };
-/** One opening of a sheet. It is gone when it isn't in the list. */
-type Opening = { id: number; state: "open" | "leaving"; sheet: SheetProps };
-type Change = Opening | { id: number; state: "leaving" } | { id: number; state: "gone" };
+/** One opening of a sheet, until it has slid out. `here` is false behind another screen. */
+type Opening = { id: number; open: boolean; here: boolean; sheet: SheetProps };
+type Change = Opening | { id: number; open: false } | { id: number; gone: true };
 
 /** A new opening has a new id, so a sheet that leaves never opens again. */
 function change(list: Opening[], next: Change): Opening[] {
-  if (next.state === "gone") return list.filter((one) => one.id !== next.id);
-  if (next.state === "open" && !list.some((one) => one.id === next.id)) return [...list, next];
+  if ("gone" in next) return list.filter((one) => one.id !== next.id);
+  if ("sheet" in next && !list.some((one) => one.id === next.id)) return [...list, next];
   return list.map((one) => (one.id === next.id ? { ...one, ...next } : one));
 }
 
 const Changes = createContext<Dispatch<Change> | null>(null);
 const Covered = createContext(false);
+/** A sheet in a sheet follows the screen of the first one. */
+const Here = createContext(true);
 const SLIDE = { duration: 200 };
 let openings = 0;
 
-/** Around the screens, inside ToastProvider. It draws the sheets above them. */
+/** Inside NavigationContainer. `useRoute` doesn't work in a sheet, so what it needs is a prop. */
 export function SheetHost({ children }: { children: ReactNode }) {
   const [list, dispatch] = useReducer(change, []);
   const [keyboard, setKeyboard] = useState(0);
@@ -75,19 +78,21 @@ export function SheetHost({ children }: { children: ReactNode }) {
       down.remove();
     };
   }, []);
-  const last = list.at(-1);
+  const here = list.filter((one) => one.here);
+  const last = here.at(-1);
   return (
     <Changes.Provider value={dispatch}>
       <View style={styles.fill}>
-        <Covered.Provider value={list.length > 0}>{children}</Covered.Provider>
+        <Covered.Provider value={here.length > 0}>{children}</Covered.Provider>
         {list.map((one) => (
-          <Layer
-            key={one.id}
-            {...one}
-            top={one === last}
-            keyboard={one === last ? keyboard : 0}
-            dispatch={dispatch}
-          />
+          <Here.Provider key={one.id} value={one.here}>
+            <Layer
+              {...one}
+              top={one === last}
+              keyboard={one === last ? keyboard : 0}
+              dispatch={dispatch}
+            />
+          </Here.Provider>
         ))}
       </View>
     </Changes.Provider>
@@ -104,26 +109,29 @@ export function BehindSheet({ children }: { children: ReactNode }) {
   );
 }
 
-/** Draws nothing here. It hands its content to the host for as long as it is open. */
+/** Draws nothing here. The host draws it while it is open and its screen is in front. */
 export function Sheet(p: SheetProps) {
   const dispatch = useContext(Changes);
   if (!dispatch) throw new Error("SheetHost is missing");
+  const focused = useIsFocused();
+  const here = useContext(Here) && focused;
   const id = useRef(0);
   useLayoutEffect(() => {
     if (!p.open) return;
     const now = ++openings;
     id.current = now;
-    return () => dispatch({ id: now, state: "leaving" });
+    return () => dispatch({ id: now, open: false });
   }, [dispatch, p.open]);
   useLayoutEffect(() => {
-    if (p.open) dispatch({ id: id.current, state: "open", sheet: p });
-  }, [dispatch, p]);
+    if (p.open) dispatch({ id: id.current, open: true, here, sheet: p });
+  }, [dispatch, here, p]);
   return null;
 }
 
 function Layer({
   id,
-  state,
+  open,
+  here,
   sheet,
   top,
   keyboard,
@@ -136,11 +144,12 @@ function Layer({
   const reduced = useReducedMotion();
   const [foot, setFoot] = useState(0);
   const heading = useRef<ComponentRef<typeof Text>>(null);
-  const risen = useRef(false);
+  const measured = useRef(false);
   const focused = useRef(false);
   const asking = useRef(false);
   const [answers, setAnswers] = useState(0);
-  const live = state === "open" && top;
+  const shown = open && here;
+  const live = shown && top;
 
   const height = useSharedValue(screen);
   const y = useSharedValue(screen);
@@ -164,14 +173,15 @@ function Layer({
     }
   };
   const back = useEffectEvent(close);
-  // One listener for each opening, never renewed, so the last one is always the sheet on top.
+  // Never renewed while its screen is in front, so the last one is always the sheet on top.
   useEffect(() => {
+    if (!here) return;
     const listener = BackHandler.addEventListener("hardwareBackPress", () => {
       back();
       return true;
     });
     return () => listener.remove();
-  }, []);
+  }, [here]);
 
   const focus = () => {
     if (focused.current || !heading.current) return;
@@ -186,41 +196,54 @@ function Layer({
       }),
     );
   };
-  const onLayout = (e: LayoutChangeEvent) => {
-    const now = e.nativeEvent.layout.height;
-    height.set(now);
-    if (risen.current || state !== "open") return;
-    risen.current = true;
-    y.set(reduced ? 0 : now);
-    if (reduced) focus();
-    else scheduleOnUI(rise, 0);
+  const show = () => {
+    scheduleOnUI(() => {
+      "worklet";
+      leaving.set(false);
+      y.set(reduced ? 0 : Math.min(y.get(), height.get()));
+      rise(0);
+    });
   };
-
-  const leave = useEffectEvent(() => {
-    if (top) Keyboard.dismiss();
-    const gone = () => dispatch({ id, state: "gone" });
-    if (reduced) return gone();
+  const onLayout = (e: LayoutChangeEvent) => {
+    height.set(e.nativeEvent.layout.height);
+    if (measured.current) return;
+    measured.current = true;
+    if (shown) show();
+  };
+  const hide = () => {
+    if (measured.current && (top || open)) Keyboard.dismiss();
+    focused.current = false;
+    const gone = () => dispatch({ id, gone: true });
+    if (reduced && !open) return gone();
     scheduleOnUI(() => {
       "worklet";
       leaving.set(true);
-      // It also ends here when something stops the animation.
-      y.set(withTiming(height.get() + lift.get(), SLIDE, () => scheduleOnRN(gone)));
+      const out = height.get() + lift.get();
+      y.set(
+        withTiming(out, { duration: reduced ? 0 : SLIDE.duration }, (done) => {
+          // It also ends here when something stops the animation.
+          if (!open) scheduleOnRN(gone);
+          // Behind another screen it can still grow.
+          else if (done) y.set(screen * 2);
+        }),
+      );
     });
+  };
+  const move = useEffectEvent(() => {
+    if (!shown) hide();
+    else if (measured.current) show();
   });
+  useEffect(() => move(), [shown, open]);
+  // Its screen has answered and the sheet is still there, so it goes back up.
   useEffect(() => {
-    if (state === "leaving") leave();
-  }, [state]);
-  // The parent has answered. When it closes the sheet, leaving takes over before anything moves.
-  const stay = useEffectEvent(() => {
-    if (state === "open") scheduleOnUI(rise, 0);
-  });
-  useEffect(() => {
-    if (answers) stay();
-  }, [answers]);
+    if (!answers || !shown) return;
+    const soon = setTimeout(move);
+    return () => clearTimeout(soon);
+  }, [answers, shown]);
   useEffect(() => {
     lift.set(reduced ? keyboard : withTiming(keyboard, SLIDE));
   }, [keyboard, lift, reduced]);
-  useToastAbove(state === "open" && footer ? foot : 0);
+  useToastAbove(shown && footer ? foot : 0);
 
   const swipe = usePanGesture({
     testID: "swipe",
@@ -248,7 +271,7 @@ function Layer({
   return (
     <View
       style={StyleSheet.absoluteFill}
-      pointerEvents={state === "open" ? "auto" : "none"}
+      pointerEvents={shown ? "auto" : "none"}
       accessibilityViewIsModal={top}
       importantForAccessibility={top ? "auto" : "no-hide-descendants"}
     >
