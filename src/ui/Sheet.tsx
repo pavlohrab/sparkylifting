@@ -63,6 +63,8 @@ const Changes = createContext<Dispatch<Change> | null>(null);
 const Covered = createContext(false);
 /** A sheet in a sheet follows the screen of the first one. */
 const Here = createContext(true);
+/** With less height than this for the content, the footer scrolls with it. */
+const ROOM = 120;
 const SLIDE = { duration: 200 };
 let openings = 0;
 
@@ -142,6 +144,7 @@ function Layer({
   const insets = useSafeAreaInsets();
   const screen = useWindowDimensions().height;
   const reduced = useReducedMotion();
+  const [head, setHead] = useState(0);
   const [foot, setFoot] = useState(0);
   const heading = useRef<ComponentRef<typeof Text>>(null);
   const measured = useRef(false);
@@ -268,6 +271,18 @@ function Layer({
     opacity: Math.min(1, Math.max(0, 1 - y.get() / height.get())),
   }));
 
+  const maxHeight = Math.min(screen * 0.9, screen - keyboard - insets.top);
+  const cramped = maxHeight - head - foot < ROOM;
+  const under = footer && (
+    <View
+      testID="foot"
+      style={[styles.foot, { borderColor: colors.line, paddingBottom: insets.bottom + 18 }]}
+      onLayout={(e) => setFoot(e.nativeEvent.layout.height)}
+    >
+      {footer}
+    </View>
+  );
+
   return (
     <View
       style={StyleSheet.absoluteFill}
@@ -282,15 +297,16 @@ function Layer({
         testID="sheet"
         pointerEvents={live ? "auto" : "none"}
         onLayout={onLayout}
-        style={[
-          styles.sheet,
-          { maxHeight: Math.min(screen * 0.9, screen - keyboard - insets.top) },
-          moving,
-        ]}
+        style={[styles.sheet, { maxHeight }, moving]}
       >
         <View style={[styles.background, { backgroundColor: colors.bg }]} />
         <GestureDetector gesture={swipe}>
-          <View testID="head" collapsable={false} style={styles.top}>
+          <View
+            testID="head"
+            collapsable={false}
+            style={styles.top}
+            onLayout={(e) => setHead(e.nativeEvent.layout.height)}
+          >
             <Text
               ref={heading}
               accessibilityRole="header"
@@ -303,25 +319,13 @@ function Layer({
             </Press>
           </View>
         </GestureDetector>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          style={styles.scroll}
-          contentContainerStyle={{
-            paddingHorizontal: SIZE.gutter,
-            paddingBottom: 16 + (footer ? 0 : insets.bottom),
-          }}
-        >
-          {children}
-        </ScrollView>
-        {footer && (
-          <View
-            testID="foot"
-            style={[styles.foot, { borderColor: colors.line, paddingBottom: insets.bottom + 18 }]}
-            onLayout={(e) => setFoot(e.nativeEvent.layout.height)}
-          >
-            {footer}
+        <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
+          <View style={[styles.content, { paddingBottom: 16 + (footer ? 0 : insets.bottom) }]}>
+            {children}
           </View>
-        )}
+          {cramped && under}
+        </ScrollView>
+        {!cramped && under}
       </Animated.View>
     </View>
   );
@@ -353,5 +357,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   scroll: { flexGrow: 0, flexShrink: 1 },
+  content: { paddingHorizontal: SIZE.gutter },
   foot: { gap: 10, paddingTop: 12, paddingHorizontal: SIZE.gutter, borderTopWidth: 1 },
 });

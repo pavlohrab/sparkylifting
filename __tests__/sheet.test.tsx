@@ -681,6 +681,31 @@ describe("Sheet", () => {
     expect(title()).toBeNull();
   });
 
+  test("on a small phone with large text, the footer makes room for the content", () => {
+    const phone = { width: 320, height: 640, scale: 2, fontScale: 2 };
+    const before = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
+    act(() => Dimensions.set({ window: phone, screen: phone }));
+    render(sheet(true));
+    settle();
+    const measure = (id: string, height: number) =>
+      fireEvent(screen.getByTestId(id), "layout", { nativeEvent: { layout: { height } } });
+    measure("head", 68);
+    measure("foot", 160);
+    const inside = () => screen.UNSAFE_getByType(ScrollView).findAllByProps({ testID: "foot" });
+    const room = () => Number(styleOf(bodyOf(-1)).maxHeight) - 68 - (inside().length > 0 ? 0 : 160);
+    expect(inside()).toHaveLength(0);
+    expect(room()).toBeGreaterThanOrEqual(120);
+    keyboard(300);
+    wait(300);
+    expect(inside().length).toBeGreaterThan(0);
+    expect(room()).toBeGreaterThanOrEqual(120);
+    expect(screen.getAllByText("Done")).toHaveLength(1);
+    keyboard(0);
+    wait(300);
+    expect(inside()).toHaveLength(0);
+    act(() => Dimensions.set(before));
+  });
+
   test("a toast lies above the footer of an open sheet", () => {
     let toast: ReturnType<typeof useToast> | undefined;
     function Grab() {
