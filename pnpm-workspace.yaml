@@ -2,6 +2,5 @@
 minimumReleaseAge: 4320
 
 patchedDependencies:
-  # From SparkyFitness v1.14.1. Without it a file picker fails to open after Android
-  # has destroyed the activity and made it again.
+  # From SparkyFitness v1.14.1: a file picker still opens after Android has remade the activity.
   expo-modules-core@58.1.0: patches/expo-modules-core@58.1.0.patch

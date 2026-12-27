@@ -4,11 +4,12 @@ import type { Db, SqlParam } from './db';
 import { openStore } from './openStore';
 import type { LocalStore } from './storeTypes';
 
-// Our own file.
+// The database file on the phone.
 const FILE_NAME = 'sparkylifting.db';
 
 // From SparkyFitness v1.14.1 (cb7c3f260), SparkyFitnessMobile/src/offline/db.ts
-// Copyright and license: see LICENSE. Changes: Db, names and comments. Up to the end of wrapDatabase.
+// Copyright and license: see LICENSE. Changes: Db, names and comments,
+// the turns of the writes moved to openStore. Up to the end of wrapDatabase.
 type Runner = Pick<
   SQLite.SQLiteDatabase,
   'execAsync' | 'runAsync' | 'getAllAsync' | 'getFirstAsync'
