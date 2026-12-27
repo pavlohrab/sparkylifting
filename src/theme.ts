@@ -1,0 +1,128 @@
+import { useColorScheme } from "react-native";
+
+export type ColorName =
+  | "bg"
+  | "soft"
+  | "soft2"
+  | "line"
+  | "ink"
+  | "ink2"
+  | "blue"
+  | "onBlue"
+  | "blueSoft"
+  | "now"
+  | "onNow"
+  | "onNow2"
+  | "green"
+  | "greenSoft"
+  | "red"
+  | "redInk"
+  | "orange"
+  | "amber"
+  | "amberSoft"
+  | "body"
+  | "bodyLine"
+  | "shade"
+  | "mus"
+  | "goal"
+  | "timer"
+  | "sel"
+  | "onSel";
+
+export type Theme = { dark: boolean; colors: Record<ColorName, string> };
+
+const LIGHT: Theme = {
+  dark: false,
+  colors: {
+    bg: "#fff",
+    soft: "#e8f4fa",
+    soft2: "#cbe1ec",
+    line: "#dce9f0",
+    ink: "#12344d",
+    ink2: "#48677c",
+    blue: "#0b7a4b",
+    onBlue: "#fff",
+    blueSoft: "#fbd13d",
+    now: "#a9d8ef",
+    onNow: "#12344d",
+    onNow2: "#1f4c68",
+    green: "#0b7a4b",
+    greenSoft: "#dcf0cf",
+    red: "#e2382b",
+    redInk: "#bd2618",
+    orange: "#f79a4b",
+    amber: "#8a5a00",
+    amberSoft: "#fff3cf",
+    body: "#d5e4ec",
+    bodyLine: "#fff",
+    shade: "rgba(10,38,58,.55)",
+    mus: "#0b7a4b",
+    goal: "#fbd13d",
+    timer: "#f5a03a",
+    sel: "#12344d",
+    onSel: "#fff",
+  },
+};
+
+const DARK: Theme = {
+  dark: true,
+  colors: {
+    bg: "#0c1e2b",
+    soft: "#16303f",
+    soft2: "#28495c",
+    line: "#1f3c4e",
+    ink: "#eef6fa",
+    ink2: "#a5c0cf",
+    blue: "#5fd19a",
+    onBlue: "#06251a",
+    blueSoft: "#fbd13d",
+    now: "#1c5270",
+    onNow: "#eef6fa",
+    onNow2: "#bfe0f0",
+    green: "#5fd19a",
+    greenSoft: "#174034",
+    red: "#f0564a",
+    redInk: "#ff8a80",
+    orange: "#f5a460",
+    amber: "#fbd13d",
+    amberSoft: "#3a3113",
+    body: "#37586b",
+    bodyLine: "#0c1e2b",
+    shade: "rgba(10,38,58,.55)",
+    mus: "#5fd19a",
+    goal: "#fbd13d",
+    timer: "#f5a03a",
+    sel: "#eef6fa",
+    onSel: "#0c1e2b",
+  },
+};
+
+export function useTheme(): Theme {
+  return useColorScheme() === "dark" ? DARK : LIGHT;
+}
+
+/** Each weight is its own family. Never set `fontWeight` next to it. */
+export const FONT = {
+  medium: "HankenGrotesk-Medium",
+  semibold: "HankenGrotesk-SemiBold",
+  bold: "HankenGrotesk-Bold",
+};
+
+export const SIZE = {
+  touch: 44,
+  gutter: 16,
+  title: 38,
+  heading: 32,
+  h2: 19,
+  h3: 16,
+  text: 16,
+  small: 14,
+  button: 48,
+  mainButton: 56,
+  buttonRadius: 28,
+  sheetRadius: 20,
+  toastRadius: 12,
+};
+
+/** For `withSpring` and the sheet. It goes 16% too far and comes back. */
+export const SPRING = { mass: 1, stiffness: 720, damping: 27 };
