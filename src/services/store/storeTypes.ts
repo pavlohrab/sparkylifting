@@ -1,16 +1,16 @@
 export type Kind =
-  | 'setting'
-  | 'own-exercise'
-  | 'routine'
-  | 'plan'
-  | 'workout'
-  | 'running'
-  | 'mark'
-  | 'injury'
-  | 'hold'
-  | 'snapshot'
-  | 'program'
-  | 'comeback';
+  | "setting"
+  | "own-exercise"
+  | "routine"
+  | "plan"
+  | "workout"
+  | "running"
+  | "mark"
+  | "injury"
+  | "hold"
+  | "snapshot"
+  | "program"
+  | "comeback";
 
 export type Row = {
   kind: Kind;
@@ -43,7 +43,7 @@ export type Link = {
    * `deleting`: saved before each delete, so we don't know if it arrived.
    * `kept`: the server refuses it or no longer has it. Edits stay on the phone.
    */
-  state: 'sending' | 'linked' | 'deleting' | 'kept';
+  state: "sending" | "linked" | "deleting" | "kept";
   /**
    * The `change` of the row that the sync read before its request, so an edit
    * during the request waits for the next run.
@@ -105,7 +105,7 @@ export interface LocalStore {
   findLink(
     account: string,
     kind: Kind,
-    serverId: string
+    serverId: string,
   ): Promise<{ id: string; link: Link } | null>;
   /**
    * The rows that still have to be sent to this account, in the order of the

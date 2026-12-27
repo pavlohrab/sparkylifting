@@ -1,13 +1,6 @@
-import { addLog } from '../../log';
-import type { Db } from './db';
-import type {
-  Change,
-  Kind,
-  Link,
-  LinkChange,
-  LocalStore,
-  Row,
-} from './storeTypes';
+import { addLog } from "../../log";
+import type { Db } from "./db";
+import type { Change, Kind, Link, LinkChange, LocalStore, Row } from "./storeTypes";
 
 const SHAPE = 1;
 
@@ -67,7 +60,7 @@ type StoredLink = {
   kind: Kind;
   id: string;
   server_id: string | null;
-  state: Link['state'];
+  state: Link["state"];
   sent_change: number;
   revision: number | null;
   original: string;
@@ -77,11 +70,11 @@ type StoredWaiting = { id: string; change: number; deleted: number } & (
   StoredLink | { state: null }
 );
 
-type TextLink = Omit<LinkChange, 'link'> & {
-  link: (Omit<Link, 'original'> & { original: string }) | null;
+type TextLink = Omit<LinkChange, "link"> & {
+  link: (Omit<Link, "original"> & { original: string }) | null;
 };
 
-type TextChange = Omit<Change, 'value'> & { value: string | null };
+type TextChange = Omit<Change, "value"> & { value: string | null };
 
 /** Takes the transaction back when an `ifChange` doesn't fit. */
 class DoesNotFit extends Error {}
@@ -89,13 +82,12 @@ class DoesNotFit extends Error {}
 /** A Map or Set would become `{}` without a word, and its content would be lost. */
 function refuseCollections(_key: string, value: unknown): unknown {
   if (value instanceof Map || value instanceof Set) {
-    throw new TypeError('a Map or Set has no JSON');
+    throw new TypeError("a Map or Set has no JSON");
   }
   return value;
 }
 
-const noJson = (name: string) =>
-  new Error(`Could not write ${name}: the value has no JSON`);
+const noJson = (name: string) => new Error(`Could not write ${name}: the value has no JSON`);
 
 function toJson(name: string, value: unknown): string {
   let text: string | undefined;
@@ -116,7 +108,7 @@ function toJson(name: string, value: unknown): string {
 function toText({ kind, id, value, ifChange }: Change): TextChange {
   if (value === null) return { kind, id, value, ifChange };
   const text = toJson(`${kind} ${id}`, value);
-  if (text === 'null') throw noJson(`${kind} ${id}`);
+  if (text === "null") throw noJson(`${kind} ${id}`);
   return { kind, id, value: text, ifChange };
 }
 
@@ -160,19 +152,16 @@ function readable<S, T>(stored: S[], read: (one: S) => T): T[] {
     try {
       return [read(one)];
     } catch (error) {
-      addLog(`[Lifting] ${error}`, 'ERROR');
+      addLog(`[Lifting] ${error}`, "ERROR");
       return [];
     }
   });
 }
 
-async function writeOne(
-  tx: Db,
-  { kind, id, value, ifChange }: TextChange
-): Promise<void> {
+async function writeOne(tx: Db, { kind, id, value, ifChange }: TextChange): Promise<void> {
   const old = await tx.first<{ change: number }>(
-    'SELECT change FROM store_rows WHERE kind = ? AND id = ?',
-    [kind, id]
+    "SELECT change FROM store_rows WHERE kind = ? AND id = ?",
+    [kind, id],
   );
   const change = old?.change ?? 0;
   if (ifChange !== undefined && ifChange !== change) throw new DoesNotFit();
@@ -182,19 +171,17 @@ async function writeOne(
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (kind, id) DO UPDATE SET
        value = excluded.value, shape = excluded.shape, change = excluded.change`,
-    [kind, id, value, SHAPE, change + 1]
+    [kind, id, value, SHAPE, change + 1],
   );
 }
 
-async function writeLink(
-  tx: Db,
-  { account, kind, id, link }: TextLink
-): Promise<void> {
+async function writeLink(tx: Db, { account, kind, id, link }: TextLink): Promise<void> {
   if (!link) {
-    await tx.run(
-      'DELETE FROM store_links WHERE account = ? AND kind = ? AND id = ?',
-      [account, kind, id]
-    );
+    await tx.run("DELETE FROM store_links WHERE account = ? AND kind = ? AND id = ?", [
+      account,
+      kind,
+      id,
+    ]);
     return;
   }
   const { serverId, state, sentChange, revision, original } = link;
@@ -202,7 +189,7 @@ async function writeLink(
     `INSERT OR REPLACE INTO store_links
        (account, kind, id, server_id, state, sent_change, revision, original)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [account, kind, id, serverId, state, sentChange, revision, original]
+    [account, kind, id, serverId, state, sentChange, revision, original],
   );
 }
 
@@ -217,7 +204,7 @@ function inTurn<T>(db: Db, write: () => Promise<T>): Promise<T> {
   const run = (lastWrites.get(db) ?? Promise.resolve()).then(write);
   lastWrites.set(
     db,
-    run.catch(() => {})
+    run.catch(() => {}),
   );
   return run;
 }
@@ -227,41 +214,35 @@ export async function openStore(db: Db): Promise<LocalStore> {
 
   let linkTable: Promise<void> | null = null;
   const withLinkTable = (): Promise<void> => {
-    linkTable ??= inTurn(db, () => db.exec(LINK_TABLE)).catch(
-      (error: unknown) => {
-        // The next call tries again.
-        linkTable = null;
-        throw error;
-      }
-    );
+    linkTable ??= inTurn(db, () => db.exec(LINK_TABLE)).catch((error: unknown) => {
+      // The next call tries again.
+      linkTable = null;
+      throw error;
+    });
     return linkTable;
   };
 
   const row = async (kind: Kind, id: string): Promise<Row | null> => {
-    const stored = await db.first<StoredRow>(
-      'SELECT * FROM store_rows WHERE kind = ? AND id = ?',
-      [kind, id]
-    );
+    const stored = await db.first<StoredRow>("SELECT * FROM store_rows WHERE kind = ? AND id = ?", [
+      kind,
+      id,
+    ]);
     return stored && toRow(stored);
   };
 
   return {
     row,
-    get: async <T>(kind: Kind, id: string) =>
-      ((await row(kind, id))?.value ?? null) as T | null,
+    get: async <T>(kind: Kind, id: string) => ((await row(kind, id))?.value ?? null) as T | null,
     list: async <T>(kind: Kind) => {
       const stored = await db.all<StoredRow>(
         `SELECT * FROM store_rows
          WHERE kind = ? AND value IS NOT NULL ORDER BY id`,
-        [kind]
+        [kind],
       );
       return readable(stored, toRow).map(({ value }) => value as T);
     },
     rows: async () =>
-      readable(
-        await db.all<StoredRow>('SELECT * FROM store_rows ORDER BY kind, id'),
-        toRow
-      ),
+      readable(await db.all<StoredRow>("SELECT * FROM store_rows ORDER BY kind, id"), toRow),
     write: async (changes, links = []) => {
       // Before the turn comes, because the caller may go on changing a value.
       const texts = changes.map(toText);
@@ -273,7 +254,7 @@ export async function openStore(db: Db): Promise<LocalStore> {
             if (textLinks.length === 0) return;
             await tx.exec(LINK_TABLE);
             for (const link of textLinks) await writeLink(tx, link);
-          })
+          }),
         );
         return true;
       } catch (error) {
@@ -286,14 +267,14 @@ export async function openStore(db: Db): Promise<LocalStore> {
       const stored = await db.first<StoredLink>(
         `SELECT * FROM store_links
          WHERE account = ? AND kind = ? AND id = ?`,
-        [account, kind, id]
+        [account, kind, id],
       );
       return stored && toLink(stored);
     },
     links: async () => {
       await withLinkTable();
       const stored = await db.all<StoredLink>(
-        'SELECT * FROM store_links ORDER BY account, kind, id'
+        "SELECT * FROM store_links ORDER BY account, kind, id",
       );
       return readable(stored, (one) => ({
         account: one.account,
@@ -307,7 +288,7 @@ export async function openStore(db: Db): Promise<LocalStore> {
       const stored = await db.first<StoredLink>(
         `SELECT * FROM store_links
          WHERE account = ? AND kind = ? AND server_id = ? ORDER BY id LIMIT 1`,
-        [account, kind, serverId]
+        [account, kind, serverId],
       );
       return stored && { id: stored.id, link: toLink(stored) };
     },
