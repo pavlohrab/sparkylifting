@@ -71,6 +71,7 @@
       "<rootDir>/src",
       "<rootDir>/__tests__"
     ],
+    "testPathIgnorePatterns": ["/node_modules/", "/__tests__/helpers/"],
     "setupFilesAfterEnv": [
       "./jest.setup.js"
     ]
