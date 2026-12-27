@@ -18,6 +18,7 @@ import type { LocalStore } from "./services/store/storeTypes";
 import { StoreGate } from "./StoreGate";
 import { FONT, useTheme } from "./theme";
 import { Icon } from "./ui/Icon";
+import { BehindSheet, SheetHost } from "./ui/Sheet";
 import { ToastProvider } from "./ui/Toast";
 
 const Stack = createNativeStackNavigator<LiftingStackParamList>();
@@ -40,7 +41,6 @@ export function App() {
       <SafeAreaProvider>
         <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
         <ToastProvider>
-          {/* SheetHost and BehindSheet come here. */}
           <StoreGate open={open}>
             {(store) => (
               <LiveServices store={store}>
@@ -81,16 +81,20 @@ function Screens({ store }: { store: LocalStore }) {
       linking={LINKING}
       onReady={() => void SplashScreen.hideAsync()}
     >
-      <Stack.Navigator
-        initialRouteName={started ? "Tabs" : "Welcome"}
-        screenOptions={{ headerShown: false }}
-      >
-        <Stack.Screen name="Tabs" component={Tabs} />
-        <Stack.Screen name="Welcome" component={Welcome} />
-        <Stack.Screen name="Workout" component={Placeholder} />
-        <Stack.Screen name="Finish" component={Placeholder} />
-        <Stack.Screen name="Saved" component={Placeholder} />
-      </Stack.Navigator>
+      <SheetHost>
+        <BehindSheet>
+          <Stack.Navigator
+            initialRouteName={started ? "Tabs" : "Welcome"}
+            screenOptions={{ headerShown: false }}
+          >
+            <Stack.Screen name="Tabs" component={Tabs} />
+            <Stack.Screen name="Welcome" component={Welcome} />
+            <Stack.Screen name="Workout" component={Placeholder} />
+            <Stack.Screen name="Finish" component={Placeholder} />
+            <Stack.Screen name="Saved" component={Placeholder} />
+          </Stack.Navigator>
+        </BehindSheet>
+      </SheetHost>
     </NavigationContainer>
   );
 }
