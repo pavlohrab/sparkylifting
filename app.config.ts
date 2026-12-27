@@ -7,6 +7,12 @@ const config: ExpoConfig = {
   android: {
     package: "app.sparkylifting",
     allowBackup: false,
+    // Expo's template asks for these.
+    blockedPermissions: [
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+    ],
   },
   plugins: [
     [
@@ -14,8 +20,11 @@ const config: ExpoConfig = {
       {
         android: {
           minSdkVersion: 28,
-          // Expo turns R8 on, and we have no rules yet for the code that it must keep.
-          enableMinifyInReleaseBuilds: false,
+          // R8 removes the Android code that nobody calls. The libraries bring their own rules for
+          // what it must keep.
+          enableMinifyInReleaseBuilds: true,
+          // Unused pictures and texts are at most 2 MB, and Android finds ours only by name.
+          enableShrinkResourcesInReleaseBuilds: false,
         },
       },
     ],

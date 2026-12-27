@@ -18,6 +18,21 @@ test("Android keeps no backup of the training data", () => {
   expect(exp.android?.allowBackup).toBe(false);
 });
 
+test("R8 removes the code that nobody calls, and no picture is removed with it", () => {
+  const buildProperties = exp.plugins?.find(([name]) => name === "expo-build-properties");
+  expect(buildProperties?.[1]).toMatchObject({
+    android: { enableMinifyInReleaseBuilds: true, enableShrinkResourcesInReleaseBuilds: false },
+  });
+});
+
+test("the permissions that Expo's template asks for and we don't need are blocked", () => {
+  expect(exp.android?.blockedPermissions).toEqual([
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.WRITE_EXTERNAL_STORAGE",
+    "android.permission.SYSTEM_ALERT_WINDOW",
+  ]);
+});
+
 // The end of the build.gradle that Expo writes.
 const TEMPLATE = `
 android {

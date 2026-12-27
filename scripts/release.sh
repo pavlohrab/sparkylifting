@@ -22,4 +22,6 @@ export SPARKYLIFTING_STORE_PASSWORD
 pnpm exec expo prebuild --platform android --clean --no-install
 cd android
 ./gradlew :app:assembleRelease --max-workers=4 -PreactNativeArchitectures="${ABIS:-arm64-v8a}"
-echo "APK: $PWD/app/build/outputs/apk/release/app-release.apk"
+apk="$PWD/app/build/outputs/apk/release/app-release.apk"
+node ../scripts/check-apk.mjs "$apk"
+echo "APK: $apk"
