@@ -4,6 +4,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Git ignores the media, so a fresh clone has none and Metro could not bundle the app.
+if [ ! -f src/catalog/mediaFiles.ts ] || [ ! -d assets/a ] || [ ! -d assets/t ]; then
+  echo "The exercise media are missing. Run node scripts/build-media.mjs." >&2
+  exit 1
+fi
+
 signing_dir="$HOME/.config/sparkylifting"
 # Without the key Gradle makes an APK that is not signed, and no phone installs it.
 for file in release.keystore release.password; do

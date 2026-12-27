@@ -92,11 +92,12 @@ test("every development library is one that we chose", () => {
     "@types/jest",
     "@types/node",
     "@types/react",
+    "babel-preset-expo", // Jest reads the .mjs scripts with it
     "eslint",
     "eslint-config-expo",
     "jest",
     "jest-expo",
-    "prettier", // one layout for all files, which format:check holds
+    "prettier", // one layout, and 3.10.1 exactly, which the catalog scripts need
     "react-test-renderer",
     "typescript",
   ]);

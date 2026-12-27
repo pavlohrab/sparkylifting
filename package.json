@@ -52,11 +52,12 @@
     "@types/jest": "30.0.0",
     "@types/node": "^26.6.6",
     "@types/react": "~19.3.0",
+    "babel-preset-expo": "~58.0.26",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.15",
-    "prettier": "^3.10.3",
+    "prettier": "3.10.1",
     "react-test-renderer": "19.3.0",
     "typescript": "^6.0.3"
   },
@@ -81,6 +82,18 @@
     ],
     "setupFilesAfterEnv": [
       "./jest.setup.js"
-    ]
+    ],
+    "transform": {
+      "^.+\\.mjs$": [
+        "babel-jest",
+        {
+          "presets": [
+            "babel-preset-expo"
+          ],
+          "babelrc": false,
+          "configFile": false
+        }
+      ]
+    }
   }
 }
