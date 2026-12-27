@@ -7,3 +7,8 @@ assets/built.json
 scripts/dataset/
 # Copies from SparkyFitness change only in their imports.
 src/sparkyfitness/
+# Stay on the computer of whoever works on the app.
+.plan/
+.superpowers/
+.worktrees/
+apk/

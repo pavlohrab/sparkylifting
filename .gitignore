@@ -2,3 +2,8 @@ node_modules/
 .expo/
 # Expo makes this folder from app.config.ts and plugins/.
 /android/
+# Stay on the computer of whoever works on the app.
+.plan/
+.superpowers/
+.worktrees/
+apk/
