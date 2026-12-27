@@ -6,7 +6,7 @@ import { byId, CATALOG } from "../catalog/types";
 
 /** Words for the equipment and the setup. Names that differ only in these are one family. */
 const SETUP =
-  /\b(single(?= leg press)|(low bar )?back(?= squat)|rope(?= triceps)|(chest|pec deck)(?= fly)|barbell|dumbbell|cable|machine|smith|kettlebell|band|ez bar|trap bar|bodyweight|weighted|assisted|seated|standing|lying|incline|decline|single arm|single leg(?! deadlift)|alternating|close grip|wide grip|reverse grip(?! (preacher |concentration )?curl)|neutral grip|pause|resistance|suspension|ring|stability ball|landmine|kneeling)\b/g;
+  /\b(single(?= leg press)|(low bar )?back(?= squat)|rope(?= triceps)|(chest|pec deck)(?= fly)|barbell|dumbbell|cable|machine|smith|kettlebell|band|ez bar|trap bar|bodyweight|weighted|assisted|seated(?! (alternating )?leg raise$)|standing(?! torso rotation)|lying|incline|decline|single arm|single leg(?! deadlift)|alternating|close grip|wide grip|reverse grip(?! (preacher |concentration )?curl)|neutral grip|pause|resistance|suspension|ring|stability ball|landmine|kneeling(?! squat))\b/g;
 
 /** Names that the words above leave apart, though movement and main muscle are the same. */
 const SAME: Record<string, string[]> = {
@@ -78,6 +78,12 @@ const SAME: Record<string, string[]> = {
     "concentration triceps extension",
     "partner resisted overhead triceps extension",
   ],
+  fly: ["high to low fly", "low to high fly", "floor fly"],
+  "reverse fly": ["high reverse fly"],
+  "leg press": ["wide stance leg press", "vertical leg press"],
+  "push up": ["wall push up", "diamond push up"],
+  "knee raise": ["hanging knee raise", "captain s chair knee raise"],
+  superman: ["superman hold"],
 };
 const FAMILY_OF = new Map(
   Object.entries(SAME).flatMap(([key, names]) => names.map((name) => [name, key] as const)),

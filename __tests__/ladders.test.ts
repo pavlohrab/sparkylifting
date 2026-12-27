@@ -134,7 +134,12 @@ test("the flyes, the rope pushdown and the leg press find their family", () => {
     "cable-single-arm-triceps-pushdown",
     "cable-reverse-grip-triceps-pushdown",
   ]);
-  expect(variations("leg-press")).toEqual(["single-leg-press", "alternating-leg-press"]);
+  expect(variations("leg-press")).toEqual([
+    "single-leg-press",
+    "alternating-leg-press",
+    "wide-stance-leg-press",
+    "smith-machine-vertical-leg-press",
+  ]);
   expect(variations("reverse-pec-deck-fly")).toContain("dumbbell-reverse-fly");
   expect(variations("reverse-pec-deck-fly")).not.toContain("dumbbell-fly");
 });
@@ -271,8 +276,11 @@ test("curls for the biceps are one family, hammer and reverse curls their own", 
     "dumbbell-hammer-spider-curl",
     "dumbbell-cross-body-hammer-curl",
   ]);
-  for (const id of ["ez-bar-reverse-grip-preacher-curl", "dumbbell-reverse-spider-curl"])
-    expect(variations("barbell-reverse-curl")).toContain(id);
+  expectFamily("cable-reverse-curl", [
+    "ez-bar-reverse-grip-preacher-curl",
+    "dumbbell-reverse-grip-concentration-curl",
+    "dumbbell-reverse-spider-curl",
+  ]);
   expectApart("dumbbell-curl", [
     "dumbbell-hammer-curl",
     "barbell-reverse-curl",
@@ -301,4 +309,32 @@ test("triceps extensions are one family, pushdowns and kickbacks their own", () 
     "barbell-jm-press",
     "overhead-triceps-stretch",
   ]);
+});
+
+test("kneeling squats and standing torso rotations are their own", () => {
+  expect(variations("barbell-kneeling-squat")).toEqual([]);
+  expect(variations("standing-torso-rotation")).toEqual([]);
+});
+
+test("seated leg raises train the hip flexors, apart from the lying ones", () => {
+  expect(variations("seated-leg-raise")).toEqual(["barbell-seated-alternating-leg-raise"]);
+  expect(variations("barbell-seated-alternating-leg-raise")).toEqual(["seated-leg-raise"]);
+});
+
+test("every fly, leg press and push-up finds its family", () => {
+  expectFamily("pec-deck-fly", [
+    "cable-high-to-low-fly",
+    "cable-low-to-high-fly",
+    "dumbbell-floor-fly",
+  ]);
+  expectFamily("dumbbell-reverse-fly", ["cable-high-reverse-fly"]);
+  expectFamily("leg-press", ["wide-stance-leg-press", "smith-machine-vertical-leg-press"]);
+  expectFamily("push-up", ["wall-push-up", "diamond-push-up"]);
+});
+
+test("knee raises are one family, and so are supermans", () => {
+  expect(variations("hanging-knee-raise")).toEqual(["captains-chair-knee-raise"]);
+  expect(variations("captains-chair-knee-raise")).toEqual(["hanging-knee-raise"]);
+  expect(variations("superman")).toEqual(["superman-hold"]);
+  expect(variations("superman-hold")).toEqual(["superman"]);
 });
