@@ -21,7 +21,7 @@ The tests of the exercise media are skipped until you have built the media.
 
 ## Build the app
 
-The APK is for Android 9 and later. To build it you also need git, ffmpeg and the Android SDK. Accept its licenses with `sdkmanager --licenses`, and Gradle downloads the parts that are missing. The build script looks for the SDK in `~/Android/Sdk`, unless `ANDROID_HOME` is set.
+The APK is for Android 9 and later. To build it you also need git, ffmpeg and the Android SDK. Accept its licenses with `~/Android/Sdk/cmdline-tools/latest/bin/sdkmanager --licenses`, and Gradle downloads the parts that are missing. The build script looks for the SDK in `~/Android/Sdk`, unless `ANDROID_HOME` is set. If your SDK is elsewhere, change `~/Android/Sdk` in that command too.
 
 ### Get the exercise media
 
