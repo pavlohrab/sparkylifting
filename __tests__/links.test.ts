@@ -60,7 +60,7 @@ async function damageLink(id: string) {
   );
   expect(tables).toHaveLength(1);
   const { changes } = await db.run(
-    `UPDATE ${tables[0].name} SET original = '{"name":' WHERE id = ?`,
+    `UPDATE ${tables[0]!.name} SET original = '{"name":' WHERE id = ?`,
     [id]
   );
   expect(changes).toBe(1);

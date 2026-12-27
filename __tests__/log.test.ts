@@ -14,9 +14,9 @@ it('writes each status to its console method', () => {
   addLog('one', 'INFO');
   addLog('two', 'WARNING');
   addLog('three', 'ERROR');
-  expect(log.mock.calls).toEqual([['one']]);
-  expect(warn.mock.calls).toEqual([['two']]);
-  expect(error.mock.calls).toEqual([['three']]);
+  expect(log!.mock.calls).toEqual([['one']]);
+  expect(warn!.mock.calls).toEqual([['two']]);
+  expect(error!.mock.calls).toEqual([['three']]);
 });
 
 it('names a damaged row and link by kind and id, never by their text', async () => {

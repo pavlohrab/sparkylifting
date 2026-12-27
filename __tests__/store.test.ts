@@ -41,7 +41,7 @@ async function damage(id: string) {
   );
   expect(tables).toHaveLength(1);
   const { changes } = await db.run(
-    `UPDATE ${tables[0].name} SET value = '{"sets":[' WHERE id = ?`,
+    `UPDATE ${tables[0]!.name} SET value = '{"sets":[' WHERE id = ?`,
     [id]
   );
   expect(changes).toBe(1);

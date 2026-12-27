@@ -3,6 +3,9 @@
   "compilerOptions": {
     "strict": true,
     "noUnusedLocals": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noFallthroughCasesInSwitch": true,
     "types": ["jest", "node"]
   },
   "include": ["src", "plugins", "__tests__", "app.config.ts"]

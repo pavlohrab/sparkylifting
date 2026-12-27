@@ -30,7 +30,7 @@ export type Change = {
   /** Null deletes. */
   value: unknown | null;
   /** Write only when the row still has this `change`. 0 means no row. */
-  ifChange?: number;
+  ifChange?: number | undefined;
 };
 
 /** What one account of SparkyFitness has of a row. */
