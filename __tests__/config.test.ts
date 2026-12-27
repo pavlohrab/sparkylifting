@@ -89,8 +89,8 @@ test.each(FONTS)("%s exists", (path) => {
   expect(existsSync(join(root, path))).toBe(true);
 });
 
-test("the app follows the light and dark mode of the phone", () => {
-  expect(exp.userInterfaceStyle).toBe("automatic");
+test("the workout notification can open the app", () => {
+  expect(exp.scheme).toBe("sparkylifting");
 });
 
 // The end of the build.gradle that Expo writes.

@@ -4,7 +4,7 @@ const config: ExpoConfig = {
   name: "SparkyLifting",
   slug: "sparkylifting",
   platforms: ["android"],
-  userInterfaceStyle: "automatic",
+  scheme: "sparkylifting",
   android: {
     package: "app.sparkylifting",
     allowBackup: false,

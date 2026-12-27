@@ -1,0 +1,19 @@
+import type { LinkingOptions } from "@react-navigation/native";
+
+export type LiftingStackParamList = {
+  Tabs: undefined;
+  Welcome: undefined;
+  Workout: undefined;
+  Finish: undefined;
+  Saved: undefined;
+};
+
+export type LiftingTabParamList = {
+  Train: undefined;
+};
+
+/** The workout notification opens sparkylifting://workout, with the tabs under it. */
+export const LINKING: LinkingOptions<LiftingStackParamList> = {
+  prefixes: ["sparkylifting://"],
+  config: { initialRouteName: "Tabs", screens: { Workout: "workout" } },
+};
