@@ -1,0 +1,47 @@
+{
+  "certificate": "f437c030f18976bf64a5eee360d9c5e8e758f550e08fe6c0da0beec5636bd5b0",
+  "arm64LimitMB": {
+    "withoutAnimations": 65,
+    "withAnimations": 160
+  },
+  "permissions": [
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.INTERNET",
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.SCHEDULE_EXACT_ALARM",
+    "android.permission.VIBRATE",
+    "android.permission.WAKE_LOCK",
+    "app.sparkylifting.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+  ],
+  "libraries": [
+    "libanimation-decoder-gif.so",
+    "libappmodules.so",
+    "libavif_android.so",
+    "libc++_shared.so",
+    "libexpo-modules-core.so",
+    "libexpo-modules-jsi.so",
+    "libexpo-modules-v2.so",
+    "libexpo-modules-worklets.so",
+    "libexpo-sqlite.so",
+    "libfbjni.so",
+    "libgesturehandler.so",
+    "libgifimage.so",
+    "libhermestooling.so",
+    "libhermesvm.so",
+    "libimagepipeline.so",
+    "libjsi.so",
+    "libnative-filters.so",
+    "libnative-imagetranscoder.so",
+    "libreact_codegen_rngesturehandler_codegen.so",
+    "libreact_codegen_rnscreens.so",
+    "libreact_codegen_rnsvg.so",
+    "libreact_codegen_safeareacontext.so",
+    "libreactnative.so",
+    "libreanimated.so",
+    "librnscreens.so",
+    "libstatic-webp.so",
+    "libworklets.so",
+    "libzstd-kmp.so"
+  ]
+}

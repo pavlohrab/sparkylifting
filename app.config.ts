@@ -7,6 +7,29 @@ const config: ExpoConfig = {
   android: {
     package: "app.sparkylifting",
     allowBackup: false,
+    // Expo's template asks for the first three.
+    blockedPermissions: [
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      // expo-notifications brings these for the number on the app's icon, which we don't show.
+      "com.sec.android.provider.badge.permission.READ",
+      "com.sec.android.provider.badge.permission.WRITE",
+      "com.htc.launcher.permission.READ_SETTINGS",
+      "com.htc.launcher.permission.UPDATE_SHORTCUT",
+      "com.sonyericsson.home.permission.BROADCAST_BADGE",
+      "com.sonymobile.home.permission.PROVIDER_INSERT_BADGE",
+      "com.anddoes.launcher.permission.UPDATE_COUNT",
+      "com.majeur.launcher.permission.UPDATE_BADGE",
+      "com.huawei.android.launcher.permission.CHANGE_BADGE",
+      "com.huawei.android.launcher.permission.READ_SETTINGS",
+      "com.huawei.android.launcher.permission.WRITE_SETTINGS",
+      "android.permission.READ_APP_BADGE",
+      "com.oppo.launcher.permission.READ_SETTINGS",
+      "com.oppo.launcher.permission.WRITE_SETTINGS",
+      "me.everything.badger.permission.BADGE_COUNT_READ",
+      "me.everything.badger.permission.BADGE_COUNT_WRITE",
+    ],
   },
   plugins: [
     [
@@ -14,8 +37,11 @@ const config: ExpoConfig = {
       {
         android: {
           minSdkVersion: 28,
-          // Expo turns R8 on, and we have no rules yet for the code that it must keep.
-          enableMinifyInReleaseBuilds: false,
+          // R8 removes the Android code that nobody calls. The libraries bring their own rules for
+          // what it must keep.
+          enableMinifyInReleaseBuilds: true,
+          // Unused pictures and texts are at most 2 MB, and Android finds ours only by name.
+          enableShrinkResourcesInReleaseBuilds: false,
         },
       },
     ],
