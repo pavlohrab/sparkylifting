@@ -174,7 +174,8 @@ const EQUIPMENT_NAMES: Record<string, string> = {
 
 type Entry = {
   exercise: CatalogExercise;
-  body: Biomech;
+  /** Only the body filters need it and it is slow to make, so `bodyOf` makes it when one is set. */
+  body: Biomech | null;
   name: string[];
   joinedName: string;
   aliases: string[];
@@ -190,7 +191,7 @@ function entryOf(exercise: CatalogExercise): Entry {
   const equipment = exercise.equipment.map((item) => EQUIPMENT_NAMES[item] ?? item);
   return {
     exercise,
-    body: biomech(exercise.id),
+    body: null,
     name,
     joinedName: name.join(""),
     aliases: words(exercise.aliases.join(" ")),
@@ -201,8 +202,15 @@ function entryOf(exercise: CatalogExercise): Entry {
 
 let madeIndex: Entry[] | null = null;
 
-/** Made at the first search, so it costs nothing when the app starts. */
+/** Made once, at the first search or before it by `prepareSearch`, not when the app starts. */
 const index = (): Entry[] => (madeIndex ??= CATALOG.map(entryOf));
+
+const bodyOf = (entry: Entry): Biomech => (entry.body ??= biomech(entry.exercise.id));
+
+/** Call it when the search screen opens, so the first letter doesn't wait for the index. */
+export function prepareSearch(): void {
+  index();
+}
 
 // Filters
 
@@ -242,7 +250,8 @@ function needs({ equipment }: CatalogExercise, group: EquipmentGroup): boolean {
 }
 
 /** An empty list or `null` lets everything through. */
-function passes({ exercise, body }: Entry, f: Filters): boolean {
+function passes(entry: Entry, f: Filters): boolean {
+  const { exercise } = entry;
   const { primary, secondary, pattern, mechanic, laterality } = exercise;
   const wanted = (muscle: Muscle) =>
     primary.includes(muscle) || (f.includeHelping && secondary.includes(muscle));
@@ -252,10 +261,10 @@ function passes({ exercise, body }: Entry, f: Filters): boolean {
     !f.without.some(loaded) &&
     (!f.equipment.length || f.equipment.some((group) => needs(exercise, group))) &&
     (!f.patterns.length || (pattern !== null && f.patterns.includes(pattern))) &&
-    (!f.joints.length || f.joints.some((joint) => body.joints.includes(joint))) &&
-    (!f.plane || body.plane === f.plane) &&
-    (!f.force || body.force === f.force) &&
-    (!f.position || body.position === f.position) &&
+    (!f.joints.length || f.joints.some((joint) => bodyOf(entry).joints.includes(joint))) &&
+    (!f.plane || bodyOf(entry).plane === f.plane) &&
+    (!f.force || bodyOf(entry).force === f.force) &&
+    (!f.position || bodyOf(entry).position === f.position) &&
     (!f.mechanic || mechanic === f.mechanic) &&
     (!f.sides || (f.sides === "both") === (laterality === "bilateral"))
   );

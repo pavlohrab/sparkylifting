@@ -222,6 +222,22 @@ test("the joint, plane, force and position filters follow the body rules", () =>
   }
 });
 
+test("the body rules run only for a body filter, and once for each exercise", () => {
+  jest.isolateModules(() => {
+    const rules = jest.requireActual("../src/core/biomech");
+    const counted = jest.fn(rules.biomech);
+    jest.doMock("../src/core/biomech", () => ({ ...rules, biomech: counted }));
+    const fresh: typeof import("../src/core/search") = require("../src/core/search");
+    fresh.prepareSearch();
+    fresh.search({ ...NONE, q: "bench" });
+    expect(counted).not.toHaveBeenCalled();
+    fresh.search({ ...NONE, plane: "frontal" });
+    fresh.search({ ...NONE, plane: "sagittal", force: "pull" });
+    expect(counted).toHaveBeenCalledTimes(CATALOG.length);
+    jest.dontMock("../src/core/biomech");
+  });
+});
+
 test("the movement, mechanic and side filters narrow the list", () => {
   const both = find({ patterns: ["squat"], mechanic: "compound", sides: "both" });
   const one = find({ patterns: ["squat"], mechanic: "compound", sides: "one" });
