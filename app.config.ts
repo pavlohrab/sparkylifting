@@ -4,6 +4,7 @@ const config: ExpoConfig = {
   name: "SparkyLifting",
   slug: "sparkylifting",
   platforms: ["android"],
+  userInterfaceStyle: "automatic",
   android: {
     package: "app.sparkylifting",
     allowBackup: false,
@@ -43,6 +44,16 @@ const config: ExpoConfig = {
           // Unused pictures and texts are at most 2 MB, and Android finds ours only by name.
           enableShrinkResourcesInReleaseBuilds: false,
         },
+      },
+    ],
+    [
+      "expo-font",
+      {
+        fonts: [
+          "./assets/fonts/HankenGrotesk-Medium.ttf",
+          "./assets/fonts/HankenGrotesk-SemiBold.ttf",
+          "./assets/fonts/HankenGrotesk-Bold.ttf",
+        ],
       },
     ],
     "./plugins/withNetworkSecurityConfig",

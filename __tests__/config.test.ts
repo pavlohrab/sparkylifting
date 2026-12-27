@@ -1,5 +1,6 @@
 import { getConfig } from "expo/config";
-import { dirname } from "path";
+import { existsSync } from "fs";
+import { dirname, join } from "path";
 import withReleaseSigning from "../plugins/withReleaseSigning";
 
 const root = dirname(__dirname);
@@ -71,6 +72,25 @@ test("the permissions for icon badges are blocked", () => {
       "me.everything.badger.permission.BADGE_COUNT_WRITE",
     ]),
   );
+});
+
+const FONTS = [
+  "./assets/fonts/HankenGrotesk-Medium.ttf",
+  "./assets/fonts/HankenGrotesk-SemiBold.ttf",
+  "./assets/fonts/HankenGrotesk-Bold.ttf",
+];
+
+test("the fonts are in the APK", () => {
+  const font = exp.plugins?.find(([name]) => name === "expo-font");
+  expect(font?.[1]).toEqual({ fonts: FONTS });
+});
+
+test.each(FONTS)("%s exists", (path) => {
+  expect(existsSync(join(root, path))).toBe(true);
+});
+
+test("the app follows the light and dark mode of the phone", () => {
+  expect(exp.userInterfaceStyle).toBe("automatic");
 });
 
 // The end of the build.gradle that Expo writes.

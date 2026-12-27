@@ -1,0 +1,43 @@
+import type { ReactNode } from "react";
+import { Pressable, type ViewStyle } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { SPRING } from "../theme";
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/** The press of every button: it goes in at once and springs back. */
+export function Press(p: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean | undefined;
+  style: ViewStyle;
+  scale?: number;
+  children: ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  const scale = useSharedValue(1);
+  const moving = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const to = p.scale ?? 0.95;
+  return (
+    <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={p.label}
+      disabled={p.disabled}
+      onPress={p.onPress}
+      onPressIn={() => {
+        if (!reduced) scale.set(withTiming(to, { duration: 80, easing: Easing.out(Easing.quad) }));
+      }}
+      onPressOut={() => scale.set(withSpring(1, SPRING))}
+      style={[p.style, moving]}
+    >
+      {p.children}
+    </AnimatedPressable>
+  );
+}
