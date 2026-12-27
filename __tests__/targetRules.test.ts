@@ -31,23 +31,26 @@ describe("the next target, for 8 to 12 reps in steps of 2.5 kg after 40 kg", () 
   const hardTwice = { last_difficulty: "too_hard", too_hard_streak: 2 } as const;
   const easyTwice = { last_difficulty: "too_easy", too_easy_streak: 2 } as const;
   const pain = { last_pain: "exercise", pain_streak: 1 } as const;
+  const painInSession = { last_pain: "session", pain_streak: 1 } as const;
 
-  test.each([
-    ["", [10, 9, 9], {}, 40, [11, 10, 10]],
-    ["", [12, 12, 12], {}, 42.5, [8, 8, 8]],
-    [" (two of three sets)", [12, 12], {}, 40, [12, 12, 8]],
-    [", too hard once", [12, 12, 12], hardOnce, 40, [12, 12, 12]],
-    [", too hard twice", [10, 9, 9], hardTwice, 35, [10, 9, 9]],
-    [", pain in the exercise", [10, 9, 9], pain, 35, [10, 9, 9]],
-    [", too easy twice", [10, 9, 9], easyTwice, 42.5, [8, 8, 8]],
-  ])("last time%s %j", (_answer, last, answers, weight, reps) => {
+  /** Today's working weight and reps after last time's sets, all at `at` kg. */
+  function next(
+    last: number[],
+    answers: Partial<ExerciseCoachingSignal>,
+    { at = 40, dropReps }: { at?: number; dropReps?: number } = {},
+  ) {
+    const today = ["normal", "normal", "normal", ...(dropReps ? ["drop"] : [])];
+    const before = [
+      ...last.map((reps) => ({ setType: "normal", weight: at, reps })),
+      ...(dropReps ? [{ setType: "drop", weight: at - 10, reps: dropReps }] : []),
+    ];
     const { values } = resolveLiveSetTargets(
       {
         id: "1",
         exercise_id: "press",
-        sets: [1, 2, 3].map((id) => ({ id, set_type: "normal", weight: null, reps: null })),
+        sets: today.map((set_type, i) => ({ id: i + 1, set_type, weight: null, reps: null })),
       },
-      last.map((done, i) => ({ setNumber: i + 1, setType: "normal", weight: 40, reps: done })),
+      before.map((set, i) => ({ setNumber: i + 1, ...set })),
       {
         plannedSetValues: {},
         weightUnit: "kg",
@@ -63,8 +66,32 @@ describe("the next target, for 8 to 12 reps in steps of 2.5 kg after 40 kg", () 
         coachingSignals: { press: { ...noAnswers, ...answers } },
       },
     );
-    expect(values.map((set) => set.weight)).toEqual([weight, weight, weight]);
-    expect(values.map((set) => set.reps)).toEqual(reps);
+    const working = values.slice(0, 3);
+    return { weights: working.map((set) => set.weight), reps: working.map((set) => set.reps) };
+  }
+
+  test.each([
+    ["", [10, 9, 9], {}, 40, [11, 10, 10]],
+    ["", [12, 12, 12], {}, 42.5, [8, 8, 8]],
+    [" (two of three sets)", [12, 12], {}, 40, [12, 12, 8]],
+    [", too hard once", [12, 12, 12], hardOnce, 40, [12, 12, 12]],
+    [", too hard twice", [10, 9, 9], hardTwice, 35, [10, 9, 9]],
+    [", pain in the exercise", [10, 9, 9], pain, 35, [10, 9, 9]],
+    [", too easy twice", [10, 9, 9], easyTwice, 42.5, [8, 8, 8]],
+  ])("last time%s %j", (_answer, last, answers, weight, reps) => {
+    expect(next(last, answers)).toEqual({ weights: [weight, weight, weight], reps });
+  });
+
+  // More cases of the rules, which the table of the plan does not have.
+  test.each([
+    ["pain in the session, exercise not named", [12, 12, 12], painInSession, {}, 40, [12, 12, 12]],
+    ["too hard twice, but 22 days ago", [10, 9, 9], { ...hardTwice, days_since_last_performed: 22 }, {}, 40, [11, 10, 10]],
+    // 90% of 12 kg rounds down to 10 kg, which is less than one step of 2.5 kg lighter.
+    ["pain in the exercise at 12 kg", [10, 9, 9], pain, { at: 12 }, 9.5, [10, 9, 9]],
+    ["a drop set of 8 reps after three sets at the top", [12, 12, 12], {}, { dropReps: 8 }, 42.5, [8, 8, 8]],
+    ["a drop set of 12 reps in place of the third set", [12, 12], {}, { dropReps: 12 }, 40, [12, 12, 8]],
+  ])("%s: %j", (_case, last, answers, options, weight, reps) => {
+    expect(next(last, answers, options)).toEqual({ weights: [weight, weight, weight], reps });
   });
 });
 
