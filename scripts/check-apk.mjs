@@ -7,12 +7,29 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+// Phones have the first, the emulator the second.
+const ARCHITECTURES = ["arm64-v8a", "x86_64"];
+// Fewer pictures are not the exercises' animations, so they don't get the higher size limit.
+const ALL_ANIMATIONS = 1000;
+
 /** What is wrong with the APK, one line for each. An empty list means that it passes. */
 export function findProblems(apk, allowed) {
   const problems = [];
 
   if (apk.libraries.length === 0) {
     problems.push("no native libraries, so this is not our app");
+  }
+  const found = [
+    ...new Set(
+      apk.libraries.filter((file) => file.startsWith("lib/")).map((file) => file.split("/")[1]),
+    ),
+  ];
+  if (apk.libraries.length > 0 && !(found.length === 1 && ARCHITECTURES.includes(found[0]))) {
+    const what =
+      found.length === 0
+        ? "no library in lib/"
+        : `architecture${found.length > 1 ? "s" : ""} ${found.join(" and ")}`;
+    problems.push(`${what}, and an APK may have only ${ARCHITECTURES.join(" or only ")}`);
   }
   for (const name of new Set(apk.libraries.map((file) => path.posix.basename(file)))) {
     if (!allowed.libraries.includes(name)) problems.push(`library ${name}`);
@@ -25,7 +42,7 @@ export function findProblems(apk, allowed) {
   if (apk.libraries.some((file) => file.startsWith("lib/arm64-v8a/"))) {
     const { withAnimations, withoutAnimations } = allowed.arm64LimitMB;
     const [limit, which] =
-      apk.animations > 0 ? [withAnimations, "with"] : [withoutAnimations, "without"];
+      apk.animations >= ALL_ANIMATIONS ? [withAnimations, "with"] : [withoutAnimations, "without"];
     if (apk.bytes > limit * 1e6) {
       const size = (apk.bytes / 1e6).toFixed(1);
       problems.push(`size ${size} MB, and the limit ${which} the animations is ${limit} MB`);
@@ -35,7 +52,10 @@ export function findProblems(apk, allowed) {
   if (apk.certificates.length === 0) problems.push("not signed");
   for (const certificate of apk.certificates) {
     if (certificate !== allowed.certificate) {
-      problems.push(`signed with another certificate, ${certificate}`);
+      problems.push(
+        `signed with another certificate, ${certificate}. ` +
+          'For your own key, put it into "certificate" in scripts/apk-allowed.json',
+      );
     }
   }
   return problems;
@@ -99,13 +119,18 @@ function readFileNames(zip) {
   return names;
 }
 
+/** Every .so in the APK, also outside lib/, where code can still load it. */
+export function readLibraries(apk) {
+  return readFileNames(apk).filter((file) => file.endsWith(".so"));
+}
+
 function readApk(apk) {
   const tools = findBuildTools();
   const permissions = aapt2(tools, "dump", "permissions", apk);
   if (!permissions.startsWith("package: ")) throw new Error("aapt2 names no package");
   return {
     bytes: fs.statSync(apk).size,
-    libraries: readFileNames(apk).filter((file) => /^lib\/.*\.so$/.test(file)),
+    libraries: readLibraries(apk),
     permissions: [...permissions.matchAll(/^uses-permission[^:]*: name='([^']+)'/gm)].map(
       ([, name]) => name,
     ),
