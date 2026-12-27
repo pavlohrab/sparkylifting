@@ -119,17 +119,7 @@ test("equally common variations come by shorter name, then by id", () => {
   ]);
 });
 
-test("the back squat, the flyes, the rope pushdown and the leg press find their family", () => {
-  expect(variations("barbell-back-squat")).toEqual([
-    "bodyweight-squat",
-    "band-squat",
-    "dumbbell-squat",
-    "barbell-pause-squat",
-    "smith-machine-squat",
-    "barbell-kneeling-squat",
-    "barbell-landmine-squat",
-    "barbell-low-bar-back-squat",
-  ]);
+test("the flyes, the rope pushdown and the leg press find their family", () => {
   expect(variations("dumbbell-fly").slice(0, 2)).toEqual([
     "pec-deck-fly",
     "cable-standing-chest-fly",
@@ -147,4 +137,168 @@ test("the back squat, the flyes, the rope pushdown and the leg press find their 
   expect(variations("leg-press")).toEqual(["single-leg-press", "alternating-leg-press"]);
   expect(variations("reverse-pec-deck-fly")).toContain("dumbbell-reverse-fly");
   expect(variations("reverse-pec-deck-fly")).not.toContain("dumbbell-fly");
+});
+
+/** The most common of a family is first in the variations of every other member. */
+const expectFamily = (most: string, ids: string[]) => {
+  for (const id of ids) expect([id, variations(id)[0]]).toEqual([id, most]);
+};
+
+const expectApart = (most: string, ids: string[]) => {
+  for (const id of ids) {
+    expect(byId(id)).toBeDefined();
+    expect(variations(id)).not.toContain(most);
+  }
+};
+
+test("squats on two legs are one family with the back squat", () => {
+  expect(variations("barbell-back-squat")).toEqual(
+    expect.arrayContaining(["barbell-front-squat", "dumbbell-goblet-squat", "hack-squat"]),
+  );
+  expectFamily("barbell-back-squat", [
+    "bodyweight-squat",
+    "barbell-front-squat",
+    "kettlebell-goblet-squat",
+    "smith-machine-hack-squat",
+    "close-stance-hack-squat",
+    "bodyweight-sumo-squat",
+    "barbell-box-squat",
+    "barbell-front-box-squat",
+    "barbell-zercher-squat",
+    "barbell-overhead-squat",
+    "barbell-narrow-stance-squat",
+    "barbell-frankenstein-squat",
+    "barbell-jefferson-squat",
+    "belt-squat",
+    "pendulum-squat",
+    "bosu-ball-squat",
+    "stability-ball-wall-squat",
+    "sandbag-bear-hug-squat",
+  ]);
+  expectApart("barbell-back-squat", [
+    "split-squat",
+    "bulgarian-split-squat",
+    "pistol-squat",
+    "shrimp-squat",
+    "cossack-squat",
+    "jump-squat",
+    "sissy-squat",
+    "band-spanish-squat",
+    "hack-squat-calf-raise",
+  ]);
+});
+
+test("conventional, sumo and trap bar deadlifts are one family", () => {
+  expectFamily("barbell-deadlift", [
+    "barbell-sumo-deadlift",
+    "trap-bar-deadlift",
+    "barbell-deficit-deadlift",
+    "barbell-snatch-grip-deadlift",
+  ]);
+  expectApart("barbell-deadlift", [
+    "barbell-romanian-deadlift",
+    "barbell-single-leg-deadlift",
+    "dumbbell-kickstand-deadlift",
+    "barbell-suitcase-deadlift",
+    "barbell-rack-pull",
+    "barbell-sumo-deadlift-high-pull",
+  ]);
+});
+
+test("Romanian and stiff leg deadlifts are one family", () => {
+  expectFamily("barbell-romanian-deadlift", [
+    "dumbbell-romanian-deadlift",
+    "barbell-stiff-leg-deadlift",
+  ]);
+  expect(variations("barbell-single-leg-deadlift")).toContain("dumbbell-single-leg-deadlift");
+});
+
+test("rows for the lats and upper back are one family", () => {
+  expectFamily("cable-seated-row", [
+    "barbell-bent-over-row",
+    "barbell-pendlay-row",
+    "barbell-seal-row",
+    "machine-t-bar-row",
+    "kettlebell-gorilla-row",
+    "cable-seated-high-row",
+    "inverted-row",
+    "bent-knee-inverted-row",
+  ]);
+  expectApart("cable-seated-row", [
+    "barbell-upright-row",
+    "cable-rear-delt-row",
+    "dumbbell-renegade-row",
+    "cable-kayak-row",
+    "cable-single-arm-rotational-row",
+  ]);
+});
+
+test("overhead and shoulder presses are one family", () => {
+  expectFamily("dumbbell-shoulder-press", [
+    "barbell-overhead-press",
+    "machine-shoulder-press",
+    "dumbbell-arnold-press",
+    "barbell-z-press",
+    "barbell-behind-the-neck-press",
+    "barbell-bradford-press",
+    "kettlebell-double-overhead-press",
+  ]);
+  expectApart("dumbbell-shoulder-press", [
+    "barbell-push-press",
+    "band-rotational-overhead-press",
+    "kettlebell-bottoms-up-press",
+  ]);
+});
+
+test("curls for the biceps are one family, hammer and reverse curls their own", () => {
+  expectFamily("dumbbell-curl", [
+    "barbell-curl",
+    "ez-bar-preacher-curl",
+    "cable-bayesian-curl",
+    "cable-concentration-curl",
+    "leg-resisted-concentration-curl",
+    "barbell-spider-curl",
+    "barbell-drag-curl",
+    "cable-high-pulley-curl",
+    "cable-overhead-curl",
+    "dumbbell-waiter-curl",
+    "machine-biceps-curl",
+    "bodyweight-side-lying-biceps-curl",
+    "dumbbell-incline-bench-single-arm-preacher-curl",
+  ]);
+  expectFamily("dumbbell-hammer-curl", [
+    "dumbbell-hammer-preacher-curl",
+    "dumbbell-hammer-spider-curl",
+    "dumbbell-cross-body-hammer-curl",
+  ]);
+  for (const id of ["ez-bar-reverse-grip-preacher-curl", "dumbbell-reverse-spider-curl"])
+    expect(variations("barbell-reverse-curl")).toContain(id);
+  expectApart("dumbbell-curl", [
+    "dumbbell-hammer-curl",
+    "barbell-reverse-curl",
+    "ez-bar-reverse-grip-preacher-curl",
+    "dumbbell-reverse-spider-curl",
+    "dumbbell-zottman-preacher-curl",
+    "barbell-wrist-curl",
+    "barbell-jefferson-curl",
+    "seated-leg-curl",
+  ]);
+  expect(variations("dumbbell-zottman-curl")).toEqual(["dumbbell-zottman-preacher-curl"]);
+});
+
+test("triceps extensions are one family, pushdowns and kickbacks their own", () => {
+  expectFamily("cable-overhead-triceps-extension", [
+    "barbell-lying-triceps-extension",
+    "barbell-lying-behind-the-head-triceps-extension",
+    "band-side-triceps-extension",
+    "cable-cross-body-triceps-extension",
+    "cable-concentration-triceps-extension",
+    "partner-resisted-overhead-triceps-extension",
+  ]);
+  expectApart("cable-overhead-triceps-extension", [
+    "cable-triceps-pushdown",
+    "dumbbell-triceps-kickback",
+    "barbell-jm-press",
+    "overhead-triceps-stretch",
+  ]);
 });

@@ -6,15 +6,92 @@ import { byId, CATALOG } from "../catalog/types";
 
 /** Words for the equipment and the setup. Names that differ only in these are one family. */
 const SETUP =
-  /\b(single(?= leg press)|(low bar )?back(?= squat)|rope(?= triceps)|(chest|pec deck)(?= fly)|barbell|dumbbell|cable|machine|smith|kettlebell|band|ez bar|trap bar|bodyweight|weighted|assisted|seated|standing|lying|incline|decline|single arm|single leg|alternating|close grip|wide grip|reverse grip|neutral grip|pause|resistance|suspension|ring|stability ball|landmine|kneeling)\b/g;
+  /\b(single(?= leg press)|(low bar )?back(?= squat)|rope(?= triceps)|(chest|pec deck)(?= fly)|barbell|dumbbell|cable|machine|smith|kettlebell|band|ez bar|trap bar|bodyweight|weighted|assisted|seated|standing|lying|incline|decline|single arm|single leg(?! deadlift)|alternating|close grip|wide grip|reverse grip(?! (preacher |concentration )?curl)|neutral grip|pause|resistance|suspension|ring|stability ball|landmine|kneeling)\b/g;
 
-const family = (name: string): string =>
-  name
+/** Names that the words above leave apart, though movement and main muscle are the same. */
+const SAME: Record<string, string[]> = {
+  squat: [
+    "front squat",
+    "goblet squat",
+    "hack squat",
+    "close stance hack squat",
+    "sumo squat",
+    "box squat",
+    "front box squat",
+    "zercher squat",
+    "overhead squat",
+    "narrow stance squat",
+    "frankenstein squat",
+    "jefferson squat",
+    "belt squat",
+    "pendulum squat",
+    "bosu ball squat",
+    "wall squat",
+    "sandbag bear hug squat",
+  ],
+  deadlift: ["sumo deadlift", "deficit deadlift", "snatch grip deadlift"],
+  "romanian deadlift": ["stiff leg deadlift"],
+  row: [
+    "bent over row",
+    "pendlay row",
+    "seal row",
+    "t bar row",
+    "gorilla row",
+    "high row",
+    "inverted row",
+    "bent knee inverted row",
+  ],
+  "overhead press": [
+    "shoulder press",
+    "arnold press",
+    "z press",
+    "behind the neck press",
+    "bradford press",
+    "double overhead press",
+  ],
+  curl: [
+    "biceps curl",
+    "side biceps curl",
+    "preacher curl",
+    "bench preacher curl",
+    "concentration curl",
+    "leg resisted concentration curl",
+    "spider curl",
+    "drag curl",
+    "bayesian curl",
+    "high pulley curl",
+    "overhead curl",
+    "waiter curl",
+  ],
+  "hammer curl": ["hammer preacher curl", "hammer spider curl", "cross body hammer curl"],
+  "reverse curl": [
+    "reverse grip preacher curl",
+    "reverse grip concentration curl",
+    "reverse spider curl",
+  ],
+  "zottman curl": ["zottman preacher curl"],
+  "triceps extension": [
+    "overhead triceps extension",
+    "behind the head triceps extension",
+    "side triceps extension",
+    "cross body triceps extension",
+    "concentration triceps extension",
+    "partner resisted overhead triceps extension",
+  ],
+};
+const FAMILY_OF = new Map(
+  Object.entries(SAME).flatMap(([key, names]) => names.map((name) => [name, key] as const)),
+);
+
+const family = (name: string): string => {
+  const rest = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .replace(SETUP, "")
     .replace(/\s+/g, " ")
     .trim();
+  return FAMILY_OF.get(rest) ?? rest;
+};
 
 /** The ids of each family, the most common first, then the shorter name. */
 const FAMILIES = new Map<string, string[]>();
