@@ -119,10 +119,14 @@ export const SIZE = {
   small: 14,
   button: 48,
   mainButton: 56,
+  field: 52,
   buttonRadius: 28,
   sheetRadius: 20,
   toastRadius: 12,
+  fieldRadius: 14,
 };
 
-/** For `withSpring` and the sheet. It goes 16% too far and comes back. */
+/** For buttons and the toast. It goes 16% too far and comes back. */
 export const SPRING = { mass: 1, stiffness: 720, damping: 27 };
+/** A sheet moves much further than a button, so it hardly goes past its place. */
+export const SHEET_SPRING = { mass: 1, stiffness: 230, damping: 25, energyThreshold: 1e-6 };
