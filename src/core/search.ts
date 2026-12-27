@@ -10,7 +10,15 @@ import { biomech } from "./biomech";
 import type { Biomech, Force, JointAction, Plane, Position } from "./biomech";
 
 export type EquipmentGroup =
-  "barbell" | "dumbbell" | "cable" | "machine" | "kettlebell" | "band" | "bodyweight" | "station";
+  | "barbell"
+  | "dumbbell"
+  | "cable"
+  | "machine"
+  | "kettlebell"
+  | "band"
+  | "bodyweight"
+  | "station"
+  | "other";
 
 export type Filters = {
   q: string;
@@ -178,6 +186,8 @@ type Entry = {
   body: Biomech | null;
   name: string[];
   joinedName: string;
+  /** The name as typed without spaces. Only its last s is off, so `Toes to Bar` keeps the first. */
+  flatName: string;
   aliases: string[];
   muscles: string[];
   equipment: string[];
@@ -194,6 +204,7 @@ function entryOf(exercise: CatalogExercise): Entry {
     body: null,
     name,
     joinedName: name.join(""),
+    flatName: stem(fold(exercise.name).replaceAll(" ", "")),
     aliases: words(exercise.aliases.join(" ")),
     muscles: words(muscles.join(" ")),
     equipment: words(equipment.length ? equipment.join(" ") : "bodyweight"),
@@ -214,7 +225,10 @@ export function prepareSearch(): void {
 
 // Filters
 
-const EQUIPMENT_OF: Record<Exclude<EquipmentGroup, "bodyweight" | "station">, string[]> = {
+const EQUIPMENT_OF: Record<
+  Exclude<EquipmentGroup, "bodyweight" | "station" | "other">,
+  string[]
+> = {
   barbell: ["barbell", "ez-bar", "trap-bar"],
   dumbbell: ["dumbbell"],
   cable: ["cable-machine"],
@@ -238,12 +252,18 @@ const STATION = [
   "suspension-trainer",
 ];
 
-function needs({ equipment }: CatalogExercise, group: EquipmentGroup): boolean {
+/** Every group but `other`, which takes what is left. */
+const NAMED_GROUPS = [...Object.keys(EQUIPMENT_OF), "bodyweight", "station"] as EquipmentGroup[];
+
+function needs(exercise: CatalogExercise, group: EquipmentGroup): boolean {
+  const { equipment } = exercise;
   switch (group) {
     case "bodyweight":
       return equipment.every((item) => BENCHES.includes(item));
     case "station":
       return equipment.length > 0 && equipment.every((item) => STATION.includes(item));
+    case "other":
+      return !NAMED_GROUPS.some((named) => needs(exercise, named));
     default:
       return equipment.some((item) => EQUIPMENT_OF[group].includes(item));
   }
@@ -341,9 +361,10 @@ function scoreOf(entry: Entry, query: Query, allowMistake: boolean): number | nu
   if (!query.words.length) return rank;
   const extraCost = Math.max(0, entry.name.length - query.words.length) * EXTRA_WORD_COST;
   const base = rank - extraCost;
-  const isFullName = query.joined === entry.joinedName;
+  const isFullName = query.joined === entry.joinedName || query.joined === entry.flatName;
   const isPart =
-    query.joined.length >= WHOLE_QUERY.minLength && entry.joinedName.includes(query.joined);
+    query.joined.length >= WHOLE_QUERY.minLength &&
+    (entry.joinedName.includes(query.joined) || entry.flatName.includes(query.joined));
   if (isFullName || isPart) {
     // Never less than its words apart would get
     const whole = Math.max(WHOLE_QUERY.score, query.words.length * NAME_WORD);

@@ -52,6 +52,14 @@ test("every exercise is first when its full name is typed", () => {
   expect(others.map(({ name }) => name)).toEqual([]);
 });
 
+test("every exercise is found when its name is typed without spaces", () => {
+  const lost = CATALOG.filter(
+    (exercise) =>
+      !find({ q: exercise.name.toLowerCase().replace(/[^a-z0-9]/g, "") }).includes(exercise),
+  );
+  expect(lost.map(({ name }) => name)).toEqual([]);
+});
+
 test.each<[string, Muscle[]]>([
   ["calf", ["calves"]],
   ["lats", ["lats"]],
@@ -87,6 +95,7 @@ test("leg day finds the same as leg", () => {
 test.each([
   ["skullcr", "skullcrusher"],
   ["hammi", "hammies"],
+  ["flie", "flies"],
 ])("the unfinished %s finds the same as %s", (typed, whole) => {
   expect(names(typed).length).toBeGreaterThan(0);
   expect(names(typed)).toEqual(names(whole));
@@ -98,6 +107,15 @@ test.each([
   ["fyl", /\bFly\b/],
 ])("%s, with two letters swapped, finds %s", (q, name) => {
   expect(names(q)[0]).toMatch(name);
+});
+
+test("curk, with one wrong letter and the same start, finds a curl", () => {
+  expect(names("curk")[0]).toMatch(/\bCurl\b/);
+});
+
+test("with is left out, so bench with dumbbell finds the same as bench dumbbell", () => {
+  expect(names("bench dumbbell").length).toBeGreaterThan(0);
+  expect(names("bench with dumbbell")).toEqual(names("bench dumbbell"));
 });
 
 // `mj` is `jm` of the JM Press swapped, and two letters are too few to guess
@@ -198,6 +216,27 @@ test.each<[EquipmentGroup, string]>([
   ["bodyweight", "bench-dip"],
 ])("the equipment %s has %s", (group, id) => {
   expect(find({ equipment: [group] })).toContain(byId(id));
+});
+
+test("other has what no other group takes, so every exercise is in a group", () => {
+  const rest = new Set(
+    find({
+      equipment: [
+        "barbell",
+        "dumbbell",
+        "cable",
+        "machine",
+        "kettlebell",
+        "band",
+        "bodyweight",
+        "station",
+      ],
+    }),
+  );
+  const left = CATALOG.filter((exercise) => !rest.has(exercise));
+  expect(left.length).toBeGreaterThan(0);
+  const ids = (list: typeof left) => list.map(({ id }) => id).sort();
+  expect(ids(find({ equipment: ["other"] }))).toEqual(ids(left));
 });
 
 test("a station exercise needs nothing that you load", () => {
