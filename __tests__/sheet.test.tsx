@@ -1,3 +1,5 @@
+import { NavigationContainer } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { act, fireEvent, render as draw, screen } from "@testing-library/react-native";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import {
@@ -42,7 +44,18 @@ jest.mock("react-native-reanimated", () => {
   };
 });
 
-const render = (screen: ReactElement) => draw(screen, { wrapper: GestureHandlerRootView });
+const Stack = createNativeStackNavigator<{ Home: undefined; Exercise: undefined }>();
+/** One screen of a real stack, which is always the one in front. */
+const OneScreen = ({ children }: { children: ReactNode }) => (
+  <GestureHandlerRootView>
+    <NavigationContainer>
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="Home">{() => children}</Stack.Screen>
+      </Stack.Navigator>
+    </NavigationContainer>
+  </GestureHandlerRootView>
+);
+const render = (screen: ReactElement) => draw(screen, { wrapper: OneScreen });
 const HEIGHT = 400;
 const PHONE = Dimensions.get("window").height;
 const all = { includeHiddenElements: true };
@@ -105,6 +118,8 @@ const keyboard = (height: number) =>
 
 type Listener = () => boolean | null | undefined;
 let listeners: Listener[];
+/** Those of sheets. The container of the navigation has one too. */
+const waiting = () => listeners.length - 1;
 const leaveApp = jest.fn();
 /** As Android does it: the last listener is asked first, until one says true. */
 const pressBack = () =>
@@ -113,7 +128,7 @@ const pressBack = () =>
   });
 
 const onSave = jest.fn();
-type Options = { title?: string; onClose?: () => void; more?: ReactNode };
+type Options = { title?: string; onClose?: () => void | Promise<void>; more?: ReactNode };
 const sheet = (open: boolean, { title = "Your plan", onClose = jest.fn(), more }: Options = {}) => (
   <SheetHost>
     <BehindSheet>
@@ -142,8 +157,13 @@ function Screen({ onClose, late = 0 }: { onClose: () => void; late?: number }) {
       {sheet(open, {
         onClose: () => {
           onClose();
-          if (late) setTimeout(() => setOpen(false), late);
-          else setOpen(false);
+          if (!late) return setOpen(false);
+          return new Promise((done) => {
+            setTimeout(() => {
+              setOpen(false);
+              done();
+            }, late);
+          });
         },
       })}
     </>
@@ -174,7 +194,7 @@ describe("Sheet", () => {
     expect(screen.getByText("Train")).toBeTruthy();
     expect(title()).toBeNull();
     expect(screen.queryByText("Days a week")).toBeNull();
-    expect(listeners).toHaveLength(0);
+    expect(waiting()).toBe(0);
   });
 
   test("opens from below with its title, content and footer", () => {
@@ -236,7 +256,7 @@ describe("Sheet", () => {
     wait(1000);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(title()).toBeNull();
-    expect(listeners).toHaveLength(0);
+    expect(waiting()).toBe(0);
     expect(leaveApp).not.toHaveBeenCalled();
   });
 
@@ -348,7 +368,7 @@ describe("Sheet", () => {
     if (ms > 0) expect(title()).toBeTruthy();
     wait(150);
     expect(title()).toBeNull();
-    expect(listeners).toHaveLength(0);
+    expect(waiting()).toBe(0);
     screen.rerender(sheet(true));
     settle();
     expect(title()).toBeTruthy();
@@ -386,7 +406,7 @@ describe("Sheet", () => {
     settle();
     expect(bodies()).toHaveLength(1);
     expect(down()).toBeCloseTo(0);
-    expect(listeners).toHaveLength(1);
+    expect(waiting()).toBe(1);
     expect(onClose).toHaveBeenCalledTimes(1);
     pressClose();
     expect(onClose).toHaveBeenCalledTimes(2);
@@ -414,7 +434,7 @@ describe("Sheet", () => {
     screen.rerender(sheet(false));
     wait(300);
     expect(title()).toBeNull();
-    expect(listeners).toHaveLength(0);
+    expect(waiting()).toBe(0);
   });
 
   test("a screen that closes late is asked once", () => {
@@ -448,6 +468,99 @@ describe("Sheet", () => {
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
+  const ways: [string, () => void][] = [
+    ["Close", pressClose],
+    ["a tap beside it", () => pressBeside()],
+    ["back", pressBack],
+    ["a swipe", () => swipe(300)],
+    ["a flick", () => swipe(40, 1500)],
+  ];
+
+  test("a screen that draws nothing new is asked each time", () => {
+    const onClose = jest.fn();
+    render(sheet(true, { onClose }));
+    settle();
+    const calls = ways.map(([way, close]) => {
+      close();
+      wait(1000);
+      return [way, onClose.mock.calls.length];
+    });
+    expect(calls).toEqual(ways.map(([way], place) => [way, place + 1]));
+    expect(down()).toBeCloseTo(0);
+  });
+
+  test("a screen that is still saving is asked once, also when it draws again", async () => {
+    let saved = () => {};
+    const onClose = jest.fn(() => new Promise<void>((done) => (saved = done)));
+    render(sheet(true, { onClose }));
+    settle();
+    for (const [, close] of ways) {
+      close();
+      wait(50);
+      screen.rerender(sheet(true, { onClose }));
+    }
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await act(async () => saved());
+    wait(1000);
+    expect(down()).toBeCloseTo(0);
+    pressClose();
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  test("after an error of the screen, Close works again", async () => {
+    const onClose = jest.fn<void | Promise<void>, []>(() => {
+      throw new Error("Not saved");
+    });
+    render(sheet(true, { onClose }));
+    settle();
+    expect(pressClose).toThrow("Not saved");
+    expect(pressClose).toThrow("Not saved");
+    expect(onClose).toHaveBeenCalledTimes(2);
+    const log = jest.spyOn(console, "error").mockReturnValue();
+    onClose.mockImplementation(() => Promise.reject(new Error("Not saved")));
+    await act(async () => pressClose());
+    await act(async () => pressClose());
+    expect(onClose).toHaveBeenCalledTimes(4);
+    expect(log.mock.calls).toEqual([["Error: Not saved"], ["Error: Not saved"]]);
+  });
+
+  test("a closing swipe goes on from where the finger let go", () => {
+    render(<Screen onClose={jest.fn()} />);
+    settle();
+    swipe(200);
+    const places = [down()];
+    while (title() && places.length < 100) {
+      places.push(down());
+      wait(10);
+    }
+    expect(places[0]).toBeCloseTo(200);
+    expect(places).toEqual(places.toSorted((a, b) => a - b));
+    expect(places.length).toBeLessThan(30);
+  });
+
+  test("with reduced motion a closing swipe is gone at once", () => {
+    reduceMotion();
+    render(<Screen onClose={jest.fn()} />);
+    layout();
+    wait(20);
+    swipe(200);
+    expect(down()).toBeCloseTo(200);
+    wait(20);
+    expect(title()).toBeNull();
+  });
+
+  test("a swipe waits for a screen that is still saving, and then springs back", async () => {
+    let saved = () => {};
+    render(sheet(true, { onClose: () => new Promise<void>((done) => (saved = done)) }));
+    settle();
+    swipe(200);
+    wait(500);
+    expect(down()).toBeCloseTo(200);
+    await act(async () => saved());
+    wait(1000);
+    expect(down()).toBeCloseTo(0);
+  });
+
   test.each([0, 20, 40, 300, 1000])("taken away %i ms after opening, nothing stays", (ms) => {
     const onClose = jest.fn();
     render(sheet(true, { onClose }));
@@ -456,7 +569,7 @@ describe("Sheet", () => {
     screen.rerender(without);
     wait(300);
     expect(title()).toBeNull();
-    expect(listeners).toHaveLength(0);
+    expect(waiting()).toBe(0);
     expect(hidden()).toBe("auto");
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -658,7 +771,7 @@ describe("a second sheet", () => {
     fireEvent.press(screen.getByRole("button", { name: "Discard" }));
     wait(300);
     expect(bodies()).toHaveLength(0);
-    expect(listeners).toHaveLength(0);
+    expect(waiting()).toBe(0);
     expect(leaveApp).not.toHaveBeenCalled();
   });
 

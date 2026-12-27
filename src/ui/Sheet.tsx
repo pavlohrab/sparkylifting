@@ -33,6 +33,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
+import { addLog } from "../log";
 import { FONT, SHEET_SPRING, SIZE, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
@@ -41,28 +42,20 @@ import { useToastAbove } from "./Toast";
 type SheetProps = {
   title: string;
   open: boolean;
-  onClose: () => void;
+  /** While it runs, or until its promise settles, the sheet doesn't ask again. */
+  onClose: () => void | Promise<void>;
   children: ReactNode;
   footer?: ReactNode;
 };
 /** One opening of a sheet. It is gone when it isn't in the list. */
 type Opening = { id: number; state: "open" | "leaving"; sheet: SheetProps };
-type Change =
-  { to: "open"; id: number; sheet: SheetProps } | { to: "leaving" | "gone"; id: number };
+type Change = Opening | { id: number; state: "leaving" } | { id: number; state: "gone" };
 
-/** The only ways are from gone to open, to leaving, to gone. A new opening has a new id. */
-function change(list: Opening[], { id, ...next }: Change): Opening[] {
-  const old = list.find((one) => one.id === id);
-  const put = (one: Opening) => list.map((other) => (other === old ? one : other));
-  switch (next.to) {
-    case "open":
-      if (!old) return [...list, { id, state: "open", sheet: next.sheet }];
-      return old.state === "open" ? put({ ...old, sheet: next.sheet }) : list;
-    case "leaving":
-      return old?.state === "open" ? put({ ...old, state: "leaving" }) : list;
-    case "gone":
-      return old?.state === "leaving" ? list.filter((other) => other !== old) : list;
-  }
+/** A new opening has a new id, so a sheet that leaves never opens again. */
+function change(list: Opening[], next: Change): Opening[] {
+  if (next.state === "gone") return list.filter((one) => one.id !== next.id);
+  if (next.state === "open" && !list.some((one) => one.id === next.id)) return [...list, next];
+  return list.map((one) => (one.id === next.id ? { ...one, ...next } : one));
 }
 
 const Changes = createContext<Dispatch<Change> | null>(null);
@@ -120,10 +113,10 @@ export function Sheet(p: SheetProps) {
     if (!p.open) return;
     const now = ++openings;
     id.current = now;
-    return () => dispatch({ to: "leaving", id: now });
+    return () => dispatch({ id: now, state: "leaving" });
   }, [dispatch, p.open]);
   useLayoutEffect(() => {
-    if (p.open) dispatch({ to: "open", id: id.current, sheet: p });
+    if (p.open) dispatch({ id: id.current, state: "open", sheet: p });
   }, [dispatch, p]);
   return null;
 }
@@ -145,7 +138,8 @@ function Layer({
   const heading = useRef<ComponentRef<typeof Text>>(null);
   const risen = useRef(false);
   const focused = useRef(false);
-  const asked = useRef(false);
+  const asking = useRef(false);
+  const [answers, setAnswers] = useState(0);
   const live = state === "open" && top;
 
   const height = useSharedValue(screen);
@@ -153,15 +147,22 @@ function Layer({
   const lift = useSharedValue(0);
   const leaving = useSharedValue(false);
 
-  /** Every way of closing. It asks once, until the parent draws it again or a sheet above is gone. */
+  /** Every way of closing. */
   const close = () => {
-    if (!live || asked.current) return;
-    asked.current = true;
-    sheet.onClose();
+    if (asking.current) return;
+    asking.current = true;
+    const answered = () => {
+      asking.current = false;
+      setAnswers((count) => count + 1);
+    };
+    let saving: void | Promise<void> = undefined;
+    try {
+      if (live) saving = sheet.onClose();
+    } finally {
+      if (saving) void saving.catch((e) => addLog(String(e), "ERROR")).then(answered);
+      else answered();
+    }
   };
-  useEffect(() => {
-    asked.current = false;
-  }, [sheet, live]);
   const back = useEffectEvent(close);
   // One listener for each opening, never renewed, so the last one is always the sheet on top.
   useEffect(() => {
@@ -197,7 +198,7 @@ function Layer({
 
   const leave = useEffectEvent(() => {
     if (top) Keyboard.dismiss();
-    const gone = () => dispatch({ to: "gone", id });
+    const gone = () => dispatch({ id, state: "gone" });
     if (reduced) return gone();
     scheduleOnUI(() => {
       "worklet";
@@ -209,6 +210,13 @@ function Layer({
   useEffect(() => {
     if (state === "leaving") leave();
   }, [state]);
+  // The parent has answered. When it closes the sheet, leaving takes over before anything moves.
+  const stay = useEffectEvent(() => {
+    if (state === "open") scheduleOnUI(rise, 0);
+  });
+  useEffect(() => {
+    if (answers) stay();
+  }, [answers]);
   useEffect(() => {
     lift.set(reduced ? keyboard : withTiming(keyboard, SLIDE));
   }, [keyboard, lift, reduced]);
@@ -226,9 +234,8 @@ function Layer({
       "worklet";
       if (leaving.get()) return;
       if (!e.canceled && (e.translationY > height.get() / 3 || e.velocityY > 800))
-        scheduleOnRN(close);
-      // When the parent closes it, leaving takes over from here.
-      rise(e.velocityY);
+        scheduleOnRN(close); // It waits here for the answer.
+      else rise(e.velocityY);
     },
   });
   const moving = useAnimatedStyle(() => ({
@@ -243,7 +250,6 @@ function Layer({
       style={StyleSheet.absoluteFill}
       pointerEvents={state === "open" ? "auto" : "none"}
       accessibilityViewIsModal={top}
-      accessibilityElementsHidden={!top}
       importantForAccessibility={top ? "auto" : "no-hide-descendants"}
     >
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.shade }, fading]}>
@@ -261,7 +267,7 @@ function Layer({
       >
         <View style={[styles.background, { backgroundColor: colors.bg }]} />
         <GestureDetector gesture={swipe}>
-          <View collapsable={false} style={styles.top}>
+          <View testID="head" collapsable={false} style={styles.top}>
             <Text
               ref={heading}
               accessibilityRole="header"
