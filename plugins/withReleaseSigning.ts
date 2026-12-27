@@ -2,7 +2,7 @@
 // Copyright and license: see LICENSE. Changes: only the signing, with our own names.
 import { type ConfigPlugin, withAppBuildGradle } from "expo/config-plugins";
 
-// scripts/release.sh sets the variables. Without them Gradle signs with the debug key.
+// scripts/release.sh sets the variables. Without them a release APK is not signed.
 const SIGNING = `
 if (System.getenv('SPARKYLIFTING_STORE_FILE')) {
     android.signingConfigs {
@@ -14,6 +14,8 @@ if (System.getenv('SPARKYLIFTING_STORE_FILE')) {
         }
     }
     android.buildTypes.release.signingConfig = android.signingConfigs.release
+} else {
+    android.buildTypes.release.signingConfig = null
 }
 `;
 

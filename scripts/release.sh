@@ -5,8 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 signing_dir="$HOME/.config/sparkylifting"
-# Without the key Gradle signs with the debug key, and a phone that has the app
-# refuses that APK as an update.
+# Without the key Gradle makes an APK that is not signed, and no phone installs it.
 for file in release.keystore release.password; do
   if [ ! -r "$signing_dir/$file" ]; then
     echo "Missing $signing_dir/$file" >&2
