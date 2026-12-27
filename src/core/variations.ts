@@ -6,7 +6,7 @@ import { byId, CATALOG } from "../catalog/types";
 
 /** Words for the equipment and the setup. Names that differ only in these are one family. */
 const SETUP =
-  /\b(barbell|dumbbell|cable|machine|smith|kettlebell|band|ez bar|trap bar|bodyweight|weighted|assisted|seated|standing|lying|incline|decline|single arm|single leg|alternating|close grip|wide grip|reverse grip|neutral grip|pause|resistance|suspension|ring|stability ball|landmine|kneeling)\b/g;
+  /\b(single(?= leg press)|(low bar )?back(?= squat)|rope(?= triceps)|(chest|pec deck)(?= fly)|barbell|dumbbell|cable|machine|smith|kettlebell|band|ez bar|trap bar|bodyweight|weighted|assisted|seated|standing|lying|incline|decline|single arm|single leg|alternating|close grip|wide grip|reverse grip|neutral grip|pause|resistance|suspension|ring|stability ball|landmine|kneeling)\b/g;
 
 const family = (name: string): string =>
   name
@@ -16,9 +16,12 @@ const family = (name: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** The ids of each family, the most common first. */
+/** The ids of each family, the most common first, then the shorter name. */
 const FAMILIES = new Map<string, string[]>();
-for (const { id, name } of [...CATALOG].sort((a, b) => b.rank - a.rank)) {
+const ORDERED = [...CATALOG].sort(
+  (a, b) => b.rank - a.rank || a.name.length - b.name.length || (a.id < b.id ? -1 : 1),
+);
+for (const { id, name } of ORDERED) {
   const key = family(name);
   FAMILIES.set(key, [...(FAMILIES.get(key) ?? []), id]);
 }

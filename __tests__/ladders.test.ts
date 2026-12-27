@@ -60,3 +60,91 @@ test("variations are at most 12, the most common first", () => {
   expect(variations("barbell-bench-press")).toHaveLength(12);
   expect(variations("barbell-bench-press")[0]).toBe("dumbbell-bench-press");
 });
+
+test("the five ladders go from easy to hard", () => {
+  const climb = (first: string) => {
+    const found: string[] = [];
+    for (let id: string | undefined = first; id; id = ladder(id).harder) found.push(id);
+    return found;
+  };
+  expect(climb("wall-push-up")).toEqual([
+    "wall-push-up",
+    "incline-push-up",
+    "kneeling-push-up",
+    "push-up",
+    "decline-push-up",
+    "archer-push-up",
+    "single-arm-push-up",
+  ]);
+  expect(climb("assisted-pull-up")).toEqual([
+    "assisted-pull-up",
+    "band-assisted-pull-up",
+    "negative-pull-up",
+    "pull-up",
+    "weighted-pull-up",
+    "archer-pull-up",
+  ]);
+  expect(climb("bench-dip")).toEqual([
+    "bench-dip",
+    "assisted-triceps-dip",
+    "triceps-dip",
+    "weighted-triceps-dip",
+  ]);
+  expect(climb("bodyweight-squat")).toEqual([
+    "bodyweight-squat",
+    "dumbbell-goblet-squat",
+    "barbell-back-squat",
+  ]);
+  expect(climb("glute-bridge")).toEqual([
+    "glute-bridge",
+    "bodyweight-hip-thrust",
+    "barbell-hip-thrust",
+  ]);
+});
+
+test("equally common variations come by shorter name, then by id", () => {
+  expect(variations("barbell-bench-press")).toEqual([
+    "dumbbell-bench-press",
+    "dumbbell-incline-bench-press",
+    "barbell-incline-bench-press",
+    "barbell-close-grip-bench-press",
+    "band-bench-press",
+    "cable-bench-press",
+    "barbell-pause-bench-press",
+    "cable-decline-bench-press",
+    "cable-incline-bench-press",
+    "smith-machine-bench-press",
+    "barbell-decline-bench-press",
+    "dumbbell-decline-bench-press",
+  ]);
+});
+
+test("the back squat, the flyes, the rope pushdown and the leg press find their family", () => {
+  expect(variations("barbell-back-squat")).toEqual([
+    "bodyweight-squat",
+    "band-squat",
+    "dumbbell-squat",
+    "barbell-pause-squat",
+    "smith-machine-squat",
+    "barbell-kneeling-squat",
+    "barbell-landmine-squat",
+    "barbell-low-bar-back-squat",
+  ]);
+  expect(variations("dumbbell-fly").slice(0, 2)).toEqual([
+    "pec-deck-fly",
+    "cable-standing-chest-fly",
+  ]);
+  expect(variations("pec-deck-fly").slice(0, 2)).toEqual([
+    "cable-standing-chest-fly",
+    "dumbbell-fly",
+  ]);
+  expect(variations("cable-rope-triceps-pushdown")).toEqual([
+    "cable-triceps-pushdown",
+    "band-triceps-pushdown",
+    "cable-single-arm-triceps-pushdown",
+    "cable-reverse-grip-triceps-pushdown",
+  ]);
+  expect(variations("leg-press")).toEqual(["single-leg-press", "alternating-leg-press"]);
+  expect(variations("reverse-pec-deck-fly")).toContain("dumbbell-reverse-fly");
+  expect(variations("reverse-pec-deck-fly")).not.toContain("dumbbell-fly");
+});
