@@ -1,5 +1,11 @@
 import { byId, CATALOG, type Muscle } from "../src/catalog/types";
-import { biomech, type JointAction } from "../src/core/biomech";
+import {
+  biomech,
+  type Force,
+  type JointAction,
+  type Plane,
+  type Position,
+} from "../src/core/biomech";
 
 const NOTHING = { joints: [], plane: null, force: null };
 
@@ -87,10 +93,6 @@ describe("joint actions, plane and force", () => {
     expect(biomech(id)).toMatchObject({ joints, plane, force });
   });
 
-  it("calls a plank a hold", () => {
-    expect(biomech("plank")).toMatchObject({ joints: [], plane: null, force: "static" });
-  });
-
   it("gives no joint actions for a clean", () => {
     expect(byId("barbell-clean")).toBeDefined();
     expect(biomech("barbell-clean")).toMatchObject(NOTHING);
@@ -107,11 +109,10 @@ describe("joint actions, plane and force", () => {
     expect(biomech(id)).toMatchObject(NOTHING);
   });
 
-  it("does not take a reverse-grip bench press for a pull or a close grip", () => {
-    const reverse = biomech("barbell-reverse-grip-bench-press");
-    const { joints, plane, force } = biomech("barbell-bench-press");
-    expect(reverse).toMatchObject({ joints, plane, force });
-    expect(joints).toHaveLength(2);
+  it("does not take a reverse-grip bench press for a wrist curl or a pull", () => {
+    const { joints, plane, force } = biomech("barbell-close-grip-bench-press");
+    expect(biomech("barbell-reverse-grip-bench-press")).toMatchObject({ joints, plane, force });
+    expect(joints).toEqual(["Shoulder flexion", "Elbow extension"]);
   });
 
   it("never contradicts the main muscle", () => {
@@ -129,6 +130,157 @@ describe("joint actions, plane and force", () => {
     expect(others.length).toBeGreaterThan(0);
     for (const e of others) expect(biomech(e.id)).toMatchObject(NOTHING);
     expect(biomech("dumbbell-squat").joints).toEqual(["Knee extension", "Hip extension"]);
+  });
+});
+
+const PRESS: JointAction[] = ["Shoulder flexion", "Elbow extension"];
+const ROW: JointAction[] = ["Shoulder extension", "Elbow flexion", "Shoulder blades together"];
+const HANDS = "Hands and feet on the floor";
+
+describe("answers that were wrong", () => {
+  it.each<[string, JointAction[], Plane | null, Force | null, Position | null]>([
+    ["plate-pinch", [], null, "static", "Standing"],
+    ["barbell-rear-delt-raise", ["Shoulder extension"], "sagittal", "pull", "Standing"],
+    [
+      "dumbbell-lateral-to-front-raise",
+      ["Shoulder abduction", "Shoulder horizontal adduction"],
+      "frontal",
+      "push",
+      "Standing",
+    ],
+    ["suspension-y-fly", ["Shoulder abduction"], "frontal", "pull", null],
+    ["barbell-reverse-grip-bench-press", PRESS, "sagittal", "push", "Lying"],
+    ["barbell-incline-reverse-grip-bench-press", PRESS, "sagittal", "push", "Lying"],
+    ["barbell-decline-reverse-grip-bench-press", PRESS, "sagittal", "push", "Lying"],
+    ["smith-machine-reverse-grip-bench-press", PRESS, "sagittal", "push", "Lying"],
+    ["smith-machine-incline-reverse-grip-bench-press", PRESS, "sagittal", "push", "Lying"],
+    ["smith-machine-decline-reverse-grip-bench-press", PRESS, "sagittal", "push", "Lying"],
+    ["dumbbell-reverse-grip-bench-press", PRESS, "sagittal", "push", "Lying"],
+    ["dumbbell-single-arm-reverse-grip-bench-press", PRESS, "sagittal", "push", "Lying"],
+    ["dumbbell-neutral-grip-bench-press", PRESS, "sagittal", "push", "Lying"],
+    ["dumbbell-incline-neutral-grip-bench-press", PRESS, "sagittal", "push", "Lying"],
+    ["dumbbell-decline-neutral-grip-bench-press", PRESS, "sagittal", "push", "Lying"],
+    ["incline-reverse-grip-push-up", PRESS, "sagittal", "push", HANDS],
+    ["planche-push-up", PRESS, "sagittal", "push", HANDS],
+    ["pseudo-planche-push-up", PRESS, "sagittal", "push", HANDS],
+    ["barbell-close-grip-overhead-press", PRESS, "sagittal", "push", "Standing"],
+    [
+      "parallel-bar-side-leg-raise",
+      ["Hip flexion", "Spine side bending"],
+      "sagittal",
+      "pull",
+      null,
+    ],
+    [
+      "hanging-twisting-leg-raise",
+      ["Spine rotation", "Hip flexion"],
+      "transverse",
+      "pull",
+      "Hanging",
+    ],
+    ["decline-twisting-sit-up", ["Spine rotation", "Spine flexion"], "transverse", "pull", "Lying"],
+    [
+      "band-kneeling-rotational-crunch",
+      ["Spine rotation", "Spine flexion"],
+      "transverse",
+      "pull",
+      "Kneeling",
+    ],
+    [
+      "band-standing-rotational-crunch",
+      ["Spine rotation", "Spine flexion"],
+      "transverse",
+      "pull",
+      "Standing",
+    ],
+    ["cable-kayak-row", [...ROW, "Spine rotation"], "sagittal", "pull", "Standing"],
+    [
+      "cable-stability-ball-chest-press",
+      ["Shoulder horizontal adduction", "Elbow extension"],
+      "transverse",
+      "push",
+      "Lying",
+    ],
+    [
+      "cable-stability-ball-incline-fly",
+      ["Shoulder horizontal adduction"],
+      "transverse",
+      "push",
+      "Lying",
+    ],
+    [
+      "dumbbell-stability-ball-chest-press",
+      ["Shoulder horizontal adduction", "Elbow extension"],
+      "transverse",
+      "push",
+      "Lying",
+    ],
+    [
+      "dumbbell-stability-ball-fly",
+      ["Shoulder horizontal adduction"],
+      "transverse",
+      "push",
+      "Lying",
+    ],
+    [
+      "dumbbell-stability-ball-single-arm-chest-press",
+      ["Shoulder horizontal adduction", "Elbow extension"],
+      "transverse",
+      "push",
+      "Lying",
+    ],
+    ["ghd-sit-up", ["Spine flexion", "Hip flexion"], "sagittal", "pull", "Seated"],
+    ["wall-seated-side-crunch", ["Spine side bending"], "frontal", "pull", "Seated"],
+    ["dumbbell-single-arm-row", ROW, "sagittal", "pull", "Standing"],
+    ["kettlebell-single-arm-row", ROW, "sagittal", "pull", "Standing"],
+    ["stability-ball-pike", ["Hip flexion"], "sagittal", "pull", null],
+    ["suspension-pike", ["Hip flexion"], "sagittal", "pull", null],
+    ["band-hip-flexor-march", ["Hip flexion"], "sagittal", "pull", "Standing"],
+    ["hanging-windshield-wiper", ["Spine rotation"], "transverse", "pull", "Hanging"],
+    ["lying-windshield-wiper", ["Spine rotation"], "transverse", "pull", "Lying"],
+    ["single-leg-step-down", ["Knee extension", "Hip extension"], "sagittal", "push", "Standing"],
+    ["sit-to-stand", ["Knee extension", "Hip extension"], "sagittal", "push", "Seated"],
+    ["alternating-heel-touch", ["Spine side bending"], "frontal", "pull", "Lying"],
+    ["side-plank-dip", ["Spine side bending"], "frontal", "pull", HANDS],
+    ["band-terminal-knee-extension", ["Knee extension"], "sagittal", "push", "Standing"],
+  ])("reads %s", (id, joints, plane, force, position) => {
+    expect(biomech(id)).toMatchObject({ joints, plane, force, position });
+  });
+
+  it.each([
+    "ab-wheel-rollout",
+    "ab-wheel-standing-rollout",
+    "band-assisted-ab-wheel-rollout",
+    "band-overhead-pallof-press",
+    "band-pallof-press",
+    "barbell-rollout",
+    "barbell-standing-rollout",
+    "bird-dog",
+    "cable-pallof-press",
+    "dead-bug",
+    "dragon-flag",
+    "dumbbell-side-plank-rear-delt-fly",
+    "foam-roller-body-saw",
+    "front-lever-raise",
+    "hollow-body-rock",
+    "plank-shoulder-tap",
+    "plank-up-down",
+    "reverse-plank-with-leg-lift",
+    "ring-fallout",
+    "side-plank-hip-abduction",
+    "side-plank-hip-adduction",
+    "stability-ball-stir-the-pot",
+    "suspension-fallout",
+    "flutter-kick",
+    "prone-flutter-kick",
+    "scissor-kick",
+  ])("does not call %s a hold", (id) => {
+    expect(byId(id)).toBeDefined();
+    expect(biomech(id)).toMatchObject(NOTHING);
+  });
+
+  it.each(["plank", "weighted-plank", "wall-sit", "dead-hang"])("calls %s a hold", (id) => {
+    expect(biomech(id)).toMatchObject({ joints: [], plane: null, force: "static" });
   });
 });
 

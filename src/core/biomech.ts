@@ -81,7 +81,7 @@ const RULES: Rule[] = [
   },
   {
     for: "leg extension",
-    name: /leg extension|reverse nordic|sissy/,
+    name: /leg extension|terminal knee extension|reverse nordic|sissy/,
     does: [["Knee extension"], "sagittal", "push"],
   },
 
@@ -143,8 +143,18 @@ const RULES: Rule[] = [
   },
   { for: "shrug", name: /shrug/, does: [["Shoulder blades up"], "frontal", "pull"] },
   {
+    for: "rear delt raise with a barbell, where the hands can't open",
+    name: /barbell rear delt raise/,
+    does: [["Shoulder extension"], "sagittal", "pull"],
+  },
+  {
+    for: "Y-fly, which pulls the arms up overhead",
+    name: /\by fly/,
+    does: [["Shoulder abduction"], "frontal", "pull"],
+  },
+  {
     for: "reverse fly",
-    name: /reverse fly|reverse pec deck|\by fly|pull apart|rear delt (fly|raise)/,
+    name: /reverse fly|reverse pec deck|pull apart|rear delt (fly|raise)/,
     does: [["Shoulder horizontal abduction"], "transverse", "pull"],
   },
   {
@@ -160,6 +170,11 @@ const RULES: Rule[] = [
     for: "chest fly",
     name: /\bfly\b|pec deck|crossover(?!.*pulldown)/,
     does: [["Shoulder horizontal adduction"], "transverse", "push"],
+  },
+  {
+    for: "raise to the side, then forward",
+    name: /lateral to front raise/,
+    does: [["Shoulder abduction", "Shoulder horizontal adduction"], "frontal", "push"],
   },
   {
     for: "lateral raise",
@@ -200,6 +215,15 @@ const RULES: Rule[] = [
     ],
   },
   {
+    for: "kayak row, which turns the chest",
+    name: /kayak row/,
+    does: [
+      ["Shoulder extension", "Elbow flexion", "Shoulder blades together", "Spine rotation"],
+      "sagittal",
+      "pull",
+    ],
+  },
+  {
     for: "row",
     name: /\brow\b/,
     does: [["Shoulder extension", "Elbow flexion", "Shoulder blades together"], "sagittal", "pull"],
@@ -211,7 +235,12 @@ const RULES: Rule[] = [
     name: /glute.*kickback|donkey.*kickback/,
     does: [["Hip extension"], "sagittal", "push"],
   },
-  { for: "side plank dip and scapular dip", name: /(plank|scapular|hip).*\bdip\b/, does: null },
+  {
+    for: "side bend from the floor",
+    name: /side plank dip|heel touch/,
+    does: [["Spine side bending"], "frontal", "pull"],
+  },
+  { for: "scapular dip", name: /(scapular|hip).*\bdip\b/, does: null },
   {
     for: "dip",
     name: /\bdip\b/,
@@ -229,8 +258,8 @@ const RULES: Rule[] = [
   },
   { for: "scapular push-up", name: /scapular push up/, does: null },
   {
-    for: "narrow bench press or push-up",
-    name: /(close grip|diamond).*(bench press|push up)/,
+    for: "bench press or push-up with the elbows close to the body",
+    name: /(close grip|reverse grip|neutral grip|diamond).*(bench press|push up)|planche push up/,
     does: [["Shoulder flexion", "Elbow extension"], "sagittal", "push"],
   },
   {
@@ -241,6 +270,11 @@ const RULES: Rule[] = [
   {
     for: "landmine press, which goes up and forward",
     name: /landmine press/,
+    does: [["Shoulder flexion", "Elbow extension"], "sagittal", "push"],
+  },
+  {
+    for: "close-grip overhead press, with the elbows in front",
+    name: /close grip.*(overhead|shoulder) press/,
     does: [["Shoulder flexion", "Elbow extension"], "sagittal", "push"],
   },
   {
@@ -286,8 +320,8 @@ const RULES: Rule[] = [
     does: [["Knee extension", "Hip extension", "Hip adduction"], "frontal", "push"],
   },
   {
-    for: "squat, leg press, lunge and step-up",
-    name: /squat|leg press|lunge|step up/,
+    for: "squat, leg press, lunge, step-up and step-down",
+    name: /squat|leg press|lunge|step (up|down)|sit to stand/,
     does: [["Knee extension", "Hip extension"], "sagittal", "push"],
   },
 
@@ -295,8 +329,18 @@ const RULES: Rule[] = [
   { for: "curls that are not of the elbow", name: /jefferson curl|curl up/, does: null },
   { for: "biceps curl", name: /curl/, does: [["Elbow flexion"], "sagittal", "pull"] },
   {
+    for: "sit-up or crunch with a turn",
+    name: /(twisting|rotational) (sit up|crunch)/,
+    does: [["Spine rotation", "Spine flexion"], "transverse", "pull"],
+  },
+  {
+    for: "leg raise with a turn",
+    name: /twisting leg raise/,
+    does: [["Spine rotation", "Hip flexion"], "transverse", "pull"],
+  },
+  {
     for: "trunk rotation",
-    name: /twist|wood ?chop|bicycle|rotation/,
+    name: /twist|wood ?chop|bicycle|rotation|windshield wiper/,
     does: [["Spine rotation"], "transverse", "pull"],
   },
   {
@@ -310,8 +354,18 @@ const RULES: Rule[] = [
     does: [["Hip flexion", "Spine flexion"], "sagittal", "pull"],
   },
   {
+    for: "leg raise to one side",
+    name: /side leg raise/,
+    does: [["Hip flexion", "Spine side bending"], "sagittal", "pull"],
+  },
+  {
     for: "leg raise",
-    name: /leg raise|knee raise|knee tuck|flutter|leg lift/,
+    name: /leg raise|knee raise|knee tuck|leg lift/,
+    does: [["Hip flexion"], "sagittal", "pull"],
+  },
+  {
+    for: "pike and hip-flexor march",
+    name: /(ball|suspension) pike$|hip flexor march/,
     does: [["Hip flexion"], "sagittal", "pull"],
   },
   { for: "sit-up", name: /sit up/, does: [["Spine flexion", "Hip flexion"], "sagittal", "pull"] },
@@ -324,6 +378,10 @@ const RULES: Rule[] = [
  */
 const POSITION_BY_NAME: [Position | null, RegExp][] = [
   [null, /handstand|human flag|frog stand|weighted (chest|triceps|straight bar) dip/],
+  // Lie back on the ball, or sit on it first and walk forward
+  ["Lying", /stability ball.*(press|fly)/],
+  // The hips are on the pad and the trunk is free
+  ["Seated", /ghd sit up/],
   ["Standing", /\bstanding\b|\bhang (power )?(clean|snatch)|hang high pull|wall push up|tire slam/],
   ["Hanging", /hang|pull up|chin up/],
   ["Kneeling", /kneel/],
@@ -340,7 +398,7 @@ const POSITION_BY_STEPS: [Position, RegExp][] = [
   ["Seated", /\bsit\b|seated/],
   ["Lying", /\blie\b|\blying\b/],
   ["Hands and feet on the floor", /plank position|all fours|hands and knees/],
-  ["Standing", /\bstand/],
+  ["Standing", /\bstand|staggered stance/],
 ];
 
 /** By catalog id. An exercise that is not here has no level. */
@@ -439,15 +497,20 @@ function positionOf(exercise: CatalogExercise): Position | null {
   return found?.[0] ?? null;
 }
 
-/** Counted only in time, or trained by keeping the trunk still. */
-const isHold = ({ metrics, pattern }: CatalogExercise): boolean =>
-  (metrics.length === 1 && metrics[0] === "duration") || (pattern?.startsWith("anti-") ?? false);
+/** Counted in time, but the legs keep moving. */
+const KICKS = /(flutter|scissor) kick/;
+
+/** Held still, so it is counted in time. */
+const isHold = ({ metrics }: CatalogExercise): boolean => metrics.includes("duration");
 
 function movementOf(exercise: CatalogExercise): Pick<Biomech, "joints" | "plane" | "force"> {
   const nothing = { joints: [], plane: null, force: null };
   if (exercise.category !== "strength") return nothing;
-  if (isHold(exercise)) return { ...nothing, force: "static" };
   const name = plain(exercise.name);
+  if (KICKS.test(name)) return nothing;
+  if (isHold(exercise)) return { ...nothing, force: "static" };
+  // The trunk holds still while the limbs move, so no one force describes it
+  if (exercise.pattern?.startsWith("anti-")) return nothing;
   const does = RULES.find((rule) => rule.name.test(name))?.does;
   if (!does) return nothing;
   const [joints, plane, force] = does;
