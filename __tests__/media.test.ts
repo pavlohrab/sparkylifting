@@ -57,7 +57,7 @@ it("release.sh stops without the exercise media", () => {
     // No signing key either, so the script cannot get as far as a build.
     const run = spawnSync("bash", [script], {
       encoding: "utf8",
-      env: { ...process.env, HOME: root },
+      env: { ...process.env, HOME: root, ANDROID_HOME: root },
     });
     expect(run.status).toBe(1);
     expect(run.stderr.trim()).toBe(MISSING);

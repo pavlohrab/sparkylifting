@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "fs";
 import { tmpdir } from "os";
@@ -36,8 +37,8 @@ function fakeProgram(name: string, then: string) {
 }
 
 beforeAll(() => {
-  for (const folder of [signing, join(dir, "bin"), join(dir, "scripts"), join(dir, "android")]) {
-    mkdirSync(folder, { recursive: true });
+  for (const folder of ["home/.config/sparkylifting", "bin", "scripts", "android", "sdk"]) {
+    mkdirSync(join(dir, folder), { recursive: true });
   }
   addMedia();
   const keytool = execFileSync("sh", ["-c", "command -v keytool"], { encoding: "utf8" }).trim();
@@ -76,7 +77,14 @@ function release(allowedCertificate: string, more: Record<string, string> = {}) 
   const PATH = `${join(dir, "bin")}:${process.env.PATH}`;
   const result = spawnSync("bash", [join(dir, "scripts/release.sh")], {
     encoding: "utf8",
-    env: { ...process.env, HOME: join(dir, "home"), PATH, JAVA_HOME: "", ...more },
+    env: {
+      ...process.env,
+      HOME: join(dir, "home"),
+      PATH,
+      JAVA_HOME: "",
+      ANDROID_HOME: join(dir, "sdk"),
+      ...more,
+    },
   });
   const built = existsSync(join(dir, "pnpm.args"));
   return { status: result.status, output: result.stdout + result.stderr, built };
@@ -133,4 +141,71 @@ test("after the build release.sh runs the check of the APK, and fails with it", 
   expect(result.status).toBe(7);
   expect(result.output).toContain("android/app/build/outputs/apk/release/app-release.apk");
   expect(result.output).not.toContain("APK: ");
+});
+
+/** A folder for PATH that has only these programs. */
+function only(...programs: string[]) {
+  const folder = mkdtempSync(join(dir, "path-"));
+  for (const program of programs) {
+    const found = execFileSync("sh", ["-c", `command -v ${program}`], { encoding: "utf8" });
+    symlinkSync(found.trim(), join(folder, program));
+  }
+  return folder;
+}
+
+test.each([
+  ["Java", ["dirname", "node"], {}, "Missing Java. Install JDK 17 or set JAVA_HOME."],
+  [
+    "Java in JAVA_HOME",
+    ["dirname", "node"],
+    { JAVA_HOME: "/no/such/jdk" },
+    "Missing Java in /no/such/jdk. Install JDK 17 or set JAVA_HOME.",
+  ],
+  ["Node.js", ["dirname", "keytool"], {}, "Missing Node.js. Install Node.js 24."],
+  [
+    "the Android SDK",
+    ["dirname", "keytool", "node"],
+    { ANDROID_HOME: "/no/such/sdk" },
+    "Missing the Android SDK in /no/such/sdk. Install it or set ANDROID_HOME.",
+  ],
+])("without %s release.sh names it before anything else", (_, programs, more, message) => {
+  // No media and no key either.
+  rmSync(join(dir, "assets/a"), { recursive: true });
+  const bash = execFileSync("sh", ["-c", "command -v bash"], { encoding: "utf8" }).trim();
+  const result = spawnSync(bash, [join(dir, "scripts/release.sh")], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      HOME: join(dir, "nobody"),
+      PATH: only(...programs),
+      JAVA_HOME: "",
+      ANDROID_HOME: join(dir, "sdk"),
+      ...more,
+    },
+  });
+  addMedia();
+  expect(result.status).toBe(1);
+  expect(result.stderr.trim()).toBe(message);
+});
+
+test("without a key release.sh gives the command of the README that makes one", () => {
+  const home = join(dir, "nobody");
+  const result = release(certificate, { HOME: home });
+  expect(result).toMatchObject({ status: 1, built: false });
+  const options = "-alias sparkylifting -keyalg RSA -keysize 2048 -validity 10000";
+  const folder = join(home, ".config/sparkylifting");
+  expect(result.output).toContain(
+    `mkdir -p -m 700 "${folder}" && keytool -genkeypair -keystore "${folder}/release.keystore" ${options}`,
+  );
+  const readme = readFileSync(join(__dirname, "../README.md"), "utf8");
+  expect(readme).toContain("mkdir -p -m 700 ~/.config/sparkylifting\n");
+  expect(readme).toContain(`keytool -genkeypair -keystore release.keystore ${options}`);
+});
+
+test("without the file of the password release.sh says what goes in it", () => {
+  rmSync(join(signing, "release.password"));
+  const result = release(certificate);
+  writeFileSync(join(signing, "release.password"), `${PASSWORD}\n`);
+  expect(result).toMatchObject({ status: 1, built: false });
+  expect(result.output).toContain("release.password. Put only the password of the key in it.");
 });
