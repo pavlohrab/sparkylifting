@@ -36,8 +36,109 @@ test.each([
   ["tricpes", "Cable Triceps Pushdown"],
   ["ohp", "Barbell Overhead Press"],
   ["chest dumbbell", "Dumbbell Bench Press"],
+  ["barbell bench press", "Barbell Bench Press"],
+  ["ez bar curl", "EZ Bar Curl"],
+  ["hanging leg raise", "Hanging Leg Raise"],
+  ["traps", "Barbell Shrug"],
+  ["trapezius", "Barbell Shrug"],
+  ["flies", "Dumbbell Fly"],
+  ["pressups", "Push-Up"],
 ])("%s finds %s first", (q, first) => {
   expect(names(q)[0]).toBe(first);
+});
+
+test("every exercise is first when its full name is typed", () => {
+  const others = CATALOG.filter(({ name }) => names(name)[0] !== name);
+  expect(others.map(({ name }) => name)).toEqual([]);
+});
+
+test.each<[string, Muscle[]]>([
+  ["calf", ["calves"]],
+  ["lats", ["lats"]],
+  ["deltoid", ["front-delts", "side-delts", "rear-delts"]],
+  ["trapezius", ["traps"]],
+  ["stomach", ["abs"]],
+])("%s finds every exercise for that muscle", (q, muscles) => {
+  const found = find({ q });
+  const main = CATALOG.filter(({ primary }) => muscles.some((muscle) => primary.includes(muscle)));
+  expect(main.length).toBeGreaterThan(0);
+  expect(main.filter((exercise) => !found.includes(exercise))).toEqual([]);
+});
+
+test("lats has only exercises for the lats on top", () => {
+  const top = find({ q: "lats" }).slice(0, 10);
+  expect(top).toHaveLength(10);
+  expect(top.filter(({ primary }) => !primary.includes("lats"))).toEqual([]);
+  expect(["Pull-Up", "Lat Pulldown"]).toContain(top[0]?.name);
+});
+
+test("arms starts with an exercise for the biceps or the triceps", () => {
+  const primary = find({ q: "arms" })[0]?.primary ?? [];
+  expect(primary.some((muscle) => muscle === "biceps" || muscle === "triceps")).toBe(true);
+});
+
+test("leg day finds the same as leg", () => {
+  expect(names("leg day").length).toBeGreaterThan(0);
+  expect(names("leg day")).toEqual(names("leg"));
+  expect(names("leg da")).toEqual(names("leg"));
+  expect(names("day")).toEqual([]);
+});
+
+test.each([
+  ["skullcr", "skullcrusher"],
+  ["hammi", "hammies"],
+])("the unfinished %s finds the same as %s", (typed, whole) => {
+  expect(names(typed).length).toBeGreaterThan(0);
+  expect(names(typed)).toEqual(names(whole));
+});
+
+test.each([
+  ["rwo", /\bRow\b/],
+  ["dpi", /\bDip\b/],
+  ["fyl", /\bFly\b/],
+])("%s, with two letters swapped, finds %s", (q, name) => {
+  expect(names(q)[0]).toMatch(name);
+});
+
+// `mj` is `jm` of the JM Press swapped, and two letters are too few to guess
+test.each(["food", "warm", "mj"])("%s is no typing mistake of another word", (q) => {
+  expect(names(q)).toEqual([]);
+});
+
+test.each([
+  ["snatch", "Barbell Snatch"],
+  ["power clean", "Barbell Power Clean"],
+  ["pullover", "Barbell Pullover"],
+])("%s finds the plain %s before its variants", (q, first) => {
+  expect(names(q)[0]).toBe(first);
+});
+
+test.each([
+  ["dead", "Barbell Deadlift"],
+  ["shou", "Dumbbell Shoulder Press"],
+])("the unfinished word %s finds %s in the names first", (q, first) => {
+  expect(names(q)[0]).toBe(first);
+});
+
+test.each([
+  "Barbell Bench Press",
+  "Dumbbell Incline Curl",
+  "EZ Bar Curl",
+  "Hanging Leg Raise",
+  "bench press",
+  "bent over row",
+  "deadlift",
+  "lat pulldown",
+  "leg day",
+  "pressups",
+  "pullups",
+  "skullcrusher",
+  "squat",
+])("once first, the exercise stays first while %s is typed", (q) => {
+  const firsts = Array.from({ length: q.length }, (_, i) => names(q.slice(0, i + 1))[0]);
+  const wanted = firsts[firsts.length - 1];
+  expect(wanted).toBeDefined();
+  expect(firsts.slice(firsts.indexOf(wanted)).filter((first) => first !== wanted)).toEqual([]);
 });
 
 test("words in another order find the same first result", () => {
@@ -121,10 +222,13 @@ test("the joint, plane, force and position filters follow the body rules", () =>
 test("the movement, mechanic and side filters narrow the list", () => {
   const both = find({ patterns: ["squat"], mechanic: "compound", sides: "both" });
   const one = find({ patterns: ["squat"], mechanic: "compound", sides: "one" });
+  const isolation = find({ mechanic: "isolation" });
   expect(both).toContain(byId("barbell-back-squat"));
   expect(one.length).toBeGreaterThan(0);
   expect(one.every((exercise) => exercise.laterality !== "bilateral")).toBe(true);
   expect([...both, ...one].every((exercise) => exercise.pattern === "squat")).toBe(true);
+  expect(isolation).toContain(byId("leg-extension"));
+  expect(isolation.every((exercise) => exercise.mechanic === "isolation")).toBe(true);
 });
 
 /** Names, parts of names, typing mistakes, filters and a word that fits nothing. */
@@ -145,17 +249,25 @@ function mixedQueries(count: number): Partial<Filters>[] {
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1]!;
 
-test("95 of 100 queries finish within 100 ms", () => {
+/** CPU time of this process, so other programs on the computer don't count. */
+function cpuMs(work: () => void): number {
+  const before = process.cpuUsage();
+  work();
+  const { user, system } = process.cpuUsage(before);
+  return (user + system) / 1000;
+}
+
+test("95 of 100 queries take less than 100 ms of CPU time", () => {
   const LIMIT_MS = 100;
   const RUNS = 3;
   let found = 0;
   const times = mixedQueries(200).map((filters) =>
     median(
-      Array.from({ length: RUNS }, () => {
-        const start = performance.now();
-        found += find(filters).length;
-        return performance.now() - start;
-      }),
+      Array.from({ length: RUNS }, () =>
+        cpuMs(() => {
+          found += find(filters).length;
+        }),
+      ),
     ),
   );
   expect(found).toBeGreaterThan(0);
