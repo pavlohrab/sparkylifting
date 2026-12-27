@@ -6,10 +6,10 @@ import BottomSheet, {
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { render, screen } from "@testing-library/react-native";
+import { render, renderHook, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { FadeIn, useSharedValue } from "react-native-reanimated";
 
 const Tabs = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -46,4 +46,13 @@ test("a screen can draw an animated view, a sheet, and a stack with tabs", () =>
   );
   expect(screen.getByText("animated")).toBeTruthy();
   expect(screen.getByText("sheet")).toBeTruthy();
+});
+
+test("a shared value keeps its value at the next render", () => {
+  const { result, rerender } = renderHook(() => useSharedValue(1));
+  const first = result.current;
+  first.value = 2;
+  rerender({});
+  expect(result.current).toBe(first);
+  expect(result.current.value).toBe(2);
 });
