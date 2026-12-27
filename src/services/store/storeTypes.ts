@@ -76,13 +76,35 @@ export type Waiting = {
   link: Link | null;
 };
 
+/**
+ * A row or link that this version of the app can't read. It stays in the file,
+ * and the next version tries again.
+ */
+export type Unreadable = {
+  kind: Kind;
+  id: string;
+  /** 0 for a link, and so is `change`. */
+  shape: number;
+  change: number;
+  /** As it is in the file. For a link its `original`. */
+  text: string;
+  /** Null for a row. */
+  link: {
+    account: string;
+    serverId: string | null;
+    state: Link["state"];
+    sentChange: number;
+    revision: number | null;
+  } | null;
+};
+
 /** Everything a person trains, on this phone. */
 export interface LocalStore {
-  /** Null for a missing or deleted row. Throws when the row can't be read. */
+  /** Null for a missing, deleted or unreadable row. */
   get<T>(kind: Kind, id: string): Promise<T | null>;
   /** Without deleted rows, in the order of the ids. Leaves out unreadable rows. */
   list<T>(kind: Kind): Promise<T[]>;
-  /** Also a tombstone. Throws when the row can't be read. */
+  /** Also a tombstone. Null for a missing or unreadable row. */
   row(kind: Kind, id: string): Promise<Row | null>;
   /** All kinds, with tombstones. Leaves out unreadable rows. */
   rows(): Promise<Row[]>;
@@ -96,7 +118,10 @@ export interface LocalStore {
   write(changes: Change[], links?: LinkChange[]): Promise<boolean>;
   /** Null when there is none. Throws when the link can't be read. */
   link(account: string, kind: Kind, id: string): Promise<Link | null>;
-  /** Of all accounts, also without a row. Leaves out unreadable links. */
+  /**
+   * Of all accounts, also without a row. Leaves out unreadable links, so a
+   * missing entry doesn't mean that there is no link.
+   */
   links(): Promise<LinkChange[]>;
   /**
    * The row that the server knows as `serverId`, or the first by id when there
@@ -109,8 +134,10 @@ export interface LocalStore {
   ): Promise<{ id: string; link: Link } | null>;
   /**
    * The rows that still have to be sent to this account, in the order of the
-   * ids. Leaves out a row whose link can't be read, because without its link it
-   * would be created twice.
+   * ids. Leaves out an unreadable row, and a row whose link can't be read, because
+   * without its link it would be created twice.
    */
   waiting(account: string, kind: Kind): Promise<Waiting[]>;
+  /** The rows and links that the other methods leave out. */
+  unreadable(): Promise<Unreadable[]>;
 }
