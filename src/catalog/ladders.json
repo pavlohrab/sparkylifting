@@ -1,0 +1,22 @@
+[
+  [
+    "wall-push-up",
+    "incline-push-up",
+    "kneeling-push-up",
+    "push-up",
+    "decline-push-up",
+    "archer-push-up",
+    "single-arm-push-up"
+  ],
+  [
+    "assisted-pull-up",
+    "band-assisted-pull-up",
+    "negative-pull-up",
+    "pull-up",
+    "weighted-pull-up",
+    "archer-pull-up"
+  ],
+  ["bench-dip", "assisted-triceps-dip", "triceps-dip", "weighted-triceps-dip"],
+  ["bodyweight-squat", "dumbbell-goblet-squat", "barbell-back-squat"],
+  ["glute-bridge", "bodyweight-hip-thrust", "barbell-hip-thrust"]
+]
