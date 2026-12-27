@@ -83,3 +83,20 @@ test("every library is one that we chose", () => {
     "zustand",
   ]);
 });
+
+// Expo links the native code of these too.
+test("every development library is one that we chose", () => {
+  expect(Object.keys(pkg.devDependencies ?? {})).toEqual([
+    "@react-native/jest-preset",
+    "@testing-library/react-native",
+    "@types/jest",
+    "@types/node",
+    "@types/react",
+    "eslint",
+    "eslint-config-expo",
+    "jest",
+    "jest-expo",
+    "react-test-renderer",
+    "typescript",
+  ]);
+});
