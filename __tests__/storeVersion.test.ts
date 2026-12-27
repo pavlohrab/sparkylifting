@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { addLog } from "../src/log";
 import type { Db } from "../src/services/store/db";
 import { openStore, StoreTooNewError } from "../src/services/store/openStore";
@@ -6,7 +9,7 @@ import type { Steps } from "../src/services/store/steps";
 import type { LinkChange, Row } from "../src/services/store/storeTypes";
 import shapeCounts from "./fixtures/shape-counts.json";
 import v1 from "./fixtures/store-v1.json";
-import { createRawTestDb } from "./helpers/testDb";
+import { createFileTestDb, createRawTestDb } from "./helpers/testDb";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 
@@ -126,14 +129,16 @@ describe("the version of the file", () => {
 
   it("runs every function that a new or an old row still needs", async () => {
     await fillV1();
-    await openStore(db, V2);
+    const second = await openStore(db, V2);
+    const value = { day: "2026-01-09", sets: [], note: "Easy" };
+    await second.write([{ kind: "workout", id: "workout-c", value }]);
     const add = (key: string) => (value: unknown) => ({ ...(value as object), [key]: true });
     const store = await openStore(db, {
       sql: [...V2.sql, [], []],
       shapes: { workout: [addNote, add("three"), add("four")], routine: [add("two")] },
     });
     expect(await store.row("workout", "workout-c")).toMatchObject({
-      value: { day: "2026-01-09", sets: [], note: "", three: true, four: true },
+      value: { ...value, three: true, four: true },
       shape: 4,
     });
     expect(await store.row("routine", "routine-b")).toMatchObject({
@@ -222,6 +227,32 @@ describe("the version of the file", () => {
     expect(await store.rows()).toEqual([old.rows[0]]);
     expect(await store.links()).toEqual([]);
     expect(await dump()).toMatchObject({ version: 1 });
+  });
+});
+
+describe("a real file, with a connection for each transaction", () => {
+  const EXTRA: Steps = { ...V2, sql: [...STEPS.sql, ["ALTER TABLE store_rows ADD extra TEXT"]] };
+  let folder: string;
+  let other: typeof db;
+
+  beforeEach(async () => {
+    db.close();
+    folder = mkdtempSync(join(tmpdir(), "store-"));
+    db = await createFileTestDb(join(folder, "store.db"));
+    other = await createFileTestDb(join(folder, "store.db"));
+    await fillV1();
+  });
+  afterEach(() => {
+    other.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  it("gets its version in the transaction of the steps", async () => {
+    const outside = jest.spyOn(db, "exec");
+    const store = await openStore(db, EXTRA);
+    expect(outside).not.toHaveBeenCalled();
+    expect(await store.list("workout")).toHaveLength(3);
+    expect(await dump(other)).toMatchObject({ version: 2 });
   });
 });
 

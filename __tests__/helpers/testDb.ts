@@ -1,5 +1,6 @@
 // From SparkyFitness v1.14.1 (cb7c3f260), SparkyFitnessMobile/__tests__/helpers/offlineTestDb.ts
-// Copyright and license: see LICENSE. Changes: the imports, Db, no createTestDb.
+// Copyright and license: see LICENSE. Changes: the imports, Db, the path, no createTestDb,
+// createFileTestDb.
 import type { Db, SqlParam } from "../../src/services/store/db";
 
 interface NodeStatement {
@@ -20,9 +21,9 @@ const { DatabaseSync } = require("node:sqlite") as {
   DatabaseSync: new (path: string) => NodeDatabase;
 };
 
-/** An empty in-memory database behind the app's `Db` interface. */
-export function createRawTestDb(): Db & { close(): void } {
-  const database = new DatabaseSync(":memory:");
+/** A database behind the app's `Db` interface, empty and in memory without a `path`. */
+export function createRawTestDb(path = ":memory:"): Db & { close(): void } {
+  const database = new DatabaseSync(path);
   let depth = 0;
   const db: Db & { close(): void } = {
     exec: async (sql) => {
@@ -53,4 +54,24 @@ export function createRawTestDb(): Db & { close(): void } {
     close: () => database.close(),
   };
   return db;
+}
+
+/**
+ * A real file in WAL mode. Each transaction opens and closes a connection of its
+ * own, as `withExclusiveTransactionAsync` of expo-sqlite does.
+ */
+export async function createFileTestDb(path: string): Promise<Db & { close(): void }> {
+  const db = createRawTestDb(path);
+  await db.exec("PRAGMA journal_mode = WAL");
+  return {
+    ...db,
+    transaction: async (task) => {
+      const own = createRawTestDb(path);
+      try {
+        return await own.transaction(task);
+      } finally {
+        own.close();
+      }
+    },
+  };
 }
