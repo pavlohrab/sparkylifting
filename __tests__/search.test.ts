@@ -193,6 +193,9 @@ test.each<[EquipmentGroup, string]>([
   ["machine", "leg-press"],
   ["bodyweight", "push-up"],
   ["station", "pull-up"],
+  ["bodyweight", "decline-crunch"],
+  ["station", "decline-crunch"],
+  ["bodyweight", "bench-dip"],
 ])("the equipment %s has %s", (group, id) => {
   expect(find({ equipment: [group] })).toContain(byId(id));
 });

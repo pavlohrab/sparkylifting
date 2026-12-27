@@ -215,9 +215,11 @@ const EQUIPMENT_OF: Record<Exclude<EquipmentGroup, "bodyweight" | "station">, st
   band: ["resistance-band"],
 };
 
+const BENCHES = ["bench", "adjustable-bench"];
+
 /** Things that you use as they are, without choosing a load. */
 const STATION = [
-  "bench",
+  ...BENCHES,
   "pull-up-bar",
   "dip-station",
   "box",
@@ -231,7 +233,7 @@ const STATION = [
 function needs({ equipment }: CatalogExercise, group: EquipmentGroup): boolean {
   switch (group) {
     case "bodyweight":
-      return equipment.length === 0;
+      return equipment.every((item) => BENCHES.includes(item));
     case "station":
       return equipment.length > 0 && equipment.every((item) => STATION.includes(item));
     default:
