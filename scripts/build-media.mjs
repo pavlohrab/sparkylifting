@@ -2,7 +2,7 @@
  * Makes the animation and the still of every exercise in `catalog.json` from the GIFs of the
  * Open Exercises Dataset, and writes `mediaFiles.ts` with one `require` for each file.
  */
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   readdirSync,
@@ -88,6 +88,12 @@ const still = (gif) => async (output) => {
   }
   throw new Error("no frame for the still");
 };
+
+// Asked before the download, which takes long.
+if (spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).error) {
+  console.error("Missing ffmpeg. Install it and run node scripts/build-media.mjs again.");
+  process.exit(1);
+}
 
 getDataset(REPOSITORY, COMMIT, [...CATALOG_FILES, "/media/*.gif"]);
 
