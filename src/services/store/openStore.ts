@@ -150,6 +150,20 @@ function tryRead<T>(read: () => T): T | null {
   }
 }
 
+/** Refuses what JSON would drop or change. A loop throws too, as a RangeError. */
+function isPlain(value: unknown): boolean {
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object") return typeof value === "string" || typeof value === "boolean";
+  if (value === null) return true;
+  // A copy, because `every` skips the holes.
+  if (Array.isArray(value)) return [...(value as unknown[])].every(isPlain);
+  return (
+    Object.getPrototypeOf(value) === Object.prototype &&
+    Reflect.ownKeys(value).every((key) => typeof key === "string") &&
+    Object.values(value).every(isPlain)
+  );
+}
+
 /** One row that can't get its new shape keeps its text, and the others go on. */
 async function reshape(tx: Db, kind: Kind, functions: ((old: unknown) => unknown)[]) {
   const shape = 1 + functions.length;
@@ -159,14 +173,15 @@ async function reshape(tx: Db, kind: Kind, functions: ((old: unknown) => unknown
     [kind, shape],
   );
   for (const row of old) {
-    let text: string | null;
+    let text: string;
     try {
-      const value = functions
-        .slice(row.shape - 1)
-        .reduce((before, change) => change(before), JSON.parse(row.value) as unknown);
-      // `toText` lets null through, as a delete.
-      if (value === null) throw noJson(row.id);
-      text = toText({ kind, id: row.id, value }).value;
+      let value: unknown = JSON.parse(row.value);
+      for (const change of functions.slice(row.shape - 1)) {
+        value = change(value);
+        // Null would look like a delete.
+        if (value === null || !isPlain(value)) throw noJson(row.id);
+      }
+      text = JSON.stringify(value);
     } catch {
       // Without the message, which can quote the value.
       addLog(`[Lifting] Could not bring ${kind} ${row.id} to shape ${shape}`, "ERROR");

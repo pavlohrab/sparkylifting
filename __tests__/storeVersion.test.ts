@@ -358,6 +358,44 @@ describe("a row that can not get its new shape", () => {
     expect(await textOf("workout-a")).toBe(text);
   });
 
+  it.each([
+    ["a Promise", Promise.resolve({ day: "2026-01-05" })],
+    ["a RegExp", /a/],
+    ["a WeakMap", new WeakMap()],
+    ["a Date", new Date(0)],
+    ["a class", new (class Workout {})()],
+    ["a function", () => 1],
+    ["NaN", NaN],
+    ["a hole", Array(1)],
+  ])("also when a function gives %s, alone or deep inside", async (_name, value) => {
+    await fillV1();
+    const { rows } = await dump();
+    const inside = { sets: [{ kg: 40, extra: value }] };
+    // In the first function too, because the second may copy it into a plain object.
+    for (const functions of [[() => value], [() => inside], [() => value, addNote]]) {
+      const workout = functions as NonNullable<Steps["shapes"]["workout"]>;
+      await setVersion(1);
+      const store = await openStore(db, { ...V2, shapes: { workout } });
+      expect(await store.unreadable()).toHaveLength(3);
+      expect((await dump()).rows.filter((row) => (row as Row).value)).toEqual(
+        rows.filter((row) => (row as Row).value),
+      );
+    }
+  });
+
+  it("keeps every plain value that a function gives", async () => {
+    await fillV1();
+    const value = { a: null, b: [1, "x", false, [], {}], c: { d: -0.5 } };
+    const store = await openStore(db, { ...V2, shapes: { workout: [() => value] } });
+    expect(await store.list("workout")).toEqual([value, value, value]);
+  });
+
+  it("can not come from an async function, by its type", () => {
+    // @ts-expect-error A Promise isn't a value of a row.
+    const shapes: Steps["shapes"] = { workout: [async (value) => addNote(value)] };
+    expect(shapes.workout).toHaveLength(1);
+  });
+
   it("also when its text is not JSON", async () => {
     await fillV1();
     await db.run("UPDATE store_rows SET value = '{\"day\":' WHERE id = 'workout-a'");

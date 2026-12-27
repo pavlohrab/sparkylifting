@@ -1,5 +1,8 @@
 import type { Kind } from "./storeTypes";
 
+/** Any value but a Promise, because the transaction doesn't wait for one. */
+type Shaped = (object & { then?: never }) | string | number | boolean | null | undefined;
+
 export type Steps = {
   /** `sql[0]` makes version 1, `sql[1]` makes version 2 from it. */
   sql: string[][];
@@ -7,7 +10,7 @@ export type Steps = {
    * The first function of a kind makes shape 2 from shape 1. A new function
    * needs a new version in `sql`, which may be `[]`, or it never runs.
    */
-  shapes: Partial<Record<Kind, ((old: unknown) => unknown)[]>>;
+  shapes: Partial<Record<Kind, ((old: unknown) => Shaped)[]>>;
 };
 
 /** Never edit a step that has been released. Add one. */
