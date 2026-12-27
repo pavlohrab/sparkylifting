@@ -5,7 +5,7 @@
   "license": "SEE LICENSE IN LICENSE",
   "packageManager": "pnpm@10.33.4",
   "engines": {
-    "node": ">=22"
+    "node": "^22.13 || ^24.3 || >=26"
   },
   "main": "index.js",
   "scripts": {
@@ -13,7 +13,9 @@
     "android": "expo run:android",
     "test": "jest",
     "typecheck": "tsc",
-    "lint": "eslint --max-warnings 0 *.js *.ts src plugins __tests__",
+    "lint": "eslint --max-warnings 0 --no-error-on-unmatched-pattern *.js *.ts src plugins scripts __tests__",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "release": "scripts/release.sh"
   },
   "dependencies": {
@@ -54,11 +56,13 @@
     "eslint-config-expo": "~58.0.4",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.15",
+    "prettier": "^3.10.3",
     "react-test-renderer": "19.3.0",
     "typescript": "^6.0.3"
   },
   "expo": {
     "install": {
+      "//": "The versions of SparkyFitness v1.14.1, newer than the ones that expo install picks.",
       "exclude": [
         "react-native-gesture-handler",
         "react-native-svg"
@@ -71,7 +75,10 @@
       "<rootDir>/src",
       "<rootDir>/__tests__"
     ],
-    "testPathIgnorePatterns": ["/node_modules/", "/__tests__/helpers/"],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/__tests__/helpers/"
+    ],
     "setupFilesAfterEnv": [
       "./jest.setup.js"
     ]

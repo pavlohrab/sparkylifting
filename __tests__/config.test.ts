@@ -96,6 +96,7 @@ test("every development library is one that we chose", () => {
     "eslint-config-expo",
     "jest",
     "jest-expo",
+    "prettier", // one layout for all files, which format:check holds
     "react-test-renderer",
     "typescript",
   ]);

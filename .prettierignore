@@ -1,0 +1,3 @@
+pnpm-lock.yaml
+# Copies from SparkyFitness change only in their imports.
+src/sparkyfitness/
