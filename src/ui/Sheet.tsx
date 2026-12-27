@@ -1,33 +1,38 @@
 import {
-  BottomSheetBackdrop,
-  type BottomSheetBackdropProps,
-  type BottomSheetBackgroundProps,
-  BottomSheetModal,
-  BottomSheetScrollView,
-  useBottomSheet,
-} from "@gorhom/bottom-sheet";
-import {
   type ComponentRef,
   createContext,
+  type Dispatch,
   type ReactNode,
-  useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
 import {
   AccessibilityInfo,
   BackHandler,
+  Keyboard,
+  type LayoutChangeEvent,
+  Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import { useAnimatedReaction, useReducedMotion } from "react-native-reanimated";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { scheduleOnRN } from "react-native-worklets";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { FONT, SHEET_SPRING, SIZE, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
@@ -40,245 +45,276 @@ type SheetProps = {
   children: ReactNode;
   footer?: ReactNode;
 };
+/** One opening of a sheet. It is gone when it isn't in the list. */
+type Opening = { id: number; state: "open" | "leaving"; sheet: SheetProps };
+type Change =
+  { to: "open"; id: number; sheet: SheetProps } | { to: "leaving" | "gone"; id: number };
 
-const Behind = createContext<((by: 1 | -1) => void) | null>(null);
-
-/** Around the screens, inside BottomSheetModalProvider. A screen reader skips them behind a sheet. */
-export function BehindSheet({ children }: { children: ReactNode }) {
-  const [sheets, setSheets] = useState(0);
-  const count = useCallback((by: 1 | -1) => setSheets((n) => n + by), []);
-  return (
-    <Behind.Provider value={count}>
-      <View
-        style={styles.behind}
-        importantForAccessibility={sheets > 0 ? "no-hide-descendants" : "auto"}
-      >
-        {children}
-      </View>
-    </Behind.Provider>
-  );
-}
-
-/** It stays until the library says that it is gone, and shows what it had while it was open. */
-export function Sheet(p: SheetProps) {
-  const [round, setRound] = useState(0);
-  const [wasOpen, setWasOpen] = useState(false);
-  const [last, setLast] = useState(p);
-  if (p.open !== wasOpen) {
-    setWasOpen(p.open);
-    if (p.open && round === 0) setRound(1);
+/** The only ways are from gone to open, to leaving, to gone. A new opening has a new id. */
+function change(list: Opening[], { id, ...next }: Change): Opening[] {
+  const old = list.find((one) => one.id === id);
+  const put = (one: Opening) => list.map((other) => (other === old ? one : other));
+  switch (next.to) {
+    case "open":
+      if (!old) return [...list, { id, state: "open", sheet: next.sheet }];
+      return old.state === "open" ? put({ ...old, sheet: next.sheet }) : list;
+    case "leaving":
+      return old?.state === "open" ? put({ ...old, state: "leaving" }) : list;
+    case "gone":
+      return old?.state === "leaving" ? list.filter((other) => other !== old) : list;
   }
-  if (p.open && last !== p) setLast(p);
-  if (round === 0) return null;
-  return (
-    <OpenSheet
-      key={round}
-      {...(p.open ? p : last)}
-      open={p.open}
-      onClose={p.onClose}
-      onGone={(again) => setRound(again ? round + 1 : 0)}
-    />
-  );
 }
 
-/** One opening. Opened again while it leaves, the next one starts when this one is gone. */
-function OpenSheet({
-  title,
-  open,
-  onClose,
-  onGone,
-  children,
-  footer,
-}: SheetProps & { onGone: (again: boolean) => void }) {
-  const { colors } = useTheme();
-  const { bottom } = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
-  const reduced = useReducedMotion();
-  const [top, setTop] = useState(0);
-  const [foot, setFoot] = useState(0);
-  const heading = useRef<ComponentRef<typeof Text>>(null);
-  const attached = useRef<BottomSheetModal>(null);
-  const modal = useRef<BottomSheetModal>(null);
+const Changes = createContext<Dispatch<Change> | null>(null);
+const Covered = createContext(false);
+const SLIDE = { duration: 200 };
+let openings = 0;
 
-  const latest = useRef({ onClose, onGone });
-  const wanted = useRef(true);
-  const told = useRef(false);
-  const seen = useRef(false);
-  const leaving = useRef(false);
-  const focused = useRef(false);
-  useLayoutEffect(() => {
-    latest.current = { onClose, onGone };
-    // The library can still draw it after this is unmounted, and then we have to dismiss it.
-    if (attached.current) modal.current = attached.current;
-  });
-
-  const close = () => {
-    if (told.current || !wanted.current) return;
-    told.current = true;
-    latest.current.onClose();
-  };
-  const leave = useCallback(() => {
-    leaving.current = true;
-    modal.current?.dismiss({ duration: 200 });
-  }, []);
-  // A dismiss before the first move is lost, and one that a finger catches springs back.
-  const onRise = useCallback(
-    (full: boolean) => {
-      seen.current = true;
-      if (leaving.current ? full : !wanted.current) leave();
-      if (!full || focused.current || !wanted.current || !heading.current) return;
-      focused.current = true;
-      AccessibilityInfo.sendAccessibilityEvent(heading.current, "focus");
-    },
-    [leave],
-  );
-  const onDismiss = () => {
-    latest.current.onGone(leaving.current && wanted.current);
-    if (!leaving.current) close();
-  };
-
+/** Around the screens, inside ToastProvider. It draws the sheets above them. */
+export function SheetHost({ children }: { children: ReactNode }) {
+  const [list, dispatch] = useReducer(change, []);
+  const [keyboard, setKeyboard] = useState(0);
   useEffect(() => {
-    wanted.current = open;
-    if (open) told.current = false;
-    else if (seen.current && !leaving.current) leave();
-  }, [open, leave]);
-  useEffect(() => {
-    attached.current?.present();
+    const up = Keyboard.addListener("keyboardDidShow", (e) => setKeyboard(e.endCoordinates.height));
+    const down = Keyboard.addListener("keyboardDidHide", () => setKeyboard(0));
     return () => {
-      wanted.current = false;
+      up.remove();
+      down.remove();
     };
   }, []);
-  useEffect(() => {
-    const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      close();
-      return true;
-    });
-    return () => back.remove();
-  }, []);
-  const behind = useContext(Behind);
-  useEffect(() => {
-    behind?.(1);
-    return () => behind?.(-1);
-  }, [behind]);
-  useToastAbove(open && footer ? foot : 0);
-
-  const touch = open ? "auto" : "none";
+  const last = list.at(-1);
   return (
-    <BottomSheetModal
-      ref={attached}
-      stackBehavior="push"
-      animateOnMount={!reduced}
-      animationConfigs={SHEET_SPRING}
-      maxDynamicContentSize={height * 0.9}
-      keyboardBlurBehavior="restore"
-      onDismiss={onDismiss}
-      handleComponent={null}
-      backdropComponent={Backdrop}
-      backgroundComponent={Background}
-      accessible={false}
-      accessibilityRole={null}
-      accessibilityLabel={null}
-    >
-      <Rise onRise={onRise} />
-      <View
-        style={[styles.top, { backgroundColor: colors.bg }]}
-        onLayout={(e) => setTop(e.nativeEvent.layout.height)}
-      >
-        <Text
-          ref={heading}
-          accessibilityRole="header"
-          style={[styles.title, { color: colors.ink }]}
-        >
-          {title}
-        </Text>
-        <Press label="Close" onPress={close} style={styles.close} scale={0.88}>
-          <Icon name="x" />
-        </Press>
+    <Changes.Provider value={dispatch}>
+      <View style={styles.fill}>
+        <Covered.Provider value={list.length > 0}>{children}</Covered.Provider>
+        {list.map((one) => (
+          <Layer
+            key={one.id}
+            {...one}
+            top={one === last}
+            keyboard={one === last ? keyboard : 0}
+            dispatch={dispatch}
+          />
+        ))}
       </View>
-      {/* The library sizes the sheet by this content, so it also runs under the title and footer. */}
-      <BottomSheetScrollView
-        pointerEvents={touch}
-        keyboardShouldPersistTaps="handled"
-        style={{ marginTop: -top, marginBottom: -foot }}
-        contentContainerStyle={{
-          paddingTop: top,
-          paddingBottom: footer ? foot + 16 : bottom + 16,
-          paddingHorizontal: SIZE.gutter,
-        }}
-      >
-        {children}
-      </BottomSheetScrollView>
-      {footer && (
-        <View
-          testID="foot"
-          pointerEvents={touch}
-          style={[
-            styles.foot,
-            { backgroundColor: colors.bg, borderColor: colors.line, paddingBottom: bottom + 18 },
-          ]}
-          onLayout={(e) => setFoot(e.nativeEvent.layout.height)}
-        >
-          {footer}
-        </View>
-      )}
-    </BottomSheetModal>
+    </Changes.Provider>
   );
 }
 
-/** Says when the sheet leaves the bottom, and when it is fully up. */
-function Rise({ onRise }: { onRise: (full: boolean) => void }) {
-  const { animatedIndex } = useBottomSheet();
-  useAnimatedReaction(
-    () => (animatedIndex.value >= 0 ? 2 : animatedIndex.value > -1 ? 1 : 0),
-    (now, before) => {
-      if (now !== before && now > 0) scheduleOnRN(onRise, now === 2);
-    },
+/** Around the screens, inside SheetHost. A screen reader skips them behind a sheet. */
+export function BehindSheet({ children }: { children: ReactNode }) {
+  const covered = useContext(Covered);
+  return (
+    <View style={styles.fill} importantForAccessibility={covered ? "no-hide-descendants" : "auto"}>
+      {children}
+    </View>
   );
+}
+
+/** Draws nothing here. It hands its content to the host for as long as it is open. */
+export function Sheet(p: SheetProps) {
+  const dispatch = useContext(Changes);
+  if (!dispatch) throw new Error("SheetHost is missing");
+  const id = useRef(0);
+  useLayoutEffect(() => {
+    if (!p.open) return;
+    const now = ++openings;
+    id.current = now;
+    return () => dispatch({ to: "leaving", id: now });
+  }, [dispatch, p.open]);
+  useLayoutEffect(() => {
+    if (p.open) dispatch({ to: "open", id: id.current, sheet: p });
+  }, [dispatch, p]);
   return null;
 }
 
-function Backdrop(p: BottomSheetBackdropProps) {
+function Layer({
+  id,
+  state,
+  sheet,
+  top,
+  keyboard,
+  dispatch,
+}: Opening & { top: boolean; keyboard: number; dispatch: Dispatch<Change> }) {
+  const { title, children, footer } = sheet;
   const { colors } = useTheme();
-  return (
-    <BottomSheetBackdrop
-      {...p}
-      appearsOnIndex={0}
-      disappearsOnIndex={-1}
-      opacity={1}
-      style={[p.style, { backgroundColor: colors.shade }]}
-      accessible={false}
-    />
-  );
-}
+  const insets = useSafeAreaInsets();
+  const screen = useWindowDimensions().height;
+  const reduced = useReducedMotion();
+  const [foot, setFoot] = useState(0);
+  const heading = useRef<ComponentRef<typeof Text>>(null);
+  const risen = useRef(false);
+  const focused = useRef(false);
+  const asked = useRef(false);
+  const live = state === "open" && top;
 
-/** It goes on below the screen, for when the spring lifts the sheet too far. */
-function Background({ style, pointerEvents }: BottomSheetBackgroundProps) {
-  const { colors } = useTheme();
+  const height = useSharedValue(screen);
+  const y = useSharedValue(screen);
+  const lift = useSharedValue(0);
+  const leaving = useSharedValue(false);
+
+  /** Every way of closing. It asks once, until the parent draws it again or a sheet above is gone. */
+  const close = () => {
+    if (!live || asked.current) return;
+    asked.current = true;
+    sheet.onClose();
+  };
+  useEffect(() => {
+    asked.current = false;
+  }, [sheet, live]);
+  const back = useEffectEvent(close);
+  // One listener for each opening, never renewed, so the last one is always the sheet on top.
+  useEffect(() => {
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      back();
+      return true;
+    });
+    return () => listener.remove();
+  }, []);
+
+  const focus = () => {
+    if (focused.current || !heading.current) return;
+    focused.current = true;
+    AccessibilityInfo.sendAccessibilityEvent(heading.current, "focus");
+  };
+  const rise = (velocity: number) => {
+    "worklet";
+    y.set(
+      withSpring(0, { ...SHEET_SPRING, velocity }, (done) => {
+        if (done) scheduleOnRN(focus);
+      }),
+    );
+  };
+  const onLayout = (e: LayoutChangeEvent) => {
+    const now = e.nativeEvent.layout.height;
+    height.set(now);
+    if (risen.current || state !== "open") return;
+    risen.current = true;
+    y.set(reduced ? 0 : now);
+    if (reduced) focus();
+    else scheduleOnUI(rise, 0);
+  };
+
+  const leave = useEffectEvent(() => {
+    if (top) Keyboard.dismiss();
+    const gone = () => dispatch({ to: "gone", id });
+    if (reduced) return gone();
+    scheduleOnUI(() => {
+      "worklet";
+      leaving.set(true);
+      // It also ends here when something stops the animation.
+      y.set(withTiming(height.get() + lift.get(), SLIDE, () => scheduleOnRN(gone)));
+    });
+  });
+  useEffect(() => {
+    if (state === "leaving") leave();
+  }, [state]);
+  useEffect(() => {
+    lift.set(reduced ? keyboard : withTiming(keyboard, SLIDE));
+  }, [keyboard, lift, reduced]);
+  useToastAbove(state === "open" && footer ? foot : 0);
+
+  const swipe = usePanGesture({
+    testID: "swipe",
+    enabled: live,
+    activeOffsetY: 10,
+    onUpdate: (e) => {
+      "worklet";
+      if (!leaving.get()) y.set(Math.max(0, y.get() + e.changeY));
+    },
+    onDeactivate: (e) => {
+      "worklet";
+      if (leaving.get()) return;
+      if (!e.canceled && (e.translationY > height.get() / 3 || e.velocityY > 800))
+        scheduleOnRN(close);
+      // When the parent closes it, leaving takes over from here.
+      rise(e.velocityY);
+    },
+  });
+  const moving = useAnimatedStyle(() => ({
+    transform: [{ translateY: y.get() - lift.get() }],
+  }));
+  const fading = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.max(0, 1 - y.get() / height.get())),
+  }));
+
   return (
     <View
-      pointerEvents={pointerEvents}
-      style={[style, styles.background, { backgroundColor: colors.bg }]}
-    />
+      style={StyleSheet.absoluteFill}
+      pointerEvents={state === "open" ? "auto" : "none"}
+      accessibilityViewIsModal={top}
+      accessibilityElementsHidden={!top}
+      importantForAccessibility={top ? "auto" : "no-hide-descendants"}
+    >
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.shade }, fading]}>
+        <Pressable testID="beside" accessible={false} style={styles.fill} onPress={close} />
+      </Animated.View>
+      <Animated.View
+        testID="sheet"
+        pointerEvents={live ? "auto" : "none"}
+        onLayout={onLayout}
+        style={[
+          styles.sheet,
+          { maxHeight: Math.min(screen * 0.9, screen - keyboard - insets.top) },
+          moving,
+        ]}
+      >
+        <View style={[styles.background, { backgroundColor: colors.bg }]} />
+        <GestureDetector gesture={swipe}>
+          <View collapsable={false} style={styles.top}>
+            <Text
+              ref={heading}
+              accessibilityRole="header"
+              style={[styles.title, { color: colors.ink }]}
+            >
+              {title}
+            </Text>
+            <Press label="Close" onPress={close} style={styles.close} scale={0.88}>
+              <Icon name="x" />
+            </Press>
+          </View>
+        </GestureDetector>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          style={styles.scroll}
+          contentContainerStyle={{
+            paddingHorizontal: SIZE.gutter,
+            paddingBottom: 16 + (footer ? 0 : insets.bottom),
+          }}
+        >
+          {children}
+        </ScrollView>
+        {footer && (
+          <View
+            testID="foot"
+            style={[styles.foot, { borderColor: colors.line, paddingBottom: insets.bottom + 18 }]}
+            onLayout={(e) => setFoot(e.nativeEvent.layout.height)}
+          >
+            {footer}
+          </View>
+        )}
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  behind: { flex: 1 },
+  fill: { flex: 1 },
+  sheet: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  // It goes on below the screen, for when the spring lifts the sheet too far.
   background: {
+    ...StyleSheet.absoluteFill,
     bottom: -200,
     borderTopLeftRadius: SIZE.sheetRadius,
     borderTopRightRadius: SIZE.sheetRadius,
   },
   top: {
-    zIndex: 1,
     flexDirection: "row",
     alignItems: "center",
     paddingTop: 14,
     paddingBottom: 4,
     paddingLeft: SIZE.gutter,
     paddingRight: 8,
-    borderTopLeftRadius: SIZE.sheetRadius,
-    borderTopRightRadius: SIZE.sheetRadius,
   },
   title: { flex: 1, fontFamily: FONT.bold, fontSize: SIZE.h2 },
   close: {
@@ -287,5 +323,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  foot: { zIndex: 1, gap: 10, paddingTop: 12, paddingHorizontal: SIZE.gutter, borderTopWidth: 1 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  foot: { gap: 10, paddingTop: 12, paddingHorizontal: SIZE.gutter, borderTopWidth: 1 },
 });

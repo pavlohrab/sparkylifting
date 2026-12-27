@@ -1,9 +1,8 @@
-import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { useState } from "react";
-import { StyleSheet, Text, type TextInputProps, View } from "react-native";
+import { StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
 import { FONT, SIZE, useTheme } from "../theme";
 
-/** The text field for sheets. A plain TextInput would stay behind the keyboard there. */
+/** The text field for sheets. */
 export function SheetInput({
   label,
   onBlur,
@@ -24,7 +23,7 @@ export function SheetInput({
       >
         {label}
       </Text>
-      <BottomSheetTextInput
+      <TextInput
         {...input}
         accessibilityLabel={label}
         autoComplete="off"
