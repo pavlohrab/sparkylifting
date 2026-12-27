@@ -1,7 +1,120 @@
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
+import * as NavigationBar from "expo-navigation-bar";
+import * as SplashScreen from "expo-splash-screen";
+import { Linking, StatusBar, StyleSheet, useColorScheme } from "react-native";
 import { App } from "../src/App";
+import { openFile } from "../src/services/store/openFile";
+import { openStore, StoreTooNewError } from "../src/services/store/openStore";
+import type { LocalStore } from "../src/services/store/storeTypes";
+import { createRawTestDb } from "./helpers/testDb";
 
-test("the app starts and shows its name", () => {
+jest.mock("expo-splash-screen", () => ({
+  preventAutoHideAsync: jest.fn(async () => {}),
+  hideAsync: jest.fn(async () => {}),
+}));
+jest.mock("expo-navigation-bar", () => ({ setStyle: jest.fn() }));
+jest.mock("../src/services/store/openFile", () => ({ openFile: jest.fn() }));
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
+
+// The file of the app has loaded once, before any test.
+const keptAtLoad = jest.mocked(SplashScreen.preventAutoHideAsync).mock.calls.length;
+
+beforeEach(() => {
+  jest.mocked(SplashScreen.hideAsync).mockClear();
+  jest.mocked(NavigationBar.setStyle).mockClear();
+  jest.mocked(useColorScheme).mockReturnValue("light");
+});
+
+test("the splash screen stays from the moment that the file loads", () => {
+  expect(keptAtLoad).toBe(1);
+});
+
+test("the splash screen goes once, after the answer of started()", async () => {
+  const store = await openStore(createRawTestDb());
+  let opened: (store: LocalStore) => void = () => {};
+  let answer: (value: boolean) => void = () => {};
+  jest.mocked(openFile).mockReturnValue(new Promise((resolve) => (opened = resolve)));
+  const get = jest
+    .spyOn(store, "get")
+    .mockReturnValue(new Promise<any>((resolve) => (answer = resolve)));
+
   render(<App />);
+  await act(async () => {});
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+
+  await act(async () => opened(store));
+  expect(get.mock.calls).toEqual([["setting", "started"]]);
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+  expect(screen.queryByText("SparkyLifting")).toBeNull();
+
+  await act(async () => answer(false));
+  await screen.findByText("SparkyLifting");
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+test("the splash screen stays until the navigation has its start address", async () => {
+  jest.useFakeTimers();
+  let address: (url: null) => void = () => {};
+  jest.spyOn(Linking, "getInitialURL").mockReturnValue(new Promise((r) => (address = r)));
+  jest.mocked(openFile).mockResolvedValue(await openStore(createRawTestDb()));
+  render(<App />);
+  await act(async () => {});
+  expect(screen.queryByText("SparkyLifting")).toBeNull();
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+
+  await act(async () => address(null));
   expect(screen.getByText("SparkyLifting")).toBeTruthy();
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+  jest.useRealTimers();
+});
+
+test("when started() fails, the app opens Welcome", async () => {
+  const store = await openStore(createRawTestDb());
+  jest.spyOn(store, "get").mockRejectedValue(new Error("disk I/O error"));
+  jest.mocked(openFile).mockResolvedValue(store);
+  render(<App />);
+  await screen.findByText("SparkyLifting");
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  [new StoreTooNewError(3), "Update SparkyLifting to open your workouts."],
+  [
+    new Error("disk I/O error"),
+    "Your workouts didn't open. Close SparkyLifting and open it again.",
+  ],
+])("the splash screen makes room for our text after %s", async (error, text) => {
+  jest.mocked(openFile).mockRejectedValue(error);
+  render(<App />);
+  await screen.findByText(text);
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ["light", "dark", "dark-content"],
+  ["dark", "light", "light-content"],
+] as const)("in %s the buttons of the phone are %s", async (scheme, buttons, bar) => {
+  jest.mocked(useColorScheme).mockReturnValue(scheme);
+  jest.mocked(openFile).mockResolvedValue(await openStore(createRawTestDb()));
+  render(<App />);
+  await screen.findByText("SparkyLifting");
+  expect(NavigationBar.setStyle).toHaveBeenLastCalledWith(buttons);
+  expect(screen.UNSAFE_getByType(StatusBar).props.barStyle).toBe(bar);
+});
+
+test("in dark, the navigation has our background", async () => {
+  jest.mocked(useColorScheme).mockReturnValue("dark");
+  const store = await openStore(createRawTestDb());
+  await store.write([{ kind: "setting", id: "started", value: true }]);
+  jest.mocked(openFile).mockResolvedValue(store);
+  render(<App />);
+  let view = (await screen.findByRole("button", { name: "Compound lifts" })).parent;
+  const background = () => StyleSheet.flatten(view?.props.style)?.backgroundColor;
+  while (view && background() === undefined) view = view.parent;
+  expect(background()).toBe("#0c1e2b");
 });

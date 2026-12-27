@@ -56,6 +56,11 @@ const FONTS = [
   "./assets/fonts/HankenGrotesk-Bold.ttf",
 ];
 
+// Else Android puts a gray strip behind three buttons.
+test("the bar with the buttons of the phone has no background of its own", () => {
+  expect(exp.plugins).toContainEqual(["expo-navigation-bar", { enforceContrast: false }]);
+});
+
 test("the fonts are in the APK", () => {
   const font = exp.plugins?.find(([name]) => name === "expo-font");
   expect(font?.[1]).toEqual({ fonts: FONTS });
@@ -65,8 +70,8 @@ test.each(FONTS)("%s exists", (path) => {
   expect(existsSync(join(root, path))).toBe(true);
 });
 
-test("the app follows the light and dark mode of the phone", () => {
-  expect(exp.userInterfaceStyle).toBe("automatic");
+test("the workout notification can open the app", () => {
+  expect(exp.scheme).toBe("sparkylifting");
 });
 
 // The end of the build.gradle that Expo writes.
