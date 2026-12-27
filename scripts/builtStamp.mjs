@@ -2,15 +2,15 @@
  * `built.json` beside the exercise media says what made the files of each folder, so that
  * a changed setting or commit of the dataset builds them again.
  */
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 /** Empties each folder of `assets` whose files were not made with its `settings`. */
 export function dropStale(assets, settings) {
-  const stamp = path.join(assets, 'built.json');
+  const stamp = path.join(assets, "built.json");
   let built = {};
   try {
-    built = JSON.parse(readFileSync(stamp, 'utf8'));
+    built = JSON.parse(readFileSync(stamp, "utf8"));
   } catch {
     // No stamp or a broken one: nothing says what made the files.
   }

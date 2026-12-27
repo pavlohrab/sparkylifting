@@ -1,32 +1,27 @@
-import { Asset } from 'expo-asset';
-import {
-  cacheDirectory,
-  copyAsync,
-  getInfoAsync,
-  moveAsync,
-} from 'expo-file-system/legacy';
-import type { ImageSource } from 'expo-image';
-import { Image } from 'react-native';
+import { Asset } from "expo-asset";
+import { cacheDirectory, copyAsync, getInfoAsync, moveAsync } from "expo-file-system/legacy";
+import type { ImageSource } from "expo-image";
+import { Image } from "react-native";
 
-import { ANIMATIONS, STILLS } from './mediaFiles';
+import { ANIMATIONS, STILLS } from "./mediaFiles";
 
 /** What `expo-image` draws for a bundled file. */
 function source(file: number): ImageSource {
-  return Image.resolveAssetSource(file) ?? {};
+  return (Image.resolveAssetSource(file) ?? {}) as ImageSource;
 }
 
 /**
  * The moving picture of the exercise with this catalog id.
  */
 export function animation(id: string): ImageSource {
-  return source(ANIMATIONS[id]);
+  return source(ANIMATIONS[id]!);
 }
 
 /**
  * One whole frame of the animation, 128 px at its longest side.
  */
 export function still(id: string): ImageSource {
-  return source(STILLS[id]);
+  return source(STILLS[id]!);
 }
 
 /** The copies that are being made now, by catalog id. */
@@ -50,10 +45,10 @@ export function animationUri(id: string): Promise<string> {
  * it is copied to the cache. `copyAsync` of the legacy file system reads a resource by that name.
  */
 async function copyAnimation(id: string): Promise<string> {
-  const [asset] = await Asset.loadAsync(ANIMATIONS[id]);
-  const { localUri, hash } = asset;
+  const [asset] = await Asset.loadAsync(ANIMATIONS[id]!);
+  const { localUri, hash } = asset!;
   if (!localUri) throw new Error(`No animation file for ${id}`);
-  if (localUri.startsWith('file://')) return localUri;
+  if (localUri.startsWith("file://")) return localUri;
 
   // The hash makes a new copy when an update changes the animation.
   const file = `${cacheDirectory}${id}-${hash}.webp`;

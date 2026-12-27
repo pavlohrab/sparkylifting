@@ -9,11 +9,11 @@ export type Credit = {
 
 export const CREDITS: readonly Credit[] = [
   {
-    name: 'Open Exercises Dataset',
-    author: 'Laurent Wu',
-    license: 'CC BY 4.0',
-    url: 'https://github.com/laurentwu/open-exercises-dataset',
-    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
-    changes: 'We resized the animations and made a still from each.',
+    name: "Open Exercises Dataset",
+    author: "Laurent Wu",
+    license: "CC BY 4.0",
+    url: "https://github.com/laurentwu/open-exercises-dataset",
+    licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+    changes: "We resized the animations and made a still from each.",
   },
 ];

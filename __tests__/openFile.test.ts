@@ -39,7 +39,6 @@ function expoDatabase() {
 /** The module as a new start of the app loads it. */
 function startApp() {
   jest.resetModules();
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   return require("../src/services/store/openFile") as typeof import("../src/services/store/openFile");
 }
 

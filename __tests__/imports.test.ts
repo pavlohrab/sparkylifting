@@ -3,7 +3,9 @@ import { join, posix } from "path";
 import ts from "typescript";
 
 const root = join(__dirname, "..");
-const libraries = Object.keys(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).dependencies);
+const libraries = Object.keys(
+  JSON.parse(readFileSync(join(root, "package.json"), "utf8")).dependencies,
+);
 
 const OUTSIDE = "is outside src/ and the libraries of package.json";
 const NOT_PURE = "is not for a pure file, which has no React, network or storage";
@@ -23,7 +25,11 @@ const PURE = /^src\/(core|sparkyfitness|catalog|examples)\/(?!media(Files)?(\.[c
  * `file` is a path such as src/ui/Button.tsx. `target` is what it imports: a library, or a path
  * without its ending, such as src/sync/http. The first rule that fits is reported.
  */
-const RULES: { why: string; about: (file: string) => boolean; forbids: (target: string) => boolean }[] = [
+const RULES: {
+  why: string;
+  about: (file: string) => boolean;
+  forbids: (target: string) => boolean;
+}[] = [
   {
     why: NOT_PURE,
     // newUuid may import a library, and other pure files may still import it.
@@ -64,7 +70,8 @@ function importsOf(file: string, source: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) add(node.moduleSpecifier);
     else if (ts.isExternalModuleReference(node)) add(node.expression);
-    else if (ts.isImportTypeNode(node)) add(ts.isLiteralTypeNode(node.argument) ? node.argument.literal : node.argument);
+    else if (ts.isImportTypeNode(node))
+      add(ts.isLiteralTypeNode(node.argument) ? node.argument.literal : node.argument);
     else if (ts.isCallExpression(node)) {
       const { expression } = node;
       const isRequire = ts.isIdentifier(expression) && expression.text === "require";
@@ -83,19 +90,19 @@ const isLocal = (from: string) => /^\.{1,2}(\/|$)/.test(from);
 const targetOf = (file: string, from: string) =>
   posix.join(posix.dirname(file), from).replace(/\.[cm]?[jt]sx?$/, "");
 
-function problem(file: string, from: string, known: string[]): string | null {
+function problem(file: string, from: string): string | null {
   const local = isLocal(from);
   const target = local ? targetOf(file, from) : from;
   const library = from.split("/", from.startsWith("@") ? 2 : 1).join("/");
   const picture = /^assets\/.+\.(webp|png)$/.test(target);
-  if (local ? !target.startsWith("src/") && !picture : !known.includes(library)) return OUTSIDE;
+  if (local ? !target.startsWith("src/") && !picture : !libraries.includes(library)) return OUTSIDE;
   return RULES.find((rule) => rule.about(file) && rule.forbids(target))?.why ?? null;
 }
 
 /** What is wrong with the imports of one file. `file` is its path from the root of the repo. */
-function problems(file: string, source: string, known = libraries): string[] {
+function problems(file: string, source: string): string[] {
   return importsOf(file, source).flatMap((from) => {
-    const why = problem(file, from, known);
+    const why = problem(file, from);
     return why ? [`${file}: ${from} ${why}`] : [];
   });
 }
@@ -105,7 +112,8 @@ function problems(file: string, source: string, known = libraries): string[] {
  * without the platform, and an index as its folder, because an import names them that way.
  */
 function cycles(sources: Record<string, string>): string[] {
-  const moduleOf = (path: string) => path.replace(/(\.(android|ios|native|web))?(\.[cm]?[jt]sx?)?$/, "").replace(/\/index$/, "");
+  const moduleOf = (path: string) =>
+    path.replace(/(\.(android|ios|native|web))?(\.[cm]?[jt]sx?)?$/, "").replace(/\/index$/, "");
   const imports = new Map<string, string[]>();
   for (const [file, source] of Object.entries(sources)) {
     const targets = importsOf(file, source)
@@ -169,7 +177,9 @@ test.each([
   ["src/sparkyfitness/setTargets.ts", "../ui/Button"],
   ["src/examples/made.ts", "../services/store/db"],
 ])("%s is pure, so it is named when it imports %s", (file, from) => {
-  expect(problems(file, `import { made } from "${from}";`)).toEqual([`${file}: ${from} ${NOT_PURE}`]);
+  expect(problems(file, `import { made } from "${from}";`)).toEqual([
+    `${file}: ${from} ${NOT_PURE}`,
+  ]);
 });
 
 test.each([
@@ -181,8 +191,7 @@ test.each([
   ["src/ui/Made.tsx", "../sync/http.android"],
   ["src/ui/Made.tsx", "../sync"],
 ])("%s is a view, so it is named when it imports %s", (file, from) => {
-  // expo-sqlite is not installed yet, so the check gets it as one of the libraries.
-  expect(problems(file, `import { made } from "${from}";`, [...libraries, "expo-sqlite"])).toEqual([
+  expect(problems(file, `import { made } from "${from}";`)).toEqual([
     `${file}: ${from} ${NOT_FOR_VIEWS}`,
   ]);
 });
@@ -192,7 +201,9 @@ test.each([
   ["src/sparkyfitness/made.ts", "./setTargets"],
   ["src/core/made.ts", "../sparkyfitness/setTargets.ts"],
 ])("%s is named when it imports setTargets as %s", (file, from) => {
-  expect(problems(file, `import type { A } from "${from}";`)).toEqual([`${file}: ${from} ${ONLY_TARGETS}`]);
+  expect(problems(file, `import type { A } from "${from}";`)).toEqual([
+    `${file}: ${from} ${ONLY_TARGETS}`,
+  ]);
 });
 
 test.each([
@@ -220,22 +231,31 @@ test.each([
 });
 
 test("two ways to the same file are no cycle", () => {
-  const files = { "src/a.ts": 'import "./b"; import "./c";', "src/b.ts": 'import "./c";', "src/c.ts": "" };
+  const files = {
+    "src/a.ts": 'import "./b"; import "./c";',
+    "src/b.ts": 'import "./c";',
+    "src/c.ts": "",
+  };
   expect(cycles(files)).toEqual([]);
 });
 
 test.each(["src/App.tsx", "src/ui/Made.tsx", "src/services/liveMade.ts", "src/sync/made.ts"])(
   "%s is named when it imports the target rules",
   (file) => {
-    const from = file === "src/App.tsx" ? "./sparkyfitness/setTargets" : "../sparkyfitness/setTargets";
-    expect(problems(file, `import { resolveLiveSetTargets } from "${from}";`)).toEqual([`${file}: ${from} ${ONLY_CORE}`]);
+    const from =
+      file === "src/App.tsx" ? "./sparkyfitness/setTargets" : "../sparkyfitness/setTargets";
+    expect(problems(file, `import { resolveLiveSetTargets } from "${from}";`)).toEqual([
+      `${file}: ${from} ${ONLY_CORE}`,
+    ]);
   },
 );
 
 test.each(["src/screens/Made.tsx", "src/services/liveMade.ts", "src/services/connectionTypes.ts"])(
   "%s is named when it imports the API client",
   (file) => {
-    expect(problems(file, 'import { request } from "../sync/http";')).toEqual([`${file}: ../sync/http ${CLIENT}`]);
+    expect(problems(file, 'import { request } from "../sync/http";')).toEqual([
+      `${file}: ../sync/http ${CLIENT}`,
+    ]);
   },
 );
 
@@ -252,11 +272,15 @@ test.each([
   ["a require", 'const a = require("../sparkyfitness/types");'],
   ["an import with equals", 'import a = require("../sparkyfitness/types");'],
 ])("%s counts as an import", (_name, source) => {
-  expect(problems("src/ui/Made.tsx", source)).toEqual([`src/ui/Made.tsx: ../sparkyfitness/types ${ONLY_CORE}`]);
+  expect(problems("src/ui/Made.tsx", source)).toEqual([
+    `src/ui/Made.tsx: ../sparkyfitness/types ${ONLY_CORE}`,
+  ]);
 });
 
 test("the end of a path makes no difference", () => {
-  expect(problems("src/ui/Made.tsx", 'import "../sync/http.ts"; import "./../sync//http";')).toEqual([
+  expect(
+    problems("src/ui/Made.tsx", 'import "../sync/http.ts"; import "./../sync//http";'),
+  ).toEqual([
     `src/ui/Made.tsx: ../sync/http.ts ${CLIENT}`,
     `src/ui/Made.tsx: ./../sync//http ${CLIENT}`,
   ]);
@@ -270,16 +294,25 @@ test("an import with a computed path is named, because nobody can check it", () 
 
 test.each([
   ["src/core/made.ts", 'import { z } from "zod";'],
-  ["src/core/made.ts", 'import { byId } from "../catalog/types"; import { newUuid } from "../newUuid";'],
+  [
+    "src/core/made.ts",
+    'import { byId } from "../catalog/types"; import { newUuid } from "../newUuid";',
+  ],
   ["src/core/targets.ts", 'import { resolveLiveSetTargets } from "../sparkyfitness/setTargets";'],
   ["src/newUuid.ts", 'import { Platform } from "react-native";'],
   ["src/catalog/media.ts", 'import { Image } from "react-native";'],
-  ["src/screens/Made.tsx", 'import { a } from "../core/targets"; import { b } from "../services/storeNames";'],
+  [
+    "src/screens/Made.tsx",
+    'import { a } from "../core/targets"; import { b } from "../services/storeNames";',
+  ],
   ["src/sparkyfitness/made.ts", 'import { made } from "./types";'],
   ["src/sync/made.ts", 'import { request } from "./http";'],
   ["src/services/liveConnection.ts", 'import { request } from "../sync/http";'],
   ["src/catalog/mediaFiles.ts", 'export const STILLS = { a: require("../../assets/t/a.webp") };'],
-  ["src/ui/Made.tsx", 'import { View } from "react-native"; import Swipe from "react-native-gesture-handler/Swipe";'],
+  [
+    "src/ui/Made.tsx",
+    'import { View } from "react-native"; import Swipe from "react-native-gesture-handler/Swipe";',
+  ],
   ["src/ui/Made.tsx", '// import "../sync/http"\nconst text = \'import "../sync/http"\';'],
 ])("%s may contain: %s", (file, source) => {
   expect(problems(file, source)).toEqual([]);
@@ -290,7 +323,9 @@ test("every file in src/ keeps to its layer", () => {
     .map((name) => posix.join("src", String(name)))
     .filter((name) => /\.[cm]?[jt]sx?$/.test(name));
   expect(files).toContain("src/App.tsx");
-  const sources = Object.fromEntries(files.map((file) => [file, readFileSync(join(root, file), "utf8")]));
-  expect(files.flatMap((file) => problems(file, sources[file]))).toEqual([]);
+  const sources = Object.fromEntries(
+    files.map((file) => [file, readFileSync(join(root, file), "utf8")]),
+  );
+  expect(files.flatMap((file) => problems(file, sources[file]!))).toEqual([]);
   expect(cycles(sources)).toEqual([]);
 });

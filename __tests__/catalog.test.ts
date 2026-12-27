@@ -1,9 +1,4 @@
-import {
-  byId,
-  CATALOG,
-  EQUIPMENT,
-  MUSCLES,
-} from '../src/catalog/types';
+import { byId, CATALOG, EQUIPMENT, MUSCLES } from "../src/catalog/types";
 
 /** The common exercises, the most common first. */
 const COMMON = `barbell-bench-press barbell-back-squat barbell-deadlift
@@ -33,26 +28,26 @@ const COMMON = `barbell-bench-press barbell-back-squat barbell-deadlift
   cable-pallof-press back-extension superman kettlebell-swing
   nordic-hamstring-curl bodyweight-standing-calf-raise`.split(/\s+/);
 
-describe('the exercise catalog', () => {
-  it('holds 1,157 exercises with unique ids', () => {
+describe("the exercise catalog", () => {
+  it("holds 1,157 exercises with unique ids", () => {
     expect(CATALOG).toHaveLength(1157);
     expect(new Set(CATALOG.map((e) => e.id)).size).toBe(1157);
   });
 
-  it('uses only known muscles and equipment', () => {
+  it("uses only known muscles and equipment", () => {
     const muscles = CATALOG.flatMap((e) => [...e.primary, ...e.secondary]);
     const equipment = CATALOG.flatMap((e) => e.equipment);
     expect(muscles.filter((m) => !MUSCLES.includes(m))).toEqual([]);
     expect(equipment.filter((q) => !EQUIPMENT.includes(q))).toEqual([]);
   });
 
-  it('finds the muscles of the barbell bench press', () => {
-    const bench = byId('barbell-bench-press');
-    expect(bench?.primary).toEqual(['chest']);
-    expect(bench?.secondary).toEqual(['front-delts', 'triceps']);
+  it("finds the muscles of the barbell bench press", () => {
+    const bench = byId("barbell-bench-press");
+    expect(bench?.primary).toEqual(["chest"]);
+    expect(bench?.secondary).toEqual(["front-delts", "triceps"]);
   });
 
-  it('ranks the 87 common exercises and no other', () => {
+  it("ranks the 87 common exercises and no other", () => {
     expect(COMMON).toHaveLength(87);
     expect(COMMON.filter((id) => !((byId(id)?.rank ?? 0) > 0))).toEqual([]);
     const others = CATALOG.filter((e) => !COMMON.includes(e.id));
@@ -60,57 +55,56 @@ describe('the exercise catalog', () => {
     expect(others.filter((e) => e.rank !== 0)).toEqual([]);
   });
 
-  it('keeps a missing pattern as null', () => {
-    const rotation = byId('band-external-rotation');
+  it("keeps a missing pattern as null", () => {
+    const rotation = byId("band-external-rotation");
     expect(rotation?.pattern).toBeNull();
-    expect(rotation?.mechanic).toBe('isolation');
+    expect(rotation?.mechanic).toBe("isolation");
   });
 
-  it('holds the whole record of the barbell bench press', () => {
+  it("holds the whole record of the barbell bench press", () => {
     // Copied by hand from the dataset at commit 02e4fd1.
-    expect(byId('barbell-bench-press')).toEqual({
-      id: 'barbell-bench-press',
-      name: 'Barbell Bench Press',
-      aliases: ['Bench Press'],
-      equipment: ['barbell', 'bench'],
-      primary: ['chest'],
-      secondary: ['front-delts', 'triceps'],
-      pattern: 'horizontal-push',
-      mechanic: 'compound',
-      laterality: 'bilateral',
-      category: 'strength',
-      metrics: ['weight', 'reps'],
+    expect(byId("barbell-bench-press")).toEqual({
+      id: "barbell-bench-press",
+      name: "Barbell Bench Press",
+      aliases: ["Bench Press"],
+      equipment: ["barbell", "bench"],
+      primary: ["chest"],
+      secondary: ["front-delts", "triceps"],
+      pattern: "horizontal-push",
+      mechanic: "compound",
+      laterality: "bilateral",
+      category: "strength",
+      metrics: ["weight", "reps"],
       steps: [
-        'Lie on the bench with your feet planted and take a full overhand grip just outside shoulder width.',
-        'Set your shoulder blades against the bench, brace your trunk and unrack the bar over your shoulders.',
-        'Lower the bar smoothly to your mid-to-lower chest with your elbows angled roughly 45 degrees from your torso.',
-        'Drive the bar up and slightly back over your shoulders until your arms extend fully.',
+        "Lie on the bench with your feet planted and take a full overhand grip just outside shoulder width.",
+        "Set your shoulder blades against the bench, brace your trunk and unrack the bar over your shoulders.",
+        "Lower the bar smoothly to your mid-to-lower chest with your elbows angled roughly 45 degrees from your torso.",
+        "Drive the bar up and slightly back over your shoulders until your arms extend fully.",
       ],
       tips: [
-        'Keep your upper back and glutes anchored to the bench with your wrists stacked directly over your elbows.',
-        'Touch your chest under control without bouncing the bar upward.',
+        "Keep your upper back and glutes anchored to the bench with your wrists stacked directly over your elbows.",
+        "Touch your chest under control without bouncing the bar upward.",
       ],
       rank: 40,
     });
   });
 
-  it('ranks a common exercise by its place in the list', () => {
-    expect(byId('barbell-bench-press')?.rank).toBeCloseTo(40);
-    expect(byId('bodyweight-standing-calf-raise')?.rank).toBeCloseTo(14.2);
+  it("ranks a common exercise by its place in the list", () => {
+    expect(byId("barbell-bench-press")?.rank).toBeCloseTo(40);
+    expect(byId("bodyweight-standing-calf-raise")?.rank).toBeCloseTo(14.2);
     COMMON.forEach((id, i) => {
       expect(byId(id)?.rank).toBeCloseTo(40 - 0.3 * i);
     });
   });
 
-  it('keeps the records in the order of their ids', () => {
+  it("keeps the records in the order of their ids", () => {
     const ids = CATALOG.map((e) => e.id);
     expect(ids).toEqual([...ids].sort());
   });
 
   // In the dataset all 1,157 exercises have a name, steps and tips.
-  it('gives every exercise a name, steps and tips', () => {
-    const blank = (lines: string[]) =>
-      lines.length === 0 || lines.some((line) => !line.trim());
+  it("gives every exercise a name, steps and tips", () => {
+    const blank = (lines: string[]) => lines.length === 0 || lines.some((line) => !line.trim());
     const without = (test: (e: (typeof CATALOG)[number]) => boolean) =>
       CATALOG.filter(test).map((e) => e.id);
     expect(without((e) => !e.name.trim())).toEqual([]);

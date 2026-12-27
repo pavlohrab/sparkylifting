@@ -45,14 +45,21 @@ test("a file without the two lines of origin is named", () => {
     { name: "made.ts", text: good },
     { name: "none.ts", text: "export const none = 1;" },
     { name: "late.ts", text: `\n${good.replace("made.ts", "late.ts")}` },
-    { name: "noLicense.ts", text: good.replace("made.ts", "noLicense.ts").replace(/\/\/ Copyright.*\n/, "") },
+    {
+      name: "noLicense.ts",
+      text: good.replace("made.ts", "noLicense.ts").replace(/\/\/ Copyright.*\n/, ""),
+    },
     { name: "other.ts", text: good },
   ];
   expect(withoutOrigin(files)).toEqual(["none.ts", "late.ts", "noLicense.ts", "other.ts"]);
 });
 
 test("every file in src/sparkyfitness says where it comes from", () => {
-  const names = existsSync(folder) ? readdirSync(folder, { recursive: true }).map(String).sort() : [];
+  const names = existsSync(folder)
+    ? readdirSync(folder, { recursive: true }).map(String).sort()
+    : [];
   expect(names).toEqual([...COPIED, "types.ts"].sort());
-  expect(withoutOrigin(names.map((name) => ({ name, text: readFileSync(join(folder, name), "utf8") })))).toEqual([]);
+  expect(
+    withoutOrigin(names.map((name) => ({ name, text: readFileSync(join(folder, name), "utf8") }))),
+  ).toEqual([]);
 });

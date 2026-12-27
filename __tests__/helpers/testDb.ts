@@ -16,7 +16,6 @@ interface NodeDatabase {
 
 // Node's built-in SQLite runs the same SQL the app runs on expo-sqlite, so
 // the tests exercise real statements instead of a hand-written fake.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { DatabaseSync } = require("node:sqlite") as {
   DatabaseSync: new (path: string) => NodeDatabase;
 };

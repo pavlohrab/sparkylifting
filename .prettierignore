@@ -1,3 +1,9 @@
 pnpm-lock.yaml
+# Written by scripts/build-catalog.mjs.
+src/catalog/catalog.json
+# Written by scripts/build-media.mjs.
+assets/built.json
+# The clone of the exercise dataset.
+scripts/dataset/
 # Copies from SparkyFitness change only in their imports.
 src/sparkyfitness/
