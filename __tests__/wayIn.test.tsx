@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
-import { BackHandler, Dimensions, StyleSheet } from "react-native";
+import { BackHandler, Dimensions, Linking, StyleSheet } from "react-native";
 import * as SafeArea from "react-native-safe-area-context";
-import { Path, Rect } from "react-native-svg";
+import { Path, Rect, Text as SvgText } from "react-native-svg";
 import { App } from "../src/App";
+import { addLog } from "../src/log";
 import { openFile } from "../src/services/store/openFile";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
@@ -17,6 +18,15 @@ jest.mock("expo-splash-screen", () => ({
 jest.mock("expo-navigation-bar", () => ({ setStyle: jest.fn() }));
 jest.mock("../src/services/store/openFile", () => ({ openFile: jest.fn() }));
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+// The screens above the tabs are empty, so this one names the stack.
+jest.mock("../src/screens/Placeholder", () => ({
+  Placeholder: function Stack() {
+    const { Text } = jest.requireActual("react-native");
+    const { useNavigation } = jest.requireActual("@react-navigation/native");
+    const names = useNavigation().getState().routes;
+    return <Text>{`stack: ${names.map((route: { name: string }) => route.name).join(", ")}`}</Text>;
+  },
+}));
 
 const LINE = "Your workouts stay on this phone.";
 const ROWS = [
@@ -56,6 +66,24 @@ const words = () =>
     .flat()
     .join("\n");
 
+/** Takes the Back button. The function presses it, and says whether the app took it. */
+function backButton() {
+  const listeners: Parameters<typeof BackHandler.addEventListener>[1][] = [];
+  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, listener) => {
+    listeners.unshift(listener);
+    return { remove: () => listeners.splice(listeners.indexOf(listener), 1) };
+  });
+  return () => {
+    expect(listeners).not.toHaveLength(0);
+    const press = { type: "hardwareBackPress", timeStamp: 0 };
+    let taken = false;
+    act(() => {
+      taken = listeners.some((listener) => listener(press));
+    });
+    return taken;
+  };
+}
+
 describe("Welcome", () => {
   test("has its name, one button and one line, in this order", async () => {
     render(<App />);
@@ -77,20 +105,24 @@ describe("Welcome", () => {
   });
 
   test("Back on Train leaves the app and doesn't open Welcome", async () => {
-    const listeners: Parameters<typeof BackHandler.addEventListener>[1][] = [];
-    jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, listener) => {
-      listeners.unshift(listener);
-      return { remove: () => listeners.splice(listeners.indexOf(listener), 1) };
-    });
+    const pressBack = backButton();
     render(<App />);
     fireEvent.press(await startButton());
     await train();
-    expect(listeners).not.toHaveLength(0);
-    const press = { type: "hardwareBackPress", timeStamp: 0 };
     // Nobody takes the Back button, so Android leaves the app.
-    act(() => expect(listeners.some((listener) => listener(press))).toBe(false));
+    expect(pressBack()).toBe(false);
     expect(await train()).toBeTruthy();
     expect(screen.queryByText(LINE)).toBeNull();
+  });
+
+  test("stays above the buttons of the phone", async () => {
+    jest
+      .spyOn(SafeArea, "useSafeAreaInsets")
+      .mockReturnValue({ top: 24, bottom: 48, left: 0, right: 0 });
+    render(<App />);
+    let actions = (await startButton()).parent;
+    while (actions && styleOf(actions)?.paddingBottom === undefined) actions = actions.parent;
+    expect(styleOf(actions!).paddingBottom).toBe(48 + 20);
   });
 
   test("a double tap counts once", async () => {
@@ -110,6 +142,10 @@ describe("Welcome", () => {
     render(<App />);
     fireEvent.press(await startButton());
     await train();
+    expect(addLog).toHaveBeenCalledWith(
+      "[Lifting] Could not save that Welcome is done: Error: disk full",
+      "ERROR",
+    );
     screen.unmount();
 
     render(<App />);
@@ -135,6 +171,17 @@ describe("the picture of Welcome", () => {
     ]);
   });
 
+  test("has the weight in the middle of each plate", () => {
+    render(<WelcomeArt />);
+    const numbers = screen.UNSAFE_getAllByType(SvgText);
+    expect(numbers.map((number) => number.props.children)).toEqual([25, 15, 1.25, 25, 15, 1.25]);
+    const plates = screen.UNSAFE_getAllByType(Rect).filter((rect) => rect.props.stroke);
+    numbers.forEach((number, i) => {
+      const { x, width } = plates[i]!.props;
+      expect(number.props.x).toBeCloseTo(x + width / 2, 2);
+    });
+  });
+
   test("a screen reader skips it", () => {
     render(<WelcomeArt />);
     expect(screen.getByTestId("barbell", { includeHiddenElements: true })).toBeTruthy();
@@ -151,6 +198,7 @@ describe("the first Train", () => {
 
   test("has a title, a question and four rows that can't be pressed yet", () => {
     expect(screen.getByRole("header", { name: "Train" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "How do you want to start?" })).toBeTruthy();
     const rows = ROWS.map(([title]) => screen.getByRole("button", { name: title }));
     expect(screen.getAllByRole("button")).toEqual([...rows, openTab()]);
     rows.forEach((row, i) => {
@@ -198,8 +246,20 @@ test("the tab bar has room for large text and stays above the buttons of the pho
   await train();
   let bar = openTab().parent;
   while (bar && styleOf(bar)?.height === undefined) bar = bar.parent;
-  // The icon needs 22 and its space 17, and the name 19 at a text size of 100%.
-  const { fontScale } = Dimensions.get("window");
-  expect(fontScale).toBe(2);
-  expect(styleOf(bar!).height).toBeGreaterThanOrEqual(48 + 22 + 17 + 19 * fontScale);
+  // At a text size of 200%, the name grows to 120%. Its line needs 19 at 100%.
+  expect(Dimensions.get("window").fontScale).toBe(2);
+  expect(styleOf(bar!).height).toBeCloseTo(52 + 19 * 1.2 + 48);
+  const name = within(openTab()).getByText("Train");
+  expect(name.props).toMatchObject({ numberOfLines: 1, maxFontSizeMultiplier: 1.2 });
+});
+
+test("the workout notification opens Workout over the tabs, and Back leads to Train", async () => {
+  jest.spyOn(Linking, "getInitialURL").mockResolvedValue("sparkylifting://workout");
+  const pressBack = backButton();
+  await store.write([{ kind: "setting", id: "started", value: true }]);
+  render(<App />);
+  await screen.findByText("stack: Tabs, Workout");
+  expect(pressBack()).toBe(true);
+  expect(screen.queryByText(/^stack:/)).toBeNull();
+  expect(openTab()).toBeTruthy();
 });

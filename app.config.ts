@@ -56,6 +56,8 @@ const config: ExpoConfig = {
         ],
       },
     ],
+    // Else Android puts a gray strip behind three buttons.
+    ["expo-navigation-bar", { enforceContrast: false }],
     "./plugins/withNetworkSecurityConfig",
     "./plugins/withReleaseSigning",
   ],

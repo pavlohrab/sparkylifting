@@ -24,7 +24,9 @@ export function Train() {
         <Text accessibilityRole="header" style={[styles.title, { color: colors.onNow }]}>
           Train
         </Text>
-        <Text style={[styles.question, { color: colors.onNow }]}>How do you want to start?</Text>
+        <Text accessibilityRole="header" style={[styles.question, { color: colors.onNow }]}>
+          How do you want to start?
+        </Text>
       </View>
       <View style={styles.ways}>
         {WAYS.map(({ title, icon }) => (

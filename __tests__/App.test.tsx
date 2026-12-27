@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react-native";
 import * as NavigationBar from "expo-navigation-bar";
 import * as SplashScreen from "expo-splash-screen";
-import { StatusBar, useColorScheme } from "react-native";
+import { Linking, StatusBar, StyleSheet, useColorScheme } from "react-native";
 import { App } from "../src/App";
 import { openFile } from "../src/services/store/openFile";
 import { openStore, StoreTooNewError } from "../src/services/store/openStore";
@@ -57,6 +57,22 @@ test("the splash screen goes once, after the answer of started()", async () => {
   expect(get).toHaveBeenCalledTimes(1);
 });
 
+test("the splash screen stays until the navigation has its start address", async () => {
+  jest.useFakeTimers();
+  let address: (url: null) => void = () => {};
+  jest.spyOn(Linking, "getInitialURL").mockReturnValue(new Promise((r) => (address = r)));
+  jest.mocked(openFile).mockResolvedValue(await openStore(createRawTestDb()));
+  render(<App />);
+  await act(async () => {});
+  expect(screen.queryByText("SparkyLifting")).toBeNull();
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+
+  await act(async () => address(null));
+  expect(screen.getByText("SparkyLifting")).toBeTruthy();
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+  jest.useRealTimers();
+});
+
 test("when started() fails, the app opens Welcome", async () => {
   const store = await openStore(createRawTestDb());
   jest.spyOn(store, "get").mockRejectedValue(new Error("disk I/O error"));
@@ -89,4 +105,16 @@ test.each([
   await screen.findByText("SparkyLifting");
   expect(NavigationBar.setStyle).toHaveBeenLastCalledWith(buttons);
   expect(screen.UNSAFE_getByType(StatusBar).props.barStyle).toBe(bar);
+});
+
+test("in dark, the navigation has our background", async () => {
+  jest.mocked(useColorScheme).mockReturnValue("dark");
+  const store = await openStore(createRawTestDb());
+  await store.write([{ kind: "setting", id: "started", value: true }]);
+  jest.mocked(openFile).mockResolvedValue(store);
+  render(<App />);
+  let view = (await screen.findByRole("button", { name: "Compound lifts" })).parent;
+  const background = () => StyleSheet.flatten(view?.props.style)?.backgroundColor;
+  while (view && background() === undefined) view = view.parent;
+  expect(background()).toBe("#0c1e2b");
 });

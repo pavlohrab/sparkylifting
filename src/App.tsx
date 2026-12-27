@@ -62,11 +62,7 @@ function Screens({ store }: { store: LocalStore }) {
       .started()
       .then(setStarted, () => setStarted(false));
   }, [store]);
-  const ready = started !== null;
-  useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
-  if (!ready) return null;
+  if (started === null) return null;
   const theme = {
     ...DefaultTheme,
     dark,
@@ -80,7 +76,11 @@ function Screens({ store }: { store: LocalStore }) {
     },
   };
   return (
-    <NavigationContainer theme={theme} linking={LINKING}>
+    <NavigationContainer
+      theme={theme}
+      linking={LINKING}
+      onReady={() => void SplashScreen.hideAsync()}
+    >
       <Stack.Navigator
         initialRouteName={started ? "Tabs" : "Welcome"}
         screenOptions={{ headerShown: false }}
@@ -95,6 +95,9 @@ function Screens({ store }: { store: LocalStore }) {
   );
 }
 
+/** The names of the tabs stay on one line, side by side. */
+const TAB_GROWS = 1.2;
+
 function Tabs() {
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
@@ -106,11 +109,17 @@ function Tabs() {
         tabBarInactiveTintColor: colors.ink2,
         tabBarLabelPosition: "below-icon",
         // The bar has a fixed height, so it grows with the text here.
-        tabBarStyle: { height: 52 + 19 * fontScale + bottom },
+        tabBarStyle: { height: 52 + 19 * Math.min(fontScale, TAB_GROWS) + bottom },
         tabBarIconStyle: styles.tabIcon,
         // The label of the library sets a fontWeight.
         tabBarLabel: ({ color, children }) => (
-          <Text style={[styles.tabName, { color }]}>{children}</Text>
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={TAB_GROWS}
+            style={[styles.tabName, { color }]}
+          >
+            {children}
+          </Text>
         ),
       }}
     >

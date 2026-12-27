@@ -80,6 +80,11 @@ const FONTS = [
   "./assets/fonts/HankenGrotesk-Bold.ttf",
 ];
 
+// Else Android puts a gray strip behind three buttons.
+test("the bar with the buttons of the phone has no background of its own", () => {
+  expect(exp.plugins).toContainEqual(["expo-navigation-bar", { enforceContrast: false }]);
+});
+
 test("the fonts are in the APK", () => {
   const font = exp.plugins?.find(([name]) => name === "expo-font");
   expect(font?.[1]).toEqual({ fonts: FONTS });
