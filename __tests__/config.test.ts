@@ -111,7 +111,6 @@ test("a release build without them is not signed, so never with the debug key", 
 
 test("every library is one that we chose", () => {
   expect(Object.keys(pkg.dependencies ?? {})).toEqual([
-    "@gorhom/bottom-sheet",
     "@react-navigation/bottom-tabs",
     "@react-navigation/native",
     "@react-navigation/native-stack",

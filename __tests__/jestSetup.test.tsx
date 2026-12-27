@@ -1,14 +1,13 @@
-import BottomSheet, {
-  BottomSheetModal,
-  BottomSheetModalProvider,
-  BottomSheetView,
-} from "@gorhom/bottom-sheet";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { render, renderHook, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+  usePanGesture,
+} from "react-native-gesture-handler";
 import Animated, { FadeIn, useSharedValue } from "react-native-reanimated";
 
 const Tabs = createBottomTabNavigator();
@@ -18,11 +17,9 @@ const Train = () => (
     <Animated.View entering={FadeIn}>
       <Text>animated</Text>
     </Animated.View>
-    <BottomSheet>
-      <BottomSheetView>
-        <Text>sheet</Text>
-      </BottomSheetView>
-    </BottomSheet>
+    <GestureDetector gesture={usePanGesture({})}>
+      <Text>swiped</Text>
+    </GestureDetector>
   </>
 );
 const Home = () => (
@@ -31,21 +28,18 @@ const Home = () => (
   </Tabs.Navigator>
 );
 
-test("a screen can draw an animated view, a sheet, and a stack with tabs", () => {
+test("a screen can draw an animated view, a gesture, and a stack with tabs", () => {
   render(
     <GestureHandlerRootView>
-      <BottomSheetModalProvider>
-        <NavigationContainer>
-          <Stack.Navigator>
-            <Stack.Screen name="Home" component={Home} />
-          </Stack.Navigator>
-        </NavigationContainer>
-        <BottomSheetModal>{null}</BottomSheetModal>
-      </BottomSheetModalProvider>
+      <NavigationContainer>
+        <Stack.Navigator>
+          <Stack.Screen name="Home" component={Home} />
+        </Stack.Navigator>
+      </NavigationContainer>
     </GestureHandlerRootView>,
   );
   expect(screen.getByText("animated")).toBeTruthy();
-  expect(screen.getByText("sheet")).toBeTruthy();
+  expect(screen.getByText("swiped")).toBeTruthy();
 });
 
 test("a shared value keeps its value at the next render", () => {
