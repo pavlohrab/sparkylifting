@@ -90,8 +90,15 @@ const still = (gif) => async (output) => {
 };
 
 // Asked before the download, which takes long.
-if (spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).error) {
+const encoders = spawnSync("ffmpeg", ["-hide_banner", "-encoders"], { encoding: "utf8" });
+if (encoders.error) {
   console.error("Missing ffmpeg. Install it and run node scripts/build-media.mjs again.");
+  process.exit(1);
+}
+if (!/\slibwebp_anim\s/.test(encoders.stdout)) {
+  console.error(
+    "Your ffmpeg has no libwebp_anim encoder. Install one with libwebp and run node scripts/build-media.mjs again.",
+  );
   process.exit(1);
 }
 

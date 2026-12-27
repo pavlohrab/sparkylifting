@@ -155,6 +155,12 @@ function only(...programs: string[]) {
 
 test.each([
   ["Java", ["dirname", "node"], {}, "Missing Java. Install JDK 17 or set JAVA_HOME."],
+  [
+    "Java in JAVA_HOME",
+    ["dirname", "node"],
+    { JAVA_HOME: "/no/such/jdk" },
+    "Missing Java in /no/such/jdk. Install JDK 17 or set JAVA_HOME.",
+  ],
   ["Node.js", ["dirname", "keytool"], {}, "Missing Node.js. Install Node.js 24."],
   [
     "the Android SDK",
@@ -189,9 +195,10 @@ test("without a key release.sh gives the command of the README that makes one", 
   const options = "-alias sparkylifting -keyalg RSA -keysize 2048 -validity 10000";
   const folder = join(home, ".config/sparkylifting");
   expect(result.output).toContain(
-    `mkdir -p "${folder}" && keytool -genkeypair -keystore "${folder}/release.keystore" ${options}`,
+    `mkdir -p -m 700 "${folder}" && keytool -genkeypair -keystore "${folder}/release.keystore" ${options}`,
   );
   const readme = readFileSync(join(__dirname, "../README.md"), "utf8");
+  expect(readme).toContain("mkdir -p -m 700 ~/.config/sparkylifting\n");
   expect(readme).toContain(`keytool -genkeypair -keystore release.keystore ${options}`);
 });
 

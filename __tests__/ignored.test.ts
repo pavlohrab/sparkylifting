@@ -13,7 +13,9 @@ test.each(FOLDERS)("git ignores %s/", (folder) => {
 
 test.each(FOLDERS)("Prettier ignores %s/", (folder) => {
   const prettier = join(root, "node_modules/prettier/bin/prettier.cjs");
-  const info = execFileSync(process.execPath, [prettier, "--file-info", `${folder}/a.md`], {
+  // Without --ignore-path, Prettier reads .gitignore too and would pass on that alone.
+  const args = ["--file-info", `${folder}/a.md`, "--ignore-path", ".prettierignore"];
+  const info = execFileSync(process.execPath, [prettier, ...args], {
     cwd: root,
     encoding: "utf8",
   });

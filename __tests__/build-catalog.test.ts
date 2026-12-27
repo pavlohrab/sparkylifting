@@ -112,6 +112,17 @@ describe("the catalog build script", () => {
     expect(box.exists("scripts/dataset")).toBe(false);
   });
 
+  it("says in one line that git is missing", () => {
+    const run = spawnSync(process.execPath, [box.at("scripts/build-catalog.mjs")], {
+      env: { ...env, PATH: box.at("no-programs") },
+      encoding: "utf8",
+    });
+    expect(run.status).toBe(1);
+    expect(run.stderr.trim()).toBe(
+      "Missing git. Install it and run node scripts/build-catalog.mjs again.",
+    );
+  });
+
   it("keeps the old catalog when the number of records is not 1,157", () => {
     const run = box.build();
     expect(run.status).toBe(1);

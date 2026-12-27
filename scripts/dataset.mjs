@@ -20,6 +20,11 @@ function git(repository, ...args) {
   try {
     execFileSync("git", args, { stdio: "pipe" });
   } catch (error) {
+    if (error.code === "ENOENT") {
+      const script = path.basename(process.argv[1]);
+      console.error(`Missing git. Install it and run node scripts/${script} again.`);
+      process.exit(1);
+    }
     const lines = String(error.stderr ?? "").split("\n");
     const reason = lines.find((line) => /^(fatal|error):/.test(line)) ?? error.message;
     console.error(`Could not get the dataset from ${repository}: ${reason}`);

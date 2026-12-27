@@ -11,7 +11,7 @@ need() {
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 # keytool comes with Java, and the build and the check of the key need both.
 command -v "${JAVA_HOME:+$JAVA_HOME/bin/}keytool" > /dev/null ||
-  need "Missing Java. Install JDK 17 or set JAVA_HOME."
+  need "Missing Java${JAVA_HOME:+ in $JAVA_HOME}. Install JDK 17 or set JAVA_HOME."
 command -v node > /dev/null || need "Missing Node.js. Install Node.js 24."
 [ -d "$ANDROID_HOME" ] ||
   need "Missing the Android SDK in $ANDROID_HOME. Install it or set ANDROID_HOME."
@@ -27,7 +27,7 @@ signing_dir="$HOME/.config/sparkylifting"
 keystore="$signing_dir/release.keystore"
 if [ ! -r "$keystore" ]; then
   echo "Missing $keystore. To make a key, run:" >&2
-  need "mkdir -p \"$signing_dir\" && keytool -genkeypair -keystore \"$keystore\" -alias sparkylifting -keyalg RSA -keysize 2048 -validity 10000"
+  need "mkdir -p -m 700 \"$signing_dir\" && keytool -genkeypair -keystore \"$keystore\" -alias sparkylifting -keyalg RSA -keysize 2048 -validity 10000"
 fi
 [ -r "$signing_dir/release.password" ] ||
   need "Missing $signing_dir/release.password. Put only the password of the key in it."
