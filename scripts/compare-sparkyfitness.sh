@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shows the difference between src/sparkyfitness/ and a commit of SparkyFitness.
 # The lines of origin and the paths of the imports are left out, because we changed those.
+# types.ts is not compared, because it holds single types of larger files. Check it by hand.
 # Exit code: 0 without a difference, 1 with one, 2 when it can't compare.
 set -euo pipefail
 
@@ -29,6 +30,7 @@ our_imports() {
 }
 
 found=0
+by_hand=()
 show() {
   diff -u --label "SparkyFitness $1" --label "$2" "$3" "$4" || {
     [ $? -eq 1 ] || stop "The comparison of $2 failed."
@@ -40,23 +42,22 @@ work="$(mktemp -d)"
 trap 'rm -r -- "$work"' EXIT
 
 for file in src/sparkyfitness/*.ts; do
-  while read -r origin path; do
+  while read -r path; do
     if ! git cat-file -e "$commit:$path" 2> /dev/null; then
       echo "$file: SparkyFitness has no $path in $1"
       found=1
     elif [ "$file" = src/sparkyfitness/types.ts ]; then
-      # These types are parts of larger files, so we show what changed there since we took them.
-      git cat-file -e "$origin^{commit}" 2> /dev/null || stop "There is no commit $origin here, which $file comes from."
-      git show "$origin:$path" > "$work/theirs"
-      git show "$commit:$path" > "$work/new"
-      show "$origin $path" "SparkyFitness $1 $path" "$work/theirs" "$work/new"
+      # Single types out of larger files. A comparison of the files would not tell whether ours changed.
+      by_hand+=("$path")
     else
       git show "$commit:$path" | our_imports > "$work/theirs"
       tail -n +3 "$file" > "$work/ours"
       show "$1 $path" "$file" "$work/theirs" "$work/ours"
     fi
-  done < <(sed -nE 's#^// From SparkyFitness v[0-9.]+ \(([0-9a-f]+)\), (shared/.*)$#\1 \2#p' "$file")
+  done < <(sed -nE 's#^// From SparkyFitness v[0-9.]+ \(([0-9a-f]+)\), (shared/.*)$#\2#p' "$file")
 done
 
-[ "$found" -eq 0 ] && echo "No difference with $1."
+[ "$found" -eq 0 ] && echo "No difference with $1 in the copied files."
+echo "src/sparkyfitness/types.ts is not compared. Check it by hand against these files of $1:"
+printf '  %s\n' "${by_hand[@]}"
 exit "$found"
