@@ -150,18 +150,28 @@ function tryRead<T>(read: () => T): T | null {
   }
 }
 
-/** Refuses what JSON would drop or change. A loop throws too, as a RangeError. */
+/**
+ * Refuses what JSON would drop or change, but a key set to undefined is a
+ * removed field. A loop throws too, as a RangeError. Plain `for`, because
+ * `every` and `ownKeys` are slow for a whole history.
+ */
 function isPlain(value: unknown): boolean {
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value !== "object") return typeof value === "string" || typeof value === "boolean";
   if (value === null) return true;
-  // A copy, because `every` skips the holes.
-  if (Array.isArray(value)) return [...(value as unknown[])].every(isPlain);
-  return (
-    Object.getPrototypeOf(value) === Object.prototype &&
-    Reflect.ownKeys(value).every((key) => typeof key === "string") &&
-    Object.values(value).every(isPlain)
-  );
+  if (Array.isArray(value)) {
+    // By index, so a hole is undefined.
+    for (let i = 0; i < value.length; i++) if (!isPlain(value[i])) return false;
+    return true;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return false;
+  if (Object.getOwnPropertySymbols(value).length > 0) return false;
+  for (const key in value) {
+    const one = (value as Record<string, unknown>)[key];
+    if (one !== undefined && !isPlain(one)) return false;
+  }
+  return true;
 }
 
 /** One row that can't get its new shape keeps its text, and the others go on. */
@@ -173,15 +183,15 @@ async function reshape(tx: Db, kind: Kind, functions: ((old: unknown) => unknown
     [kind, shape],
   );
   for (const row of old) {
-    let text: string;
+    let text = row.value;
     try {
-      let value: unknown = JSON.parse(row.value);
       for (const change of functions.slice(row.shape - 1)) {
-        value = change(value);
+        // From the text, so a removed key is gone for the next function.
+        const value = change(JSON.parse(text));
         // Null would look like a delete.
         if (value === null || !isPlain(value)) throw noJson(row.id);
+        text = JSON.stringify(value);
       }
-      text = JSON.stringify(value);
     } catch {
       // Without the message, which can quote the value.
       addLog(`[Lifting] Could not bring ${kind} ${row.id} to shape ${shape}`, "ERROR");

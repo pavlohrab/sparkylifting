@@ -367,6 +367,7 @@ describe("a row that can not get its new shape", () => {
     ["a function", () => 1],
     ["NaN", NaN],
     ["a hole", Array(1)],
+    ["a symbol as a key", { [Symbol("day")]: 1 }],
   ])("also when a function gives %s, alone or deep inside", async (_name, value) => {
     await fillV1();
     const { rows } = await dump();
@@ -388,6 +389,52 @@ describe("a row that can not get its new shape", () => {
     const value = { a: null, b: [1, "x", false, [], {}], c: { d: -0.5 } };
     const store = await openStore(db, { ...V2, shapes: { workout: [() => value] } });
     expect(await store.list("workout")).toEqual([value, value, value]);
+  });
+
+  it("loses a key that a function sets to undefined, as in JSON", async () => {
+    await fillV1();
+    const drop = (value: unknown) => ({
+      ...(value as object),
+      sets: undefined,
+      in: [{ a: undefined }],
+    });
+    const one = await openStore(db, { ...V2, shapes: { workout: [drop] } });
+    expect(await one.unreadable()).toEqual([]);
+    const text = JSON.parse((await textOf("workout-a"))!) as object;
+    expect(text).not.toHaveProperty("sets");
+    expect(text).toHaveProperty("in", [{}]);
+  });
+
+  it("gives the next function what would come out of the file", async () => {
+    await fillV1();
+    const drop = (value: unknown) => ({ ...(value as object), sets: undefined });
+    const fill = (value: unknown) => ({ sets: "none", ...(value as object) });
+    const store = await openStore(db, { ...V2, shapes: { workout: [drop, fill] } });
+    expect(await store.unreadable()).toEqual([]);
+    expect(await store.row("workout", "workout-a")).toMatchObject({ value: { sets: "none" } });
+  });
+
+  it.each([
+    ["undefined in an array", { a: [undefined] }],
+    ["undefined", undefined],
+    ["Infinity", { a: Infinity }],
+  ])("keeps its old text when a function gives %s", async (_name, value) => {
+    await fillV1();
+    const texts = (await dump()).rows.map((row) => (row as Row).value);
+    const store = await openStore(db, { ...V2, shapes: { workout: [() => value] } });
+    expect(await store.unreadable()).toHaveLength(3);
+    expect((await dump()).rows.map((row) => (row as Row).value)).toEqual(texts);
+  });
+
+  const groups = Object.groupBy([1, 2, 3], (one) => (one % 2 ? "odd" : "even"));
+  it.each([
+    ["alone", groups],
+    ["deep inside", { sets: [groups] }],
+  ])("can be an object without a prototype, %s", async (_name, value) => {
+    await fillV1();
+    const store = await openStore(db, { ...V2, shapes: { workout: [() => value] } });
+    expect(await store.unreadable()).toEqual([]);
+    expect(await textOf("workout-a")).toBe(JSON.stringify(value));
   });
 
   it("can not come from an async function, by its type", () => {
