@@ -43,7 +43,10 @@ import { useToastAbove } from "./Toast";
 type SheetProps = {
   title: string;
   open: boolean;
-  /** While it runs, or until its promise settles, the sheet doesn't ask again. */
+  /**
+   * While it runs, or until its promise settles, the sheet doesn't ask again. Return a promise only
+   * for something that always ends, such as saving on the phone.
+   */
   onClose: () => void | Promise<void>;
   children: ReactNode;
   footer?: ReactNode;
@@ -127,6 +130,10 @@ export function Sheet(p: SheetProps) {
   useLayoutEffect(() => {
     if (p.open) dispatch({ id: id.current, open: true, here, sheet: p });
   }, [dispatch, here, p]);
+  // Before the effects of the next screen, which may focus a field.
+  useLayoutEffect(() => {
+    if (p.open && here) return () => Keyboard.dismiss();
+  }, [here, p.open]);
   return null;
 }
 
@@ -214,7 +221,6 @@ function Layer({
     if (shown) show();
   };
   const hide = () => {
-    if (measured.current && (top || open)) Keyboard.dismiss();
     focused.current = false;
     const gone = () => dispatch({ id, gone: true });
     if (reduced && !open) return gone();

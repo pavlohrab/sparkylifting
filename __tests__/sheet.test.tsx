@@ -12,6 +12,7 @@ import {
   BackHandler,
   DeviceEventEmitter,
   Dimensions,
+  Keyboard,
   ScrollView,
   StyleSheet,
   Text,
@@ -669,6 +670,18 @@ describe("Sheet", () => {
     expect(down()).toBeCloseTo(0);
   });
 
+  test.each([
+    ["closing", sheet(false)],
+    ["taking away", without],
+  ])("%s a sheet puts the keyboard away", (_, after) => {
+    const dismiss = jest.spyOn(Keyboard, "dismiss");
+    render(sheet(true));
+    settle();
+    expect(dismiss).not.toHaveBeenCalled();
+    screen.rerender(after);
+    expect(dismiss).toHaveBeenCalled();
+  });
+
   test("closed with the keyboard up, it goes all the way down", () => {
     render(sheet(true));
     settle();
@@ -880,8 +893,10 @@ describe("in the app", () => {
       </>
     );
   }
+  const opened = jest.fn();
   function Exercise() {
     const [open, set] = useState(false);
+    useEffect(() => void opened(), []);
     return (
       <>
         <Text onPress={() => set(true)}>Squat</Text>
@@ -997,6 +1012,31 @@ describe("in the app", () => {
     expect(screen.getByText("Sure?")).toBeTruthy();
     expect(bodies()).toHaveLength(2);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test("a field that the next screen focuses keeps its keyboard", () => {
+    let up = false;
+    jest.spyOn(Keyboard, "dismiss").mockImplementation(() => void (up = false));
+    opened.mockImplementationOnce(() => (up = true));
+    start();
+    wait(1000);
+    expect(up).toBe(true);
+  });
+
+  test("behind another screen it is far enough down to grow", () => {
+    start();
+    wait(300);
+    expect(down()).toBeGreaterThanOrEqual(PHONE * 1.9);
+  });
+
+  test("back in front, a swipe closes it", () => {
+    start();
+    wait(300);
+    pressBack();
+    wait(1000);
+    swipe(300);
+    wait(1000);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   test("closed behind another screen, it doesn't come back", () => {
