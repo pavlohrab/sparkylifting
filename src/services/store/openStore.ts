@@ -1,40 +1,21 @@
 import { addLog } from "../../log";
 import type { Db } from "./db";
-import type { Change, Kind, Link, LinkChange, LocalStore, Row } from "./storeTypes";
+import { STEPS } from "./steps";
+import type { Steps } from "./steps";
+import type { Change, Kind, Link, LinkChange, LocalStore, Row, Unreadable } from "./storeTypes";
 
-const SHAPE = 1;
-
-// A null `value` is a tombstone. JSON's own `null` is never stored.
-const TABLE = `CREATE TABLE IF NOT EXISTS store_rows (
-  kind TEXT NOT NULL,
-  id TEXT NOT NULL,
-  value TEXT,
-  shape INTEGER NOT NULL,
-  change INTEGER NOT NULL,
-  PRIMARY KEY (kind, id)
-)`;
-
-// Made when the first link is read or written, so a phone that never connects
-// doesn't have it.
-const LINK_TABLE = `
-CREATE TABLE IF NOT EXISTS store_links (
-  account TEXT NOT NULL,
-  kind TEXT NOT NULL,
-  id TEXT NOT NULL,
-  server_id TEXT,
-  state TEXT NOT NULL,
-  sent_change INTEGER NOT NULL,
-  revision INTEGER,
-  original TEXT NOT NULL,
-  PRIMARY KEY (account, kind, id)
-);
-CREATE INDEX IF NOT EXISTS store_links_server
-  ON store_links (account, kind, server_id)`;
+/** A newer version of the app wrote the file. */
+export class StoreTooNewError extends Error {
+  override readonly name = "StoreTooNewError";
+  constructor(readonly found: number) {
+    super(`The file has version ${found}, which is newer than this app`);
+  }
+}
 
 // Which rows still have to be sent. Without a link the account doesn't have the
 // row. `sending` and `deleting` always wait, because we don't know what arrived.
 const WAITING = `
-SELECT r.change, r.value IS NULL AS deleted, r.id AS id, l.account, l.kind,
+SELECT r.change, r.value, r.shape, r.id AS id, r.kind AS kind, l.account,
   l.server_id, l.state, l.sent_change, l.revision, l.original
 FROM store_rows r
 LEFT JOIN store_links l
@@ -66,9 +47,7 @@ type StoredLink = {
   original: string;
 };
 
-type StoredWaiting = { id: string; change: number; deleted: number } & (
-  StoredLink | { state: null }
-);
+type StoredWaiting = StoredRow & (StoredLink | { state: null });
 
 type TextLink = Omit<LinkChange, "link"> & {
   link: (Omit<Link, "original"> & { original: string }) | null;
@@ -119,11 +98,15 @@ function toTextLink({ account, kind, id, link }: LinkChange): TextLink {
   return { account, kind, id, link: { ...link, original } };
 }
 
-function toRow({ kind, id, value, shape, change }: StoredRow): Row {
+const newestShape = ({ shapes }: Steps, kind: Kind) => 1 + (shapes[kind]?.length ?? 0);
+
+function toRow({ kind, id, value, shape, change }: StoredRow, steps: Steps): Row {
   if (value === null) {
     return { kind, id, value, shape, change, deleted: true };
   }
   try {
+    // An old shape is still here because its function threw.
+    if (shape !== newestShape(steps, kind)) throw new Error("old shape");
     const parsed: unknown = JSON.parse(value);
     return { kind, id, value: parsed, shape, change, deleted: false };
   } catch {
@@ -158,7 +141,99 @@ function readable<S, T>(stored: S[], read: (one: S) => T): T[] {
   });
 }
 
-async function writeOne(tx: Db, { kind, id, value, ifChange }: TextChange): Promise<void> {
+/** Null when `read` throws. */
+function tryRead<T>(read: () => T): T | null {
+  try {
+    return read();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Refuses what JSON would drop or change, but a key set to undefined is a
+ * removed field. A loop throws too, as a RangeError. Plain `for`, because
+ * `every` and `ownKeys` are slow for a whole history.
+ */
+function isPlain(value: unknown): boolean {
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object") return typeof value === "string" || typeof value === "boolean";
+  if (value === null) return true;
+  if (Array.isArray(value)) {
+    // By index, so a hole is undefined.
+    for (let i = 0; i < value.length; i++) if (!isPlain(value[i])) return false;
+    return true;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return false;
+  if (Object.getOwnPropertySymbols(value).length > 0) return false;
+  for (const key in value) {
+    const one = (value as Record<string, unknown>)[key];
+    if (one !== undefined && !isPlain(one)) return false;
+  }
+  return true;
+}
+
+/** One row that can't get its new shape keeps its text, and the others go on. */
+async function reshape(tx: Db, kind: Kind, functions: ((old: unknown) => unknown)[]) {
+  const shape = 1 + functions.length;
+  await tx.run("UPDATE store_rows SET shape = ? WHERE kind = ? AND value IS NULL", [shape, kind]);
+  const old = await tx.all<{ id: string; value: string; shape: number }>(
+    "SELECT id, value, shape FROM store_rows WHERE kind = ? AND shape < ? ORDER BY id",
+    [kind, shape],
+  );
+  for (const row of old) {
+    let text = row.value;
+    try {
+      for (const change of functions.slice(row.shape - 1)) {
+        // From the text, so a removed key is gone for the next function.
+        const value = change(JSON.parse(text));
+        // Null would look like a delete.
+        if (value === null || !isPlain(value)) throw noJson(row.id);
+        text = JSON.stringify(value);
+      }
+    } catch {
+      // Without the message, which can quote the value.
+      addLog(`[Lifting] Could not bring ${kind} ${row.id} to shape ${shape}`, "ERROR");
+      continue;
+    }
+    await tx.run("UPDATE store_rows SET value = ?, shape = ? WHERE kind = ? AND id = ?", [
+      text,
+      shape,
+      kind,
+      row.id,
+    ]);
+  }
+}
+
+async function versionOf(db: Db, newest: number): Promise<number> {
+  const stored = await db.first<{ user_version: number }>("PRAGMA user_version");
+  const found = stored?.user_version ?? 0;
+  if (found > newest) throw new StoreTooNewError(found);
+  return found;
+}
+
+/** In one transaction, so a phone that stops halfway still has the old file. */
+async function update(db: Db, steps: Steps): Promise<void> {
+  const newest = steps.sql.length;
+  if ((await versionOf(db, newest)) === newest) return;
+  await db.transaction(async (tx) => {
+    // Again, because another opening may have been faster.
+    const found = await versionOf(tx, newest);
+    if (found === newest) return;
+    for (const sql of steps.sql.slice(found).flat()) await tx.exec(sql);
+    for (const [kind, functions] of Object.entries(steps.shapes)) {
+      await reshape(tx, kind as Kind, functions);
+    }
+    await tx.exec(`PRAGMA user_version = ${newest}`);
+  });
+}
+
+async function writeOne(
+  tx: Db,
+  { kind, id, value, ifChange }: TextChange,
+  shape: number,
+): Promise<void> {
   const old = await tx.first<{ change: number }>(
     "SELECT change FROM store_rows WHERE kind = ? AND id = ?",
     [kind, id],
@@ -171,7 +246,7 @@ async function writeOne(tx: Db, { kind, id, value, ifChange }: TextChange): Prom
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (kind, id) DO UPDATE SET
        value = excluded.value, shape = excluded.shape, change = excluded.change`,
-    [kind, id, value, SHAPE, change + 1],
+    [kind, id, value, shape, change + 1],
   );
 }
 
@@ -209,25 +284,18 @@ function inTurn<T>(db: Db, write: () => Promise<T>): Promise<T> {
   return run;
 }
 
-export async function openStore(db: Db): Promise<LocalStore> {
-  await inTurn(db, () => db.exec(TABLE));
+/** Brings an older file to the newest version of `steps` first. */
+export async function openStore(db: Db, steps: Steps = STEPS): Promise<LocalStore> {
+  await inTurn(db, () => update(db, steps));
 
-  let linkTable: Promise<void> | null = null;
-  const withLinkTable = (): Promise<void> => {
-    linkTable ??= inTurn(db, () => db.exec(LINK_TABLE)).catch((error: unknown) => {
-      // The next call tries again.
-      linkTable = null;
-      throw error;
-    });
-    return linkTable;
-  };
+  const read = (stored: StoredRow) => toRow(stored, steps);
 
   const row = async (kind: Kind, id: string): Promise<Row | null> => {
     const stored = await db.first<StoredRow>("SELECT * FROM store_rows WHERE kind = ? AND id = ?", [
       kind,
       id,
     ]);
-    return stored && toRow(stored);
+    return stored && tryRead(() => read(stored));
   };
 
   return {
@@ -239,10 +307,10 @@ export async function openStore(db: Db): Promise<LocalStore> {
          WHERE kind = ? AND value IS NOT NULL ORDER BY id`,
         [kind],
       );
-      return readable(stored, toRow).map(({ value }) => value as T);
+      return readable(stored, read).map(({ value }) => value as T);
     },
     rows: async () =>
-      readable(await db.all<StoredRow>("SELECT * FROM store_rows ORDER BY kind, id"), toRow),
+      readable(await db.all<StoredRow>("SELECT * FROM store_rows ORDER BY kind, id"), read),
     write: async (changes, links = []) => {
       // Before the turn comes, because the caller may go on changing a value.
       const texts = changes.map(toText);
@@ -250,9 +318,9 @@ export async function openStore(db: Db): Promise<LocalStore> {
       try {
         await inTurn(db, () =>
           db.transaction(async (tx) => {
-            for (const change of texts) await writeOne(tx, change);
-            if (textLinks.length === 0) return;
-            await tx.exec(LINK_TABLE);
+            for (const change of texts) {
+              await writeOne(tx, change, newestShape(steps, change.kind));
+            }
             for (const link of textLinks) await writeLink(tx, link);
           }),
         );
@@ -263,7 +331,6 @@ export async function openStore(db: Db): Promise<LocalStore> {
       }
     },
     link: async (account, kind, id) => {
-      await withLinkTable();
       const stored = await db.first<StoredLink>(
         `SELECT * FROM store_links
          WHERE account = ? AND kind = ? AND id = ?`,
@@ -272,7 +339,6 @@ export async function openStore(db: Db): Promise<LocalStore> {
       return stored && toLink(stored);
     },
     links: async () => {
-      await withLinkTable();
       const stored = await db.all<StoredLink>(
         "SELECT * FROM store_links ORDER BY account, kind, id",
       );
@@ -284,7 +350,6 @@ export async function openStore(db: Db): Promise<LocalStore> {
       }));
     },
     findLink: async (account, kind, serverId) => {
-      await withLinkTable();
       const stored = await db.first<StoredLink>(
         `SELECT * FROM store_links
          WHERE account = ? AND kind = ? AND server_id = ? ORDER BY id LIMIT 1`,
@@ -293,14 +358,42 @@ export async function openStore(db: Db): Promise<LocalStore> {
       return stored && { id: stored.id, link: toLink(stored) };
     },
     waiting: async (account, kind) => {
-      await withLinkTable();
       const stored = await db.all<StoredWaiting>(WAITING, [account, kind]);
-      return readable(stored, (one) => ({
-        id: one.id,
-        change: one.change,
-        deleted: one.deleted === 1,
-        link: one.state === null ? null : toLink(one),
-      }));
+      return readable(stored, (one) => {
+        const { id, change, deleted } = read(one);
+        return { id, change, deleted, link: one.state === null ? null : toLink(one) };
+      });
+    },
+    unreadable: async () => {
+      const rows = await db.all<StoredRow>(
+        "SELECT * FROM store_rows WHERE value IS NOT NULL ORDER BY kind, id",
+      );
+      const links = await db.all<StoredLink>(
+        "SELECT * FROM store_links ORDER BY account, kind, id",
+      );
+      return [
+        ...rows
+          .filter((one) => tryRead(() => read(one)) === null)
+          .map(({ kind, id, shape, change, value }): Unreadable => {
+            return { kind, id, shape, change, text: value ?? "", link: null };
+          }),
+        ...links
+          .filter((one) => tryRead(() => toLink(one)) === null)
+          .map((one): Unreadable => ({
+            kind: one.kind,
+            id: one.id,
+            shape: 0,
+            change: 0,
+            text: one.original,
+            link: {
+              account: one.account,
+              serverId: one.server_id,
+              state: one.state,
+              sentChange: one.sent_change,
+              revision: one.revision,
+            },
+          })),
+      ];
     },
   };
 }

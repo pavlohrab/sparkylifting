@@ -46,14 +46,11 @@ it("names a damaged row and link by kind and id, never by their text", async () 
 
   await store.rows();
   await store.links();
-  const thrown = await Promise.all(
-    [store.row("workout", "a"), store.link("ann", "workout", "a")].map((read) =>
-      read.catch(String),
-    ),
-  );
+  expect(await store.row("workout", "a")).toBeNull();
+  const thrown = await store.link("ann", "workout", "a").catch(String);
 
-  const lines = [...written.flatMap((spy) => spy.mock.calls.flat()), ...thrown];
-  expect(lines).toHaveLength(4);
+  const lines = [...written.flatMap((spy) => spy.mock.calls.flat()), thrown];
+  expect(lines).toHaveLength(3);
   for (const line of lines) {
     expect(line).toContain("workout a");
     expect(line).not.toContain("secret");

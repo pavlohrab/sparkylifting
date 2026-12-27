@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useMemo } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { liveSettings } from "./liveSettings";
+import type { LocalStore } from "./store/storeTypes";
 import { ServicesContext } from "./types";
 import type { LiftingServices } from "./types";
 
-/** Makes every live service once. */
-export function LiveServices({ children }: { children: ReactNode }): ReactElement {
-  const [services] = useState<LiftingServices>(() => ({ settings: liveSettings() }));
+/** Makes every live service once for each store. */
+export function LiveServices(p: { store: LocalStore; children: ReactNode }): ReactElement {
+  const { store, children } = p;
+  const services = useMemo<LiftingServices>(() => ({ settings: liveSettings(store) }), [store]);
   return <ServicesContext.Provider value={services}>{children}</ServicesContext.Provider>;
 }

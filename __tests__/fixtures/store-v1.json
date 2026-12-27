@@ -1,0 +1,66 @@
+{
+  "rows": [
+    {
+      "kind": "routine",
+      "id": "routine-a",
+      "value": { "name": "Push", "exercises": ["bench-press", "dip"] },
+      "shape": 1,
+      "change": 2,
+      "deleted": false
+    },
+    {
+      "kind": "routine",
+      "id": "routine-b",
+      "value": { "name": "Pull", "exercises": ["row"] },
+      "shape": 1,
+      "change": 1,
+      "deleted": false
+    },
+    {
+      "kind": "workout",
+      "id": "workout-a",
+      "value": { "day": "2026-01-05", "sets": [{ "kg": 40, "reps": 8 }] },
+      "shape": 1,
+      "change": 1,
+      "deleted": false
+    },
+    {
+      "kind": "workout",
+      "id": "workout-b",
+      "value": { "day": "2026-01-07", "sets": [{ "kg": 42.5, "reps": 6 }] },
+      "shape": 1,
+      "change": 4,
+      "deleted": false
+    },
+    {
+      "kind": "workout",
+      "id": "workout-c",
+      "value": { "day": "2026-01-09", "sets": [] },
+      "shape": 1,
+      "change": 1,
+      "deleted": false
+    },
+    {
+      "kind": "workout",
+      "id": "workout-d",
+      "value": null,
+      "shape": 1,
+      "change": 2,
+      "deleted": true
+    }
+  ],
+  "links": [
+    {
+      "account": "ann",
+      "kind": "routine",
+      "id": "routine-a",
+      "link": {
+        "serverId": "17",
+        "state": "linked",
+        "sentChange": 2,
+        "revision": null,
+        "original": { "name": "Push" }
+      }
+    }
+  ]
+}

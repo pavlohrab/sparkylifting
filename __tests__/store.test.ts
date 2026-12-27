@@ -37,7 +37,7 @@ function failingAt(call: number): Db {
 /** Makes the stored text of a row unreadable, as a damaged file would. */
 async function damage(id: string) {
   const tables = await db.all<{ name: string }>(
-    "SELECT name FROM sqlite_master WHERE type = 'table'",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'store_rows'",
   );
   expect(tables).toHaveLength(1);
   const { changes } = await db.run(
@@ -313,9 +313,12 @@ describe("a row that can not be read", () => {
     await damage("b");
   });
 
-  it("throws, so nobody takes it for a missing row", async () => {
-    await expect(store.get("workout", "b")).rejects.toThrow("workout b");
-    await expect(store.row("workout", "b")).rejects.toThrow("workout b");
+  it("gives null and is in unreadable()", async () => {
+    expect(await store.get("workout", "b")).toBeNull();
+    expect(await store.row("workout", "b")).toBeNull();
+    expect(await store.unreadable()).toEqual([
+      { kind: "workout", id: "b", shape: 1, change: 1, text: '{"sets":[', link: null },
+    ]);
   });
 
   it("does not hide the others", async () => {

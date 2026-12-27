@@ -6,6 +6,8 @@ import { mockServices } from "../src/services/mockServices";
 import { mockSettings } from "../src/services/mockSettings";
 import { ServicesContext, useServices } from "../src/services/types";
 import type { LiftingServices } from "../src/services/types";
+import { openStore } from "../src/services/store/openStore";
+import { createRawTestDb } from "./helpers/testDb";
 
 test("useServices throws outside the provider", () => {
   const quiet = jest.spyOn(console, "error").mockImplementation(() => {});
@@ -28,9 +30,9 @@ test("a component gets the service that the test gave", () => {
 
 test.each([
   ["live", liveSettings],
-  ["mock", mockSettings],
+  ["mock", () => mockSettings()],
 ])("the %s settings remember that the person has started", async (_, make) => {
-  const settings = make();
+  const settings = make(await openStore(createRawTestDb()));
   expect(await settings.started()).toBe(false);
   await settings.setStarted();
   expect(await settings.started()).toBe(true);
@@ -40,7 +42,8 @@ test("the mock settings can begin as started", async () => {
   expect(await mockSettings({ started: true }).started()).toBe(true);
 });
 
-test("LiveServices keeps the same services after a new render", () => {
+test("LiveServices keeps the same services after a new render", async () => {
+  const store = await openStore(createRawTestDb());
   const seen: LiftingServices[] = [];
   // A new function each time, so that it always renders.
   const tree = () => {
@@ -49,7 +52,7 @@ test("LiveServices keeps the same services after a new render", () => {
       return null;
     };
     return (
-      <LiveServices>
+      <LiveServices store={store}>
         <Probe />
       </LiveServices>
     );
