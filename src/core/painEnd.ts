@@ -1,8 +1,9 @@
 /**
  * The mark of a pain ends by itself, and nobody is asked about it. It ends after two later days
  * with a workout that trained the muscle and had no pain, or three weeks after the pain was last
- * said. It is worked out on each read and never stored, so a deleted or corrected workout needs no
- * repair. A soreness has its own end.
+ * said. A workout from a file of Hevy or a watch doesn't say that nothing hurt, so it doesn't count.
+ * It is worked out on each read and never stored, so a deleted or corrected workout needs no repair.
+ * A soreness has its own end.
  */
 import type { Muscle } from "../catalog/types";
 import { dayBefore } from "./body";
@@ -57,7 +58,8 @@ function endOf(
   const good = new Map<string, string>();
   for (const workout of trained) {
     const { date, finishedAt } = workout;
-    if (date > start && date <= today && !isPain(workout) && !good.has(date)) {
+    const isGood = !workout.unasked && !isPain(workout);
+    if (date > start && date <= today && isGood && !good.has(date)) {
       good.set(date, finishedAt);
     }
   }

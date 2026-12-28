@@ -86,6 +86,29 @@ describe("the copy", () => {
     expect(await after.list("routine")).toEqual([{ id: "push" }]);
   });
 
+  test("from before cardio leaves the routines of cardio too, and one with some brings its own", async () => {
+    const from = await openStore(db());
+    await from.write([{ kind: "routine", id: "push", value: { id: "push" } }]);
+    const on = db();
+    const to = await openStore(on);
+    await to.write([
+      row("cardio-routine", "easy"),
+      row("cardio-draft", "new"),
+      row("cardio", "c1"),
+    ]);
+    await replaceAll(on, await copyOf(from));
+    const after = await openStore(on);
+    expect(await after.list("cardio-routine")).toEqual([{ id: "easy" }]);
+    expect(await after.list("cardio-draft")).toEqual([{ id: "new" }]);
+
+    await from.write([row("cardio-routine", "easy"), row("cardio-routine", "long")]);
+    await replaceAll(on, await copyOf(from));
+    const last = await openStore(on);
+    expect(await last.list("cardio-routine")).toEqual([{ id: "easy" }, { id: "long" }]);
+    expect(await last.list("cardio-draft")).toEqual([]);
+    expect(await last.list("cardio")).toEqual([{ id: "c1" }]);
+  });
+
   test("keeps a row of a kind that a newer version added", async () => {
     const from = await openStore(db());
     await from.write([row("cardio-shoes", "s1")]);

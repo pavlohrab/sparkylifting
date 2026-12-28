@@ -289,7 +289,11 @@ export async function replaceAll(db: Db, backup: Backup): Promise<void> {
         const hasCardio = backup.rows.some(
           ({ kind }) => kind === "cardio" || kind === "cardio-you",
         );
-        const kept = hasCardio ? "" : ", 'cardio', 'cardio-you'";
+        // Its routines stay only when the copy has nothing of cardio, because it brings its own
+        const hasAny = backup.rows.some(({ kind }) => kind.startsWith("cardio"));
+        const kept =
+          (hasCardio ? "" : ", 'cardio', 'cardio-you'") +
+          (hasAny ? "" : ", 'cardio-routine', 'cardio-draft'");
         const pains = hasCardio ? [] : await cardioPains(tx);
         await remove(`kind NOT IN ('running', 'cardio-running', 'setting'${kept})`);
         const settings = await tx.all<{ id: string; value: string | null }>(

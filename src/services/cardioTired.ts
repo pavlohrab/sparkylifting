@@ -56,7 +56,7 @@ export function cardioTraining(stored: unknown[]) {
     of.push([key, { main, helping: [] }]);
     workouts.push({
       ...{ date, startedAt, finishedAt, name, sport: "lift", feel: feel ?? null },
-      ...{ pain: !!hurt, exercises: [done] },
+      ...{ pain: !!hurt, exercises: [done], ...(one.watch && { unasked: true as const }) },
     });
   }
   return { workouts, muscles: of };

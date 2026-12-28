@@ -4,8 +4,10 @@ import { liftDays } from "../src/core/painCap";
 import { wayBack } from "../src/core/wayBack";
 import type { OwnExercise, Routine } from "../src/core/routineTypes";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
+import { liveBody } from "../src/services/liveBody";
 import { liveHevy } from "../src/services/liveHevy";
 import { liveRoutines } from "../src/services/liveRoutines";
+import { mockExercises } from "../src/services/mockExercises";
 import { mockStore } from "../src/services/store/mockStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import { hevyCsv, type HevyRow } from "./helpers/hevyFile";
@@ -196,4 +198,14 @@ test("a lift that wasn't done for weeks starts lighter", async () => {
   await hevy.bring(await look(hevy), []);
   const days = liftDays(await workouts(store), "barbell-bench-press");
   expect(wayBack(days, "2027-02-01")).not.toBeNull();
+});
+
+test("an import doesn't end a pain, because Hevy never asked about one", async () => {
+  const { store, hevy } = setup();
+  const from = { day: "2026-12-15", at: "2026-12-15T10:00:00.000Z" };
+  const mark = { id: "m", muscle: "chest", kind: "hurt", from, to: null };
+  await store.write([{ kind: "mark", id: "m", value: mark }]);
+  await hevy.bring(await look(hevy), []);
+  const { marks } = await liveBody(store, mockExercises()).read("2026-12-28");
+  expect(marks.map((one) => one.muscle)).toEqual(["chest"]);
 });

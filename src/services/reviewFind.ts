@@ -27,7 +27,7 @@ import { hasTargets, isWorkout } from "./workoutRow";
 import type { WorkoutServices } from "./workoutTypes";
 
 export type Sources = {
-  body: Pick<BodyServices, "read">;
+  body: Pick<BodyServices, "read" | "forTargets">;
   plan: Pick<PlanServices, "read" | "done" | "choice">;
   reminders: Pick<ReminderServices, "due" | "read">;
   routines: Pick<RoutineServices, "list" | "drafts" | "save" | "keepDraft">;
@@ -81,13 +81,17 @@ export async function saved(store: LocalStore): Promise<Saved> {
 }
 
 /** The finished workouts, and what hurt in the ones that weren't finished. */
-export async function workouts({ workout }: Sources, store: LocalStore): Promise<WorkoutRecord[]> {
+export async function workouts(
+  { body, workout }: Sources,
+  store: LocalStore,
+): Promise<WorkoutRecord[]> {
   const rows = await Promise.all([store.list<unknown>("workout"), store.list("lost-pain")]);
   const running = workout.running();
   const hurtNow = running && painRecord(running);
-  return [...rows.flat(), ...(hurtNow ? [hurtNow] : [])].filter(
+  const read = [...rows.flat(), ...(hurtNow ? [hurtNow] : [])].filter(
     (value): value is WorkoutRecord => isWorkout(value) && hasTargets(value),
   );
+  return body.forTargets(read);
 }
 
 /**

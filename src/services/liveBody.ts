@@ -3,6 +3,7 @@ import type { Muscle } from "../catalog/types";
 import { dayBefore, daysBetween, isArea } from "../core/body";
 import type { Injury, Mark, Moment } from "../core/body";
 import { SORE_DAYS } from "../core/bodyState";
+import { withoutInjured } from "../core/injuredDays";
 import { endedMarks } from "../core/painEnd";
 import type { SaidDays } from "../core/painEnd";
 import { notRested } from "../core/rested";
@@ -127,6 +128,9 @@ const lastTrainings = new WeakMap<
 
 /** The row with what `seenUnreadable` was told about. */
 const SEEN = { kind: "setting", id: "seen-unreadable-body" } as const;
+
+/** The row with the day of the last "Yes, still" in version 0.1.0, which was about every open pain. */
+const STILL_HURTS = { kind: "setting", id: "still-hurts" } as const;
 
 /** The row with the day on which "It hurts" was last said about the muscle. */
 export const saidHurts = (muscle: Muscle) =>
@@ -267,7 +271,7 @@ export function liveBody(
   const pace = async () =>
     (await store.get<{ pace?: number | null }>("setting", "swim"))?.pace ?? null;
 
-  async function musclesIn(workouts: Training[]): Promise<MusclesOf> {
+  async function musclesIn(workouts: { exercises: { key: string }[] }[]): Promise<MusclesOf> {
     const keys = new Set(workouts.flatMap((workout) => workout.exercises.map(({ key }) => key)));
     const known = [...keys].map(async (key) => {
       const muscles = await exercises.muscles(key);
@@ -304,9 +308,14 @@ export function liveBody(
     const workouts = await trainingsSince(first);
     const muscles = await musclesIn(workouts);
     const said: SaidDays = {};
+    const still = pains.length && (await store.get<unknown>(STILL_HURTS.kind, STILL_HURTS.id));
     for (const { muscle } of pains) {
       const day = await store.get<unknown>("setting", saidHurts(muscle).id);
-      if (typeof day === "string") said[muscle] = day;
+      const last = [day, still]
+        .filter((one) => typeof one === "string")
+        .sort()
+        .at(-1);
+      if (last) said[muscle] = last;
     }
     // Without a pain no cardio workout has to be read
     const cardio = cardioTraining(pains.length ? await store.list("cardio") : []);
@@ -457,6 +466,12 @@ export function liveBody(
       const { kind, id } = saidHurts(muscle);
       const day = await store.get<unknown>(kind, id);
       return typeof day === "string" ? day : null;
+    },
+    forTargets: async (workouts) => {
+      const imported = workouts.filter(({ from }) => from === "hevy");
+      const injuries = imported.length > 0 ? await all("injury") : [];
+      if (injuries.length === 0) return workouts;
+      return withoutInjured(workouts, injuries, await musclesIn(imported));
     },
     trainingDays: async (today, days) => {
       const workouts = await workoutsSince(firstOf(today, days));

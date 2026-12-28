@@ -121,6 +121,19 @@ describe.each([
     expect(await body.read(today)).toEqual(before);
   });
 
+  it("stay three weeks after a Yes, still of version 0.1.0", async () => {
+    await store.write([
+      { kind: "mark", id: "a", value: { ...openMark, from: on(1) } },
+      { kind: "setting", id: "still-hurts", value: on(20).day },
+    ]);
+    const body = liveBody(store);
+    expect(shorts(await body.read(today)).marks).toEqual(["chest hurt 01"]);
+    expect(shorts(await body.read("2027-01-10"))).toEqual({
+      marks: [],
+      over: ["chest hurt 01-10"],
+    });
+  });
+
   it("keep the first start of a pain", async () => {
     const body = make();
     await body.mark(["chest"], "hurt", on(20));
