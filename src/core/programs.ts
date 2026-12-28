@@ -8,6 +8,9 @@ import type { LoggedSet } from "./targetTypes";
 /** With `orMore` you do as many reps as you can, and `reps` is the least. */
 export type ProgramSet = { kg: number; reps: number; orMore: boolean };
 
+/** `missing`: a set that wasn't done, in a workout that was too hard for the second time in a row. */
+export type ProgramDone = LoggedSet & { missing?: true };
+
 export type ProgramState = {
   /** The weight of the sets. In 5/3/1 it is the training weight, which the sets are a part of. */
   kg: number;
@@ -65,7 +68,7 @@ const RULES = {
     /** Used when the lift got no further than the weight where 3 x 10 was missed. */
     restartPercent: 90,
   },
-  t3: { sets: 3, reps: 15, repsToGoUp: 25, stepKg: 2.5 },
+  t3: { sets: 3, reps: 15, repsToGoUp: 25, stepKg: 2.5, restartPercent: 90 },
   w531: {
     startPercentOfMax: 90,
     /** The training weight goes down by this many steps after three missed weeks in one round,
@@ -239,8 +242,13 @@ function advanceStages(kind: "t1" | "t2", s: ProgramState, done: LoggedSet[], bo
 }
 
 /** This lift has no lighter stage, so it follows the weight that the person used. */
-function advanceSmall(s: ProgramState, done: LoggedSet[]): Advance {
-  const { sets, repsToGoUp, stepKg } = RULES.t3;
+function advanceSmall(s: ProgramState, done: ProgramDone[]): Advance {
+  const { sets, repsToGoUp, stepKg, restartPercent } = RULES.t3;
+  if (done.some(({ missing }) => missing)) {
+    // Never more, also under the empty bar
+    const kg = Math.min(s.kg, part(s.kg, restartPercent));
+    return { state: { ...s, kg }, why: `It was too hard twice, so next time it is ${kg} kg.` };
+  }
   // Extra light sets don't count, unless the whole day was lighter
   const heavyEnough = done.filter(({ kg }) => kg >= s.kg);
   const counted = (heavyEnough.length < sets ? done : heavyEnough).slice(0, sets);
@@ -360,7 +368,7 @@ export function timesPerWeek(key: string, routines: Routine[]): number {
 export function advance(
   l: ProgramLift,
   s: ProgramState,
-  done: LoggedSet[],
+  done: ProgramDone[],
   lowerBody: boolean,
   perWeek = 1,
 ): Advance {
@@ -373,7 +381,13 @@ export function advance(
     case "t3":
       return advanceSmall(s, work);
     case "w531":
-      return advanceWeek(l, s, work, body, perWeek);
+      return advanceWeek(
+        l,
+        s,
+        work.filter(({ missing }) => !missing),
+        body,
+        perWeek,
+      );
   }
 }
 
@@ -381,7 +395,7 @@ export function advance(
 export function replay(
   l: ProgramLift,
   start: ProgramState,
-  history: LoggedSet[][],
+  history: ProgramDone[][],
   lowerBody: boolean,
   perWeek = 1,
 ): ProgramState {

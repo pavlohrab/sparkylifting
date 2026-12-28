@@ -18,6 +18,8 @@ export type PoolPartId =
   | "mednobr"
   | "mednoleg"
   | "kick"
+  | "backkick"
+  | "wallkick"
   | "pull"
   | "catchup"
   | "single"
@@ -33,6 +35,7 @@ export type PoolPartId =
   | "lunge"
   | "scissor"
   | "headup"
+  | "break"
   | "sprint"
   | "turn"
   | "backpolo"
@@ -63,4 +66,6 @@ export type PoolPart = {
   seconds?: number;
   reps?: number;
   restSeconds: number;
+  /** A throw of the throwing ladder. */
+  step?: true;
 };

@@ -86,7 +86,7 @@ test("the tab Settings comes last and has the gear", () => {
   // The library draws the icon twice, for the open tab and for the closed one.
   expect([...new Set(paths)]).toEqual(ICONS.settings.filter((shape) => typeof shape === "string"));
   expect(within(tab).UNSAFE_getAllByType(Circle)).not.toHaveLength(0);
-  expect(words().endsWith("Train\nExercises\nSettings")).toBe(true);
+  expect(words().endsWith("Train\nExercises\nProgress\nSettings")).toBe(true);
 }, 15_000);
 
 test("About names what comes from others, with authors, licenses and our changes, and no more", () => {
@@ -105,6 +105,7 @@ test("About names what comes from others, with authors, licenses and our changes
       "We use its rules for the next weight.",
       "Train",
       "Exercises",
+      "Progress",
       "Settings",
     ].join("\n"),
   );

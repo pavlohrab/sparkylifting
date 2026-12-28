@@ -1,4 +1,5 @@
 import type { LinkingOptions } from "@react-navigation/native";
+import type { Muscle } from "./catalog/types";
 import type { Routine, RoutineExercise } from "./core/routineTypes";
 
 export type LiftingStackParamList = {
@@ -23,7 +24,9 @@ export type LiftingStackParamList = {
 
 export type LiftingTabParamList = {
   Train: undefined;
-  Exercises: undefined;
+  /** `muscle`: the list opens with this filter, used once. */
+  Exercises: { muscle?: Muscle | undefined } | undefined;
+  Progress: undefined;
   Settings: undefined;
 };
 
