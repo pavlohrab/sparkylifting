@@ -3,6 +3,7 @@ import type { BackupServices } from "./backupTypes";
 import type { BodyServices } from "./bodyTypes";
 import type { ConnectionServices } from "./connectionTypes";
 import type { ExerciseServices } from "./exercisesTypes";
+import type { HealthServices } from "./healthTypes";
 import type { HistoryServices } from "./historyTypes";
 import type { PlanServices } from "./planTypes";
 import type { ProgramServices } from "./programsTypes";
@@ -20,6 +21,7 @@ export interface LiftingServices {
   body: BodyServices;
   connection: ConnectionServices;
   exercises: ExerciseServices;
+  health: HealthServices;
   history: HistoryServices;
   plan: PlanServices;
   programs: ProgramServices;

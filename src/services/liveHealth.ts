@@ -1,0 +1,213 @@
+/**
+ * Health Connect has one record for each finished workout of this phone. We keep the ids that we
+ * wrote for a day, and delete only those before we write the day again.
+ */
+import {
+  deleteRecordsByUuids,
+  getGrantedPermissions,
+  getSdkStatus,
+  type HealthConnectRecord,
+  initialize,
+  insertRecords,
+  type Permission,
+  readRecords,
+  requestPermission,
+  SdkAvailabilityStatus,
+} from "react-native-health-connect";
+import type { WorkoutRecord } from "../core/workoutTypes";
+import { addLog } from "../log";
+import { originalOf } from "../sync/reconcile";
+import { overlapFraction, toHealthRecords } from "./healthRecords";
+import type { HealthServices } from "./healthTypes";
+import type { Change, LinkChange, LocalStore } from "./store/storeTypes";
+import { isWorkout } from "./workoutRow";
+
+/** As in `app.config.ts`. */
+const OWN_APP = "app.sparkylifting";
+const SWITCH = { kind: "setting", id: "health" } as const;
+const DAY = 86_400_000;
+/** From this much of a workout on, another app's record is the same workout. */
+const SAME = 0.8;
+
+/** The clientRecordIds that we wrote for a day, or may have written. */
+type Written = { session: string[]; distance: string[] };
+
+const has = (granted: Awaited<ReturnType<typeof getGrantedPermissions>>, p: Permission) =>
+  granted.some((g) => g.accessType === p.accessType && g.recordType === p.recordType);
+const WRITE: Permission = { accessType: "write", recordType: "ExerciseSession" };
+const READ: Permission = { accessType: "read", recordType: "ExerciseSession" };
+const DISTANCE: Permission = { accessType: "write", recordType: "Distance" };
+
+/** All sessions that began between the two times, of every app. */
+async function sessionsBetween(from: number, to: number) {
+  const found = [];
+  let pageToken: string | undefined;
+  do {
+    const page = await readRecords("ExerciseSession", {
+      timeRangeFilter: {
+        operator: "between",
+        startTime: new Date(from).toISOString(),
+        endTime: new Date(to).toISOString(),
+      },
+      ...(pageToken && { pageToken }),
+    });
+    found.push(...page.records);
+    pageToken = page.pageToken;
+  } while (pageToken);
+  return found;
+}
+
+const othersOf = async (from: number, to: number) =>
+  (await sessionsBetween(from, to)).filter((r) => r.metadata?.dataOrigin !== OWN_APP);
+
+/** The finished workouts of the day that were made on this phone. */
+async function ownWorkouts(store: LocalStore, date: string): Promise<WorkoutRecord[]> {
+  const pulled = new Set(
+    (await store.links()).flatMap(({ kind, id, link }) => {
+      const original = link && originalOf(link);
+      return kind === "workout" && (original?.pulled || original?.entry) ? [id] : [];
+    }),
+  );
+  return (await store.workoutsSince(date))
+    .filter(isWorkout)
+    .filter((w) => w.date === date && !pulled.has(w.id));
+}
+
+/** Those that no other app has recorded. */
+async function notElsewhere(workouts: WorkoutRecord[]): Promise<WorkoutRecord[]> {
+  if (workouts.length === 0) return [];
+  const starts = workouts.map((w) => Date.parse(w.startedAt));
+  const ends = workouts.map((w) => Date.parse(w.finishedAt));
+  // One that covers ours can have begun long before it
+  const others = await othersOf(Math.min(...starts) - DAY, Math.max(...ends));
+  return workouts.filter((w) => {
+    const window = { start: new Date(w.startedAt), end: new Date(w.finishedAt) };
+    return !others.some(
+      (o) =>
+        overlapFraction(window, { start: new Date(o.startTime), end: new Date(o.endTime) }) >= SAME,
+    );
+  });
+}
+
+async function write(store: LocalStore, date: string): Promise<void> {
+  await initialize();
+  const granted = await getGrantedPermissions();
+  if (!has(granted, WRITE)) return;
+  const id = `health:${date}`;
+  const before = (await store.get<Written>("setting", id)) ?? { session: [], distance: [] };
+  // Without reading we can't tell what another app has recorded, so nothing is written
+  const workouts = has(granted, READ) ? await notElsewhere(await ownWorkouts(store, date)) : [];
+
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const version = Date.now();
+  const records = workouts.map((w) => toHealthRecords(w, version, zone));
+  const sessions = records.map((r) => r.session);
+  const distances = has(granted, DISTANCE) ? records.flatMap((r) => r.distance ?? []) : [];
+  const idsOf = (list: HealthConnectRecord[]) => list.map((r) => r.metadata!.clientRecordId!);
+  const now: Written = { session: idsOf(sessions), distance: idsOf(distances) };
+  const keep = async (value: Written) => {
+    const isEmpty = value.session.length + value.distance.length === 0;
+    await store.write([{ kind: "setting", id, value: isEmpty ? null : value }]);
+  };
+
+  // The new ids are saved before they are written, so a stop halfway leaves nothing that we lost
+  await keep({
+    session: [...before.session, ...now.session],
+    distance: [...before.distance, ...now.distance],
+  });
+  if (before.session.length) await deleteRecordsByUuids("ExerciseSession", [], before.session);
+  if (before.distance.length) await deleteRecordsByUuids("Distance", [], before.distance);
+  if (sessions.length) await insertRecords(sessions);
+  if (distances.length) await insertRecords(distances);
+  await keep(now);
+}
+
+export function liveHealth(store: LocalStore): HealthServices {
+  /** One after another, so that two calls don't both write a workout. */
+  let last: Promise<unknown> = Promise.resolve();
+  const isOn = async () => (await store.get<boolean>(SWITCH.kind, SWITCH.id)) === true;
+  return {
+    isOn,
+    turnOn: async () => {
+      const status = await getSdkStatus();
+      if (status !== SdkAvailabilityStatus.SDK_AVAILABLE || !(await initialize())) return "missing";
+      await requestPermission([WRITE, READ, DISTANCE]);
+      // The distance is welcome and not needed
+      const granted = await getGrantedPermissions();
+      if (!has(granted, WRITE) || !has(granted, READ)) return "refused";
+      await store.write([{ ...SWITCH, value: true }]);
+      return "on";
+    },
+    turnOff: async () => void (await store.write([{ ...SWITCH, value: null }])),
+    writeDay: (date) => {
+      const run = last.then(async () => {
+        if (await isOn()) await write(store, date);
+      });
+      last = run.catch(() => {});
+      return run;
+    },
+    otherAppWrites: async () => {
+      await initialize();
+      if (!has(await getGrantedPermissions(), READ)) return false;
+      const now = Date.now();
+      // Older ones can't be read
+      return (await othersOf(now - 30 * DAY, now)).some((r) =>
+        r.metadata?.clientRecordId?.startsWith("sparky-exercise-"),
+      );
+    },
+  };
+}
+
+const dayOf = (value: unknown) => (value as { date?: unknown } | null | undefined)?.date;
+
+/** Whether this write brings in or keeps up a workout that was made elsewhere. */
+const isPulled = (id: string, links: LinkChange[] = []) =>
+  links.some(({ kind, id: of, link }) => {
+    const original = link && originalOf(link);
+    return kind === "workout" && of === id && !!(original?.pulled || original?.entry);
+  });
+
+/**
+ * The store that writes the day of a workout into Health Connect after each write of one: a finish,
+ * a change, a delete, an Undo and a correction from the web. Nothing waits for it.
+ */
+export function writingHealth(
+  store: LocalStore,
+  health: Pick<HealthServices, "writeDay">,
+): LocalStore {
+  const follow = (days: unknown[]) => {
+    for (const day of new Set(days)) {
+      if (typeof day !== "string") continue;
+      void health.writeDay(day).catch((error: unknown) => {
+        addLog(`[Lifting] Could not write to Health Connect: ${error}`, "WARNING");
+      });
+    }
+  };
+  return {
+    ...store,
+    write: async (changes: Change[], links?: LinkChange[]) => {
+      const own = changes.filter((c) => c.kind === "workout" && !isPulled(c.id, links));
+      // The day before the change, which a delete no longer says. A new workout has none, and its
+      // write goes on at once, with the values as they are now.
+      const old = own.filter((c) => c.ifChange !== 0);
+      let given = changes;
+      let days: unknown[] = own.map((c) => dayOf(c.value));
+      if (old.length) {
+        given = structuredClone(changes);
+        const rows = await Promise.all(
+          old.map((c) => store.get("workout", c.id).catch(() => null)),
+        );
+        // The old day first, so that a stop between the two leaves no second record
+        days = [...rows.map(dayOf), ...days];
+      }
+      // Also after a write that throws, which may still be saved
+      let saved = true;
+      try {
+        saved = await store.write(given, links);
+        return saved;
+      } finally {
+        if (saved) follow(days);
+      }
+    },
+  };
+}

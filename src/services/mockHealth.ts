@@ -1,0 +1,18 @@
+import type { HealthServices } from "./healthTypes";
+
+export function mockHealth(overrides: Partial<HealthServices> = {}): HealthServices {
+  let isOn = false;
+  return {
+    isOn: async () => isOn,
+    turnOn: async () => {
+      isOn = true;
+      return "on";
+    },
+    turnOff: async () => {
+      isOn = false;
+    },
+    writeDay: async () => {},
+    otherAppWrites: async () => false,
+    ...overrides,
+  };
+}

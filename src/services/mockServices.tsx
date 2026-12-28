@@ -3,6 +3,7 @@ import { mockBackup } from "./mockBackup";
 import { mockBody } from "./mockBody";
 import { mockConnection } from "./mockConnection";
 import { mockExercises } from "./mockExercises";
+import { mockHealth } from "./mockHealth";
 import { mockHistory } from "./mockHistory";
 import { mockPlan } from "./mockPlan";
 import { mockPrograms } from "./mockPrograms";
@@ -28,6 +29,7 @@ export function mockServices(overrides: Partial<LiftingServices> = {}): LiftingS
     body,
     connection: mockConnection(),
     exercises: mockExercises(),
+    health: mockHealth(),
     history: mockHistory(),
     plan: mockPlan({}, store),
     programs: mockPrograms(),
