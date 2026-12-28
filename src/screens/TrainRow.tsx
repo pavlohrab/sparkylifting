@@ -1,10 +1,11 @@
 import { StyleSheet, Text, View } from "react-native";
-import type { PoolRoutine, Routine } from "../core/routineTypes";
+import type { CardioRoutine, PoolRoutine, Routine } from "../core/routineTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { aboutMinutes } from "./Builder";
 import { counted, Still } from "./BuilderRow";
+import { MACHINES } from "./cardioNames";
 import { Figure } from "./PoolPartRow";
 import type { Drawing } from "./poolWords";
 
@@ -16,6 +17,8 @@ export type Entry = About &
     | { routine: LiftRoutine }
     /** `waits`: `size` says why it can't be started yet. */
     | { routine: PoolRoutine; size: string; drawing: Drawing | null; waits?: boolean }
+    /** `shows`: the workout that Start begins today. */
+    | { routine: CardioRoutine; size: string; shows: string; waits?: boolean }
   );
 
 /** A routine on Train. */
@@ -63,6 +66,10 @@ function sizeOf(entry: Entry): string {
 }
 
 function Picture({ entry }: { entry: Entry }) {
+  if ("shows" in entry) {
+    const { machine } = entry.routine;
+    return <Still catalogId={MACHINES[machine].catalogId} name={entry.name} />;
+  }
   if ("size" in entry) return entry.drawing && <Figure {...entry.drawing} moving={false} />;
   const [first] = entry.routine.exercises;
   return first ? <Still catalogId={first.catalogId} name={first.name} /> : null;

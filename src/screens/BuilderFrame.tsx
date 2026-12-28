@@ -22,7 +22,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Routine } from "../core/routineTypes";
+import type { AnyRoutine } from "../core/routineTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { isEmptyName } from "../services/exercisesTypes";
@@ -39,7 +39,7 @@ import { useToast } from "../ui/Toast";
 import { takeTyped } from "../ui/typing";
 import { useKeyboard } from "../ui/useKeyboard";
 
-export type Opened<R extends Routine> = {
+export type Opened<R extends AnyRoutine> = {
   routine: R;
   /** The saved one, or an empty one. What differs from it can get lost. */
   before: R;
@@ -49,20 +49,20 @@ export type Opened<R extends Routine> = {
   folders: string[];
 };
 
-type IsOne<R extends Routine> = (routine: Routine | null | undefined) => routine is R;
-type First = { routineId?: string; start?: Routine };
+type IsOne<R extends AnyRoutine> = (routine: AnyRoutine | null | undefined) => routine is R;
+type First = { routineId?: string; start?: AnyRoutine };
 
 const NO_NAME = "Give it a name.";
 
-const same = (a: Routine, b: Routine) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: AnyRoutine, b: AnyRoutine) => JSON.stringify(a) === JSON.stringify(b);
 const failed = (what: string, error: unknown) =>
   addLog(`[Lifting] Could not ${what}: ${error}`, "ERROR");
 
-const keep = (routines: RoutineServices, routine: Routine) =>
+const keep = <R extends AnyRoutine>(routines: RoutineServices<R>, routine: R) =>
   void routines.keepDraft(routine).catch((error: unknown) => failed("keep the draft", error));
 
-async function read<R extends Routine>(
-  routines: RoutineServices,
+async function read<R extends AnyRoutine>(
+  routines: RoutineServices<R>,
   { routineId, start }: First,
   isOne: IsOne<R>,
   empty: () => R,
@@ -82,14 +82,17 @@ async function read<R extends Routine>(
 }
 
 /** Reads the routine, and draws the builder when it is there. Only its first props count. */
-export function Opening<R extends Routine>(p: {
+export function Opening<R extends AnyRoutine>(p: {
   first: First;
   isOne: IsOne<R>;
   empty: () => R;
   onClose: () => void;
+  /** Left out for lifts and swims. */
+  routines?: RoutineServices<R>;
   children: (opened: Opened<R>) => ReactNode;
 }) {
-  const { routines } = useServices();
+  const usual = useServices().routines as unknown as RoutineServices<R>;
+  const routines = p.routines ?? usual;
   const [opened, setOpened] = useState<Opened<R> | "failed" | null>(null);
   const [tries, setTries] = useState(0);
   // Only what it was opened with counts. `added` comes later.
@@ -133,14 +136,16 @@ export function Opening<R extends Routine>(p: {
 }
 
 /** The routine while it changes, and every way out of the builder. */
-export function useEditor<R extends Routine>(
+export function useEditor<R extends AnyRoutine>(
   navigation: NativeStackNavigationProp<LiftingStackParamList>,
   opened: Opened<R>,
   /** What is saved with the routine and isn't a part of it. */
   also?: { changed: boolean; save: () => Promise<void> },
+  own?: RoutineServices<R>,
 ) {
   const { before, isSaved } = opened;
-  const { routines } = useServices();
+  const usual = useServices().routines as unknown as RoutineServices<R>;
+  const routines = own ?? usual;
   const { show } = useToast();
   const [routine, setRoutine] = useState(opened.routine);
   const [nameless, setNameless] = useState(false);
@@ -277,7 +282,7 @@ export function useEditor<R extends Routine>(
   };
 }
 
-export function BuilderFrame<R extends Routine>(p: {
+export function BuilderFrame<R extends AnyRoutine>(p: {
   editor: ReturnType<typeof useEditor<R>>;
   title: string;
   canSave: boolean;

@@ -1,5 +1,5 @@
 import { liveAppCardio } from "./cardioApp";
-import { liveRoutines } from "./liveRoutines";
+import { cardioRoutines, liveRoutines } from "./liveRoutines";
 import { mockBackup } from "./mockBackup";
 import { mockBody } from "./mockBody";
 import { mockConnection } from "./mockConnection";
@@ -29,6 +29,7 @@ export function mockServices(overrides: Partial<LiftingServices> = {}): LiftingS
     backup: mockBackup(),
     body,
     cardio: liveAppCardio(store, { body, workout }),
+    cardioRoutines: cardioRoutines(store),
     connection: mockConnection(),
     exercises: mockExercises(),
     health: mockHealth(),

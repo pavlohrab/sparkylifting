@@ -20,7 +20,7 @@ import {
   sessionById,
 } from "../core";
 import { WHY } from "../core/words";
-import type { Offer, PlanView, StartWhat } from "../services/types";
+import type { CardioServices, Offer, PlanView, StartWhat } from "../services/types";
 import { Note, Page, Row, Shape } from "./parts";
 import { machineName, today } from "./words";
 
@@ -201,6 +201,15 @@ export function MachinePage(p: {
   );
 }
 
+/** Every workout of a machine that is open today. The weeks of a plan are on the page of the plan. */
+export async function openWorkouts(cardio: CardioServices, machine: Machine): Promise<string[]> {
+  const ids = Object.values(SESSIONS)
+    .filter((s) => s.machine === machine && !/(-w\d+(-?[a-z])?|-\d+[a-z])$|-mini/.test(s.id))
+    .map((s) => s.id);
+  const locked = await cardio.locked(today(), ids);
+  return ids.filter((id) => !locked.includes(id));
+}
+
 export function AllWorkouts(p: {
   machine: Machine;
   onBack: () => void;
@@ -208,18 +217,7 @@ export function AllWorkouts(p: {
 }) {
   const { cardio } = useServices();
   const [ids, setIds] = useState<string[]>([]);
-  useEffect(() => {
-    // The weeks of a plan are on the page of the plan
-    const all = Object.values(SESSIONS).filter(
-      (s) => s.machine === p.machine && !/(-w\d+(-?[a-z])?|-\d+[a-z])$|-mini/.test(s.id),
-    );
-    void cardio
-      .locked(
-        today(),
-        all.map((s) => s.id),
-      )
-      .then((locked) => setIds(all.map((s) => s.id).filter((id) => !locked.includes(id))));
-  }, [cardio, p.machine]);
+  useEffect(() => void openWorkouts(cardio, p.machine).then(setIds), [cardio, p.machine]);
   return (
     <>
       <BackBar title={`All workouts, ${machineName(p.machine).toLowerCase()}`} onBack={p.onBack} />

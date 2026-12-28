@@ -2,6 +2,7 @@ import type { LinkingOptions } from "@react-navigation/native";
 import type { SessionMachine } from "./cardio/core";
 import type { Muscle } from "./catalog/types";
 import type { SavedSummary } from "./core/saved";
+import type { Machine } from "./cardio/core/types";
 import type { PoolRoutine, Routine, RoutineExercise } from "./core/routineTypes";
 
 export type LiftingStackParamList = {
@@ -32,6 +33,7 @@ export type LiftingStackParamList = {
   ImportPlan: undefined;
   YourBody: undefined;
   /** The page of one machine of cardio. */
+  CardioRoutine: { routineId?: string; machine?: Machine };
   Cardio: { machine: SessionMachine } | undefined;
   /** The running cardio workout. */
   CardioRun: undefined;

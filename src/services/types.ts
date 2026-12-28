@@ -1,3 +1,4 @@
+import type { CardioRoutine } from "../core/routineTypes";
 import { createContext, useContext } from "react";
 import type { BackupServices } from "./backupTypes";
 import type { BodyServices } from "./bodyTypes";
@@ -30,6 +31,7 @@ export interface LiftingServices {
   reminders: ReminderServices;
   review: ReviewServices;
   routines: RoutineServices;
+  cardioRoutines: RoutineServices<CardioRoutine>;
   settings: SettingsServices;
   swims: SwimServices;
   sync: SyncServices;
