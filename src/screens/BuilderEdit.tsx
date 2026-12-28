@@ -4,7 +4,6 @@ import type { RoutineExercise } from "../core/routineTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "../ui/Press";
 import { Stepper } from "../ui/Stepper";
-import type { BuilderRowProps } from "./BuilderRow";
 import { clock, timeSaid } from "./words";
 
 /** From this text size on, everything in the open part stands under each other. */
@@ -13,6 +12,24 @@ const SETS = { least: 1, most: 20, step: 1 };
 const REST = { least: 0, most: 600, step: 15 };
 const REPS = { least: 1, most: 100, step: 1 };
 const SECONDS = { least: 5, most: 3600, step: 5 };
+
+export type BuilderRowProps = {
+  exercise: RoutineExercise;
+  /** The letter of its superset. */
+  letter: string | null;
+  open: boolean;
+  onToggle: () => void;
+  /** Gets the exercise as it is by then, because a typed number may have come just before. */
+  onChange: (next: (exercise: RoutineExercise) => RoutineExercise) => void;
+  onRemove: () => void;
+  onSwap: () => void;
+  /** `null` when it can't. */
+  onUp: (() => void) | null;
+  onDown: (() => void) | null;
+  onSuperset: (() => void) | null;
+  onShow: () => void;
+  onPlace: (place: { y: number; height: number }) => void;
+};
 
 /** The open part of a row. */
 export function BuilderEdit(p: BuilderRowProps) {

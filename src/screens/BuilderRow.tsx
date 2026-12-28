@@ -7,7 +7,7 @@ import type { RoutineExercise } from "../core/routineTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
-import { BuilderEdit } from "./BuilderEdit";
+import { BuilderEdit, type BuilderRowProps } from "./BuilderEdit";
 import { clock, counted, timeSaid } from "./words";
 
 export { counted };
@@ -28,24 +28,6 @@ function schemeOf(exercise: RoutineExercise): { seen: string; said: string } {
     said: `${count} of ${range(exercise, " to ")} ${unit}, ${restWords}`,
   };
 }
-
-export type BuilderRowProps = {
-  exercise: RoutineExercise;
-  /** The letter of its superset. */
-  letter: string | null;
-  open: boolean;
-  onToggle: () => void;
-  /** Gets the exercise as it is by then, because a typed number may have come just before. */
-  onChange: (next: (exercise: RoutineExercise) => RoutineExercise) => void;
-  onRemove: () => void;
-  onSwap: () => void;
-  /** `null` when it can't. */
-  onUp: (() => void) | null;
-  onDown: (() => void) | null;
-  onSuperset: (() => void) | null;
-  onShow: () => void;
-  onPlace: (place: { y: number; height: number }) => void;
-};
 
 export function BuilderRow(p: BuilderRowProps) {
   const { colors } = useTheme();
