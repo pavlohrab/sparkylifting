@@ -64,9 +64,7 @@ test("made from New routine, it stands on Train and is never a lift", async () =
   await screen.findByText("Changes as you get better");
   await press("Save");
 
-  expect(
-    await screen.findByRole("button", { name: /^Treadmill, Treadmill, \d+ min$/ }),
-  ).toBeTruthy();
+  expect(await screen.findByRole("button", { name: /^Treadmill, \d+ min$/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Start Treadmill" })).toBeTruthy();
   const [saved] = await t.services.cardioRoutines.list();
   expect(saved).toMatchObject({ sport: "cardio", machine: "tread", workout: null });

@@ -185,6 +185,6 @@ export function FinishCardio(p: {
 }
 
 const styles = StyleSheet.create({
-  big: { textAlign: "center", fontFamily: FONT.bold, fontSize: 80 },
+  big: { textAlign: "center", fontFamily: FONT.bold, fontSize: SIZE.h2 * 2 },
   unit: { textAlign: "center", fontFamily: FONT.medium, fontSize: SIZE.text },
 });

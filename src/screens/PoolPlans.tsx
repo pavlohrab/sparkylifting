@@ -18,6 +18,7 @@ import { Press } from "../ui/Press";
 import { useToast } from "../ui/Toast";
 import { Figure } from "./PoolPartRow";
 import { drawingOf, hasLowHands, planOf, sizeText, SPORT_NAME } from "./poolWords";
+import { clock } from "./words";
 
 export type PlanRow = {
   ready: PoolPlan;
@@ -137,7 +138,7 @@ export function PlanParts({ plan }: { plan: PlanRow }) {
     <View>
       {rows.map(({ planned, now, name, loads }, i) => {
         if (!now) return null;
-        const rest = now.restSeconds ? `, rest ${now.restSeconds} s` : "";
+        const rest = now.restSeconds ? `, rest ${clock(now.restSeconds)}` : "";
         const was = PARTS[planned.part].name.toLowerCase();
         const why = loads.length ? `, which loads ${placesOf(loads)}` : "";
         return (

@@ -10,6 +10,7 @@ import { PoolFigure } from "../ui/PoolFigure";
 import { Press } from "../ui/Press";
 import { Stepper } from "../ui/Stepper";
 import { lengthsText } from "./poolWords";
+import { clock } from "./words";
 
 export function SwimPartCard(p: {
   card: SwimCard;
@@ -73,7 +74,9 @@ export function SwimPartCard(p: {
       {card.why !== "" && <Text style={[styles.sub, { color: colors.redInk }]}>{card.why}</Text>}
       {card.how !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{card.how}</Text>}
       {full && full.restSeconds > 0 && (
-        <Text style={[styles.sub, { color: colors.ink2 }]}>{`Rest ${full.restSeconds} s.`}</Text>
+        <Text
+          style={[styles.sub, { color: colors.ink2 }]}
+        >{`Rest ${clock(full.restSeconds)}`}</Text>
       )}
       {lengths !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{lengths}</Text>}
       {of > 1 && (

@@ -166,7 +166,11 @@ function TodaySheet(p: {
         )
       }
     >
-      {tabs.length > 1 && <Choice names={tabs} chosen={tab} onChoose={setTab} />}
+      {tabs.length > 1 && (
+        <View style={styles.sports}>
+          <Choice names={tabs} chosen={tab} onChoose={setTab} />
+        </View>
+      )}
       {isCardio ? (
         <CardioList
           onChoose={(machine) => {
@@ -270,6 +274,7 @@ export function ShortSheet(p: { routine: LiftRoutine | null; onClose: () => void
 
 const styles = StyleSheet.create({
   starts: { marginTop: 24, gap: 8 },
+  sports: { paddingBottom: 12 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 8 },
   row: { minHeight: 56, justifyContent: "center", paddingVertical: 8, borderBottomWidth: 1 },
   name: { fontFamily: FONT.bold, fontSize: SIZE.h3 },

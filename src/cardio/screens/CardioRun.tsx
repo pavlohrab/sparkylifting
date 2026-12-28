@@ -2,6 +2,7 @@
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRef, useState } from "react";
+import { dayOf } from "../../core/saved";
 import type { LiftingStackParamList } from "../../navigation";
 import { Screen } from "../../ui/Screen";
 import type { Record_ } from "../services/types";
@@ -25,7 +26,7 @@ export function CardioRun() {
         sessionId: entry.uid,
         sport: "cardio",
         name: entry.name,
-        date: entry.date,
+        date: dayOf(entry.date),
         big: { value: Math.round(entry.done / 60), unit: "minutes" },
         facts:
           entry.kind === "timer" ? [] : [{ label: "Machine", value: machineName(entry.machine) }],

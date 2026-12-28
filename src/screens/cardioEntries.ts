@@ -32,7 +32,11 @@ export async function readCardio({ cardio, cardioRoutines }: LiftingServices): P
       isSaved: saved.some(({ id }) => id === routine.id),
       hasDraft: drafts.some(({ id }) => id === routine.id),
     };
-    const sized = (min: number) => `${MACHINES[machine].name}, ${min} min`;
+    // A routine that is called after its machine doesn't say it twice
+    const sized = (min: number) =>
+      about.name === MACHINES[machine].name
+        ? `${min} min`
+        : `${MACHINES[machine].name}, ${min} min`;
     try {
       const offer = await cardio.today(today, machine);
       if (offer.state === "closed") return { ...about, size: offer.line, shows: "", waits: true };

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import type { CardioRoutine, PoolRoutine, Routine } from "../core/routineTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
@@ -21,6 +21,9 @@ export type Entry = About &
     | { routine: CardioRoutine; size: string; shows: string; waits?: boolean }
   );
 
+/** From this text size on the buttons go under the name, so that no word is cut in two. */
+export const LARGE_TEXT = 1.3;
+
 /** A routine on Train. */
 export function RoutineRow(p: {
   entry: Entry;
@@ -29,14 +32,20 @@ export function RoutineRow(p: {
   onStart: (() => void) | undefined;
 }) {
   const { colors } = useTheme();
+  const isLarge = useWindowDimensions().fontScale > LARGE_TEXT;
   const { name, hasDraft } = p.entry;
   const text = hasDraft ? "Not saved yet." : sizeOf(p.entry);
   const waits = "waits" in p.entry && p.entry.waits;
   return (
-    <View style={[styles.row, { borderColor: colors.line }]}>
-      <Press label={`${name}, ${text}`} onPress={p.onOpen} scale={0.98} style={styles.open}>
+    <View style={[styles.row, isLarge && styles.wraps, { borderColor: colors.line }]}>
+      <Press
+        label={`${name}, ${text}`}
+        onPress={p.onOpen}
+        scale={0.98}
+        style={isLarge ? { ...styles.open, ...styles.alone } : styles.open}
+      >
         <Picture entry={p.entry} />
-        <View style={styles.grow}>
+        <View style={[styles.grow, isLarge && styles.wide]}>
           <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
           <Text style={[styles.sub, { color: waits && !hasDraft ? colors.redInk : colors.ink2 }]}>
             {text}
@@ -100,6 +109,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   grow: { flex: 1 },
+  wraps: { flexWrap: "wrap", justifyContent: "flex-end", paddingBottom: 9 },
+  alone: { flex: 0, width: "100%", flexWrap: "wrap" },
+  wide: { minWidth: 200 },
   name: { fontFamily: FONT.bold, fontSize: 18 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
 });

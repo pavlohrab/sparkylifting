@@ -54,14 +54,19 @@ function setsSaid(key: string, sets: DoneSet[]): string {
   return `${sets.length} ${sets.length === 1 ? "set" : "sets"}`;
 }
 
+/** "2026-12-29" as "29 December". */
+export function dayOf(date: string): string {
+  const [, month, day] = date.split("-").map(Number);
+  return `${day} ${MONTHS[(month ?? 1) - 1]}`;
+}
+
 export function summaryOf(record: WorkoutRecord, next: string): SavedSummary {
   const { id, sport, name, date, startedAt, finishedAt } = record;
   const done = record.exercises.filter((exercise) => working(exercise).length > 0);
-  const [, month, day] = date.split("-").map(Number);
   const minutes = Math.max(1, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 60000));
   const summary: SavedSummary = {
     ...{ sessionId: id, sport, name, next },
-    date: `${day} ${MONTHS[(month ?? 1) - 1]}`,
+    date: dayOf(date),
     big: { value: 0, unit: "" },
     facts: [{ label: "Time", value: `${minutes} min` }],
     parts: [],
