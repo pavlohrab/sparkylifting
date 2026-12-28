@@ -1,8 +1,12 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import type { Db } from "../src/services/store/db";
 import { addLog } from "../src/log";
-import { createRawTestDb } from "./helpers/testDb";
+import { STEPS } from "../src/services/store/steps";
+import { createFileTestDb, createRawTestDb } from "./helpers/testDb";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 
@@ -334,5 +338,126 @@ describe("a row that can not be read", () => {
       value: "new",
       change: 2,
     });
+  });
+
+  it("is in unreadable() of its own kind only", async () => {
+    expect(await store.unreadable(["workout", "mark"])).toHaveLength(1);
+    expect(await store.unreadable(["injury", "mark"])).toEqual([]);
+    expect(await store.unreadable([])).toEqual([]);
+  });
+});
+
+describe("workoutsSince", () => {
+  it("gives the workouts of the day and later, in the order of the ids", async () => {
+    await put("c", { date: "2026-12-24" });
+    await put("a", { date: "2026-12-31" });
+    await put("b", { date: "2026-12-23" });
+    await put("d", { date: "2026-12-25" });
+    await put("d", null);
+    await store.write([{ kind: "routine", id: "e", value: { date: "2026-12-24" } }]);
+    expect(await store.workoutsSince("2026-12-24")).toEqual([
+      { date: "2026-12-31" },
+      { date: "2026-12-24" },
+    ]);
+  });
+
+  it("finds the days with an index, also in a file from before it", async () => {
+    await put("a", { date: "2026-12-24" });
+    await put("b", { date: "2026-12-20" });
+    await put("c", { date: "2026-12-24" });
+    await damage("c");
+    await db.exec("DROP INDEX store_workout_days");
+    const again = await openStore(db);
+    const all = jest.spyOn(db, "all");
+    expect(await again.workoutsSince("2026-12-24")).toEqual([{ date: "2026-12-24" }]);
+    const [sql, params] = all.mock.calls[0]!;
+    const plan = await db.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, params);
+    const steps = plan.map(({ detail }) => detail).filter((one) => one.includes("store_rows"));
+    expect(steps).toEqual([expect.stringContaining("USING INDEX store_workout_days")]);
+  });
+
+  it("opens without the index when it can't be made", async () => {
+    await put("a", { date: "2026-12-24" });
+    await db.exec("DROP INDEX store_workout_days");
+    jest.spyOn(db, "transaction").mockRejectedValueOnce(new Error("disk full"));
+    const again = await openStore(db);
+    expect(addLog).toHaveBeenCalledWith(expect.stringContaining("disk full"), "ERROR");
+    expect(await again.workoutsSince("2026-12-24")).toEqual([{ date: "2026-12-24" }]);
+    expect(await again.workoutsSince("2026-12-25")).toEqual([]);
+  });
+
+  it("gives one without a date, and leaves out and logs one that can't be read", async () => {
+    await put("a", { date: 5 });
+    await put("b", { name: "Push" });
+    await put("c", { date: "2026-12-24" });
+    await damage("c");
+    expect(await store.workoutsSince("2026-12-24")).toEqual([{ date: 5 }, { name: "Push" }]);
+    expect(addLog).toHaveBeenCalledWith(expect.stringContaining("workout c"), "ERROR");
+  });
+});
+
+describe("a file from an app without the index of the days", () => {
+  let folder: string;
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), "old-store-"));
+  });
+  afterEach(() => rmSync(folder, { recursive: true }));
+
+  /** What that app does when it opens the file, and how it writes a row. */
+  async function openAsBefore() {
+    const file = await createFileTestDb(join(folder, "store.db"));
+    const version = await file.first<{ user_version: number }>("PRAGMA user_version");
+    if (version?.user_version === 0) {
+      for (const sql of STEPS.sql[0]!) await file.exec(sql);
+      await file.exec("PRAGMA user_version = 1");
+    } else expect(version).toEqual({ user_version: 1 });
+    const save = (kind: string, id: string, value: string | null) =>
+      file.transaction((tx) =>
+        tx.run(
+          `INSERT INTO store_rows (kind, id, value, shape, change) VALUES (?, ?, ?, 1, 1)
+           ON CONFLICT (kind, id) DO UPDATE SET value = excluded.value, change = change + 1`,
+          [kind, id, value],
+        ),
+      );
+    return { file, save };
+  }
+  const dump = (file: Db) => file.all("SELECT * FROM store_rows ORDER BY kind, id");
+  const indexes = (file: Db) =>
+    file.all("SELECT name FROM sqlite_master WHERE name = 'store_workout_days'");
+
+  it("keeps every row, and that app opens and writes it again", async () => {
+    const before = await openAsBefore();
+    await before.save("workout", "a", '{"date":"2026-12-24"}');
+    await before.save("workout", "b", '{"date":"2026-12-20"}');
+    await before.save("workout", "broken", '{"date":');
+    await before.save("workout", "deleted", null);
+    await before.save("workout", "no date", '{"date":5}');
+    await before.save("injury", "a", '{"area":"shoulder"}');
+    const rows = await dump(before.file);
+    expect(rows).toHaveLength(6);
+    expect(await indexes(before.file)).toEqual([]);
+    before.file.close();
+
+    const file = await createFileTestDb(join(folder, "store.db"));
+    const opened = await openStore(file);
+    expect(await dump(file)).toEqual(rows);
+    expect(await indexes(file)).toHaveLength(1);
+    expect(await opened.workoutsSince("2026-12-24")).toEqual([{ date: "2026-12-24" }, { date: 5 }]);
+    file.close();
+
+    const again = await openAsBefore();
+    expect(await dump(again.file)).toEqual(rows);
+    await again.save("workout", "a", '{"date":"2026-12-19"}');
+    await again.save("workout", "b", '{"date":');
+    await again.save("workout", "c", '{"date":"2026-12-25"}');
+    await again.save("workout", "no date", null);
+    again.file.close();
+
+    const last = await createFileTestDb(join(folder, "store.db"));
+    const store = await openStore(last);
+    expect(await store.workoutsSince("2026-12-24")).toEqual([{ date: "2026-12-25" }]);
+    expect(await store.workoutsSince("2026-12-01")).toHaveLength(2);
+    expect(await last.first("PRAGMA integrity_check")).toEqual({ integrity_check: "ok" });
+    last.close();
   });
 });
