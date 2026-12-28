@@ -6,6 +6,7 @@ import {
   Dimensions,
   FlatList,
   Keyboard,
+  ScrollView,
   StyleSheet,
   TextInput,
 } from "react-native";
@@ -573,14 +574,19 @@ describe("for a screen reader", () => {
   });
 });
 
-test("on a small screen with large text the title scrolls away and the field stays", () => {
+test("on a small screen with large text the title goes and the field stays", () => {
   const small = { width: 320, height: 640, scale: 2, fontScale: 2 };
   const inList = (text: string) => within(list()).queryByText(text);
   expect(inList("Exercises")).toBeNull();
   act(() => Dimensions.set({ window: small, screen: small }));
-  expect(inList("Exercises")).toBeTruthy();
+  expect(screen.queryByRole("header", { name: "Exercises" })).toBeNull();
   expect(inList("Muscle")).toBeTruthy();
   expect(within(list()).queryByLabelText("Search exercises")).toBeNull();
+});
+
+test("a chip with two lines leaves the others low", () => {
+  const row = screen.UNSAFE_getAllByType(ScrollView).find(({ props }) => props.horizontal)!;
+  expect(StyleSheet.flatten(row.props.contentContainerStyle).alignItems).toBe("center");
 });
 
 test("there too, a letter draws the list once", () => {

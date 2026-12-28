@@ -89,6 +89,7 @@ function find(filters: Filters, own: CatalogExercise[]): CatalogExercise[] {
 export function Exercises() {
   const { colors } = useTheme();
   const navigation = useNavigation<Navigation>();
+  const cramped = useCramped();
   const field = useRef<Field>(null);
   useEffect(
     () =>
@@ -112,13 +113,16 @@ export function Exercises() {
         field={field}
         onPress={open}
         title={
-          <Text
-            accessibilityRole="header"
-            maxFontSizeMultiplier={1.5}
-            style={[styles.title, { color: colors.ink }]}
-          >
-            Exercises
-          </Text>
+          // The tab has the name too, and here the title would stand below the field.
+          !cramped && (
+            <Text
+              accessibilityRole="header"
+              maxFontSizeMultiplier={1.5}
+              style={[styles.title, { color: colors.ink }]}
+            >
+              Exercises
+            </Text>
+          )
         }
       />
     </Screen>
@@ -196,7 +200,7 @@ export function ExerciseFinder({
     () =>
       cramped && (
         <>
-          <View style={styles.inList}>{title}</View>
+          {title && <View style={styles.inList}>{title}</View>}
           {chips}
         </>
       ),
@@ -403,7 +407,13 @@ const styles = StyleSheet.create({
   chips: { flexGrow: 0, flexShrink: 0 },
   // In the list, which has a gutter of its own.
   inList: { marginHorizontal: -SIZE.gutter },
-  chipsInside: { gap: 8, paddingVertical: 10, paddingHorizontal: SIZE.gutter },
+  // Centered, or one chip with two lines makes all of them as high.
+  chipsInside: {
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: SIZE.gutter,
+  },
   list: { flex: 1 },
   listInside: { paddingHorizontal: SIZE.gutter },
   count: { marginVertical: 4, fontFamily: FONT.medium, fontSize: SIZE.small },
