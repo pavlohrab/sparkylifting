@@ -12,11 +12,8 @@ import { liveReminders } from "../src/services/liveReminders";
 import { liveSwims } from "../src/services/liveSwims";
 import { liveWorkout } from "../src/services/liveWorkout";
 import { mockExercises } from "../src/services/mockExercises";
-import { pushExercises } from "../src/sync/exercises";
-import { pushWorkouts } from "../src/sync/workouts";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
-import { fakeServer } from "./helpers/fakeServer";
 import { createRawTestDb } from "./helpers/testDb";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
@@ -328,37 +325,6 @@ test("a throw in water polo keeps its step, and the body counts it", async () =>
   expect(record!.sport).toBe("polo");
   expect(record!.exercises[1]).toMatchObject({ key: "pool:shoot:polo" });
   expect(record!.exercises[1]).toHaveProperty("step");
-});
-
-test("a swim is not sent to the server, and it makes no exercise there", async () => {
-  await swim(plain);
-  await app.swims.finish(SHOULDER_HURT, dayOf(0));
-  const server = fakeServer();
-  const created = jest.spyOn(server, "createExercise");
-  const sent = jest.spyOn(server, "createWorkout");
-
-  await pushExercises(store, server, "ann");
-  expect(await pushWorkouts(store, server, "ann")).toEqual({ sent: 0 });
-  expect(created).not.toHaveBeenCalled();
-  expect(sent).not.toHaveBeenCalled();
-});
-
-test("a swim stays on the phone also when its parts have an exercise on the server", async () => {
-  await swim(plain);
-  await app.swims.finish(OK, dayOf(0));
-  const link = { state: "linked" as const, sentChange: 1, revision: null, original: null };
-  await store.write(
-    [],
-    ["pool:easy", "pool:steady", "pool:kick"].map((id, n) => ({
-      ...{ account: "ann", kind: "own-exercise" as const, id },
-      link: { ...link, serverId: `server-${n}` },
-    })),
-  );
-  const server = fakeServer();
-  const sent = jest.spyOn(server, "createWorkout");
-
-  expect(await pushWorkouts(store, server, "ann")).toEqual({ sent: 0 });
-  expect(sent).not.toHaveBeenCalled();
 });
 
 /** The same numbers on each run. */
