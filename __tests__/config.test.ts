@@ -48,6 +48,9 @@ test("the permissions that we don't need are blocked, and no others", () => {
     "me.everything.badger.permission.BADGE_COUNT_READ",
     "me.everything.badger.permission.BADGE_COUNT_WRITE",
     "com.google.android.c2dm.permission.RECEIVE",
+    "android.permission.ACCESS_WIFI_STATE",
+    "android.permission.USE_BIOMETRIC",
+    "android.permission.USE_FINGERPRINT",
   ]);
 });
 
@@ -168,7 +171,9 @@ test("every library is one that we chose", () => {
     "expo-image",
     "expo-keep-awake",
     "expo-navigation-bar",
+    "expo-network",
     "expo-notifications",
+    "expo-secure-store",
     "expo-splash-screen",
     "expo-sqlite",
     "react",

@@ -4,7 +4,10 @@
 import { CATALOG } from "../catalog/types";
 import type { CatalogExercise, Muscle, Pattern } from "../catalog/types";
 import { biomech } from "./biomech";
+import type { Body } from "./body";
+import { leftOut, outBecause } from "./dayPlan";
 import { routineExercise } from "./routineTypes";
+import type { Lift } from "./targetTypes";
 import { inEquipmentGroup } from "./search";
 import { routineMinutes } from "./shorten";
 import { familyOf } from "./variations";
@@ -54,6 +57,14 @@ const LIMITS: [kind: (exercise: CatalogExercise) => boolean, most: number][] = [
   [isPress, MOST_PRESSES],
 ];
 
+const asLift = ({ id, primary, secondary }: CatalogExercise): Lift => ({
+  catalogId: id,
+  muscles: { main: primary, helping: secondary },
+});
+/** Whether we can suggest the exercise to this body. */
+export const fitsBody = (exercise: CatalogExercise, body: Body): boolean =>
+  !leftOut(asLift(exercise), body);
+
 /** A sumo deadlift has the quads as a main muscle, but nobody chooses it for them. */
 export const trains = ({ primary, pattern }: CatalogExercise, muscle: Muscle): boolean =>
   primary.includes(muscle) && !(muscle === "quads" && pattern === "hinge");
@@ -102,4 +113,16 @@ export function fitsKit(exercise: CatalogExercise, kit: Kit): boolean {
     case "none":
       return exercise.equipment.length === 0;
   }
+}
+
+/**
+ * Why the body leaves out every exercise for the muscle that we would choose, or `null` when one is
+ * left. When this equipment has none, it looks whether other equipment would help.
+ */
+export function noneBecause(muscle: Muscle, kit: Kit, body: Body): string | null {
+  const all = CHOSEN.filter((each) => trains(each, muscle));
+  const inKit = all.filter((each) => fitsKit(each, kit));
+  const choices = inKit.length ? inKit : all;
+  if (!choices[0] || choices.some((each) => fitsBody(each, body))) return null;
+  return outBecause(asLift(choices[0]), body);
 }

@@ -18,6 +18,7 @@ import { Progress } from "./screens/Progress";
 import { Settings } from "./screens/Settings";
 import { Train } from "./screens/Train";
 import { Welcome } from "./screens/Welcome";
+import { liveConnection } from "./services/liveConnection";
 import { liveSettings } from "./services/liveSettings";
 import { LiveServices } from "./services/LiveServices";
 import { openFile } from "./services/store/openFile";
@@ -69,6 +70,7 @@ function Screens({ store }: { store: LocalStore }) {
       .started()
       .then(setStarted, () => setStarted(false));
   }, [store]);
+  useEffect(() => void liveConnection(store).onStart(), [store]);
   if (started === null) return null;
   const theme = {
     ...DefaultTheme,

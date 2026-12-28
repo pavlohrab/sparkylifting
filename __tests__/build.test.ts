@@ -1,6 +1,7 @@
 import { byId, CATALOG, MUSCLES } from "../src/catalog/types";
 import type { CatalogExercise, Muscle } from "../src/catalog/types";
 import { biomech } from "../src/core/biomech";
+import { NO_BODY } from "../src/core/body";
 import { buildRoutine } from "../src/core/build";
 import { routineExercise } from "../src/core/routineTypes";
 import type { OwnExercise, RoutineExercise } from "../src/core/routineTypes";
@@ -19,7 +20,7 @@ const ids = (list: readonly CatalogExercise[]): string[] => list.map((each) => e
 /** The full list of each exercise, made once, because going through the catalog takes seconds. */
 const lists = new Map<string, readonly CatalogExercise[]>();
 const similarTo = (id: string): readonly CatalogExercise[] => {
-  const list = lists.get(id) ?? Object.freeze(similar(id));
+  const list = lists.get(id) ?? Object.freeze(similar(id, NO_BODY));
   lists.set(id, list);
   return list;
 };
@@ -53,7 +54,12 @@ const CHOICES: Muscle[][] = [
 const everyRoutine = () =>
   CHOICES.flatMap((muscles) =>
     MINUTES.flatMap((minutes) =>
-      KITS.map((kit) => ({ muscles, minutes, kit, ...buildRoutine(muscles, minutes, kit) })),
+      KITS.map((kit) => ({
+        muscles,
+        minutes,
+        kit,
+        ...buildRoutine(muscles, minutes, kit, NO_BODY),
+      })),
     ),
   );
 
@@ -175,13 +181,13 @@ describe("routineExercise", () => {
 
 describe("similar", () => {
   test("starts with the same lift on other equipment, without the lift itself", () => {
-    const found = ids(similar("barbell-bench-press"));
+    const found = ids(similar("barbell-bench-press", NO_BODY));
     expect(found[0]).toBe("dumbbell-bench-press");
     expect(found).not.toContain("barbell-bench-press");
   });
 
   test("leaves room for other lifts when the family is large", () => {
-    const found = ids(similar("barbell-bench-press"));
+    const found = ids(similar("barbell-bench-press", NO_BODY));
     expect(found).toHaveLength(12);
     expect(found).toContain("machine-chest-press");
     expect(found).toContain("push-up");
@@ -195,14 +201,14 @@ describe("similar", () => {
         .map(({ rank }) => rank > 0);
       expect(common).toEqual([...common].sort((a, b) => Number(b) - Number(a)));
     }
-    const found = ids(similar("machine-chest-press"));
+    const found = ids(similar("machine-chest-press", NO_BODY));
     expect(found.indexOf("barbell-bench-press")).toBeLessThan(
       found.indexOf("band-seated-chest-press"),
     );
   });
 
   test("among common lifts the same exercise on other equipment comes first", () => {
-    expect(ids(similar("cable-lateral-raise", 2))).toEqual([
+    expect(ids(similar("cable-lateral-raise", NO_BODY, 2))).toEqual([
       "dumbbell-lateral-raise",
       "machine-lateral-raise",
     ]);
@@ -240,24 +246,24 @@ describe("similar", () => {
       return harder.length > 0 && harder.length < similarTo(id).length;
     });
     expect(ids(wrong)).toEqual([]);
-    expect(ids(similar("seated-leg-curl"))).not.toContain("nordic-hamstring-curl");
-    expect(ids(similar("lying-leg-curl"))).not.toContain("nordic-hamstring-curl");
+    expect(ids(similar("seated-leg-curl", NO_BODY))).not.toContain("nordic-hamstring-curl");
+    expect(ids(similar("lying-leg-curl", NO_BODY))).not.toContain("nordic-hamstring-curl");
   });
 
   test("a shorter list is the start of the longer one", () => {
     for (const { id } of CATALOG) {
-      expect(ids(similar(id, 3))).toEqual(ids(similarTo(id)).slice(0, 3));
+      expect(ids(similar(id, NO_BODY, 3))).toEqual(ids(similarTo(id)).slice(0, 3));
     }
   });
 
   test("an exercise of one joint is not like a big lift that has no movement either", () => {
-    const found = ids(similar("leg-extension"));
+    const found = ids(similar("leg-extension", NO_BODY));
     expect(found).toContain("leg-press");
     expect(found).not.toContain("dumbbell-devil-press");
   });
 
   test("a lift of many joints is more like another one than like an exercise of one joint", () => {
-    const found = ids(similar("hanging-knee-raise"));
+    const found = ids(similar("hanging-knee-raise", NO_BODY));
     expect(found).toContain("lying-leg-raise");
     expect(found).not.toContain("crunch");
   });
@@ -278,15 +284,20 @@ describe("similar", () => {
   });
 
   test("gives as many as asked for, and none for an unknown exercise", () => {
-    expect(ids(similar("barbell-bench-press", 1))).toEqual(["dumbbell-bench-press"]);
-    expect(similar("barbell-bench-press", 5)).toHaveLength(5);
-    expect(similar("no-such-exercise")).toEqual([]);
+    expect(ids(similar("barbell-bench-press", NO_BODY, 1))).toEqual(["dumbbell-bench-press"]);
+    expect(similar("barbell-bench-press", NO_BODY, 5)).toHaveLength(5);
+    expect(similar("no-such-exercise", NO_BODY)).toEqual([]);
   });
 });
 
 describe("buildRoutine", () => {
   test("without equipment it uses none, and names the muscles it had to leave out", () => {
-    const { exercises, noExercise } = buildRoutine(["chest", "biceps", "quads"], 45, "none");
+    const { exercises, noExercise } = buildRoutine(
+      ["chest", "biceps", "quads"],
+      45,
+      "none",
+      NO_BODY,
+    );
     expect(exercises.length).toBeGreaterThan(0);
     expect(exercises.filter((each) => each.equipment.length > 0)).toEqual([]);
     expect(noExercise).toEqual(["biceps"]);
@@ -303,11 +314,11 @@ describe("buildRoutine", () => {
 
   test("names the muscles that don't fit in the time", () => {
     const muscles: Muscle[] = ["chest", "lats", "quads", "hamstrings", "calves", "biceps"];
-    const { exercises, noTime, noExercise } = buildRoutine(muscles, 30, "gym");
+    const { exercises, noTime, noExercise } = buildRoutine(muscles, 30, "gym", NO_BODY);
     expect(noTime).toContain("biceps");
     expect(noExercise).toEqual([]);
     expect(exercises.some((each) => each.primary.includes("biceps"))).toBe(false);
-    expect(buildRoutine(muscles, 60, "gym").noTime).toEqual([]);
+    expect(buildRoutine(muscles, 60, "gym", NO_BODY).noTime).toEqual([]);
   });
 
   test("has at most one deadlift, and the Romanian one with a back squat", () => {
@@ -318,18 +329,20 @@ describe("buildRoutine", () => {
         expect(deadlifts.filter((id) => !id.includes("romanian"))).toEqual([]);
       }
     }
-    expect(ids(buildRoutine(["hamstrings"], 45, "gym").exercises)).toContain("barbell-deadlift");
-    expect(ids(buildRoutine(["hamstrings", "quads"], 45, "gym").exercises)).toEqual(
+    expect(ids(buildRoutine(["hamstrings"], 45, "gym", NO_BODY).exercises)).toContain(
+      "barbell-deadlift",
+    );
+    expect(ids(buildRoutine(["hamstrings", "quads"], 45, "gym", NO_BODY).exercises)).toEqual(
       expect.arrayContaining(["barbell-romanian-deadlift", "barbell-back-squat"]),
     );
   });
 
   test("a hinge is no exercise for the quads", () => {
     for (const minutes of MINUTES) {
-      const { exercises } = buildRoutine(["quads"], minutes, "gym");
+      const { exercises } = buildRoutine(["quads"], minutes, "gym", NO_BODY);
       expect(exercises.filter(({ pattern }) => pattern === "hinge")).toEqual([]);
     }
-    expect(ids(buildRoutine(["quads"], 45, "gym").exercises)).toEqual([
+    expect(ids(buildRoutine(["quads"], 45, "gym", NO_BODY).exercises)).toEqual([
       "barbell-back-squat",
       "leg-press",
       "dumbbell-bulgarian-split-squat",
@@ -341,7 +354,7 @@ describe("buildRoutine", () => {
     expect(biomech("nordic-hamstring-curl").level).toBe("expert");
     const used = everyRoutine().flatMap(({ exercises }) => ids(exercises));
     expect(used.filter((id) => biomech(id).level === "expert")).toEqual([]);
-    expect(buildRoutine(["hamstrings"], 45, "none")).toEqual({
+    expect(buildRoutine(["hamstrings"], 45, "none", NO_BODY)).toEqual({
       exercises: [],
       noTime: [],
       noExercise: ["hamstrings"],
@@ -357,11 +370,11 @@ describe("buildRoutine", () => {
   });
 
   test("one muscle gets four exercises when there is time", () => {
-    expect(buildRoutine(["chest"], 60, "gym").exercises).toHaveLength(4);
+    expect(buildRoutine(["chest"], 60, "gym", NO_BODY).exercises).toHaveLength(4);
   });
 
   test("a muscle that the lift of another one trains waits for the second round", () => {
-    expect(ids(buildRoutine(["quads", "glutes", "chest"], 30, "gym").exercises)).toEqual([
+    expect(ids(buildRoutine(["quads", "glutes", "chest"], 30, "gym", NO_BODY).exercises)).toEqual([
       "barbell-bench-press",
       "barbell-back-squat",
       "leg-extension",
@@ -383,12 +396,10 @@ describe("buildRoutine", () => {
   });
 
   test("big lifts come first, then exercises of one joint, then the trunk", () => {
-    expect(ids(buildRoutine(["abs", "side-delts", "chest"], 30, "gym").exercises)).toEqual([
-      "barbell-bench-press",
-      "dumbbell-shoulder-press",
-      "plank",
-    ]);
-    const { exercises } = buildRoutine(["calves", "abs", "quads"], 45, "gym");
+    expect(ids(buildRoutine(["abs", "side-delts", "chest"], 30, "gym", NO_BODY).exercises)).toEqual(
+      ["barbell-bench-press", "dumbbell-shoulder-press", "plank"],
+    );
+    const { exercises } = buildRoutine(["calves", "abs", "quads"], 45, "gym", NO_BODY);
     expect(exercises[0]?.id).toBe("barbell-back-squat");
     expect(exercises.at(-1)?.primary).toContain("abs");
   });
@@ -408,7 +419,7 @@ describe("buildRoutine", () => {
         "dumbbell-overhead-triceps-extension",
       ]),
     );
-    expect(ids(buildRoutine(["lats"], 45, "gym").exercises)).toContain("lat-pulldown");
+    expect(ids(buildRoutine(["lats"], 45, "gym", NO_BODY).exercises)).toContain("lat-pulldown");
   });
 
   test("has at most two exercises that bend at the hip for the back of the body", () => {
@@ -420,14 +431,14 @@ describe("buildRoutine", () => {
     ];
     const routines = [
       ...everyRoutine(),
-      ...backs.flatMap((muscles) => KITS.map((kit) => buildRoutine(muscles, 60, kit))),
+      ...backs.flatMap((muscles) => KITS.map((kit) => buildRoutine(muscles, 60, kit, NO_BODY))),
     ];
     const bending = routines.map(({ exercises }) => ids(exercises).filter((id) => BENDS.test(id)));
     expect(bending.filter((found) => found.length > 2)).toEqual([]);
   });
 
   test("legs get another lift before an exercise for the trunk", () => {
-    const { exercises } = buildRoutine(["quads", "glutes", "hamstrings"], 60, "gym");
+    const { exercises } = buildRoutine(["quads", "glutes", "hamstrings"], 60, "gym", NO_BODY);
     expect(ids(exercises)).not.toContain("superman");
   });
 
@@ -439,14 +450,23 @@ describe("buildRoutine", () => {
 
   test("with enough muscles the time is nearly full", () => {
     for (const minutes of MINUTES) {
-      const { exercises } = buildRoutine(["chest", "lats", "quads", "biceps"], minutes, "gym");
+      const { exercises } = buildRoutine(
+        ["chest", "lats", "quads", "biceps"],
+        minutes,
+        "gym",
+        NO_BODY,
+      );
       const left = minutes - routineMinutes(exercises.map(routineExercise));
       expect(left).toBeLessThan(routineMinutes([start("barbell-bench-press")]));
     }
   });
 
   test("no muscles give an empty routine", () => {
-    expect(buildRoutine([], 45, "gym")).toEqual({ exercises: [], noTime: [], noExercise: [] });
+    expect(buildRoutine([], 45, "gym", NO_BODY)).toEqual({
+      exercises: [],
+      noTime: [],
+      noExercise: [],
+    });
   });
 });
 
@@ -465,17 +485,17 @@ describe("shorten", () => {
   });
 
   test("drops exercises from the end until the rest fits", () => {
-    expect(shorten(routine, 60)).toEqual(routine);
-    expect(shorten(routine, 30)).toEqual(routine.slice(0, 3));
+    expect(shorten(routine, 60, NO_BODY)).toEqual(routine);
+    expect(shorten(routine, 30, NO_BODY)).toEqual(routine.slice(0, 3));
   });
 
   test("keeps the first two exercises and their rest, and at least 2 sets", () => {
-    const short = shorten(routine, 5);
+    const short = shorten(routine, 5, NO_BODY);
     expect(short).toEqual(routine.slice(0, 2).map((each) => ({ ...each, sets: 2 })));
   });
 
   test("takes sets from the last exercise first, and no more than needed", () => {
-    expect(shorten(routine, 16).map((each) => each.sets)).toEqual([3, 2]);
+    expect(shorten(routine, 16, NO_BODY).map((each) => each.sets)).toEqual([3, 2]);
   });
 
   test("never adds a set, and keeps the three main sets of 5/3/1", () => {
@@ -484,7 +504,7 @@ describe("shorten", () => {
       program: { kind: "w531" },
     };
     const single: RoutineExercise = { ...start("barbell-bench-press"), sets: 1 };
-    expect(shorten([main, single], 5).map((each) => each.sets)).toEqual([3, 1]);
+    expect(shorten([main, single], 5, NO_BODY).map((each) => each.sets)).toEqual([3, 1]);
   });
 
   const change = (id: string, values: Partial<RoutineExercise>): RoutineExercise => ({
@@ -498,23 +518,23 @@ describe("shorten", () => {
       change("cable-seated-row", { supersetGroup: 1 }),
       change("dumbbell-curl", { supersetGroup: 1 }),
     ];
-    expect(shorten(pair, 60)).toEqual(pair);
-    const short = shorten(pair, 30);
+    expect(shorten(pair, 60, NO_BODY)).toEqual(pair);
+    const short = shorten(pair, 30, NO_BODY);
     expect(short).toHaveLength(3);
     expect(short[2]?.supersetGroup).toBeNull();
   });
 
   test("a superset loses one set from each", () => {
     const pair = routine.slice(0, 2).map((each) => ({ ...each, supersetGroup: 1 }));
-    expect(shorten(pair, 17).map((each) => each.sets)).toEqual([2, 2]);
-    expect(shorten(pair, 17).map((each) => each.supersetGroup)).toEqual([1, 1]);
+    expect(shorten(pair, 17, NO_BODY).map((each) => each.sets)).toEqual([2, 2]);
+    expect(shorten(pair, 17, NO_BODY).map((each) => each.supersetGroup)).toEqual([1, 1]);
   });
 
   test("the lifts of a program stay with all their sets, wherever they are", () => {
     const main = change("barbell-back-squat", { sets: 5, program: { kind: "t1" } });
     const last = change("cable-seated-row", { program: { kind: "t3" } });
     const mixed = [main, start("barbell-bench-press"), start("dumbbell-curl"), last];
-    const short = shorten(mixed, 5);
+    const short = shorten(mixed, 5, NO_BODY);
     expect(short).toEqual([main, { ...start("barbell-bench-press"), sets: 2 }, last]);
     // Nothing more may go, so the caller has to compare
     expect(routineMinutes(short)).toBeGreaterThan(5);
@@ -525,12 +545,12 @@ describe("shorten", () => {
       change("barbell-back-squat", { supersetGroup: 1, program: { kind: "t2" } }),
       change("pull-up", { supersetGroup: 1 }),
     ];
-    expect(shorten(pair, 5)).toEqual(pair);
+    expect(shorten(pair, 5, NO_BODY)).toEqual(pair);
   });
 
   test("leaves the routine as it was", () => {
     const before = structuredClone(routine);
-    shorten(routine, 5);
+    shorten(routine, 5, NO_BODY);
     expect(routine).toEqual(before);
   });
 });
