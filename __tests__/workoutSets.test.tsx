@@ -60,13 +60,14 @@ const shoulder: Injury = {
 };
 
 let workout: WorkoutServices;
+let store: ReturnType<typeof mockStore>;
 
 async function draw(
   routine: Routine,
   body: { injuries?: Injury[] } = {},
   workouts: WorkoutRecord[] = [],
 ) {
-  const store = mockStore();
+  store = mockStore();
   await store.write([{ kind: "routine", id: routine.id, value: routine }]);
   const services = mockBody(body, { workouts });
   for (const value of workouts) await store.write([{ kind: "workout", id: value.id, value }]);
@@ -188,6 +189,21 @@ test("a lift that is lighter after a long break has Do as planned, which asks no
   expect(sets().map(({ kg }) => kg)).toEqual([40, 40, 40]);
   expect(workout.running()!.asPlanned).toEqual([BENCH]);
   expect(screen.queryByRole("button", { name: "Do Barbell Bench Press as planned" })).toBeNull();
+});
+
+test("Do as planned in a workout with fewer sets adds no set that counts as missed", async () => {
+  await draw(routineOf(lift(BENCH)), {}, [done(BENCH, 90)]);
+  const at = `${daysAgo(2)}T10:00:00.000Z`;
+  await store.write([
+    { kind: "setting", id: "review", value: { lighter: { routineId: "r1", at } } },
+  ]);
+  await start();
+  expect(sets()).toHaveLength(2);
+  await press("Do Barbell Bench Press as planned");
+  expect(sets().map(({ kg }) => kg)).toEqual([40, 40]);
+  const target = workout.running()!.day.targets[BENCH]!;
+  expect(target.sets).toHaveLength(2);
+  expect(target.left).toBe(1);
 });
 
 test("an exercise that is lighter for the body has no Do as planned", async () => {

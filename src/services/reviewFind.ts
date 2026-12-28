@@ -149,17 +149,27 @@ async function changesFor(
   const used = new Set(state.swapped);
 
   for (const routine of ordered) {
+    if (items.length >= room) return items;
     if (drafts.some(({ id }) => id === routine.id)) continue;
-    let heldNow: Set<string> | null = null;
-    for (const e of exercisesOf(routine)) {
-      if (items.length >= room) return items;
-      const key = keyOf(e);
-      if (items.some((item) => item.key === key)) continue;
-      if (e.muscles?.main.some((muscle) => isDue.has(muscle))) continue;
+    // `prepare` reads the whole history, so it is only asked about what has a finding
+    const findings = exercisesOf(routine).flatMap((e) => {
+      if (e.muscles?.main.some((muscle) => isDue.has(muscle))) return [];
       const bySunday = findOne(all, e, routine.id, state.said, until, day);
       const byToday = bySunday && findOne(all, e, routine.id, state.said, day, day);
-      if (!bySunday || byToday?.kind !== bySunday.kind) continue;
-      heldNow ??= await held(from, routine, day);
+      return bySunday && byToday?.kind === bySunday.kind
+        ? [{ e, key: keyOf(e), bySunday, byToday }]
+        : [];
+    });
+    let heldNow: Set<string> | null = null;
+    for (const { e, key, bySunday, byToday } of findings) {
+      if (items.length >= room) return items;
+      if (items.some((item) => item.key === key)) continue;
+      if (!heldNow) {
+        // Each entry of such a key, also a second one without a finding
+        const found = new Set(findings.map((each) => each.key));
+        const asked = exercisesOf(routine).filter((each) => found.has(keyOf(each)));
+        heldNow = await held(from, { ...routine, sport: "lift", exercises: asked }, day);
+      }
       if (heldNow.has(key)) continue;
 
       const found: Found =

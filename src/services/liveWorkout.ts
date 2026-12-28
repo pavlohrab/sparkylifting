@@ -44,6 +44,7 @@ import {
   toTarget,
 } from "./finishRecord";
 import type { Finished } from "./finishRecord";
+import { lighterDay } from "./lighterStart";
 import { inBodyTurn, markChanges, saidHurts, withMark } from "./liveBody";
 import { written } from "./livePlan";
 import { livePrograms } from "./livePrograms";
@@ -583,7 +584,7 @@ export function liveWorkout(
         if (!current) await takeSaved();
         if (current) return { state: "running", name: current.session.name };
 
-        const day = await services.prepare(routine, today, asPlanned);
+        const day = await lighterDay(store, await services.prepare(routine, today, asPlanned));
         // `prepare` has thrown for a swim
         if (routine.sport !== "lift") throw new Error("start is for lifts and not for a swim");
         const { exercises } = routine;
