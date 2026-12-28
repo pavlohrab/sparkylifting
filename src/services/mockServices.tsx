@@ -27,7 +27,7 @@ export function mockServices(overrides: Partial<LiftingServices> = {}): LiftingS
     reminders: mockReminders(overrides.history, overrides.body),
     routines: liveRoutines(store),
     settings: mockSettings(),
-    swims: mockSwims({}, store),
+    swims: mockSwims({}, store, body),
     workout: mockWorkout(store, body),
     ...overrides,
   };

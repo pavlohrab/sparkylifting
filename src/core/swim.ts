@@ -3,7 +3,7 @@
  * ported from our prototype. A comeback swim never goes through `nextPool`, because its stage says
  * what it is.
  */
-import { PARTS, type SwimLevel } from "./poolParts";
+import { PARTS, partText, type SwimLevel } from "./poolParts";
 import type { PoolPart, PoolPartId } from "./poolTypes";
 import type { Feel } from "./workoutTypes";
 
@@ -56,7 +56,7 @@ function amount({ part, meters, seconds, reps }: PoolPart): string {
 export const doseText = (part: PoolPart) =>
   (part.repeats > 1 ? `${part.repeats} × ` : "") + amount(part);
 
-const name = (part: PoolPart) => PARTS[part.part].name.toLowerCase();
+const name = (part: PoolPart) => partText(part).name.toLowerCase();
 
 /** The most repeats that a part grows to: 1.6 times the usual ones. */
 export const mostRepeats = (part: PoolPartId): number => Math.ceil(PARTS[part].usual.repeats * 1.6);
