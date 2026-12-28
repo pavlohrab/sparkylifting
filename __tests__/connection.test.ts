@@ -320,6 +320,14 @@ test("disconnect leaves the routines, workouts and links", async () => {
   expect(secrets.size).toBe(0);
 });
 
+test("the saved address can be read, without the key", async () => {
+  expect(await connection.address()).toBeNull();
+  await connection.connect(ADDRESS, KEY);
+  expect(await connection.address()).toBe(ADDRESS);
+  await connection.disconnect();
+  expect(await connection.address()).toBeNull();
+});
+
 describe("onStart", () => {
   it("sends nothing without a server", async () => {
     await connection.onStart();

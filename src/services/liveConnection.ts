@@ -2,14 +2,14 @@ import { getNetworkStateAsync, NetworkStateType } from "expo-network";
 import { addLog } from "../log";
 import { ApiError, request, savedServer, saveServer } from "../sync/http";
 import type { Server } from "../sync/http";
+import { OLDEST_VERSION } from "./connectionTypes";
 import type { ConnectionServices, ConnectResult } from "./connectionTypes";
 import type { LocalStore } from "./store/storeTypes";
 
 // The copy of the data leaves this server out
 export { savedServer };
 
-/** The oldest SparkyFitness that we work with. */
-const OLDEST = [1, 14, 1] as const;
+const OLDEST = OLDEST_VERSION.split(".").map(Number);
 
 /** `body` is undefined when it isn't JSON. */
 export type Answer = { status: number; body: unknown };
@@ -223,6 +223,7 @@ export function liveConnection(
       turns.newest += 1;
       await inTurn(() => save(null, null));
     },
+    address: () => inTurn(async () => (await on.savedServer())?.address ?? null),
     account: () =>
       inTurn(async () =>
         (await on.savedServer()) ? await store.get<string>("setting", "account") : null,

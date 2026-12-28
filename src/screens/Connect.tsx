@@ -5,7 +5,7 @@ import { Keyboard, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
-import type { ConnectResult } from "../services/connectionTypes";
+import { OLDEST_VERSION, type ConnectResult } from "../services/connectionTypes";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
@@ -35,7 +35,7 @@ const PROBLEM: Record<Reason, [title: string, help?: string]> = {
     "This key can only read",
     "In SparkyFitness, make a new key with full access. Without it we can’t save your workouts.",
   ],
-  version: ["This needs SparkyFitness 1.14 or newer. Update your server first."],
+  version: [`This needs SparkyFitness ${OLDEST_VERSION} or newer. Update your server first.`],
   busy: ["Your server is busy", "Wait a minute and try again."],
   phone: ["Your phone couldn’t save the connection", "Try again, or restart your phone."],
 };
@@ -60,6 +60,14 @@ export function Connect({ navigation }: NativeStackScreenProps<LiftingStackParam
       (error: unknown) => addLog(`[Lifting] Could not read the routines: ${error}`, "ERROR"),
     );
   }, [routines]);
+
+  // For a key that stopped working, so only the key has to be typed again.
+  useEffect(() => {
+    connection.address().then(
+      (saved) => saved && setAddress((typed) => typed || saved),
+      (error: unknown) => addLog(`[Lifting] Could not read the address: ${error}`, "ERROR"),
+    );
+  }, [connection]);
 
   const connect = async () => {
     if (busy.current) return;

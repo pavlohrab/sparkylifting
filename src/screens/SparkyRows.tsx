@@ -48,7 +48,7 @@ export function SparkyRows() {
       await connection.disconnect();
     } catch {
       addLog("[Lifting] Could not disconnect", "ERROR");
-      show("Couldn’t disconnect. Try again.");
+      show("We couldn’t disconnect. Try again.");
     }
     read();
     leaving.current = false;

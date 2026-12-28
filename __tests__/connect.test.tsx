@@ -106,10 +106,10 @@ describe("a connection that fails", () => {
     [{ offline: true }, ADDRESS, KEY, "Your phone has no internet"],
     [{ readOnly: true }, ADDRESS, KEY, "This key can only read"],
     [
-      { version: "1.13.0" },
+      { version: "1.14.0" },
       ADDRESS,
       KEY,
-      "This needs SparkyFitness 1.14 or newer. Update your server first.",
+      "This needs SparkyFitness 1.14.1 or newer. Update your server first.",
     ],
   ])("%j, %s says why and keeps what was typed", async (start, address, key, text) => {
     connection = mockConnection(start);
@@ -244,7 +244,7 @@ test("a phone that can't disconnect says so, and stays connected", async () => {
   await press("Disconnect");
   const buttons = screen.getAllByRole("button", { name: "Disconnect" });
   fireEvent.press(buttons[buttons.length - 1]!);
-  expect(await screen.findByText("Couldn’t disconnect. Try again.")).toBeTruthy();
+  expect(await screen.findByText("We couldn’t disconnect. Try again.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Disconnect" })).toBeTruthy();
 });
 
@@ -266,6 +266,15 @@ test.each([
     expect(screen.getByLabelText("API key")).toBeTruthy();
   },
 );
+
+test("a key that stopped working: the address is filled in and the key is empty", async () => {
+  connection = mockConnection({ connected: true });
+  sync = mockSync({ state: "key" });
+  await fromSettings();
+  await press(KEY_GONE);
+  expect(screen.getByLabelText("Address").props.value).toBe("https://fitness.example");
+  expect(screen.getByLabelText("API key").props.value).toBe("");
+});
 
 test("Settings says when everything is in SparkyFitness", async () => {
   connection = mockConnection({ connected: true });

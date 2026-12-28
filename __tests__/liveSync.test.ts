@@ -82,6 +82,7 @@ function connectionOf(start: string | null) {
     disconnect: jest.fn(async () => {
       made.current = null;
     }),
+    address: jest.fn(async () => null),
     account: jest.fn(async () => made.current),
     onStart: jest.fn(async () => {}),
   };
