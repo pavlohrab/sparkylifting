@@ -1,8 +1,10 @@
 import { createContext, useContext } from "react";
+import type { RoutineServices } from "./routinesTypes";
 import type { SettingsServices } from "./settingsTypes";
 
 /** All that the screens can ask for, one key for each domain. */
 export interface LiftingServices {
+  routines: RoutineServices;
   settings: SettingsServices;
 }
 
