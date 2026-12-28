@@ -153,7 +153,7 @@ const OPENS: Record<InjuryArea, Partial<Record<Stage, Load[]>>> = {
 };
 
 /** The five throwing steps. `name` is what a text calls the next one. */
-const THROW_STEPS = [
+export const THROW_STEPS = [
   { repeats: 3, reps: 8, name: "easy throws, 3 to 4 m" },
   { repeats: 4, reps: 10, name: "easy throws, 5 m" },
   { repeats: 5, reps: 10, name: "throws, 8 m" },
@@ -423,7 +423,7 @@ function stageNowOf(last: Stopped): StageNow {
 }
 
 /** Whether the comeback is for this injury. Without a side it is for both. */
-const covers = (at: StageNow, { area, side }: Injury): boolean =>
+export const covers = (at: StageNow, { area, side }: Pick<Injury, "area" | "side">): boolean =>
   at.area === area && (!at.side || !side || at.side === side);
 
 /** The last comeback for the injury that was stopped, and not one from before it began. */
