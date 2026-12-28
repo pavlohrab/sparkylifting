@@ -1,5 +1,5 @@
 import { getConfig } from "expo/config";
-import { existsSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
 import withReleaseSigning from "../plugins/withReleaseSigning";
 
@@ -72,6 +72,38 @@ test.each(FONTS)("%s exists", (path) => {
 
 test("the workout notification can open the app", () => {
   expect(exp.scheme).toBe("sparkylifting");
+});
+
+const ICONS = ["icon", "foreground", "monochrome", "splash", "splash-dark"].map(
+  (name) => `./assets/icon/${name}.png`,
+);
+const [ICON, FOREGROUND, MONOCHROME, SPLASH, SPLASH_DARK] = ICONS;
+
+test("the app has its own icon", () => {
+  expect(exp.icon).toBe(ICON);
+  expect(exp.android?.adaptiveIcon).toEqual({
+    foregroundImage: FOREGROUND,
+    monochromeImage: MONOCHROME,
+    backgroundColor: "#a9d8ef",
+  });
+});
+
+test("the app has its own splash screen, light and dark", () => {
+  expect(exp.plugins).toContainEqual([
+    "expo-splash-screen",
+    {
+      image: SPLASH,
+      imageWidth: 200,
+      backgroundColor: "#ffffff",
+      dark: { image: SPLASH_DARK, backgroundColor: "#0c1e2b" },
+    },
+  ]);
+});
+
+test.each(ICONS)("%s is a PNG of 1024 × 1024", (path) => {
+  const png = readFileSync(join(root, path));
+  expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1024, 1024]);
 });
 
 // The end of the build.gradle that Expo writes.
