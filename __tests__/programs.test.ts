@@ -550,6 +550,14 @@ describe("5/3/1 when a lift comes more than once a week", () => {
     expect(week(second).state).toEqual(at(85));
   });
 
+  test("a week with three workouts counts once when the first and the third have a missed rep", () => {
+    const one = advance(lift, at(100), topMissed(lift, at(100)), LOWER, 3).state;
+    const two = advance(lift, one, asPlanned(lift, one), LOWER, 3).state;
+    expect(two).toEqual(at(100, { times: 2, stage: 1, weekMissed: true }));
+    const three = advance(lift, two, topMissed(lift, two), LOWER, 3).state;
+    expect(three).toEqual(at(100, { week: 1, stage: 1 }));
+  });
+
   test("a missed rep in the lighter fourth week doesn't count", () => {
     const fourth = at(100, { week: 3 });
     const once = next(BBB, fourth, topMissed(BBB, fourth), LOWER);
@@ -605,14 +613,14 @@ describe("5/3/1 when a lift comes more than once a week", () => {
         seed = (seed * 48271) % 2147483647;
         return seed % below;
       };
+      // One comparison at the end, because `expect` is slow in a loop
+      const wrong: string[] = [];
       for (let run = 0; run < 5000; run += 1) {
         const l = random(2) === 0 ? FSL : BBB;
         const lower = random(2) === 0;
         const start = at(20 + 2.5 * random(60));
         const weeks = l === BBB ? 4 : 3;
         const history: LoggedSet[][] = [];
-        const counted: number[][] = [];
-        const expected: number[][] = [];
         let state = start;
         let complete = 0;
         for (let length = random(30); length > 0; length -= 1) {
@@ -624,13 +632,20 @@ describe("5/3/1 when a lift comes more than once a week", () => {
           history.push(done);
           state = advance(l, state, done, lower, perWeek).state;
           // Only complete workouts move the week on, and a miss doesn't hold it back
-          counted.push([state.week, state.times]);
-          expected.push([Math.floor(complete / perWeek) % weeks, complete % perWeek]);
+          const week = Math.floor(complete / perWeek) % weeks;
+          if (state.week !== week || state.times !== complete % perWeek) {
+            wrong.push(`history ${run}: week or times after workout ${history.length}`);
+          }
         }
-        expect(counted).toEqual(expected);
-        expect(replay(l, start, history, lower, perWeek)).toEqual(state);
-        if (perWeek === 1) expect(replay(l, start, history, lower)).toEqual(state);
+        const oneByOne = JSON.stringify(state);
+        if (JSON.stringify(replay(l, start, history, lower, perWeek)) !== oneByOne) {
+          wrong.push(`history ${run}: replay`);
+        }
+        if (perWeek === 1 && JSON.stringify(replay(l, start, history, lower)) !== oneByOne) {
+          wrong.push(`history ${run}: replay without perWeek`);
+        }
       }
+      expect(wrong.slice(0, 5)).toEqual([]);
     },
   );
 });
