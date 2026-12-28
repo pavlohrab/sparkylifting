@@ -34,6 +34,7 @@ import { Finish } from "./screens/Finish";
 import { ImportPlan } from "./screens/ImportPlan";
 import { License } from "./screens/License";
 import { Plans } from "./screens/Plans";
+import { CardioRoutine } from "./screens/CardioRoutine";
 import { PoolRoutine } from "./screens/PoolRoutine";
 import { Progress } from "./screens/Progress";
 import { Saved } from "./screens/Saved";
@@ -211,6 +212,7 @@ function Screens({ store, linking }: { store: LocalStore; linking: typeof LINKIN
             <Stack.Screen name="ImportPlan" component={ImportPlan} />
             <Stack.Screen name="YourBody" component={YourBody} />
             <Stack.Screen name="Cardio" component={Cardio} />
+            <Stack.Screen name="CardioRoutine" component={CardioRoutine} />
             <Stack.Screen name="CardioRun" component={CardioRun} />
           </Stack.Navigator>
         </BehindSheet>

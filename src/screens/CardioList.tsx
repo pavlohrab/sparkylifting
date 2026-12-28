@@ -1,11 +1,11 @@
 /** The machines of cardio, as rows. */
 import { StyleSheet, Text } from "react-native";
-import type { SessionMachine } from "../cardio/core";
+import type { Machine } from "../cardio/core";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "../ui/Press";
 import { MACHINE_LIST, MACHINES } from "./cardioNames";
 
-export function CardioList(p: { onChoose: (machine: SessionMachine) => void }) {
+export function CardioList(p: { onChoose: (machine: Machine) => void }) {
   const { colors } = useTheme();
   return MACHINE_LIST.map((machine) => (
     <Press

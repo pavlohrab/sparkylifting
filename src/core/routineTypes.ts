@@ -64,9 +64,20 @@ export type Routine = RoutineBase &
       }
   );
 
+/** Kept apart from lifts and swims, so it can't become one of them. */
+export type CardioRoutine = RoutineBase & {
+  sport: "cardio";
+  /** The machines of `cardio/core`, which a file of `core/` doesn't import. */
+  machine: "tread" | "run" | "ellip" | "row" | "bike" | "climb";
+  /** `null`: the suggested one. */
+  workout: string | null;
+};
+
+export type AnyRoutine = Routine | CardioRoutine;
+
 export type PoolRoutine = Extract<Routine, { sport: "swim" | "polo" }>;
 
-export const isPool = (routine: Routine | null | undefined): routine is PoolRoutine =>
+export const isPool = (routine: AnyRoutine | null | undefined): routine is PoolRoutine =>
   routine?.sport === "swim" || routine?.sport === "polo";
 
 const START_SETS = 3;

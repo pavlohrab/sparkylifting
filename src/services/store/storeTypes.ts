@@ -3,6 +3,9 @@ export type Kind =
   | "own-exercise"
   | "routine"
   | "draft"
+  /** A `CardioRoutine` and its draft. They stay on the phone. */
+  | "cardio-routine"
+  | "cardio-draft"
   | "plan"
   | "workout"
   | "running"

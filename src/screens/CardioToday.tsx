@@ -15,7 +15,12 @@ import { Still } from "./BuilderRow";
 import { MACHINES } from "./cardioNames";
 import type { useStart } from "./TrainWorkout";
 
-export function CardioToday({ start }: { start: ReturnType<typeof useStart>["startCardio"] }) {
+export function CardioToday(p: {
+  start: ReturnType<typeof useStart>["startCardio"];
+  /** The workouts that a routine below starts today. They don't stand here too. */
+  listed: string[];
+}) {
+  const { start } = p;
   const { cardio } = useServices();
   const { colors } = useTheme();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
@@ -45,7 +50,7 @@ export function CardioToday({ start }: { start: ReturnType<typeof useStart>["sta
       </View>
     );
   }
-  if (offer?.state !== "offer") return null;
+  if (offer?.state !== "offer" || p.listed.includes(offer.session.id)) return null;
   const { session, min, line } = offer;
   const { machine } = session;
   const text = line || `${MACHINES[machine].name}, ${min} min`;

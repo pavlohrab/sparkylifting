@@ -11,7 +11,7 @@ import { livePlan } from "./livePlan";
 import { livePrograms } from "./livePrograms";
 import { liveReminders } from "./liveReminders";
 import { liveReview } from "./liveReview";
-import { liveRoutines } from "./liveRoutines";
+import { cardioRoutines, liveRoutines } from "./liveRoutines";
 import { liveSettings } from "./liveSettings";
 import { liveSwims } from "./liveSwims";
 import { liveSync } from "./liveSync";
@@ -50,6 +50,7 @@ export function LiveServices(p: {
       backup: liveBackup(store, openAgain),
       body,
       cardio: liveAppCardio(store, { body, workout }),
+      cardioRoutines: cardioRoutines(store),
       connection: sync.connection,
       exercises,
       health,

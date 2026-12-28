@@ -90,7 +90,8 @@ describe.each(["light", "dark"] as const)("the status bar in %s", (scheme) => {
 const APP = readFileSync(join(__dirname, "..", "src", "App.tsx"), "utf8");
 const SCREENS = [...new Set([...APP.matchAll(/component=\{(\w+)\}/g)].map(([, name]) => name!))];
 test.each(SCREENS.filter((name) => name !== "Tabs"))("%s is in a Screen", (name) => {
-  const folder = name.startsWith("Cardio") ? "cardio/screens" : "screens";
+  const isCardio = name.startsWith("Cardio") && name !== "CardioRoutine";
+  const folder = isCardio ? "cardio/screens" : "screens";
   const file = join(__dirname, "..", "src", folder, `${name}.tsx`);
   expect(readFileSync(file, "utf8")).toMatch(/<Screen[ />]/);
 });

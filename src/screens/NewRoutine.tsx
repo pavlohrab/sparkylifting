@@ -2,7 +2,7 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { MUSCLE_NAME } from "../catalog/labels";
-import type { SessionMachine } from "../cardio/core";
+import type { Machine } from "../cardio/core";
 import { CARDIO } from "../cardio/switch";
 import { byId, type Muscle } from "../catalog/types";
 import { type Body } from "../core/body";
@@ -146,7 +146,7 @@ export function NewRoutine(p: {
   onImport: () => void;
   /** Left out while swimming is off. */
   onPool?: ((sport: PoolRoutine["sport"], start?: PoolRoutine) => void) | undefined;
-  onCardio: (machine: SessionMachine) => void;
+  onCardio: (machine: Machine) => void;
 }) {
   const [step, setStep] = useState<"ways" | "muscles" | "cardio" | PoolRoutine["sport"]>("ways");
   const close = () => {

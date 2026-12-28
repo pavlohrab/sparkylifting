@@ -44,12 +44,15 @@ async function draw() {
   const workout = mockWorkout(store, body);
   const cardio = liveAppCardio(store, { body, workout });
   const services = { body, workout, cardio };
-  return { ...services, draw: () => drawScreen(Tabs, { Cardio: Machine }, services) };
+  return {
+    ...services,
+    draw: () => drawScreen(Tabs, { Cardio: Machine, CardioRoutine: Machine }, services),
+  };
 }
 const press = async (name: string | RegExp) =>
   fireEvent.press(await screen.findByRole("button", { name }));
 
-test("New routine has Cardio next to the swims, and it opens the machines", async () => {
+test("New routine has Cardio next to the swims, and a machine leads on to its routine", async () => {
   const t = await draw();
   await t.draw();
   await press("New routine");
