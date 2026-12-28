@@ -116,7 +116,7 @@ function levelOf({ side, muscle }: Region, levels: BodyLevels): Level | undefine
   return LEVELS.find((level) => here.some((each) => levels[each] === level));
 }
 
-function sentence(levels: BodyLevels): string {
+export function sentence(levels: BodyLevels): string {
   const parts = LEVELS.flatMap((level) => {
     const names = (Object.keys(levels) as Muscle[])
       .filter((muscle) => levels[muscle] === level)
@@ -182,6 +182,32 @@ function Buttons({
   );
 }
 
+/** The paths of both figures, also for a drawing of another screen. It is `FIGURE` large. */
+export function Figure({ levels }: { levels: BodyLevels }) {
+  const { colors } = useTheme();
+  const line = { stroke: colors.bodyLine, strokeWidth: 0.8 };
+  return (
+    <>
+      {[BODY.front.outline, BODY.front.rest, BODY.back.outline, BODY.back.rest].map((d) => (
+        <Path key={d} d={d} fill={colors.body} {...line} />
+      ))}
+      {REGIONS.map((region) => {
+        const level = levelOf(region, levels);
+        const name = `${region.side} ${region.muscle}`;
+        return (
+          <Path
+            key={name}
+            testID={name}
+            d={region.d}
+            fill={colors[level ? PAINT[level] : "body"]}
+            {...line}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 /** The front and the back of a body, as wide as its place. */
 export const BodyMap = memo(function BodyMap({
   levels,
@@ -190,9 +216,7 @@ export const BodyMap = memo(function BodyMap({
   levels: BodyLevels;
   onPress?: OnPress;
 }) {
-  const { colors } = useTheme();
   const [width, setWidth] = useState(0);
-  const line = { stroke: colors.bodyLine, strokeWidth: 0.8 };
   return (
     <View
       testID="body"
@@ -201,22 +225,7 @@ export const BodyMap = memo(function BodyMap({
     >
       <View accessible accessibilityRole="image" accessibilityLabel={sentence(levels)}>
         <Svg width="100%" height="100%" viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
-          {[BODY.front.outline, BODY.front.rest, BODY.back.outline, BODY.back.rest].map((d) => (
-            <Path key={d} d={d} fill={colors.body} {...line} />
-          ))}
-          {REGIONS.map((region) => {
-            const level = levelOf(region, levels);
-            const name = `${region.side} ${region.muscle}`;
-            return (
-              <Path
-                key={name}
-                testID={name}
-                d={region.d}
-                fill={colors[level ? PAINT[level] : "body"]}
-                {...line}
-              />
-            );
-          })}
+          <Figure levels={levels} />
         </Svg>
       </View>
       {onPress && width > 0 && <Buttons levels={levels} width={width} onPress={onPress} />}

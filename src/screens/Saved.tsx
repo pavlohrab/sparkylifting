@@ -6,7 +6,7 @@ import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Svg } from "react-native-svg";
 import { momentOf } from "../core/body";
-import { type SavedSummary, summaryOf } from "../core/saved";
+import { type SavedSummary, summaryOf, workedIn, type Worked } from "../core/saved";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { sharePicture } from "../services/sharePicture";
@@ -29,13 +29,14 @@ const DRAWINGS = 3;
 
 export function Saved({ navigation }: NativeStackScreenProps<LiftingStackParamList, "Saved">) {
   const services = useServices();
-  const { workout, history } = services;
+  const { workout, history, exercises } = services;
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const { show } = useToast();
   const [sessionId] = useState(() => workout.saved()?.sessionId);
   const [summary, setSummary] = useState<SavedSummary | "failed" | null>(null);
   const [next, setNext] = useState("");
+  const [muscles, setMuscles] = useState<Worked>({});
   const [tries, setTries] = useState(0);
   const picture = useRef<Svg>(null);
   const isSharing = useRef(false);
@@ -59,13 +60,21 @@ export function Saved({ navigation }: NativeStackScreenProps<LiftingStackParamLi
   useEffect(() => {
     if (!sessionId) return;
     history.workout(sessionId).then(
-      (record) => setSummary(record ? summaryOf(record, "") : "failed"),
+      (record) => {
+        setSummary(record ? summaryOf(record, "") : "failed");
+        // After the workout, so that the muscles can't hold it back
+        if (record) {
+          workedIn(record, exercises.muscles).then(setMuscles, (error: unknown) =>
+            failed("read the muscles of the workout", error),
+          );
+        }
+      },
       (error: unknown) => {
         failed("read the saved workout", error);
         setSummary("failed");
       },
     );
-  }, [sessionId, history, tries]);
+  }, [sessionId, history, exercises, tries]);
 
   // On its own, so that the plan can't hold back the workout
   useEffect(() => {
@@ -117,7 +126,7 @@ export function Saved({ navigation }: NativeStackScreenProps<LiftingStackParamLi
         ) : (
           summary && (
             <>
-              <SavedPicture summary={{ ...summary, next }} svg={picture} />
+              <SavedPicture summary={{ ...summary, next }} muscles={muscles} svg={picture} />
               {summary.equipment.length > 0 && (
                 <View style={styles.gear}>
                   {summary.equipment.slice(0, DRAWINGS).map((kind) => (

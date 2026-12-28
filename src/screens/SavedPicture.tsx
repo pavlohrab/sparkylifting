@@ -4,14 +4,18 @@
  */
 import type { Ref } from "react";
 import { StyleSheet, View } from "react-native";
-import { Path, Rect, Svg, Text } from "react-native-svg";
+import { G, Path, Rect, Svg, Text } from "react-native-svg";
 import { PARTS } from "../core/poolParts";
-import type { SavedSummary } from "../core/saved";
+import type { SavedSummary, Worked } from "../core/saved";
 import { FONT, useTheme } from "../theme";
+import { Figure, sentence } from "../ui/BodyMap";
 
 export const PICTURE = { width: 1080, height: 1350 };
 
-const ROWS = 8;
+/** The rows end above the plates. A row with a value has it on a second line. */
+const LIFTS = { most: 5, step: 88 };
+const SWIMS = { most: 7, step: 60 };
+const FIRST = 556;
 /** The text in a drawing can't break or shrink by itself. */
 const cut = (text: string, most: number) =>
   text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text;
@@ -29,24 +33,37 @@ const PLATES = [
 ] as const;
 
 /** What the drawing says, for a screen reader. */
-export function said({ name, date, big, facts, parts }: SavedSummary): string {
+export function said({ name, date, big, facts, parts }: SavedSummary, muscles: Worked): string {
   return [
     `${name}, ${date}`,
     `${big.value.toLocaleString("en")} ${big.unit}`,
     ...facts.map(({ label, value }) => `${label} ${value}`),
     ...parts.map((part) => PARTS[part].name),
+    ...(Object.keys(muscles).length ? [sentence(muscles)] : []),
   ].join(", ");
 }
 
-export function SavedPicture({ summary, svg }: { summary: SavedSummary; svg: Ref<Svg> }) {
+export function SavedPicture(p: { summary: SavedSummary; muscles: Worked; svg: Ref<Svg> }) {
+  const { summary, muscles, svg } = p;
   const { colors } = useTheme();
   const { sport, name, date, big, facts, parts } = summary;
-  const rows = [...facts, ...parts.map((part) => ({ label: PARTS[part].name, value: "" }))];
-  const shown = rows.slice(0, ROWS);
+  // The time, and the sets when the big number isn't about them, go next to the date
+  const inHead = big.unit === "kg lifted" ? 2 : 1;
+  const head = facts
+    .slice(0, inHead)
+    .map(({ label, value }) =>
+      label === "Sets" ? `${value} ${value === "1" ? "set" : "sets"}` : value,
+    );
+  const rows = [
+    ...facts.slice(inHead),
+    ...parts.map((part) => ({ label: PARTS[part].name, value: "" })),
+  ];
+  const { most, step } = sport === "lift" ? LIFTS : SWIMS;
+  const hasBody = Object.keys(muscles).length > 0;
   const ink = { fill: colors.onNow, fontFamily: FONT.bold };
   const soft = { fill: colors.onNow2, fontFamily: FONT.medium };
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={said(summary)}>
+    <View accessible accessibilityRole="image" accessibilityLabel={said(summary, muscles)}>
       <Svg
         ref={svg}
         width="100%"
@@ -67,7 +84,7 @@ export function SavedPicture({ summary, svg }: { summary: SavedSummary; svg: Ref
           {cut(name, 22)}
         </Text>
         <Text x={72} y={192} fontSize={38} {...soft}>
-          {date}
+          {[date, ...head].join(", ")}
         </Text>
         <Text x={62} y={400} fontSize={190} {...ink}>
           {big.value.toLocaleString("en")}
@@ -75,27 +92,29 @@ export function SavedPicture({ summary, svg }: { summary: SavedSummary; svg: Ref
         <Text x={72} y={466} fontSize={46} {...ink}>
           {big.unit}
         </Text>
-        {shown.map(({ label, value }, i) => (
-          <Text key={`label${i}`} x={72} y={570 + i * 60} fontSize={36} {...ink}>
-            {cut(label, 22)}
+        {rows.slice(0, most).map(({ label }, i) => (
+          <Text key={`label${i}`} x={72} y={FIRST + i * step} fontSize={34} {...ink}>
+            {cut(label, hasBody ? 24 : 44)}
           </Text>
         ))}
-        {shown.map(({ value }, i) => (
-          <Text
-            key={`value${i}`}
-            x={1008}
-            y={570 + i * 60}
-            fontSize={32}
-            textAnchor="end"
-            {...soft}
-          >
+        {rows.slice(0, most).map(({ value }, i) => (
+          <Text key={`value${i}`} x={72} y={FIRST + 40 + i * step} fontSize={30} {...soft}>
             {value}
           </Text>
         ))}
-        {rows.length > ROWS && (
-          <Text x={72} y={570 + ROWS * 60} fontSize={34} {...soft}>
-            {`and ${rows.length - ROWS} more`}
+        {rows.length > most && (
+          <Text x={72} y={FIRST + most * step} fontSize={32} {...soft}>
+            {`and ${rows.length - most} more`}
           </Text>
+        )}
+        {hasBody && (
+          <>
+            <Rect x={560} y={515} width={460} height={420} rx={36} fill={colors.bg} />
+            {/* The figures are 535 wide, and here 440 */}
+            <G transform="translate(570 535) scale(0.822)">
+              <Figure levels={muscles} />
+            </G>
+          </>
         )}
         {sport === "lift" && (
           <>

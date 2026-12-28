@@ -31,12 +31,16 @@ jest.mock("expo-file-system", () => ({
 }));
 const mockShare = jest.fn(async (_uri: string, _options?: object) => {});
 jest.mock("expo-sharing", () => ({ shareAsync: (u: string, o: object) => mockShare(u, o) }));
+const mockDraw = jest.fn((_h: unknown, _o: unknown, done: (png: string) => void) => done("UE5H"));
 jest.mock("react-native-svg/lib/commonjs/fabric/NativeSvgViewModule", () => ({
   __esModule: true,
-  default: { toDataURL: (_h: unknown, _o: unknown, done: (png: string) => void) => done("UE5H") },
+  default: {
+    toDataURL: (h: unknown, o: unknown, done: (png: string) => void) => mockDraw(h, o, done),
+  },
 }));
 
 beforeEach(() => jest.clearAllMocks());
+afterEach(() => jest.useRealTimers());
 
 const set = (kg: number, reps: number | null, more: Partial<DoneSet> = {}): DoneSet => ({
   ...{ kg, reps, seconds: null, warmup: false, meters: null, setType: null },
@@ -189,6 +193,34 @@ test("two taps on Share picture share once", async () => {
   await press("Share picture");
   expect(mockShare).toHaveBeenCalledTimes(1);
   await act(async () => end());
+});
+
+test("a drawing that never comes gives the button back", async () => {
+  mockDraw.mockImplementationOnce(() => {});
+  await open(workout());
+  jest.useFakeTimers();
+  fireEvent.press(screen.getByRole("button", { name: "Share picture" }));
+  await act(() => jest.advanceTimersByTimeAsync(10_000));
+  expect(screen.getByText("The picture couldn’t be shared. Try again.")).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "Share picture" }));
+  await act(() => jest.advanceTimersByTimeAsync(100));
+  expect(mockShare).toHaveBeenCalledTimes(1);
+});
+
+test("the picture says which muscles were worked", async () => {
+  await open(workout());
+  expect(picture()).toContain("Main: chest");
+});
+
+test("a long workout says how many exercises the picture leaves out, above the plates", async () => {
+  const exercises = Array.from({ length: 40 }, (_, i) =>
+    done(`own-${i}`, `Own exercise ${i}`, [set(10, 5)]),
+  );
+  await open(workout({ exercises }));
+  const plates = screen.UNSAFE_root.findAll(({ props }) => props.rx === 14);
+  const more = screen.UNSAFE_root.findAll(({ props }) => props.children === "and 35 more");
+  // The lowest letters reach a few points under the line that the text stands on
+  expect(more[0]!.props.y + 10).toBeLessThan(Math.min(...plates.map(({ props }) => props.y)));
 });
 
 test("when sharing fails it says what to do", async () => {
