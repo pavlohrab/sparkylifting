@@ -33,6 +33,7 @@ const workout = (start: Moment, end: Moment): Body["workouts"][number] => ({
   day: start.day,
   sport: "lift",
   good: true,
+  throws: null,
 });
 const body = (parts: Partial<Body>): Body => ({ ...NO_BODY, ...parts });
 const over = (...entries: Body["over"]): Body =>

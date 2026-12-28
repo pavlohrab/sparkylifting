@@ -3,6 +3,7 @@ import { NO_BODY } from "../src/core/body";
 import {
   ALLOWED,
   breakStage,
+  ladderAfter,
   limitsOf,
   openedLoads,
   rowsNow,
@@ -13,6 +14,8 @@ import {
 } from "../src/core/allowed";
 import { PARTS } from "../src/core/poolParts";
 import type { PoolPart, PoolPartId } from "../src/core/poolTypes";
+import { trainedIn, trainingOf } from "../src/core/trained";
+import type { DoneExercise, WorkoutRecord } from "../src/core/workoutTypes";
 
 const ALL = Object.keys(PARTS) as PoolPartId[];
 const STAGES: Stage[] = [1, 2, 3, 4, 5];
@@ -334,6 +337,7 @@ const swim = (start: Moment, more: Partial<Done> = {}): Done => ({
   day: start.day,
   sport: "swim",
   good: true,
+  throws: null,
   ...more,
 });
 const body = (parts: Partial<Body>): Body => ({ ...NO_BODY, ...parts });
@@ -446,7 +450,7 @@ describe("rowsNow", () => {
     expect(limitsOf(rows).late(part("jump"))).toBe("Not before stage 4.");
   });
 
-  it("keeps throws and hands closed after a shoulder or an arm, also when the rows are over", () => {
+  it("keeps throws and hands closed without the throwing steps, also when the rows are over", () => {
     for (const area of ["shoulder", "arm"] as const) {
       const over = injury(area, "right", on(1), on(10));
       const swims = [11, 13, 15, 17, 19, 21].map((day) => swim(on(day)));
@@ -463,5 +467,224 @@ describe("rowsNow", () => {
       expect(allowedIn(rows)).toEqual([...upTo(SHOULDER, 5), "wallkick"].sort());
       expect(limits.soften(part("jump")).low).toBe(true);
     }
+  });
+});
+
+type Step = StageNow["throwStep"];
+/** A good swim with the throws of this step. null stands for throws outside the ladder. */
+const threw = (date: number, step: Exclude<Step, 0> | null, hour = 9): Done =>
+  swim(on(date, hour), { throws: { step, hurt: false, hard: false } });
+const threwBadly = (date: number, step: Exclude<Step, 0> | null, how: "hurt" | "hard"): Done =>
+  swim(on(date), {
+    good: false,
+    throws: { step, hurt: how === "hurt", hard: how === "hard" },
+  });
+
+describe("ladderAfter", () => {
+  const from = (throwStep: Step, goodThrowDays: number) => ({ throwStep, goodThrowDays });
+
+  it.each<[string, [Step, number] | null, Done[], [Step, number]]>([
+    ["starts at step 1 without a comeback", null, [], [1, 0]],
+    ["starts at step 1 when the comeback had no throws", [0, 0], [], [1, 0]],
+    ["goes on where the comeback stopped", [4, 1], [], [4, 1]],
+    ["counts a good day", [2, 0], [threw(11, 2)], [2, 1]],
+    ["goes up after two good days", [2, 0], [threw(11, 2), threw(12, 2)], [3, 0]],
+    ["counts one a day", [2, 0], [threw(11, 2), threw(11, 2, 18)], [2, 1]],
+    ["counts no swim without throws", [2, 1], [swim(on(11))], [2, 1]],
+    ["counts no lower step", [3, 1], [threw(11, 2)], [3, 1]],
+    ["counts no swim that wasn't complete", [2, 1], [{ ...threw(11, 2), good: false }], [2, 1]],
+    ["goes one step down after pain", [3, 1], [threwBadly(11, 3, "hurt")], [2, 0]],
+    ["stays at step 1 after pain", [1, 1], [threwBadly(11, 1, "hurt")], [1, 0]],
+    ["goes under a lower step that hurt", [4, 0], [threwBadly(11, 2, "hurt")], [1, 0]],
+    ["never goes up after pain", [1, 0], [threwBadly(11, 4, "hurt")], [1, 0]],
+    ["starts the step again when it was too hard", [3, 1], [threwBadly(11, 3, "hard")], [3, 0]],
+    ["never goes up when it was too hard", [1, 1], [threwBadly(11, 4, "hard")], [1, 0]],
+    ["ends after two good days in step 5", [5, 1], [threw(11, 5)], [5, 2]],
+    [
+      "ends after good throws outside on two days",
+      [1, 0],
+      [threw(11, null), threw(12, null)],
+      [5, 2],
+    ],
+    [
+      "goes on after such throws on one day",
+      [1, 0],
+      [threw(11, null), threw(11, null, 18)],
+      [1, 0],
+    ],
+    [
+      "counts no such throws that hurt",
+      [2, 0],
+      [threw(11, null), threwBadly(12, null, "hurt")],
+      [2, 0],
+    ],
+  ])("%s", (_, start, swims, expected) => {
+    expect(ladderAfter(start && from(...start), swims)).toEqual(from(...expected));
+  });
+});
+
+describe("throws after a shoulder or an arm has healed", () => {
+  const healed = (area: InjuryArea) => injury(area, "right", on(1), on(10));
+  const rowsAfter = (swims: Done[], list: Stopped[] = [], area: InjuryArea = "shoulder") =>
+    rowsNow(null, list, body({ over: [healed(area)], workouts: swims }));
+  const brief = (rows: StageRow[]) =>
+    rows.map((r) => [
+      r.onlyThrows ? "throws" : r.at.stage,
+      `${r.at.throwStep}/${r.at.goodThrowDays}`,
+    ]);
+  const steps = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5] as const;
+  const swims = [
+    ...[11, 12, 13].map((day) => swim(on(day))),
+    ...steps.map((step, i) => threw(14 + i, step)),
+  ];
+
+  it("come back over the five steps, and then it is over", () => {
+    for (const area of ["shoulder", "arm"] as const) {
+      const seen = Array.from({ length: 14 }, (_, n) =>
+        brief(rowsAfter(swims.slice(0, n), [], area)),
+      );
+      expect(seen).toEqual([
+        [[1, "1/0"]],
+        [[2, "1/0"]],
+        [[3, "1/0"]],
+        [[4, "1/0"]],
+        [[5, "1/1"]],
+        [["throws", "2/0"]],
+        [["throws", "2/1"]],
+        [["throws", "3/0"]],
+        [["throws", "3/1"]],
+        [["throws", "4/0"]],
+        [["throws", "4/1"]],
+        [["throws", "5/0"]],
+        [["throws", "5/1"]],
+        [],
+      ]);
+    }
+  });
+
+  it("open only the throw of the step on the way", () => {
+    for (let n = 0; n < swims.length; n++) {
+      const limits = limitsOf(rowsAfter(swims.slice(0, n)));
+      const throwing = (id: PoolPartId) => limits.late({ ...part(id), step: true }) === "";
+      expect([n, throwing("easythrow"), throwing("shoot")]).toEqual([n, n >= 3, n >= 11]);
+      for (const id of words("easythrow pass shoot fake longpass oneone egghands medley")) {
+        expect([n, id, limits.late(part(id))]).not.toEqual([n, id, ""]);
+      }
+      expect([n, limits.late(part("press")) === ""]).toEqual([n, n >= 11]);
+      expect(limits.handsLow).toBe(true);
+    }
+  });
+
+  it("go on where a stopped comeback was", () => {
+    const last = stopped(
+      at("shoulder", 5, { side: "right", throwStep: 4, goodThrowDays: 1 }),
+      on(10),
+    );
+    expect(brief(rowsAfter([], [last]))).toEqual([[3, "4/1"]]);
+  });
+
+  it("stay closed until the rows are over when the steps are done before", () => {
+    const last = stopped(
+      at("shoulder", 5, { side: "right", throwStep: 5, goodThrowDays: 2 }),
+      on(10),
+    );
+    const seen = [0, 1, 2, 3].map((n) => rowsAfter(swims.slice(0, n), [last]));
+    expect(seen.map(brief)).toEqual([[[3, "0/0"]], [[4, "0/0"]], [[5, "0/0"]], []]);
+    expect(limitsOf(seen[2]!).late(part("shoot"))).not.toBe("");
+  });
+
+  it("have no steps after another injury", () => {
+    expect(brief(rowsAfter([], [], "knee"))).toEqual([[1, "0/0"]]);
+    expect(rowsAfter(swims.slice(0, 5), [], "knee")).toEqual([]);
+  });
+
+  it("say what comes next", () => {
+    const late = (n: number, id: PoolPartId) =>
+      limitsOf(rowsAfter(swims.slice(0, n))).late(part(id));
+    expect(late(2, "pass")).toBe("Not yet. It comes back after more good swims.");
+    expect(late(3, "pass")).toBe(
+      "Throws come back in five steps. Next: 3 × 8 easy throws, 3 to 4 m.",
+    );
+    expect(late(5, "press")).toBe("Throws come back in five steps. Next: 4 × 10 easy throws, 5 m.");
+    expect(late(7, "shoot")).toBe("Throws come back in five steps. Next: 5 × 10 throws, 8 m.");
+    expect(late(9, "shoot")).toBe(
+      "Throws come back in five steps. Next: 4 × 8 harder throws, 8 to 10 m.",
+    );
+    expect(late(11, "shoot")).toBe("Throws come back in five steps. Next: 4 × 5 shots, 5 m.");
+    expect(late(5, "egghands")).toBe("Keep your hands low for now.");
+  });
+});
+
+describe("the throws of a finished swim", () => {
+  const set = { warmup: false } as DoneExercise["sets"][number];
+  const done = (key: string, more: Partial<DoneExercise> = {}): DoneExercise => ({
+    entryId: key,
+    key,
+    name: key,
+    supersetGroup: null,
+    pain: null,
+    state: null,
+    program: false,
+    planned: 1,
+    asked: null,
+    full: null,
+    sets: [set],
+    ...more,
+  });
+  const throwsOf = (exercises: DoneExercise[], more: Partial<WorkoutRecord> = {}) => {
+    const record: WorkoutRecord = {
+      id: "1",
+      date: on(11).day,
+      startedAt: on(11).at,
+      finishedAt: on(11, 10).at,
+      name: "Swim",
+      sport: "polo",
+      routineId: null,
+      feel: "ok",
+      pain: false,
+      exercises,
+      ...more,
+    };
+    return trainedIn([trainingOf(record)], new Map()).workouts[0]!.throws;
+  };
+  const pain = { after: 0, bar: [] };
+
+  it("have the step, and how it went", () => {
+    const throws = done("easythrow", { step: 2 });
+    expect(throwsOf([throws])).toEqual({ step: 2, hurt: false, hard: false });
+    expect(throwsOf([throws], { feel: "hard" })).toEqual({ step: 2, hurt: false, hard: true });
+    expect(throwsOf([throws], { pain: true })).toEqual({ step: 2, hurt: true, hard: false });
+    expect(throwsOf([throws, done("easy", { pain })])).toEqual({
+      step: 2,
+      hurt: true,
+      hard: false,
+    });
+    expect(throwsOf([done("easythrow", { step: 2, pain, sets: [] })])).toEqual({
+      step: 2,
+      hurt: true,
+      hard: false,
+    });
+  });
+
+  it("have no step outside the ladder", () => {
+    expect(throwsOf([done("pass", { step: null })])).toEqual({
+      step: null,
+      hurt: false,
+      hard: false,
+    });
+  });
+
+  it("count for nothing when the step isn't known", () => {
+    expect(throwsOf([done("easythrow")])).toBeNull();
+    for (const step of [0, 6, 2.5, "2"]) {
+      expect(throwsOf([done("easythrow", { step: step as 1 })])).toBeNull();
+    }
+    expect(throwsOf([done("pass", { step: null }), done("easythrow")])).toBeNull();
+  });
+
+  it("aren't there without a throw", () => {
+    expect(throwsOf([done("easy"), done("egg")])).toBeNull();
+    expect(throwsOf([done("easythrow", { step: 1, sets: [] }), done("easy")])).toBeNull();
+    expect(throwsOf([done("barbell-bench-press")], { sport: "lift" })).toBeNull();
   });
 });

@@ -3,9 +3,9 @@
  * many meters, how long in one place and which throws. It is calculated from the comeback, the
  * injuries and the finished swims, and never stored.
  */
-import type { Body, Injury, InjuryArea, Side } from "./body";
+import type { Body, Injury, InjuryArea, Side, Throws } from "./body";
 import { lastOver } from "./bodyState";
-import type { Load, SwimLevel } from "./poolParts";
+import { type Load, PARTS, type SwimLevel } from "./poolParts";
 import type { PoolPart, PoolPartId } from "./poolTypes";
 
 export type Stage = 1 | 2 | 3 | 4 | 5;
@@ -139,6 +139,18 @@ const OPENS: Record<InjuryArea, Partial<Record<Stage, Load[]>>> = {
   lats: {},
 };
 
+/** The five throwing steps. `name` is what a text calls the next one. */
+const THROW_STEPS = [
+  { repeats: 3, reps: 8, name: "easy throws, 3 to 4 m" },
+  { repeats: 4, reps: 10, name: "easy throws, 5 m" },
+  { repeats: 5, reps: 10, name: "throws, 8 m" },
+  { repeats: 4, reps: 8, name: "harder throws, 8 to 10 m" },
+  { repeats: 4, reps: 5, name: "shots, 5 m" },
+];
+
+/** Good days in a step before the next one, and in the last step before everything is open. */
+const DAYS_PER_STEP = 2;
+
 const STAGES: Stage[] = [1, 2, 3, 4, 5];
 const LAST: Stage = 5;
 
@@ -195,7 +207,7 @@ function limitsOfRow(row: StageRow): Limits {
   const { area, stage, throwStep, goodThrowDays, slowly } = row.at;
   const arm = isArm(area);
   const lastStep = stage === LAST && throwStep === 5;
-  const handsFree = !arm || (lastStep && goodThrowDays >= 2);
+  const handsFree = !arm || (lastStep && goodThrowDays >= DAYS_PER_STEP);
   const upTo = (list: List, part: PoolPartId) =>
     ALLOWED.slice(0, stage).some((allowed) => allowed[list].includes(part));
 
@@ -213,13 +225,21 @@ function limitsOfRow(row: StageRow): Limits {
   }
 
   function whyLate({ part }: PoolPart): string {
+    const from = stageOf(part, arm);
+    const next = THROW_STEPS[throwStep - 1];
+    // The rows have come this far, so it waits for the throwing steps
+    if (row.healed && arm && next && !handsFree && from !== null && from <= stage) {
+      const throws = upTo("throws", part) || PARTS[part].loads.includes("throw");
+      return throws
+        ? `Throws come back in five steps. Next: ${next.repeats} × ${next.reps} ${next.name}.`
+        : "Keep your hands low for now.";
+    }
     if (row.healed) {
       return row.begun
         ? "Not yet. It comes back after more good swims."
         : "Not in your first swim back.";
     }
     if (!row.begun) return "Not while you are injured.";
-    const from = stageOf(part, arm);
     if (from === null) return "Not yet.";
     if (from > stage) return `Not before stage ${from}.`;
     return upTo("throws", part) ? "Not yet." : "Keep your hands low for now.";
@@ -305,14 +325,64 @@ function healedRow(injury: Injury, stopped: Stopped[], body: Body): StageRow | n
   const goodDays = new Set(swims.filter(({ good }) => good).map(({ day }) => day)).size;
   const row = Math.min(last?.stage ?? 1, FIRST_SWIM) + goodDays;
   const over = row > LAST;
-  if (over && !isArm(injury.area)) return null;
-  const stage = STAGES[row - 1] ?? LAST;
-  return {
-    at: { ...firstStage(injury), stage },
-    healed: true,
-    begun: swims.length > 0,
-    onlyThrows: over,
-  };
+  const ladder = isArm(injury.area) ? ladderAfter(last, swims) : null;
+  const waiting = ladder && !isDone(ladder) ? ladder : null;
+  if (over && !waiting) return null;
+  // With the steps done, throws still wait until the rows are over
+  const at = { ...firstStage(injury), ...waiting, stage: STAGES[row - 1] ?? LAST };
+  return { at, healed: true, begun: swims.length > 0, onlyThrows: over };
+}
+
+export type Ladder = Pick<StageNow, "throwStep" | "goodThrowDays">;
+
+const isDone = ({ throwStep, goodThrowDays }: Ladder): boolean =>
+  throwStep === 5 && goodThrowDays >= DAYS_PER_STEP;
+
+/**
+ * Where the throwing steps are after an arm or a shoulder has healed. `from` is the comeback that
+ * was stopped, and `swims` came after it healed, the oldest first. Good throws outside the steps on
+ * two days end them.
+ */
+export function ladderAfter(from: Ladder | null, swims: Body["workouts"]): Ladder {
+  let ladder: Ladder = from?.throwStep
+    ? { throwStep: from.throwStep, goodThrowDays: from.goodThrowDays }
+    : { throwStep: 1, goodThrowDays: 0 };
+  const counted = new Set<string>();
+  const outside = new Set<string>();
+  for (const { day, good, throws } of swims) {
+    if (isDone(ladder)) break;
+    if (!throws) continue;
+    if (throws.step === null) {
+      if (good) outside.add(day);
+      if (outside.size >= 2) return { throwStep: 5, goodThrowDays: DAYS_PER_STEP };
+      continue;
+    }
+    ladder = afterThrows(ladder, throws.step, throws, good && !counted.has(day));
+    if (good) counted.add(day);
+  }
+  return ladder;
+}
+
+/**
+ * One swim with throws of `step`. Pain goes one step down, and a swim that was too hard starts the
+ * step again. `counts`: it is the first good one of its day.
+ */
+function afterThrows(
+  { throwStep, goodThrowDays }: Ladder,
+  step: number,
+  { hurt, hard }: Pick<Throws, "hurt" | "hard">,
+  counts: boolean,
+): Ladder {
+  if (hurt || hard) {
+    // A deleted swim can leave a step in the log that is higher than the one that counts now
+    const lower = Math.min(throwStep, Math.max(1, hurt ? step - 1 : step));
+    return { throwStep: lower as Ladder["throwStep"], goodThrowDays: 0 };
+  }
+  if (!counts || step < throwStep) return { throwStep, goodThrowDays };
+  const days = goodThrowDays + 1;
+  return days >= DAYS_PER_STEP && throwStep < 5
+    ? { throwStep: (throwStep + 1) as Ladder["throwStep"], goodThrowDays: 0 }
+    : { throwStep, goodThrowDays: days };
 }
 
 const firstStage = ({ area, side }: Injury): StageNow => ({

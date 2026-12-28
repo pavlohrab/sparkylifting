@@ -44,6 +44,12 @@ export type Injury = {
   to: Moment | null;
 };
 
+/**
+ * The throws of a swim. `step` is the one of the five throwing steps, or null for throws outside
+ * them. `hurt` and `hard` are about the whole swim.
+ */
+export type Throws = { step: 1 | 2 | 3 | 4 | 5 | null; hurt: boolean; hard: boolean };
+
 export type Body = {
   /** Only the open ones. */
   marks: Mark[];
@@ -62,7 +68,14 @@ export type Body = {
   /** The same for each main muscle. */
   trainedMuscles: Partial<Record<Muscle, string>>;
   /** The finished workouts, swims too, the oldest first. `good`: complete, without pain and not too hard. */
-  workouts: { startedAt: string; finishedAt: string; day: string; sport: Sport; good: boolean }[];
+  workouts: {
+    startedAt: string;
+    finishedAt: string;
+    day: string;
+    sport: Sport;
+    good: boolean;
+    throws: Throws | null;
+  }[];
 };
 
 export const NO_BODY: Body = {
