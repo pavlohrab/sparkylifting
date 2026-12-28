@@ -242,7 +242,7 @@ describe("after a pain", () => {
   it("says it when nothing can get lighter", () => {
     const reps3 = three(reps(0, 3));
     expect(next(pushUp, reps3, pains(1, reps3))).toEqual({
-      ...{ sets: reps3, full: reps3, why: SWAP, from: "rule", pains: 1 },
+      ...{ sets: reps3, full: reps3, why: SWAP, from: "rule", pains: 1, stays: true },
     });
     const bar3 = three(reps(20, 3));
     expect(next(bench, bar3, pains(1, bar3)).why).toBe(

@@ -177,8 +177,8 @@ describe("an exercise of a program", () => {
     expect(item).toMatchObject({ kind: "light", sets: setsOf(75) });
   });
 
-  it("is left out when the chest hurts, and lighter the first time back", () => {
-    expect(planOf(t1, hurts("chest"), 85).item.kind).toBe("out");
+  it("gets lighter when the chest hurts, and the first time back", () => {
+    expect(planOf(t1, hurts("chest"), 85).item).toMatchObject({ kind: "light", sets: setsOf(75) });
     expect(planOf(t1, all(healed("chest"), tired("chest")), 85).item.kind).toBe("light");
   });
 
@@ -226,7 +226,7 @@ describe("the strongest wins", () => {
   // From strong to weak, all of them on the chest
   const STATES: [Exclude<BodyState, null>, Body, DayItem["kind"]][] = [
     ["injury", injured("chest"), "out"],
-    ["hurt", hurts("chest"), "out"],
+    ["hurt", hurts("chest"), "light"],
     ["back", healed("chest"), "light"],
     ["sore", sore("chest"), "hold"],
     ["tired", tired("chest"), "hold"],
@@ -258,11 +258,11 @@ describe("the strongest wins", () => {
     expect(stateToday(bench, today, TODAY)).toBe("back");
   });
 
-  it("leaves it out before it makes it lighter, also when the injury is the lighter one", () => {
+  it("names the pain when the injury only makes it lighter too", () => {
     const today = all(LEFT, hurts("chest"));
     expect(planOf(bench, today).item).toMatchObject({
-      kind: "out",
-      why: "Your chest hurts, so we leave it out today.",
+      kind: "light",
+      why: "Your chest hurts, so do 35 kg today. Stop if it hurts.",
     });
     expect(stateToday(bench, today, TODAY)).toBe("hurt");
   });

@@ -24,6 +24,7 @@ import { needsBall, NoBall } from "./PoolPlans";
 import { placeOf, planOf, sizeText } from "./poolWords";
 import { upNext } from "./upNext";
 import { keptKeys, stampOf, type useKept } from "./useKept";
+import { LIGHTER } from "./painWords";
 
 const TODAY_SAYS: Partial<Record<DayItem["kind"], string>> = { out: "Not today", light: "Lighter" };
 
@@ -193,6 +194,7 @@ export function YourPlan(p: {
           line: (change: Change) => {
             if (!isKept(change)) return undefined;
             const still = lift.view.changes.find(({ key }) => key === change.key);
+            if (still?.kind === "light") return LIGHTER;
             return still?.why ?? "As planned today.";
           },
           under: (change: Change) =>

@@ -66,7 +66,7 @@ test("pain makes the hard parts shorter", () => {
 test("pain does not say shorter when no part can get shorter", () => {
   const result = next([easy, steady(2, 100, 20)], { hurt: "Knee" });
   expect(result).toMatchObject({ kind: "same", parts: [easy, steady(2, 100, 20)] });
-  expect(result.why).toBe("Your knee hurt, so we add nothing. Stop if it hurts again.");
+  expect(result.why).toBe("Your knee hurt, so we add nothing.");
 });
 
 test("the medley stays 100 m", () => {

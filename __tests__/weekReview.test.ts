@@ -575,21 +575,21 @@ describe("which workout gets lighter", () => {
     expect((await read())?.kind).not.toBe("lighter");
   });
 
-  it("does not count what the body leaves out", async () => {
+  it("counts what a pain only makes lighter", async () => {
     await save(THREE, downs);
     await nextIs("pull");
     await services().body.mark(["rear-delts"], "hurt", {
       day: TODAY,
       at: `${TODAY}T08:00:00.000Z`,
     });
-    expect(await read()).toMatchObject({ kind: "lighter", routineId: "pull", sets: 6, of: 9 });
+    expect(await read()).toMatchObject({ kind: "lighter", routineId: "pull", sets: 8, of: 12 });
   });
 
-  it("passes over a workout where the body leaves out what went down", async () => {
+  it("stays with a workout where a pain only makes lighter what went down", async () => {
     await save(THREE, downs);
     await nextIs("pull");
     await services().body.mark(["lats"], "hurt", { day: TODAY, at: `${TODAY}T08:00:00.000Z` });
-    expect(await read()).toMatchObject({ kind: "lighter", routineId: "legs" });
+    expect(await read()).toMatchObject({ kind: "lighter", routineId: "pull" });
   });
 
   it("is gone when a better workout came since Sunday", async () => {
@@ -773,11 +773,11 @@ describe("a workout with fewer sets", () => {
     expect(setsOf(workouts)).toEqual([3, 3, 3, 3]);
   });
 
-  it("still leaves out what the body does", async () => {
+  it("keeps what a pain only makes lighter", async () => {
     const { workouts } = await made();
     await services().body.mark(["rear-delts"], "hurt", { day: TODAY, at: AT });
     await workouts.start(pullDay, TODAY, []);
-    expect(setsOf(workouts)).toEqual([2, 2, 2]);
+    expect(setsOf(workouts)).toEqual([2, 2, 2, 2]);
   });
 
   it("is not used up by one that already ran with all its sets", async () => {

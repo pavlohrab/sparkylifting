@@ -19,6 +19,8 @@ jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 
 const NOW = momentOf(new Date());
 const past = { day: "2026-12-01", at: "2026-12-01T10:00:00.000Z" };
+/** A pain from then isn't over by itself yet. */
+const lately = momentOf(new Date(Date.now() - 5 * 86_400_000));
 const injury = (area: Injury["area"], side: Side | null, parts: Partial<Injury> = {}): Injury => ({
   id: `injury-${area}-${side}`,
   area,
@@ -161,11 +163,7 @@ describe("marks", () => {
     await press("Chest");
     expect(await marks()).toEqual(["chest hurt"]);
     expect(fill("front", "chest", "left")).toBe(RED);
-    expect(
-      screen.getByText(
-        "If it hurts for more than a week or comes back, have it checked. Dark urine, or pain and weakness much worse than you expect, needs a doctor today.",
-      ),
-    ).toBeTruthy();
+    expect(screen.queryByText(/doctor|have it checked|until you say/)).toBeNull();
   });
 
   test("Undo takes a new mark back, and brings a removed one back", async () => {
@@ -189,7 +187,7 @@ describe("marks", () => {
   });
 
   test("a muscle whose pain is over shows as just healed", async () => {
-    await draw({ marks: [hurting("chest")] });
+    await draw({ marks: [{ ...hurting("chest"), from: lately }] });
     await press("It hurts here");
     await press("Chest");
     expect(await marks()).toEqual([]);

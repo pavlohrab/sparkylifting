@@ -122,12 +122,12 @@ export function nextPool(parts: PoolPart[], done: DonePart[], result: SwimResult
     const hurt = `Your ${where === "something else" ? "body" : where} hurt`;
     // A part of one or two repeats stays as it is, and then nothing got shorter.
     if (shorter.every((part, i) => part.repeats === parts[i]!.repeats)) {
-      return same(`${hurt}, so we add nothing. Stop if it hurts again.`);
+      return same(`${hurt}, so we add nothing.`);
     }
     return {
       parts: shorter,
       kind: "less",
-      why: `${hurt}, so the hard parts are shorter next time. Stop if it hurts again.`,
+      why: `${hurt}, so the hard parts are shorter next time.`,
     };
   }
   if (done.some((part) => !part.ok || part.done < part.repeats)) {

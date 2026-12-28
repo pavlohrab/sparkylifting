@@ -147,7 +147,12 @@ export function swimFinisher(
       swum.map(({ part }) => part),
       {
         feel: a.feel,
-        hurt: pain ? (said[0]?.area ?? water.at(-1)?.area ?? "something else") : null,
+        // "other" is a pain whose place nobody said, so a place that is known comes first
+        hurt: pain
+          ? (said.find(({ area }) => area !== "other")?.area ??
+            water.at(-1)?.area ??
+            "something else")
+          : null,
         metersDone: metersOf(exercises),
         longestIn30Days: await longestSwim(store, now),
         level: state.level,

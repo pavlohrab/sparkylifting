@@ -122,8 +122,7 @@ test("Finish asks as for a lift and saves the swim with the line on the next one
   expect(has("400")).toBe(true);
   expect(has("m swum")).toBe(true);
   await press("Just right");
-  await press("No");
-  const why = await swims.preview({ feel: "ok", hurt: "no", repeat: [] }, momentOf(new Date()).day);
+  const why = await swims.preview({ feel: "ok", hurt: null, repeat: [] }, momentOf(new Date()).day);
   expect(why).toBeTruthy();
   expect(has(why!)).toBe(true);
   await press("Save swim");
@@ -140,6 +139,8 @@ test("Finish asks as for a lift and saves the swim with the line on the next one
 test("a place chosen at Finish goes into the record and marks the body", async () => {
   await draw();
   await press("Finish");
+  expect(button("Shoulder")).toBe(false);
+  await press("Did something hurt?");
   await press("Shoulder");
   await press("Save swim");
   expect(await log()).toMatchObject([{ pain: true }]);
@@ -183,7 +184,6 @@ test("with nothing ticked there is no save, and the swim can be discarded", asyn
 test("two quick taps on Save swim make one swim", async () => {
   await draw();
   await press("Finish");
-  await press("No");
   const save = screen.getByRole("button", { name: "Save swim" });
   fireEvent.press(save);
   fireEvent.press(save);

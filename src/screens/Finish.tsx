@@ -6,7 +6,7 @@ import { momentOf } from "../core/body";
 import { keyOf } from "../core/dayPlan";
 import type { FinishAnswers } from "../core/workoutTypes";
 import type { LiftingStackParamList } from "../navigation";
-import { needsPainAnswer, saidAtFinish } from "../services/finishRecord";
+import { saidAtFinish } from "../services/finishRecord";
 import { useServices } from "../services/types";
 import type { Running } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -14,7 +14,7 @@ import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { DiscardMenu } from "./DiscardMenu";
-import { hurtOf, isWhole, OTHER } from "./finishHurt";
+import { hurtOf, OTHER } from "./finishHurt";
 import { canRepeat, doneSets, FinishNext } from "./FinishNext";
 import { FinishMuscles } from "./FinishMuscles";
 import { FinishTop } from "./FinishTop";
@@ -27,7 +27,7 @@ import { useRunning } from "./useRunning";
 
 /**
  * The exercises that have something to save or to ask about, also one that was removed after it hurt
- * or was chosen here. Without it here its place couldn't be said, and Save would wait for ever.
+ * or was chosen here. Without it here its place couldn't be said.
  */
 function exercisesOf({ session, hurt, day }: Running, chosen: string[]) {
   const live = session.exercises.map((e) => ({ key: e.key, name: e.name, live: e }));
@@ -62,10 +62,10 @@ export function Finish() {
       : [];
   const answers: FinishAnswers | null = running && {
     ...{ feel, hurt: hurtOf(running, answer) },
-    repeat: repeat.filter((key) => repeatable.includes(key)),
+    // Until the body is read we can't tell, and what was chosen stays
+    repeat: body ? repeat.filter((key) => repeatable.includes(key)) : repeat,
   };
-  // A pain without its place would show the weight as if nothing had hurt
-  const next = useNextTime(running, isWhole(answer) ? answers : null);
+  const next = useNextTime(running, answers);
 
   if (running?.pool) return <FinishSwim running={running} />;
   if (!answers || !running) {
@@ -84,13 +84,7 @@ export function Finish() {
       (live && doneSets(live).length > 0) || said.includes(key) || answer.chosen[key] !== undefined,
   );
   const sets = done.reduce((sum, e) => sum + doneSets(e).length, 0);
-  const { hurt } = answers;
-  // TODO 19b: a comeback asks too
-  const waits = !body || !isWhole(answer) || (hurt === null && needsPainAnswer(body, false));
-
-  const onSave = () => {
-    if (!waits) void save(() => workout.finish(answers, momentOf(new Date()).day));
-  };
+  const onSave = () => void save(() => workout.finish(answers, momentOf(new Date()).day));
 
   if (sets === 0 && said.length === 0) {
     return (
@@ -158,15 +152,10 @@ export function Finish() {
             Your workout wasn’t saved. Try again.
           </Text>
         )}
-        {waits && body && (
-          <Text style={[styles.text, { color: colors.ink2 }]}>
-            {isWhole(answer) ? "Answer “Did something hurt?” to save." : "Choose where it hurt."}
-          </Text>
-        )}
         <Button
           kind="main"
           label="Save workout"
-          disabled={waits || state === "saving" || state === "saved"}
+          disabled={state === "saving" || state === "saved"}
           onPress={onSave}
         />
       </View>

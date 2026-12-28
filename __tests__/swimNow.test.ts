@@ -98,19 +98,14 @@ describe("an injury and a pain", () => {
       "chest",
       "steady",
       { part: "backkick", repeats: 8, meters: 25, restSeconds: 30 },
-      "It loads your chest, so you do kick on your back today.",
+      "Lighter today.",
     ],
-    [
-      "abs",
-      "side",
-      { part: "scull", repeats: 3, meters: 25, restSeconds: 20 },
-      "It loads your abs, so you do sculling today.",
-    ],
+    ["abs", "side", { part: "scull", repeats: 3, meters: 25, restSeconds: 20 }, "Lighter today."],
     [
       "lats",
       "easy",
       { part: "backkick", repeats: 6, meters: 25, restSeconds: 30 },
-      "It loads your back, so you do kick on your back today.",
+      "Lighter today.",
     ],
   ])("changes with a hurting %s the part %s", (muscle, part, now, why) => {
     const row = one(part, swimmer(bodyWith([], [muscle])));
@@ -139,13 +134,9 @@ describe("an injury and a pain", () => {
   it("ends the reason with what a lunge and a medley without a stroke are", () => {
     const pain = swimmer(bodyWith([], ["front-delts"]));
     const jump = one("jump", pain);
-    expect(jump.why).toBe(
-      "It loads your shoulders, so you do lunges in the water today. This is leg work.",
-    );
+    expect(jump.why).toBe("Lighter today. This is leg work.");
     const back = swimmer(bodyWith([], ["lower-back"]));
-    expect(one("medley", back).why).toBe(
-      "It loads your back, so you do medley without butterfly and backstroke today. It doesn’t count as a medley.",
-    );
+    expect(one("medley", back).why).toBe("Lighter today. It doesn’t count as a medley.");
   });
 });
 

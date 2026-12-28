@@ -80,12 +80,11 @@ function hurtWhy(e: RoutineExercise, { sets }: TargetView, history: LiftDay[]): 
   const kg = hardest(e, "kg", sets);
   const wasKg = e.stepKg > 0 ? was("kg") : null;
   if (wasKg !== null && kg !== wasKg) {
-    const swap = "If it hurts again, swap it.";
-    if (kg === null) return `It hurt, so next time it is without extra weight. ${swap}`;
+    if (kg === null) return "It hurt, so next time it is without extra weight.";
     if (easier(e, kg, wasKg) === kg) {
       return isHelp(e.catalogId)
         ? `It hurt, so next time you get more help: ${kg} kg.`
-        : `It hurt, so next time it is lighter: ${kg} kg. ${swap}`;
+        : `It hurt, so next time it is lighter: ${kg} kg.`;
     }
   }
   const unit = e.timed ? "seconds" : "reps";

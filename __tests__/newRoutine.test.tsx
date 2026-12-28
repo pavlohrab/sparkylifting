@@ -257,7 +257,7 @@ describe("New routine", () => {
     },
   );
 
-  test("says that a muscle hurts, apart from what the equipment can't do", async () => {
+  test("a muscle that hurts still gets its exercise, and only the equipment is to blame", async () => {
     const from = { day: "2026-12-27", at: "2026-12-27T10:00:00.000Z" };
     await start({}, { marks: [{ id: "mark-1", muscle: "chest", kind: "hurt", from, to: null }] });
     await go("New routine");
@@ -265,8 +265,7 @@ describe("New routine", () => {
     ["Chest", "Biceps"].forEach(pick);
     pick("No equipment");
     await go("Make the routine");
-    const why =
-      "We found no exercise for biceps without equipment. Nothing for chest while your chest hurts.";
+    const why = "We found no exercise for biceps without equipment.";
     expect(screen.getByText(why)).toBeTruthy();
   });
 

@@ -196,7 +196,7 @@ export function InjurySheet({ open, onClose, injuries, save }: Props) {
         We leave out exercises that train it directly
         {has("shoulder") ? ", and pressing over your head" : ""}
         {has("back") ? ", and deadlifts and swings" : ""}. This is a simple rule and not a
-        treatment. Ask a doctor or physiotherapist what you can do.
+        treatment.
       </Text>
     </Sheet>
   );
