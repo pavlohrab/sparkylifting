@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react-native";
 import {
   AccessibilityInfo,
   BackHandler,
@@ -16,9 +16,12 @@ import { CATALOG, MUSCLES } from "../src/catalog/types";
 import { biomech } from "../src/core/biomech";
 import * as Search from "../src/core/search";
 import { addLog } from "../src/log";
+import { Exercise } from "../src/screens/Exercise";
+import { Exercises } from "../src/screens/Exercises";
 import { SECTIONS } from "../src/screens/filterOptions";
 import { openFile } from "../src/services/store/openFile";
 import { openStore } from "../src/services/store/openStore";
+import { drawScreen, moment } from "./helpers/drawScreen";
 import { createRawTestDb } from "./helpers/testDb";
 
 jest.mock("expo-splash-screen", () => ({
@@ -35,14 +38,14 @@ jest.mock("../src/core/search", () => {
 
 const ALL = `${CATALOG.length} exercises`;
 const window = Dimensions.get("window");
-let db: ReturnType<typeof createRawTestDb>;
+let db: ReturnType<typeof createRawTestDb> | undefined;
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const press = (name: string | RegExp) => fireEvent.press(button(name));
 /** For what changes the screen. A tab, a sheet that closes and an opened screen need a moment. */
 const go = async (name: string | RegExp) => {
   press(name);
-  await act(() => new Promise((done) => setTimeout(done, 50)));
+  await moment();
 };
 const field = () => screen.getByLabelText("Search exercises");
 const type = (text: string) => fireEvent.changeText(field(), text);
@@ -62,31 +65,44 @@ const names = () =>
     .queryAllByRole("button")
     .map((row) => String(row.props.accessibilityLabel).split(",")[0]);
 
-async function start() {
+const start = () => drawScreen(Exercises, { Exercise });
+
+/** For what the tabs do, and the way to another screen and back. */
+async function startApp() {
+  screen.unmount();
+  jest.clearAllMocks();
+  const own = (db ??= createRawTestDb());
+  const store = await openStore(own);
+  await store.write([{ kind: "setting", id: "started", value: true }]);
+  jest.mocked(openFile).mockImplementation(() => openStore(own));
   render(<App />);
   await screen.findByText("How do you want to start?");
   await go("Exercises");
 }
 
-beforeEach(async () => {
-  jest.mocked(Search.search).mockClear();
-  jest.mocked(addLog).mockClear();
-  db = createRawTestDb();
-  const store = await openStore(db);
-  await store.write([{ kind: "setting", id: "started", value: true }]);
-  jest.mocked(openFile).mockImplementation(() => openStore(db));
-  await start();
+beforeEach(() => {
+  start();
 });
 
+// Here and not at the end of a test, so that a test that fails leaves nothing behind.
 afterEach(() => {
+  cleanup();
+  jest.useRealTimers();
   jest.restoreAllMocks();
+  const real = jest.requireActual("../src/core/search");
+  jest.mocked(Search.search).mockReset().mockImplementation(real.search);
+  jest.mocked(Search.prepareSearch).mockReset().mockImplementation(real.prepareSearch);
+  jest.mocked(addLog).mockReset();
+  jest.mocked(openFile).mockReset();
   delete process.env.EXPO_PUBLIC_MEASURE;
-  act(() => Dimensions.set({ window, screen: window }));
-  db.close();
+  Dimensions.set({ window, screen: window });
+  db?.close();
+  db = undefined;
 });
 
 describe("the list", () => {
-  test("starts with every exercise, the most common first, and draws only some", () => {
+  test("starts with every exercise, the most common first, and draws only some", async () => {
+    await startApp();
     expect(screen.getByRole("header", { name: "Exercises" })).toBeTruthy();
     expect(screen.getByText(ALL)).toBeTruthy();
     const most = Math.max(...CATALOG.map(({ rank }) => rank));
@@ -107,6 +123,7 @@ describe("the list", () => {
   });
 
   test("a row opens its exercise, and Back returns to the same results", async () => {
+    await startApp();
     const listeners: (() => boolean | null | undefined)[] = [];
     jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, listener) => {
       listeners.push(listener as () => boolean);
@@ -166,7 +183,6 @@ describe("typing", () => {
       ["d", "d"],
       ["db", "db"],
     ]);
-    jest.mocked(Search.search).mockImplementation(real);
   });
 
   test("one tap clears it, and the button is there only then", () => {
@@ -199,7 +215,7 @@ describe("typing", () => {
     jest
       .spyOn(SafeArea, "useSafeAreaInsets")
       .mockReturnValue({ top: 24, right: 0, bottom: 24, left: 0 });
-    await start();
+    start();
     type("db bench");
     const under = () => StyleSheet.flatten(list().props.contentContainerStyle).paddingBottom;
     expect(under()).toBe(24);
@@ -217,6 +233,7 @@ describe("typing", () => {
   });
 
   test("the open tab at the bottom goes to the field, and from another tab it doesn't", async () => {
+    await startApp();
     const focused = jest.spyOn(screen.UNSAFE_getByType(TextInput).instance, "focus");
     focused.mockClear();
     await go("Train");
@@ -227,6 +244,7 @@ describe("typing", () => {
   });
 
   test("it leaves the field first, because focus alone does not bring the keyboard back", async () => {
+    await startApp();
     const { instance } = screen.UNSAFE_getByType(TextInput);
     const calls: string[] = [];
     jest.spyOn(instance, "blur").mockImplementation(() => void calls.push("blur"));
@@ -403,14 +421,14 @@ describe("filters", () => {
   });
 
   test("they stay on another tab and are gone after a new start", async () => {
+    await startApp();
     press("Dumbbell");
     type("row");
     await go("Train");
     await go("Exercises");
     expect(button("Remove Dumbbell")).toBeTruthy();
     expect(field().props.value).toBe("row");
-    screen.unmount();
-    await start();
+    await startApp();
     expect(screen.queryByRole("button", { name: "Remove Dumbbell" })).toBeNull();
     expect(field().props.value).toBe("");
   });
@@ -458,7 +476,6 @@ describe("for a screen reader", () => {
     type("zzzz");
     act(() => jest.advanceTimersByTime(1000));
     expect(say).toHaveBeenLastCalledWith("Nothing found.");
-    jest.useRealTimers();
   });
 });
 
@@ -489,7 +506,8 @@ test("there too, a letter draws the list once", () => {
   expect(drawn).toHaveBeenCalledTimes(2);
 });
 
-test("every button and field is at least 44 high", () => {
+test("every button and field is at least 44 high", async () => {
+  await startApp();
   press("Barbell");
   type("curl");
   const high = () =>
