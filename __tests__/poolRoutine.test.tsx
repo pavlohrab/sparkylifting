@@ -2,6 +2,8 @@ import { fireEvent, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import type { Body } from "../src/core/body";
 import { EGG_HANDS_LOW, fitToLevel, PARTS } from "../src/core/poolParts";
+import { NEEDS } from "../src/core/poolPlace";
+import { READY } from "../src/core/poolReady";
 import type { PoolPart } from "../src/core/poolTypes";
 import type { Routine } from "../src/core/routineTypes";
 import { PoolRoutine } from "../src/screens/PoolRoutine";
@@ -54,6 +56,7 @@ const go = async (name: string | RegExp) => {
 const make = async (sport: "Swimming" | "Water polo") => {
   await go("New routine");
   await go(sport);
+  await go("Start with an empty routine");
 };
 const names = () => screen.queryAllByTestId("name").map(({ props }) => props.children);
 const row = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, .*\\d`) });
@@ -95,9 +98,11 @@ test("with swimming off, Train shows nothing of the pool", async () => {
 
 test("the level is asked before the first routine", async () => {
   await start([], { level: null });
-  await make("Swimming");
-  expect(screen.queryByRole("button", { name: "Add parts" })).toBeNull();
+  await go("New routine");
+  await go("Swimming");
+  expect(screen.queryByRole("button", { name: /^All strokes/ })).toBeNull();
   await go("100 m");
+  await go("Start with an empty routine");
   await go("Add parts");
   await go("Add Steady freestyle");
   await go("Done");
@@ -252,4 +257,52 @@ test("at a low level Add parts has each part once", async () => {
   await make("Swimming");
   await go("Add parts");
   expect(screen.getAllByRole("button", { name: "Add Medley" })).toHaveLength(1);
+});
+
+const labelOf = (name: string) =>
+  screen.getByRole("button", { name: new RegExp(`^${name}, `) }).props.accessibilityLabel as string;
+
+test("a ready-made swim shows what is left today, and opens with all its parts", async () => {
+  await start();
+  await go("New routine");
+  await go("Swimming");
+  const full = labelOf("All strokes");
+  await start([], { body: INJURED });
+  await go("New routine");
+  await go("Swimming");
+  const label = labelOf("All strokes");
+  expect(label).not.toBe(full);
+  await go(/^All strokes, /);
+  expect(screen.getByText(label.replace("All strokes, ", ""))).toBeTruthy();
+  await go("Save");
+  const ids = ["easy", "back", "breast", "fly", "steady", "easy"] as const;
+  expect(await routines.list()).toMatchObject([
+    {
+      name: "All strokes",
+      folder: "Swimming",
+      place: "team",
+      parts: ids.map((id) => PARTS[id].usual),
+    },
+  ]);
+});
+
+test("a ready-made water polo routine for a public pool is saved for a public pool", async () => {
+  await start([], { level: 100 });
+  await go("New routine");
+  await go("Water polo");
+  await go(/^Water polo fitness, /);
+  await go("Save");
+  const ids = ["easy", "sprint", "turn", "break", "easy"] as const;
+  expect(await routines.list()).toMatchObject([
+    { sport: "polo", place: "alone", parts: ids.map((id) => fitToLevel(PARTS[id].usual, 100)) },
+  ]);
+});
+
+test("no ready-made routine for a public pool needs a ball or a deep corner", () => {
+  const needs = READY.filter(({ place }) => place === "alone").flatMap(({ parts }) =>
+    parts.flatMap((id) => NEEDS[id]),
+  );
+  expect(needs).not.toHaveLength(0);
+  expect(needs).not.toContain("ball");
+  expect(needs).not.toContain("deep");
 });

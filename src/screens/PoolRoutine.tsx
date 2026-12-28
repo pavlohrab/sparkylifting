@@ -40,7 +40,7 @@ const PLACE_NAMES = Object.keys(PLACES) as (keyof typeof PLACES)[];
 const TITLE = { swim: "swim routine", polo: "water polo routine" };
 
 export function PoolRoutine(props: Props) {
-  const { sport, routineId } = props.route.params;
+  const { sport, routineId, start } = props.route.params;
   const empty = (): Pool => ({
     id: newUuid(),
     name: "",
@@ -52,7 +52,7 @@ export function PoolRoutine(props: Props) {
   return (
     <Screen>
       <Opening
-        first={routineId === undefined ? {} : { routineId }}
+        first={routineId === undefined ? (start ? { start } : {}) : { routineId }}
         isOne={isPool}
         empty={empty}
         onClose={props.navigation.goBack}
