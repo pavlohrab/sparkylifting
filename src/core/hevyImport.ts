@@ -24,8 +24,9 @@ export type HevyPlan = {
 
 export type Have = { workouts: WorkoutRecord[]; own: OwnExercise[]; routines: Routine[] };
 
-/** Names that Hevy gives by itself. */
-const BY_ITSELF = /^(morning|midday|lunch|afternoon|evening|night|late night) workout$/i;
+/** Names that Hevy gives by itself, often with an emoji. */
+const BY_ITSELF = /^((morning|midday|lunch|afternoon|evening|night|late night) )?workout$/;
+const isByItself = (name: string) => BY_ITSELF.test(low(low(name).replace(/[^a-z ]/g, "")));
 
 const low = (name: string) => name.trim().toLowerCase();
 
@@ -126,7 +127,8 @@ function toRoutine(w: WorkoutRecord, own: OwnExercise[]): HevyPlan["made"][numbe
     const found = byId(done.key) ?? own.find((e) => e.id === done.key);
     if (!found) return [];
     const start = routineExercise(found);
-    const worked = done.sets.filter((s) => !s.warmup);
+    // A routine has no drop sets, and as full sets they would be more work than was done
+    const worked = done.sets.filter((s) => !s.warmup && s.setType !== SET_TYPES.dropset);
     const sets = worked.length ? worked : done.sets;
     const timed =
       start.timed || (sets.every((s) => s.reps === null) && sets.some((s) => s.seconds !== null));
@@ -193,7 +195,7 @@ export function planHevy(file: HevyWorkout[], have: Have): HevyPlan {
     routines: choices.map(({ count, last }, i) => ({
       name: last.name,
       exercises: made[i]!.exercises.length,
-      on: count > 1 && !BY_ITSELF.test(last.name),
+      on: count > 1 && !isByItself(last.name),
     })),
     made,
   };
