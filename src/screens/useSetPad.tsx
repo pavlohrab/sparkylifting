@@ -1,0 +1,136 @@
+import { useIsFocused } from "@react-navigation/native";
+import { type ComponentRef, useEffect, useEffectEvent, useRef, useState } from "react";
+import { BackHandler, type ScrollView, type View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
+import { isHelp } from "../core/assisted";
+import { stepped } from "../core/loads";
+import { changeSet, type LiveSet } from "../core/running";
+import { useServices } from "../services/types";
+import type { Running } from "../services/workoutTypes";
+import { type Key, MOST, NumberPad, typed } from "../ui/NumberPad";
+import type { Field, Typing } from "../ui/SetTable";
+
+/** `text` is `null` until something is typed, and the set says the number then. */
+type Cursor = { setId: string; field: Field; text: string | null };
+
+/** The number pad of the workout: which field it types into, and the list that keeps it in view. */
+export function useSetPad(running: Running | null, onTick: (set: LiveSet) => void) {
+  const { workout } = useServices();
+  const reduced = useReducedMotion();
+  const focused = useIsFocused();
+  const [cursor, setCursor] = useState<Cursor | null>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const content = useRef<ComponentRef<typeof View>>(null);
+  const row = useRef<ComponentRef<typeof View>>(null);
+  const height = useRef(0);
+
+  const exercise = running?.session.exercises.find((e) =>
+    e.sets.some((s) => s.id === cursor?.setId),
+  );
+  const set = exercise?.sets.find((s) => s.id === cursor?.setId);
+  const hide = () => setCursor(null);
+
+  /** The open set goes to the middle of what is left of the list. */
+  const keepInView = () => {
+    const inside = content.current;
+    if (!inside) return;
+    row.current?.measureLayout?.(inside, (_x, y, _width, tall) => {
+      const to = Math.max(0, y - (height.current - tall) / 2);
+      scroll.current?.scrollTo({ y: to, animated: !reduced });
+    });
+  };
+  const show = useEffectEvent(keepInView);
+  useEffect(() => show(), [cursor?.setId]);
+
+  const open = cursor !== null;
+  useEffect(() => {
+    if (!open || !focused) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      setCursor(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [open, focused]);
+
+  const typing: Typing = {
+    cell: cursor,
+    onCell: ({ id }, field) => setCursor({ setId: id, field, text: null }),
+    rowRef: row,
+  };
+
+  let pad = null;
+  if (cursor && exercise && set) {
+    const { setId, field, text } = cursor;
+    const kg = field === "kg";
+    const amount = exercise.timed ? "seconds" : "reps";
+    const stored = kg ? `${set.kg || ""}` : `${set[amount] ?? ""}`;
+
+    /** A weight also goes to the open sets after it, warm-ups apart. */
+    const write = (value: string) =>
+      void workout.change((r) => {
+        const sets = r.session.exercises.flatMap((e) =>
+          e.entryId === exercise.entryId ? e.sets : [],
+        );
+        const at = sets.findIndex((s) => s.id === setId);
+        const now = sets[at];
+        if (!now) return r;
+        const later = sets.slice(at + 1);
+        const also =
+          kg && now.completedAt === null
+            ? later.filter((s) => s.completedAt === null && s.warmup === now.warmup)
+            : [];
+        const number = value === "" ? null : Number(value);
+        // A weight of 0 isn't known
+        const to = kg ? { kg: number ?? 0 } : { [amount]: number };
+        const session = [now, ...also].reduce((s, one) => changeSet(s, one.id, to), r.session);
+        return { ...r, session };
+      });
+
+    const onKey = (key: Key) => {
+      const next = typed(text, key, stored);
+      setCursor({ setId, field, text: next });
+      write(next);
+    };
+    const onStep = (direction: 1 | -1) => {
+      const by = kg ? exercise.stepKg : 1;
+      if (by === 0 || (stored === "" && direction < 0)) return;
+      const next = Math.min(MOST, stepped(Number(stored), direction * by));
+      setCursor({ setId, field, text: null });
+      write(next === 0 && kg ? "" : `${next}`);
+    };
+    const onNext = () => {
+      if (kg) return setCursor({ setId, field: "amount", text: null });
+      if (set.completedAt === null) onTick(set);
+      hide();
+    };
+
+    const help = isHelp(exercise.key);
+    const what = kg ? (help ? "kg of help" : "Weight") : exercise.timed ? "Seconds" : "Reps";
+    const place = exercise.sets.filter((s) => !s.warmup).indexOf(set) + 1;
+    pad = (
+      <NumberPad
+        title={`${what}, ${set.warmup ? "warm-up" : `set ${place}`}`}
+        decimal={kg}
+        nextLabel={kg ? "Next" : "Set done"}
+        onKey={onKey}
+        onStep={onStep}
+        onNext={onNext}
+        onHide={hide}
+      />
+    );
+  }
+
+  return {
+    typing,
+    pad,
+    hide,
+    list: {
+      ref: scroll,
+      onLayout: (e: { nativeEvent: { layout: { height: number } } }) => {
+        height.current = e.nativeEvent.layout.height;
+        keepInView();
+      },
+    },
+    content,
+  };
+}

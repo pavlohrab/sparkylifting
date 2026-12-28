@@ -33,6 +33,7 @@ import { useToast } from "../ui/Toast";
 import { DiscardMenu } from "./DiscardMenu";
 import { TodayList } from "./TodayList";
 import { useRunning, useSecondsSince } from "./useRunning";
+import { useSetPad } from "./useSetPad";
 import { type Why, WhySheet } from "./WhySheet";
 import { clock } from "./words";
 import { WorkoutExercise } from "./WorkoutExercise";
@@ -74,6 +75,7 @@ export function Workout() {
   /** Where the finger is, for the burst of a tick. */
   const touch = useRef<{ x: number; y: number } | null>(null);
   const { top } = useSafeAreaInsets();
+  const pad = useSetPad(running, (set) => onTick(set));
   useKeepAwake();
 
   if (!running) {
@@ -104,7 +106,8 @@ export function Workout() {
     setBurst({ id, x: at.x, y: at.y - top, big });
   };
 
-  const onTick = ({ id }: LiveSet) => {
+  function onTick({ id }: LiveSet) {
+    pad.hide();
     burstAt(id);
     void workout.change((r) => {
       const now = r.session.exercises.flatMap((e) => e.sets).find((set) => set.id === id);
@@ -112,7 +115,7 @@ export function Workout() {
       const next = isDone ? untick(r.session, id) : tick(r.session, id, new Date().toISOString());
       return { ...r, session: next };
     });
-  };
+  }
 
   /** The open sets get the full target. What is done stays. */
   const doAsPlanned = async (exercise: RoutineExercise) => {
@@ -159,45 +162,56 @@ export function Workout() {
         right={<DiscardMenu session={session} onGone={navigation.goBack} />}
       />
       <ScrollView
-        contentContainerStyle={styles.page}
+        {...pad.list}
+        keyboardShouldPersistTaps="handled"
         onTouchStart={(e) => {
           touch.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
         }}
       >
-        <View style={styles.stats}>
-          <Stat name="Time" value={clock(seconds)} />
-          <Stat name="Sets" value={`${done} of ${sets.length}`} />
+        <View ref={pad.content} collapsable={false} style={styles.page}>
+          <View style={styles.stats}>
+            <Stat name="Time" value={clock(seconds)} />
+            <Stat name="Sets" value={`${done} of ${sets.length}`} />
+          </View>
+          {day.changes.length > 0 && (
+            <Button kind="soft" label="Changed for today" onPress={() => setListing(true)} />
+          )}
+          {session.exercises.map((exercise) => {
+            const asRoutine = planned.find((e) => keyOf(e) === exercise.key);
+            const reason = reasonFor(running, exercise.key);
+            return (
+              <WorkoutExercise
+                key={exercise.entryId}
+                exercise={exercise}
+                planned={asRoutine}
+                reason={reason}
+                nextId={nextId}
+                onOpen={() => navigation.navigate("Exercise", { id: exercise.key })}
+                onWhy={() => asRoutine && setWhy({ exercise: asRoutine, reason })}
+                onAsPlanned={
+                  asRoutine && canDoAsPlanned(running, exercise)
+                    ? () => void doAsPlanned(asRoutine)
+                    : undefined
+                }
+                onTick={onTick}
+                typing={pad.typing}
+                onLighter={(setIds, kg) => {
+                  pad.hide();
+                  void workout.change((r) => ({
+                    ...r,
+                    session: setIds.reduce((s, id) => changeSet(s, id, { kg }), r.session),
+                  }));
+                }}
+                onAddSet={() =>
+                  void workout.change((r) => ({
+                    ...r,
+                    session: addSet(r.session, exercise.entryId, newUuid()),
+                  }))
+                }
+              />
+            );
+          })}
         </View>
-        {day.changes.length > 0 && (
-          <Button kind="soft" label="Changed for today" onPress={() => setListing(true)} />
-        )}
-        {session.exercises.map((exercise) => {
-          const asRoutine = planned.find((e) => keyOf(e) === exercise.key);
-          const reason = reasonFor(running, exercise.key);
-          return (
-            <WorkoutExercise
-              key={exercise.entryId}
-              exercise={exercise}
-              planned={asRoutine}
-              reason={reason}
-              nextId={nextId}
-              onOpen={() => navigation.navigate("Exercise", { id: exercise.key })}
-              onWhy={() => asRoutine && setWhy({ exercise: asRoutine, reason })}
-              onAsPlanned={
-                asRoutine && canDoAsPlanned(running, exercise)
-                  ? () => void doAsPlanned(asRoutine)
-                  : undefined
-              }
-              onTick={onTick}
-              onAddSet={() =>
-                void workout.change((r) => ({
-                  ...r,
-                  session: addSet(r.session, exercise.entryId, newUuid()),
-                }))
-              }
-            />
-          );
-        })}
       </ScrollView>
       {session.rest && (
         <RestBar
@@ -208,6 +222,7 @@ export function Workout() {
         />
       )}
       {burst && <Burst key={burst.id} {...burst} onDone={() => setBurst(null)} />}
+      {pad.pad}
       <WhySheet why={why} onClose={() => setWhy(null)} />
       <Sheet title="Changed for today" open={listing} onClose={() => setListing(false)}>
         <Text style={[styles.note, { color: colors.ink2 }]}>
