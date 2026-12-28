@@ -79,10 +79,22 @@ export function FinishQuestions(p: Props) {
             </View>
           </View>
         ))}
+      {Object.values(answer.chosen).some(Boolean) && (
+        <Text style={[styles.text, { color: colors.ink2 }]}>
+          We mark it on your body and leave out or lighten what loads it, until you say that it is
+          gone.
+        </Text>
+      )}
       {(said.length > 0 || Object.keys(answer.chosen).length > 0) && (
         <Text style={[styles.text, { color: colors.ink2 }]}>
           If a joint hurts, the pain is sharp or it stays, see a doctor or a physiotherapist.
         </Text>
+      )}
+      {p.feel === "hard" && (
+        <View style={[styles.note, { backgroundColor: colors.amberSoft }]}>
+          <Text style={[styles.strong, { color: colors.ink }]}>Tomorrow, take it easy.</Text>
+          <Text style={[styles.text, { color: colors.ink }]}>Rest or train other muscles.</Text>
+        </View>
       )}
     </>
   );
@@ -93,4 +105,6 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   where: { gap: 8, marginTop: 8 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
+  note: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, marginTop: 16 },
+  strong: { fontFamily: FONT.bold, fontSize: SIZE.text },
 });

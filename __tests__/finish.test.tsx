@@ -112,6 +112,16 @@ async function start(workouts: WorkoutRecord[] = [done(40, 7)]) {
   await workout.start(routine, today(), []);
   drawScreen(Home, { Workout, Finish, Saved }, { body, workout });
 }
+/** Android stops the app, and a new one opens the Finish screen of the same store. */
+async function restart() {
+  screen.unmount();
+  const body = liveBody(store, mockExercises());
+  workout = mockWorkout(store, body);
+  finish = jest.spyOn(workout, "finish");
+  await act(async () => void (await workout.resume()));
+  drawScreen(Home, { Workout, Finish, Saved }, { body, workout });
+  await openFinish();
+}
 const openFinish = async () => {
   await tap("Open");
   await tap("Finish");
@@ -231,12 +241,85 @@ describe("Did something hurt?", () => {
     expect(finish.mock.calls[0]![0].hurt).toEqual([{ key: BENCH, area: "shoulder" }]);
   });
 
+  it("says what a chosen place does", async () => {
+    const MARK = /We mark it on your body and leave out or lighten what loads it/;
+    await draw();
+    await tap(bench);
+    expect(screen.queryByText(MARK)).toBeNull();
+    await tap("Shoulder");
+    expect(screen.getByText(MARK)).toBeTruthy();
+  });
+
+  it("says to take it easy after Too hard", async () => {
+    await draw();
+    await tap("Just right");
+    expect(screen.queryByText("Tomorrow, take it easy.")).toBeNull();
+    await tap("Too hard");
+    expect(screen.getByText("Tomorrow, take it easy.")).toBeTruthy();
+    expect(screen.getByText("Rest or train other muscles.")).toBeTruthy();
+  });
+
   it("saves a pain that was no exercise", async () => {
     await draw();
     await tap("Something else");
     await tap("Knee");
     await tap("Save workout");
     expect(answers().hurt).toEqual([{ key: null, area: "knee" }]);
+  });
+});
+
+describe("After a stop of the app", () => {
+  it("has each answer as it was said", async () => {
+    await draw();
+    await tap("Too hard");
+    await restart();
+    expect(isOn("Too hard")).toBe(true);
+    await tap(press);
+    await restart();
+    expect(isOn(press)).toBe(true);
+    await tap("Shoulder");
+    await restart();
+    expect([isOn(press), isOn("Shoulder")]).toEqual([true, true]);
+    await tap("Save workout");
+    expect(answers()).toEqual({
+      ...{ feel: "hard", hurt: [{ key: PRESS, area: "shoulder" }], repeat: [] },
+    });
+  });
+
+  it("keeps No and what to repeat", async () => {
+    await draw();
+    await tap("No");
+    await restart();
+    expect(isOn("No")).toBe(true);
+    await tap(/Repeat today/);
+    await restart();
+    await tap("Save workout");
+    expect(answers()).toEqual({ feel: null, hurt: "no", repeat: [BENCH] });
+  });
+
+  it("keeps the answers after one more ticked set", async () => {
+    await draw();
+    await tap("Too easy");
+    await tap("Back");
+    await tickAll(PRESS);
+    await restart();
+    expect(isOn("Too easy")).toBe(true);
+  });
+
+  it("shows a tap before it is written", async () => {
+    await draw();
+    jest.spyOn(store, "write").mockReturnValue(new Promise(() => {}));
+    await tap("Too hard");
+    expect(isOn("Too hard")).toBe(true);
+  });
+
+  it("opens a running workout that has nothing said yet", async () => {
+    await draw();
+    expect((await store.get<object>("running", "current"))!).not.toHaveProperty("atFinish");
+    await restart();
+    expect(screen.queryAllByRole("button", { selected: true })).toEqual([]);
+    await tap("Save workout");
+    expect(answers()).toEqual({ feel: null, hurt: null, repeat: [] });
   });
 });
 

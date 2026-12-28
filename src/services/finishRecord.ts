@@ -21,7 +21,7 @@ import type {
 } from "../core/workoutTypes";
 import { newUuid } from "../newUuid";
 import { withMark } from "./liveBody";
-import type { Running } from "./workoutTypes";
+import type { Running, SaidAtFinish } from "./workoutTypes";
 
 export type Finished = {
   record: WorkoutRecord;
@@ -38,6 +38,16 @@ const STATES: BodyState[] = ["injury", "hurt", "back", "sore", "tired"];
 
 const stronger = (a: BodyState, b: BodyState): BodyState =>
   STATES.find((state) => state === a || state === b) ?? null;
+
+/** The key of what hurt and is no exercise. */
+export const OTHER = "";
+
+/** The pains chosen at Finish. One without its place isn't said yet. */
+export function chosenHurt(chosen: SaidAtFinish["answer"]["chosen"]) {
+  return Object.entries(chosen).flatMap(([key, area]) =>
+    area ? [{ key: key === OTHER ? null : key, area }] : [],
+  );
+}
 
 /** `comeback`: the person is on the way back to a sport. */
 export function needsPainAnswer(body: Body, comeback: boolean): boolean {
@@ -134,12 +144,18 @@ export function recordNow(r: Running): WorkoutRecord {
 
 /**
  * Only what hurt in a workout that isn't finished, without its sets, or `null`. A pain is in the log
- * as soon as it is said, and the sets are when the workout is finished.
+ * as soon as it is said, and the sets are when the workout is finished. `atFinish` is for a workout
+ * that is thrown away, with what was chosen on the Finish screen.
  */
-export function painRecord(r: Running): WorkoutRecord | null {
-  if (r.hurt.length === 0) return null;
-  const record = recordNow(r);
-  const exercises = r.hurt.flatMap(({ key }) => {
+export function painRecord(
+  r: Running,
+  atFinish: ReturnType<typeof chosenHurt> = [],
+): WorkoutRecord | null {
+  if (r.hurt.length === 0 && atFinish.length === 0) return null;
+  const nothingElse = { feel: null, hurt: atFinish, repeat: [] };
+  const { record } = finishWorkout(r, nothingElse, NO_BODY, momentOf(new Date()));
+  const keys = new Set([...r.hurt, ...atFinish].map(({ key }) => key));
+  const exercises = [...keys].flatMap((key) => {
     const done = record.exercises.find((one) => one.key === key);
     if (!done?.pain) return [];
     const { after, bar } = done.pain;

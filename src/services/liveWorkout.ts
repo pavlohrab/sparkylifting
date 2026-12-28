@@ -34,7 +34,7 @@ import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
 import { previewOf } from "./finishPreview";
-import { finishWorkout, painRecord, recordNow, toTarget } from "./finishRecord";
+import { chosenHurt, finishWorkout, painRecord, recordNow, toTarget } from "./finishRecord";
 import type { Finished } from "./finishRecord";
 import { inBodyTurn, markChanges, saidHurts, withMark } from "./liveBody";
 import { written } from "./livePlan";
@@ -223,6 +223,19 @@ export function liveWorkout(
     inTurn(() => inBodyTurn(store, work));
 
   const remove = takeBack(store, inBothTurns);
+
+  /** The pains chosen at Finish mark the body when the workout is thrown away, as at a finish. */
+  async function markedAtFinish(r: Running, said: ReturnType<typeof chosenHurt>) {
+    if (said.length === 0) return [];
+    const now = { day: momentOf(new Date()).day, at: new Date().toISOString() };
+    const bodyNow = { ...(await body.read(now.day)), marks: await openMarks(now.day) };
+    const muscles = said.flatMap(({ area }) => musclesOf(area));
+    for (const muscle of hurtBefore(bodyNow.marks, muscles, now.day)) {
+      saidToSave.set(muscle, now.day);
+    }
+    const answers = { feel: null, hurt: said, repeat: [] };
+    return markChanges(finishWorkout(r, answers, bodyNow, now).marks);
+  }
 
   /** `next` with its marks becomes the running workout, and all of it is saved in one write. */
   async function take(
@@ -578,11 +591,13 @@ export function liveWorkout(
         return undo;
       }),
     discard: () =>
-      inTurn(async () => {
+      inBothTurns(async () => {
         const value = current ?? (await savedRunning(store))?.value;
-        const lost = value ? painRecord(value) : null;
+        const said = chosenHurt(value?.atFinish?.answer.chosen ?? {});
+        const lost = value ? painRecord(value, said) : null;
         const pain: RowChange[] = lost ? [{ kind: "lost-pain", id: lost.id, value: lost }] : [];
-        await writeRunning(null, [...markRows(), ...pain]);
+        const marks = value ? await markedAtFinish(value, said) : [];
+        await writeRunning(null, [...markRows(), ...marks, ...pain]);
         marksSaved();
         current = null;
         inRow = null;
