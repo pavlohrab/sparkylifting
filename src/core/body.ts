@@ -144,3 +144,13 @@ export function daysBetween(from: string, to: string): number {
 export function dayBefore(day: string, days: number): string {
   return new Date(Date.parse(day) - days * DAY_MS).toISOString().slice(0, 10);
 }
+
+/** The row about asking for injuries: "ask" once a pull brought the first workouts, then "no". */
+export const INJURY_QUESTION = { kind: "setting", id: "injury-question" } as const;
+
+/**
+ * Injuries and marks stay on the phone where they were added, so a phone that got its workouts
+ * from the server is asked. `entries`: all marks and injuries, also those that are over.
+ */
+export const asksInjuries = (asked: unknown, entries: number): boolean =>
+  asked === "ask" && entries === 0;

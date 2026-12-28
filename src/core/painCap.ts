@@ -22,6 +22,11 @@ export type LiftDay = Pick<
   /** Nothing hurt in the whole workout, and it wasn't too hard. */
   good: boolean;
   hard: boolean;
+  /**
+   * Made elsewhere, and something hurt in it. Which muscles it was isn't known, so every exercise
+   * of it keeps its weight.
+   */
+  hurtAway?: boolean;
   /** Without warm-ups. */
   sets: LoggedSet[];
 };
@@ -60,6 +65,7 @@ export function liftDays(all: WorkoutRecord[], key: string): LiftDay[] {
         at: workout.startedAt,
         good: !hurt && !hard,
         hard,
+        hurtAway: hurt && asked === null,
         sets: sets.filter(({ warmup }) => !warmup),
       }));
   });

@@ -4,7 +4,7 @@ import type { OwnExercise } from "../src/core/routineTypes";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { openStore } from "../src/services/store/openStore";
 import type { Link, LocalStore } from "../src/services/store/storeTypes";
-import { ApiError } from "../src/sync/http";
+import { ApiError, NoAnswerError } from "../src/sync/http";
 import { pullWorkouts } from "../src/sync/pullWorkouts";
 import { exerciseSessionResponseSchema } from "../src/sync/serverTypes";
 import type { ExerciseSessionResponse } from "../src/sync/serverTypes";
@@ -180,7 +180,8 @@ describe("which workouts come in", () => {
       original: { source: "manual" },
     });
     // Nothing is sent
-    expect(server.requests.filter((r) => !["history", "exercises"].includes(r))).toEqual([]);
+    const reads = ["history", "exercises", "readFeedback"];
+    expect(server.requests.filter((r) => !reads.includes(r))).toEqual([]);
   });
 
   test("the first pass says that there is more", async () => {
@@ -433,22 +434,22 @@ describe("what comes in", () => {
     expect((await workouts())[0]!.routineId).toBe("push");
   });
 
-  test("only the grouped workouts of the last 28 days are asked for feedback", async () => {
+  test("only the grouped workouts of the last 180 days are asked for feedback", async () => {
     const server = fakeServer({
       exercises: [bench],
-      workouts: [preset("d28", 28), preset("d29", 29), single("one", 1)],
+      workouts: [preset("d180", 180), preset("d181", 181), single("one", 1)],
     });
-    server.data.feedback["d28"] = { session: { difficulty: "too_hard", pain: false } };
-    server.data.feedback["d29"] = { session: { difficulty: "too_hard", pain: false } };
+    server.data.feedback["d180"] = { session: { difficulty: "too_hard", pain: false } };
+    server.data.feedback["d181"] = { session: { difficulty: "too_hard", pain: false } };
     const asked: string[] = [];
     const readFeedback = (id: string) => {
       asked.push(id);
       return server.readFeedback(id);
     };
     await pullWorkouts(store, { ...server, readFeedback }, ACCOUNT, daysAgo(0));
-    expect(asked).toEqual(["d28"]);
-    expect((await store.get<WorkoutRecord>("workout", "d28"))!.feel).toBe("hard");
-    expect((await store.get<WorkoutRecord>("workout", "d29"))!.feel).toBeNull();
+    expect(asked).toEqual(["d180"]);
+    expect((await store.get<WorkoutRecord>("workout", "d180"))!.feel).toBe("hard");
+    expect((await store.get<WorkoutRecord>("workout", "d181"))!.feel).toBeNull();
   });
 
   test("feedback that is not found is none", async () => {
@@ -471,6 +472,35 @@ describe("what comes in", () => {
         [80, 7],
       ],
     ]);
+  });
+});
+
+describe("a first pull that is cut off", () => {
+  test.each([
+    ["too many requests", new ApiError(429, "")],
+    ["no answer", new NoAnswerError("Down")],
+  ])("goes on after %s and asks for no feedback twice", async (_, error) => {
+    const server = fakeServer({ exercises: [bench], workouts: many(100, 1) });
+    for (const { id } of server.data.workouts) {
+      server.data.feedback[id as string] = {
+        session: { difficulty: "just_right", pain: false },
+      };
+    }
+    const answered: string[] = [];
+    let calls = 0;
+    const readFeedback = async (id: string) => {
+      if (++calls === 41) throw error;
+      const answer = await server.readFeedback(id);
+      answered.push(id);
+      return answer;
+    };
+    const cut = { ...server, readFeedback };
+    await expect(pullWorkouts(store, cut, ACCOUNT, daysAgo(0))).rejects.toBe(error);
+    expect(await ids()).toHaveLength(40);
+    while ((await pullWorkouts(store, cut, ACCOUNT, daysAgo(0))).more);
+    expect(await ids()).toHaveLength(100);
+    expect(answered).toHaveLength(100);
+    expect(new Set(answered).size).toBe(100);
   });
 });
 

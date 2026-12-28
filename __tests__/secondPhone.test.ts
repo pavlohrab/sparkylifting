@@ -1,10 +1,16 @@
 /** A new phone on a server that already has everything. */
+import { musclesOf } from "../src/core/body";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
+import type { BodyServices } from "../src/services/bodyTypes";
+import { liveBody } from "../src/services/liveBody";
+import { mockExercises } from "../src/services/mockExercises";
+import type { LocalStore } from "../src/services/store/storeTypes";
 import { fakeServer } from "./helpers/fakeServer";
 import {
   BENCH,
   closeAll,
   CORE,
+  day,
   newPhone,
   PLANK,
   PRESS,
@@ -26,14 +32,17 @@ afterEach(() => {
   closeAll();
 });
 
-async function twoPhones(sessions: (old: Awaited<ReturnType<typeof newPhone>>) => Promise<void>) {
+async function twoPhones(
+  sessions: (old: Awaited<ReturnType<typeof newPhone>>) => Promise<void>,
+  on = 9,
+) {
   const old = await newPhone();
   await setUp(old);
   await sessions(old);
   const server = fakeServer();
-  await sync(old, server, 9);
+  await sync(old, server, on);
   const phone = await newPhone();
-  await sync(phone, server, 9);
+  await sync(phone, server, on);
   return { old, phone, server };
 }
 
@@ -92,4 +101,55 @@ test("gets a pain of the last weeks, and the hurt lift is not heavier there", as
   const after = numbers(await targetsOn(phone, 9, UPPER), BENCH);
   expect(before[0]!.kg).toBeLessThan(40);
   after.forEach((set, i) => expect(set.kg).toBeLessThanOrEqual(before[i]!.kg));
+});
+
+test("gets a pain that is older than four weeks, and is not heavier for it", async () => {
+  const { old, phone } = await twoPhones(async (store) => {
+    await train(store, 1, UPPER, {}, (_, key) => ({ kg: key === BENCH ? 40 : 30, reps: 12 }));
+    await train(store, 2, UPPER, { hurt: [{ key: BENCH, area: "shoulder" }] });
+    await train(store, 27, UPPER, {}, (_, key) => (key === BENCH ? { kg: 40 } : {}));
+  }, 31);
+
+  const kgOn = async (store: typeof old) =>
+    numbers(await targetsOn(store, 31, UPPER), BENCH).map(({ kg }) => kg);
+  expect(await kgOn(old)).toEqual([35, 35, 35]);
+  expect(await kgOn(phone)).toEqual([35, 35, 35]);
+});
+
+/** What the person does on the new phone after "Yes, add it". */
+async function added(phone: LocalStore, what: (body: BodyServices) => Promise<unknown>) {
+  const body = liveBody(phone, mockExercises());
+  expect(await body.asksInjuries()).toBe(true);
+  await what(body);
+  expect(await body.asksInjuries()).toBe(false);
+}
+const at = (n: number) => ({ day: day(n), at: `${day(n)}T11:30:00.000Z` });
+const base = async (store: LocalStore) => {
+  await train(store, 1, UPPER, {}, (_, key) => ({ kg: key === BENCH ? 40 : 30, reps: 12 }));
+};
+
+test("after the pain was added through the card, the press is the old phone's", async () => {
+  const { old, phone } = await twoPhones(async (store) => {
+    await base(store);
+    await train(store, 5, UPPER, { hurt: [{ key: BENCH, area: "shoulder" }] }, (_, key) =>
+      key === PRESS ? { reps: 12 } : {},
+    );
+  });
+  await added(phone, (body) => body.mark(musclesOf("shoulder"), "hurt", at(9)));
+
+  const on = async (store: LocalStore) => numbers(await targetsOn(store, 9, UPPER), PRESS);
+  expect(await on(phone)).toEqual(await on(old));
+  expect((await on(phone)).map(({ kg }) => kg)).toEqual([32.5, 32.5, 32.5]);
+});
+
+test("after the injury was added through the card, the bench is the old phone's", async () => {
+  const injury = { area: "shoulder", side: "left", cleared: null, from: at(5) } as const;
+  const { old, phone } = await twoPhones(async (store) => {
+    await base(store);
+    await liveBody(store, mockExercises()).addInjury(injury);
+  });
+  await added(phone, (body) => body.addInjury(injury));
+
+  const before = numbers(await targetsOn(old, 9, UPPER), BENCH);
+  expect(numbers(await targetsOn(phone, 9, UPPER), BENCH)).toEqual(before);
 });

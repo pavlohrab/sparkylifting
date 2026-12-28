@@ -18,6 +18,7 @@ import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { counted } from "./BuilderRow";
 import { DueCard } from "./DueCard";
+import { InjuryQuestion } from "./InjuryQuestion";
 import { NewRoutine } from "./NewRoutine";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { StillHurts } from "./StillHurts";
@@ -173,6 +174,7 @@ export function Train() {
         {entries && (
           <View style={styles.inside}>
             <RunningCard />
+            <InjuryQuestion />
             <StillHurts onChange={() => setTries((n) => n + 1)} />
             <YourPlan key={`plan-${tries}`} />
             <DueCard key={`due-${tries}`} />

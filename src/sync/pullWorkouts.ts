@@ -3,7 +3,7 @@
  * added between two pages moves all others down by one. Every pass starts at page 1 and skips what
  * we have. Once a week a pass reads all pages, because older workouts can be added later.
  */
-import { daysBetween } from "../core/body";
+import { daysBetween, INJURY_QUESTION } from "../core/body";
 import { matchServer } from "../core/match";
 import type { ServerExercise } from "../core/match";
 import { addLog } from "../log";
@@ -24,8 +24,11 @@ type PullState = { complete: boolean; later: string[]; day?: string | undefined 
 /** A pass over all pages is due after this many days. */
 const WHOLE_DAYS = 7;
 
-/** How long the answers about effort and pain count. */
-const FEEDBACK_DAYS = 28;
+/**
+ * How old a workout is whose answers about effort and pain are still read. A pain keeps a weight
+ * down for much longer than four weeks. It is one request for each workout.
+ */
+const FEEDBACK_DAYS = 180;
 
 const isNotFound = (error: unknown) => error instanceof ApiError && error.statusCode === 404;
 
@@ -154,8 +157,17 @@ export async function pullWorkouts(
         isMarked = true;
       }
       const source = s.type === "preset" ? s.source : (s.source ?? null);
+      // A phone without a workout of its own is asked for injuries. In one write with the first
+      // workout, so that a pass that is cut off doesn't lose the question.
+      const isFirst =
+        added === 0 &&
+        (await store.list("workout")).length === 0 &&
+        (await store.row(INJURY_QUESTION.kind, INJURY_QUESTION.id)) === null;
       const isSaved = await store.write(
-        [{ kind: "workout", id: record.id, value: record, ifChange: 0 }],
+        [
+          { kind: "workout", id: record.id, value: record, ifChange: 0 },
+          ...(isFirst ? [{ ...INJURY_QUESTION, value: "ask" }] : []),
+        ],
         [
           {
             account,

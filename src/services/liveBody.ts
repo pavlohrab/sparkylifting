@@ -1,6 +1,6 @@
 import { MUSCLE_NAME } from "../catalog/labels";
 import type { Muscle } from "../catalog/types";
-import { dayBefore, daysBetween, isArea } from "../core/body";
+import { asksInjuries, dayBefore, daysBetween, INJURY_QUESTION, isArea } from "../core/body";
 import type { Injury, Mark, Moment } from "../core/body";
 import { SORE_DAYS } from "../core/bodyState";
 import { notRested } from "../core/rested";
@@ -408,6 +408,18 @@ export function liveBody(
       const day = await store.get<unknown>(STILL_HURTS.kind, STILL_HURTS.id);
       return typeof day === "string" ? day : null;
     },
+    asksInjuries: async () => {
+      const [asked, marks, injuries] = await Promise.all([
+        store.get<unknown>(INJURY_QUESTION.kind, INJURY_QUESTION.id),
+        store.list("mark"),
+        store.list("injury"),
+      ]);
+      return asksInjuries(asked, marks.length + injuries.length);
+    },
+    noInjuries: () =>
+      inTurn(async () => {
+        await store.write([{ ...INJURY_QUESTION, value: "no" }]);
+      }),
     lastSaid: async (muscle) => {
       const { kind, id } = saidHurts(muscle);
       const day = await store.get<unknown>(kind, id);

@@ -104,7 +104,7 @@ export function whyKept(
   day: LiftDay,
 ): Exclude<Hold["reason"], "repeat"> | null {
   if (day.state === "injury") return "injury";
-  if (day.state === "hurt" || day.pain !== null) return "pain";
+  if (day.state === "hurt" || day.pain !== null || day.hurtAway) return "pain";
   if (day.state === "back" || wasLess(day)) return "day";
   return isUnfinished(day) && !wasHardAgain(history, day) ? "unfinished" : null;
 }
@@ -144,9 +144,18 @@ export function waiting(history: LiftDay[]): Waiting | null {
  * too hard on a sore muscle. Otherwise the target that waited since then would be more. `null` when
  * nothing stands against that.
  */
-export function heldAgain(history: LiftDay[], e: Capped): Hold | null {
+export function heldAgain(history: LiftDay[], e: Capped & { repsMin?: number }): Hold | null {
   const last = history.findLast(({ sets }) => sets.length > 0);
-  if (!last?.asked || last.pain !== null) return null;
+  if (!last || last.pain !== null) return null;
+  // Its reps say what was done and not what was asked, so they are at most the bottom of the range
+  if (last.hurtAway) {
+    const sets = fullOf(last).map((set) => ({
+      ...set,
+      reps: set.reps === null ? null : Math.min(set.reps, e.repsMin ?? set.reps),
+    }));
+    return { sets, reason: "pain" };
+  }
+  if (!last.asked) return null;
   const { state } = last;
   const isHeld = (state === "sore" || state === "tired") && wasHeld(history, e, last.at, state);
   const sets = isHeld ? last.asked : fullOf(last);
