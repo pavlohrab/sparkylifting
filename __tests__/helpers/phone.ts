@@ -17,7 +17,7 @@ import { syncOnce } from "../../src/sync/syncOnce";
 import type { SyncServer } from "../../src/sync/syncTypes";
 import { createRawTestDb } from "./testDb";
 
-export const ACCOUNT = "user";
+const ACCOUNT = "user";
 
 export const BENCH = "barbell-bench-press";
 export const PRESS = "barbell-overhead-press";
@@ -25,7 +25,7 @@ export const PLANK = "plank";
 
 /** A day of January 2026, which starts on a Thursday. */
 export const day = (n: number): string => `2026-01-${String(n).padStart(2, "0")}`;
-export const goTo = (n: number, time = "10:00") =>
+const goTo = (n: number, time = "10:00") =>
   jest.setSystemTime(new Date(`${day(n)}T${time}:00.000Z`));
 
 const opened: ReturnType<typeof createRawTestDb>[] = [];
@@ -36,7 +36,7 @@ export async function newPhone(): Promise<LocalStore> {
   return openStore(db);
 }
 
-export function lift(key: string): RoutineExercise {
+function lift(key: string): RoutineExercise {
   const found = byId(key);
   if (!found) throw new Error(`No exercise ${key}`);
   return routineExercise(found);
@@ -112,7 +112,9 @@ export const workoutIds = async (store: LocalStore) =>
 
 /** Until the history is complete, as `liveSync` does. */
 export async function sync(store: LocalStore, server: SyncServer, n: number) {
-  while ((await syncOnce(store, server, ACCOUNT, day(n))).more);
+  for (let pass = 1; (await syncOnce(store, server, ACCOUNT, day(n))).more; pass += 1) {
+    if (pass === 10) throw new Error("The history never gets complete");
+  }
 }
 
 /**

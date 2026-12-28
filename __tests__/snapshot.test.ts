@@ -16,8 +16,10 @@ import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import type { Running, WorkoutServices } from "../src/services/workoutTypes";
 import { pushWorkouts } from "../src/sync/workouts";
-import { fakeServer } from "./helpers/fakeServer";
+import { allowMadeUpIds, fakeServer } from "./helpers/fakeServer";
 import { createRawTestDb } from "./helpers/testDb";
+
+allowMadeUpIds();
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));

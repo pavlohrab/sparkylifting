@@ -7,8 +7,10 @@ import type { LocalStore } from "../src/services/store/storeTypes";
 import { pushRoutines, removeRoutines } from "../src/sync/routines";
 import type { WorkoutPreset } from "../src/sync/serverTypes";
 import type { SyncServer } from "../src/sync/syncTypes";
-import { fakeServer } from "./helpers/fakeServer";
+import { allowMadeUpIds, fakeServer } from "./helpers/fakeServer";
 import { createRawTestDb } from "./helpers/testDb";
+
+allowMadeUpIds();
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 
