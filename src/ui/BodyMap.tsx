@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Path, Svg } from "react-native-svg";
 import { MUSCLE_NAME } from "../catalog/labels";
@@ -19,20 +19,14 @@ const LEVEL_NAME: Record<Level, string> = {
   ok: "OK",
   low: "Low",
 };
-const PAINT = {
-  main: { color: "red", opacity: 1 },
-  helping: { color: "orange", opacity: 1 },
-  ok: { color: "red", opacity: 0.65 },
-  low: { color: "red", opacity: 0.32 },
-} as const;
+/** They differ in brightness too, for eyes that don't tell red from orange. */
+const PAINT = { main: "redInk", helping: "bodyHelping", ok: "red", low: "bodyLow" } as const;
 
 /** Muscles without a region of their own color the region they lie in. */
-const SHARES: Partial<Record<Muscle, Muscle[]>> = {
-  serratus: ["chest"],
-  "side-delts": ["front-delts", "rear-delts"],
-  "rotator-cuff": ["rear-delts"],
-  abductors: ["glutes"],
-  adductors: ["quads"],
+const SHARES: Partial<Record<Muscle, `${Side} ${Muscle}`[]>> = {
+  serratus: ["front obliques"],
+  "side-delts": ["front front-delts", "back rear-delts"],
+  "rotator-cuff": ["back rear-delts"],
 };
 
 const WIDTH = 535;
@@ -116,8 +110,10 @@ function regionAt(point: Point, reach: number): Region | undefined {
   return best;
 }
 
-function levelOf({ muscle }: Region, levels: BodyLevels): Level | undefined {
-  const here = MUSCLES.filter((each) => each === muscle || SHARES[each]?.includes(muscle));
+function levelOf({ side, muscle }: Region, levels: BodyLevels): Level | undefined {
+  const here = MUSCLES.filter(
+    (each) => each === muscle || SHARES[each]?.includes(`${side} ${muscle}`),
+  );
   return LEVELS.find((level) => here.some((each) => levels[each] === level));
 }
 
@@ -188,7 +184,13 @@ function Buttons({
 }
 
 /** The front and the back of a body, as wide as its place. */
-export function BodyMap({ levels, onPress }: { levels: BodyLevels; onPress?: OnPress }) {
+export const BodyMap = memo(function BodyMap({
+  levels,
+  onPress,
+}: {
+  levels: BodyLevels;
+  onPress?: OnPress;
+}) {
   const { colors } = useTheme();
   const [width, setWidth] = useState(0);
   const line = { stroke: colors.bodyLine, strokeWidth: 0.8 };
@@ -205,17 +207,13 @@ export function BodyMap({ levels, onPress }: { levels: BodyLevels; onPress?: OnP
           ))}
           {REGIONS.map((region) => {
             const level = levelOf(region, levels);
-            const { color, opacity } = level
-              ? PAINT[level]
-              : ({ color: "body", opacity: 1 } as const);
             const name = `${region.side} ${region.muscle}`;
             return (
               <Path
                 key={name}
                 testID={name}
                 d={region.d}
-                fill={colors[color]}
-                fillOpacity={opacity}
+                fill={colors[level ? PAINT[level] : "body"]}
                 {...line}
               />
             );
@@ -225,7 +223,7 @@ export function BodyMap({ levels, onPress }: { levels: BodyLevels; onPress?: OnP
       {onPress && width > 0 && <Buttons levels={levels} width={width} onPress={onPress} />}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   body: { width: "100%", aspectRatio: WIDTH / HEIGHT },
