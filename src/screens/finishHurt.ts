@@ -9,8 +9,6 @@ export { OTHER } from "../services/finishRecord";
 
 export type Answer = SaidAtFinish["answer"];
 
-export const NO_ANSWER: Answer = { no: false, chosen: {} };
-
 export function tapExercise({ chosen }: Answer, key: string): Answer {
   const { [key]: old, ...rest } = chosen;
   return { no: false, chosen: old === undefined ? { ...chosen, [key]: null } : rest };

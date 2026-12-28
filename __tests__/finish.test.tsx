@@ -313,6 +313,33 @@ describe("After a stop of the app", () => {
     expect(isOn("Too hard")).toBe(true);
   });
 
+  it.each([
+    ["no answer", { feel: "hard" }],
+    ["a place that can't be read", { answer: { chosen: { [BENCH]: "wrist" } }, repeat: 5 }],
+  ])("opens a running workout with %s", async (_, atFinish) => {
+    await draw();
+    const row = await store.get<object>("running", "current");
+    await store.write([{ kind: "running", id: "current", value: { ...row, atFinish } }]);
+    await restart();
+    // Nothing is guessed, and a pain without its place still asks for it
+    expect(
+      ["Shoulder", "Knee"]
+        .flatMap((name) => screen.queryAllByRole("button", { name }))
+        .filter((one) => one.props.accessibilityState.selected),
+    ).toEqual([]);
+    await tap("Too easy");
+    expect(isOn("Too easy")).toBe(true);
+  });
+
+  it("keeps Next time on the screen while something else is tapped", async () => {
+    await draw();
+    const shown = shownSets();
+    expect(shown).not.toEqual([]);
+    jest.spyOn(workout, "preview").mockReturnValue(new Promise(() => {}));
+    await tap("Too easy");
+    expect(shownSets()).toEqual(shown);
+  });
+
   it("opens a running workout that has nothing said yet", async () => {
     await draw();
     expect((await store.get<object>("running", "current"))!).not.toHaveProperty("atFinish");
