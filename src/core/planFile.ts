@@ -6,9 +6,10 @@ import { z } from "zod";
 import { byId, CATALOG, type CatalogExercise } from "../catalog/types";
 import { newUuid } from "../newUuid";
 import { isHelp } from "./assisted";
+import { onlyPairs } from "./draft";
 import { PARTS } from "./poolParts";
 import type { PoolPart, PoolPartId } from "./poolTypes";
-import { routineExercise, type Routine, type RoutineExercise } from "./routineTypes";
+import { MOST_SETS, routineExercise, type Routine, type RoutineExercise } from "./routineTypes";
 import type { Plan } from "./week";
 
 const FORMAT = "sparkyfitness.workout-program";
@@ -230,16 +231,34 @@ function poolPart(id: PoolPartId, entry: PresetExercise): PoolPart {
   };
 }
 
-/** A routine is for the gym or for the pool, so one with both becomes two. */
-function routinesOf(preset: FilePreset, known: Map<string, Known>): Routine[] {
-  const exercises: RoutineExercise[] = [];
+/**
+ * A routine is for the gym or for the pool, so one with both becomes two. An exercise is in it
+ * one time, and a part of the pool may come again.
+ */
+function routinesOf(preset: FilePreset, known: Map<string, Known>, notes: string[]): Routine[] {
+  const lifts = new Map<CatalogExercise, RoutineExercise>();
+  const again = new Set<CatalogExercise>();
   const parts: PoolPart[] = [];
   for (const entry of preset.exercises) {
     const found = known.get(entry.exercise);
     if (!found) continue;
     if ("part" in found) parts.push(poolPart(found.part, entry));
-    else exercises.push(liftExercise(found.exercise, entry));
+    else {
+      const next = liftExercise(found.exercise, entry);
+      const first = lifts.get(found.exercise);
+      if (first) again.add(found.exercise);
+      const sets = first ? Math.min(first.sets + next.sets, MOST_SETS) : next.sets;
+      lifts.set(found.exercise, { ...(first ?? next), sets });
+    }
   }
+  for (const { name } of again) {
+    notes.push(
+      `“${preset.name.slice(0, 60)}” has ${name} more than once, so we add up its sets, up to ${MOST_SETS}.`,
+    );
+  }
+  // Joining two can leave the partner of a superset alone
+  const joined = [...lifts.values()];
+  const exercises = again.size ? onlyPairs(joined) : joined;
   const base = () => ({ id: newUuid(), name: preset.name, folder: null });
   const routines: Routine[] = [];
   if (exercises.length) routines.push({ ...base(), sport: "lift", exercises });
@@ -266,7 +285,7 @@ export function readPlanFile(text: string): PlanFileRead {
 
   const byPreset = new Map<string, Routine[]>();
   for (const preset of file.presets) {
-    const made = routinesOf(preset, known);
+    const made = routinesOf(preset, known, notes);
     if (preset.exercises.some(({ exercise }) => !file.exercises.some((e) => e.key === exercise))) {
       notes.push(`“${preset.name.slice(0, 60)}” lacks an exercise, so ask for the file again.`);
     }

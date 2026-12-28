@@ -36,6 +36,7 @@ const row = (now: StageNow, more: Partial<StageRow> = {}): StageRow => ({
   healed: false,
   begun: true,
   onlyThrows: false,
+  swum: false,
   ...more,
 });
 const allowedIn = (rows: StageRow[]) => {
@@ -622,6 +623,104 @@ describe("throws after a shoulder or an arm has healed", () => {
     );
     expect(late(11, "shoot")).toBe("Throws come back in five steps. Next: 4 × 5 shots, 5 m.");
     expect(late(5, "egghands")).toBe("Keep your hands low for now.");
+  });
+});
+
+describe("a healed shoulder or arm of somebody who only swims", () => {
+  const healed = (area: InjuryArea) => injury(area, "right", on(1), on(10));
+  const stage2 = stopped(at("shoulder", 2, { side: "right" }), on(10));
+  const rowsAfter = (swims: Done[], list = [stage2], area: InjuryArea = "shoulder") =>
+    rowsNow(null, list, body({ over: [healed(area)], workouts: swims }));
+  const days = (n: number) => Array.from({ length: n }, (_, i) => swim(on(11 + i)));
+  const hurting = (date: number) => swim(on(date), { good: false });
+  const back = "fly medley medley2 strokes mednobr egghands";
+  const rowsOver = [...SHOULDER, "wallkick"];
+  const open = [...rowsOver, back];
+  /** What is allowed after no swim, after the first one, and so on. */
+  const seen = (swims: Done[], list?: Stopped[], area?: InjuryArea) =>
+    Array.from({ length: swims.length + 1 }, (_, n) =>
+      allowedIn(rowsAfter(swims.slice(0, n), list, area)),
+    );
+  const row1to5 = STAGES.map((stage) => upTo(SHOULDER, stage));
+  const over = rowsOver.flatMap(words).sort();
+  const all = open.flatMap(words).sort();
+
+  it("opens butterfly after good swims on 2 more days", () => {
+    expect(seen(days(8))).toEqual([...row1to5.slice(1), over, over, all, all, all]);
+  });
+
+  it("does the same for an arm, here without a comeback", () => {
+    expect(seen(days(8), [], "arm")).toEqual([...row1to5, over, over, all, all]);
+  });
+
+  it("doesn't count a swim that hurt or was too hard", () => {
+    const [, two, three, four, five] = row1to5;
+    const early = [swim(on(11)), hurting(12), ...[13, 14, 15, 16, 17].map((d) => swim(on(d)))];
+    expect(seen(early)).toEqual([two, three, three, four, five, over, over, all]);
+    const late = [...days(5), hurting(16), swim(on(17))];
+    expect(seen(late)).toEqual([two, three, four, five, over, over, over, all]);
+  });
+
+  it("counts one swim a day, and none on the day that ended the rows", () => {
+    const twice = [...days(4), swim(on(14, 18)), swim(on(15)), swim(on(15, 18)), swim(on(16))];
+    expect(seen(twice).slice(4)).toEqual([over, over, over, over, all]);
+  });
+
+  it("counts only swims without a throw", () => {
+    const mixed = [...days(4), threw(15, 1), swim(on(16)), threw(17, 1), swim(on(18))];
+    expect(seen(mixed).slice(4)).toEqual([over, over, over, over, all]);
+  });
+
+  it("opens everything earlier when the throwing steps are done first", () => {
+    const last = stopped(
+      at("shoulder", 5, { side: "right", throwStep: 5, goodThrowDays: 1 }),
+      on(10),
+    );
+    const swims = [swim(on(11)), threw(12, 5), swim(on(13))];
+    expect(allowedIn(rowsAfter(swims.slice(0, 2), [last]))).not.toContain("fly");
+    expect(rowsAfter(swims, [last])).toEqual([]);
+  });
+
+  it("still opens everything with the steps after butterfly is back", () => {
+    const steps = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5] as const;
+    const swims = [...days(6), ...steps.map((step, i) => threw(17 + i, step))];
+    const contact = "press post counter eggwall";
+    expect(allowedIn(rowsAfter(swims.slice(0, 13)))).toEqual(all);
+    expect(allowedIn(rowsAfter(swims.slice(0, 14)))).toEqual([...all, ...words(contact)].sort());
+    expect(rowsAfter(swims)).toEqual([]);
+  });
+
+  it("is held back by a knee", () => {
+    const beside = (stage: Stage) => {
+      const knee = at("knee", stage, { side: "left" });
+      const injuries = [injury("knee", "left", on(2), null)];
+      const parts = { over: [healed("shoulder")], injuries, workouts: days(6) };
+      return rowsNow(knee, [stage2], body(parts));
+    };
+    expect(allowedIn(beside(1))).toEqual(upTo(KNEE, 1));
+    expect(limitsOf(beside(1)).late(part("fly"))).toBe("Not before stage 4.");
+    const throws = words("easythrow pass eggball pickup");
+    expect(allowedIn(beside(4))).toEqual(upTo(KNEE, 4).filter((id) => !throws.includes(id)));
+  });
+
+  it("stays closed while a shoulder is injured", () => {
+    const again = injury("shoulder", "right", on(17), null);
+    const parts = { over: [healed("shoulder")], injuries: [again], workouts: days(6) };
+    expect(allowedIn(rowsNow(null, [stage2], body(parts)))).toEqual(upTo(SHOULDER, 1));
+  });
+
+  it("says why a part still waits", () => {
+    const limits = (n: number) => limitsOf(rowsAfter(days(n)));
+    const steps = "Throws come back in five steps. Next: 3 × 8 easy throws, 3 to 4 m.";
+    for (const id of words(back)) {
+      expect(limits(1).late(part(id))).toBe("Not yet. It comes back after more good swims.");
+      expect(limits(5).late(part(id))).toBe("Keep your hands low for now.");
+    }
+    expect([limits(5).handsLow, limits(6).handsLow]).toEqual([true, false]);
+    for (const id of words("pass shoot press eggwall eggball pickup khands scissor kcorner")) {
+      expect(limits(6).late(part(id))).toBe(steps);
+    }
+    expect(limits(6).soften(part("jump")).low).toBe(true);
   });
 });
 

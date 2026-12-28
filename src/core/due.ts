@@ -2,6 +2,7 @@
  * Which muscles got too few sets lately, to remind you of them. A helping muscle counts half a
  * set, which `setsPerMuscle` has done already.
  */
+import { REGIONS } from "../catalog/labels";
 import type { Muscle } from "../catalog/types";
 import { daysBetween } from "./body";
 import type { Body } from "./body";
@@ -61,4 +62,22 @@ export function dueMuscles(
     }))
     .filter((each) => each.sets < minSets)
     .sort((a, b) => a.sets - b.sets);
+}
+
+/**
+ * The routine that trains the first of the `due` muscles that any routine does, or else one that
+ * trains its region. `muscles` are the main muscles of what the routine trains today.
+ */
+export function routineFor<T extends { muscles: Muscle[] }>(
+  due: Muscle[],
+  routines: T[],
+): T | null {
+  for (const muscle of due) {
+    const region = REGIONS.find(({ muscles }) => muscles.includes(muscle))?.muscles ?? [];
+    const found =
+      routines.find(({ muscles }) => muscles.includes(muscle)) ??
+      routines.find(({ muscles }) => muscles.some((each) => region.includes(each)));
+    if (found) return found;
+  }
+  return null;
 }

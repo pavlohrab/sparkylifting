@@ -1,4 +1,5 @@
 import { byId } from "../catalog/types";
+import type { PlanDraft } from "../core/planFile";
 import { routineExercise } from "../core/routineTypes";
 import type { ProgramLift, Routine, RoutineExercise } from "../core/routineTypes";
 import { withoutRoutine } from "../core/week";
@@ -155,10 +156,11 @@ function toExercise({ id, program, ...reps }: ReadyPlan["routines"][number]["exe
   return program ? { ...exercise, restSeconds: REST_SECONDS[program.kind] } : exercise;
 }
 
-/** `name`, or with " 2", " 3" and so on when a folder has it already. */
-async function freeFolder(store: LocalStore, name: string): Promise<string> {
+/** `name`, or with " 2", " 3" and so on when a routine outside `own` is in a folder with it. */
+async function freeFolder(store: LocalStore, name: string, own: string[] = []): Promise<string> {
   const routines = await store.list<Routine | null>("routine");
-  const taken = new Set(routines.map((routine) => routine?.folder));
+  const others = routines.filter((routine) => !routine || !own.includes(routine.id));
+  const taken = new Set(others.map((routine) => routine?.folder));
   let free = name;
   for (let number = 2; taken.has(free); number++) free = `${name} ${number}`;
   return free;
@@ -169,10 +171,18 @@ const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
 
 const listenersOf = new WeakMap<LocalStore, Set<() => void>>();
 
+/** What `putIn` writes. `change` is the one of the row that a routine goes into, 0 without a row. */
+type Bring = { plan: Plan | null; added: { value: Routine; change: number }[] };
+type Undo = { undo(): Promise<boolean> };
+
 export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
   const listeners = listenersOf.get(store) ?? new Set<() => void>();
   listenersOf.set(store, listeners);
   const changed = () => listeners.forEach((listener) => listener());
+  /** The undo of each file that was brought in, by the ids of its routines. */
+  const brought = new Map<string, Undo>();
+  /** The id of each copy for another day, so that a second tap makes no second copy. */
+  const copyIds = new Map<string, string>();
 
   function inTurn<T>(work: () => Promise<T>): Promise<T> {
     const run = (lastWrites.get(store) ?? Promise.resolve()).then(work);
@@ -211,16 +221,16 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
 
   /**
    * `used` and `added` are what `use` wrote. They count as unchanged when they are the same again,
-   * such as after an undo of a removal or of a newer plan.
+   * such as after an undo of a removal or of a newer plan. `used` is null when only routines came.
    */
   async function takeBack(
-    used: Plan,
+    used: Plan | null,
     added: Routine[],
     old: Found,
     choice: Found | null,
   ): Promise<Change[]> {
     const now = await store.row(PLAN.kind, PLAN.id);
-    const isBack = now !== null && isSame(now.value, used);
+    const isBack = now !== null && used !== null && isSame(now.value, used);
     const kept = !isBack && isPlan(now?.value) ? now.value.order : [];
     const rows = await Promise.all(
       added.map(async (value) => ({
@@ -242,6 +252,76 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
         return gone;
       }),
     ];
+  }
+
+  /** Writes the routines, and the plan if there is one, together. */
+  async function putIn({ plan, added }: Bring, old: Found): Promise<Undo | null> {
+    const oldInUse = plansInUse.get(store);
+    // It would hide the first workout of the new plan
+    const found = plan && (await find(CHOICE));
+    const choice = found && found.value !== null ? found : null;
+    const isWritten = await written(store, [
+      ...(plan ? [{ ...PLAN, value: plan, ifChange: old.change }] : []),
+      ...added.map(({ value, change }): Change => ({
+        kind: "routine",
+        id: value.id,
+        value,
+        ifChange: change,
+      })),
+      ...(choice ? [{ ...CHOICE, value: null, ifChange: choice.change }] : []),
+      ...(plan ? old.copy : []),
+    ]);
+    if (!isWritten) return null;
+    if (plan) plansInUse.set(store, {});
+    const values = added.map(({ value }) => value);
+    const undo = async () => {
+      let isBack = false;
+      await writeFitting(async () => {
+        const changes = await takeBack(plan, values, old, choice);
+        isBack = changes.some(({ kind }) => kind === PLAN.kind);
+        return changes;
+      });
+      if (isBack) plansInUse.set(store, oldInUse);
+      return !plan || isBack || isSame(await store.get(PLAN.kind, PLAN.id), old.value);
+    };
+    return {
+      undo: async () => {
+        const isBack = await inTurn(undo);
+        changed();
+        return isBack;
+      },
+    };
+  }
+
+  /**
+   * The routines and the plan of a file. `Plan` has one day for each routine, so a routine with
+   * two days gets a copy for the second one.
+   */
+  function fromFile(given: Routine[], draft: PlanDraft | null, today: string) {
+    const routines = [...given];
+    if (!draft?.sessions.length) return { routines, plan: null };
+    const { mode, sessions } = draft;
+    const order: string[] = [];
+    const weekday: Plan["weekday"] = {};
+    const seen = new Set<string>();
+    for (const { routineId, weekday: day } of sessions) {
+      let id = routineId;
+      if (mode === "fixed") {
+        if (day !== null && seen.has(`${id} ${day}`)) continue;
+        seen.add(`${id} ${day}`);
+        const routine = given.find((one) => one.id === id);
+        if (routine && order.includes(id)) {
+          const place = `${id} ${order.length}`;
+          id = copyIds.get(place) ?? newId();
+          copyIds.set(place, id);
+          routines.push({ ...routine, id });
+        }
+        if (day !== null) weekday[id] = day;
+      }
+      order.push(id);
+    }
+    const daysPerWeek = Math.min(order.length, WEEK.length);
+    return { routines, plan: withDays({ start: today, order, daysPerWeek, mode, weekday }) };
   }
 
   return {
@@ -272,42 +352,42 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
       const used = await inTurn(async () => {
         for (;;) {
           const old = await find(PLAN);
-          const oldInUse = plansInUse.get(store);
-          const choice = await find(CHOICE);
           const folder = await freeFolder(store, name);
-          const added = lifts.map((lift): Routine => ({ id: newId(), folder, ...lift }));
-          const order = added.map(({ id }) => id);
+          const added = lifts.map((lift) => ({
+            value: { id: newId(), folder, ...lift },
+            change: 0,
+          }));
+          const order = added.map(({ value }) => value.id);
           const plan = withDays({ start: today, order, daysPerWeek, mode, weekday: {} });
-          const hasChoice = choice.value !== null;
-          const isWritten = await written(store, [
-            { ...PLAN, value: plan, ifChange: old.change },
-            ...added.map((value): Change => ({
-              kind: "routine",
-              id: value.id,
-              value,
-              ifChange: 0,
-            })),
-            // It would hide the first workout of the new plan
-            ...(hasChoice ? [{ ...CHOICE, value: null, ifChange: choice.change }] : []),
-            ...old.copy,
-          ]);
-          if (!isWritten) continue;
-          plansInUse.set(store, {});
-          const undo = async () => {
-            let isBack = false;
-            await writeFitting(async () => {
-              const changes = await takeBack(plan, added, old, hasChoice ? choice : null);
-              isBack = changes.some(({ kind }) => kind === PLAN.kind);
-              return changes;
-            });
-            if (isBack) plansInUse.set(store, oldInUse);
-          };
-          return {
-            undo: async () => {
-              await inTurn(undo);
-              changed();
-            },
-          };
+          const done = await putIn({ plan, added }, old);
+          if (done) return done;
+        }
+      });
+      changed();
+      return used;
+    },
+    bringIn: async (given, draft, today) => {
+      const { routines, plan } = fromFile(structuredClone(given), draft, today);
+      const ids = routines.map(({ id }) => id);
+      const file = ids.join(" ");
+      const used = await inTurn(async () => {
+        for (;;) {
+          const old = await find(PLAN);
+          const rows = await Promise.all(ids.map((id) => store.row("routine", id)));
+          const folder = plan && draft ? await freeFolder(store, draft.name, ids) : null;
+          // One that is there stays as it is, because the person may have changed it
+          const added = routines.flatMap((routine, i) => {
+            const row = rows[i];
+            if (row && !row.deleted) return [];
+            return [{ value: { ...routine, folder }, change: row?.change ?? 0 }];
+          });
+          const last = brought.get(file);
+          // The second of two taps
+          if (last && added.length === 0 && (!plan || isSame(old.value, plan))) return last;
+          const done = await putIn({ plan, added }, old);
+          if (!done) continue;
+          brought.set(file, done);
+          return done;
         }
       });
       changed();

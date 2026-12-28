@@ -186,10 +186,15 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
       navigation.popTo("Tabs");
       show(`${ready.name} is your plan now.`, {
         undo: () =>
-          void undo().catch((error: unknown) => {
-            failed("bring the old plan back", error);
-            show("Your old plan couldn’t be brought back.");
-          }),
+          void undo().then(
+            (isBack) => {
+              if (!isBack) show("You changed this plan, so it stays.");
+            },
+            (error: unknown) => {
+              failed("bring the old plan back", error);
+              show("Your old plan couldn’t be brought back.");
+            },
+          ),
       });
     } catch (error) {
       busy.current = false;

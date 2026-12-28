@@ -351,7 +351,7 @@ describe("your own exercises", () => {
     );
     expect(row("Wall Hold").props.accessibilityLabel).toBe("Wall Hold, No equipment");
     expect(within(row("Wall Hold")).getByText("No equipment")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "How to do Wall Hold" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Wall Hold" })).toBeTruthy();
   });
 });
 
@@ -512,12 +512,19 @@ test.each([false, true])("what is in the routine says so, one: %s", async (one) 
   expect(said("Barbell Bench Press")).toBe(false);
 });
 
-test("what is in the routine can be marked and added again", async () => {
+test("what is in the routine can't be marked, also not by making it again", async () => {
   await start({ has: ["own-hold"] });
+  expect(row("Wall Hold")).toBeDisabled();
   mark("Wall Hold");
-  press("Add 1 exercise");
-  await wait();
-  expect(got.mock.lastCall![1].added).toEqual([routineExercise(OWN[1]!)]);
+  expect(row("Wall Hold")).not.toBeChecked();
+  expect(button("Open Wall Hold")).toBeEnabled();
+  type("Wal");
+  press("Create “Wal”");
+  fireEvent.changeText(screen.getByLabelText("Name"), "Wall Hold");
+  press("Chest");
+  press("Create the exercise");
+  // The sheet slides out.
+  expect(await screen.findByRole("button", { name: "Add" })).toBeDisabled();
 });
 
 test("a toast stands above the button", async () => {
