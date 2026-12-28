@@ -154,6 +154,8 @@ export interface WorkoutServices {
    * seconds, and the next change writes it too. Without a running workout nothing happens.
    */
   change(f: (r: Running) => Running): Promise<void>;
+  /** After Suggest the next weight was switched. Only the exercises that aren't started change. */
+  suggestChanged(today: string): Promise<void>;
   /**
    * The new exercise gets the open sets of the old one and the place after its ticked sets, or its
    * place when none is ticked. `key` can also be an `entryId`. `asPlanned` is for after the person

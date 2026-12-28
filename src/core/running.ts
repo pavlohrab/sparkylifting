@@ -113,7 +113,7 @@ export function untick(s: LiveSession, setId: string): LiveSession {
 export function changeSet(
   s: LiveSession,
   setId: string,
-  to: Partial<Pick<LiveSet, "kg" | "reps" | "seconds">>,
+  to: Partial<Pick<LiveSet, "kg" | "reps" | "seconds" | "rir" | "rpe">>,
 ): LiveSession {
   return withSet(s, setId, to);
 }

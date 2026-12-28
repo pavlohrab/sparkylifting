@@ -258,3 +258,14 @@ test("How it works talks of seconds for a weight that is held", () => {
   expect(screen.getByText(/seconds\. Then the weight goes up/)).toBeOnTheScreen();
   expect(screen.queryByText(/reps/)).toBeNull();
 });
+
+test("the reps you had left are noted on the set, and a second tap takes them back", async () => {
+  await draw(routineOf(lift(BENCH)), {}, [done(BENCH, 3)]);
+  await start();
+  fireEvent.press(screen.getAllByRole("button", { name: /^\d+ reps$/ })[0]!);
+  await moment();
+  await press("2 reps left");
+  expect(sets()[0]!.rir).toBe(2);
+  await press("2 reps left");
+  expect(sets()[0]!.rir).toBeNull();
+});

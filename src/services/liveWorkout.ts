@@ -26,7 +26,7 @@ import {
   stopRest,
 } from "../core/running";
 import type { LiveExercise, LiveSession, LiveSet } from "../core/running";
-import { baseTarget, fullTarget, nextTarget, timedTarget } from "../core/targets";
+import { asLastTime, baseTarget, fullTarget, nextTarget, timedTarget } from "../core/targets";
 import type { BaseTarget, Hold } from "../core/targets";
 import type { Change, DayItem, LoggedSet, TargetSet, TargetView } from "../core/targetTypes";
 import type { FinishAnswers, WorkoutRecord } from "../core/workoutTypes";
@@ -46,9 +46,11 @@ import type { Finished } from "./finishRecord";
 import { inBodyTurn, markChanges, saidHurts, withMark } from "./liveBody";
 import { written } from "./livePlan";
 import { livePrograms } from "./livePrograms";
+import { readTraining } from "./liveSettings";
 import { nextDay, nextTime } from "./nextTime";
 import type { ProgramServices } from "./programsTypes";
 import { restAlarm } from "./restAlarm";
+import { retarget } from "./retarget";
 import type { RestAlarm } from "./restAlarm";
 import { snapshotRow, takeBack } from "./takeBack";
 import type { Change as RowChange, LocalStore } from "./store/storeTypes";
@@ -489,10 +491,11 @@ export function liveWorkout(
   const services: WorkoutServices = {
     prepare: async (routine, today, asPlanned) => {
       if (routine.sport !== "lift") throw new Error("prepare is for lifts and not for a swim");
-      const [all, bodyNow, repeats] = await Promise.all([
+      const [all, bodyNow, repeats, { suggest }] = await Promise.all([
         known(),
         body.read(today),
         Promise.all(routine.exercises.map((e) => repeatOf(keyOf(e)))),
+        readTraining(store),
       ]);
 
       const full: Record<string, TargetSet[]> = {};
@@ -520,7 +523,9 @@ export function liveWorkout(
         const start = starts[index];
         if (!item || !start) throw new Error(`No plan for ${key}`);
         const history = liftDays(all, key);
-        const next = targetOf(e, item, start, history, today, asPlanned.includes(key));
+        const ruled = targetOf(e, item, start, history, today, asPlanned.includes(key));
+        const isKept = suggest || !!e.program;
+        const next = isKept ? ruled : asLastTime(key, ruled, start.base.last);
         const hurtsNow = isHurtOn(current, key, today) && next.from === "pain" && !item.because;
         const target = hurtsNow ? { ...next, why: nowWhy(e, next.full, next.sets) } : next;
         const shown = asShown(item, target);
@@ -613,6 +618,12 @@ export function liveWorkout(
         void alarm.set(null);
         tellAll();
       }),
+    suggestChanged: async (today) => {
+      const r = current ?? (await savedRunning(store))?.value;
+      if (!r || r.day.routine.sport !== "lift") return;
+      const day = await services.prepare(r.day.routine, today, r.asPlanned);
+      await services.change((now) => retarget(now, day));
+    },
     change: async (f) => {
       if (!current) return;
       const before = current;
