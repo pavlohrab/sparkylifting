@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { byId, type CatalogExercise } from "../catalog/types";
 import { momentOf, type InjuryArea } from "../core/body";
@@ -32,7 +32,7 @@ type Bring = (asPlanned: boolean) => Promise<AddResult>;
 /** An exercise that the body leaves out today, and what a yes does with it. */
 type LeftOut = { exercise: RoutineExercise; note: string; ask: string | null; bring: Bring };
 
-/** A tap this soon after an answer was meant for the question before. */
+/** A tap this soon after a sheet came or changed was meant for what stood there before. */
 const SECOND_TAP = 500;
 
 const today = () => momentOf(new Date()).day;
@@ -66,23 +66,39 @@ async function sayHurts(
   show: Show,
 ): Promise<void> {
   try {
-    const { saved, undo } = await workout.hurts(entryId, area, today());
+    const { saved, undo } = await workout.hurts(entryId, area, today(), () =>
+      show("The pain still isn’t saved. Keep the app open and tick a set."),
+    );
     const running = workout.running();
     const exercise = running?.session.exercises.find((e) => e.entryId === entryId);
     const isOpen = exercise?.sets.some((set) => set.completedAt === null && !set.warmup);
     const why = running?.day.targets[exercise?.key ?? ""]?.why;
     const said = isOpen && why ? why : "Noted. Skip it or swap it today.";
-    show(saved ? said : "The pain couldn’t be saved.", {
+    show(saved ? said : "The pain couldn’t be saved. Keep the app open.", {
       undo: () =>
         void undo().catch((error: unknown) => {
           addLog(`[Lifting] Could not take back the pain: ${error}`, "ERROR");
-          show("The pain couldn’t be taken back.");
+          show("The pain couldn’t be taken back. Change the weights in the sets.");
         }),
     });
   } catch (error) {
     addLog(`[Lifting] Could not note the pain: ${error}`, "ERROR");
     show("The pain couldn’t be saved. Try again.");
   }
+}
+
+/**
+ * The sheets come up from the bottom, one after the other, so the second of two quick taps lands on a
+ * button that the person hasn't read. After a pain it would also lower the weights once more.
+ * `wait` notes a tap or a new sheet.
+ */
+function useTaps() {
+  const at = useRef(0);
+  const wait = useCallback(() => {
+    at.current = Date.now();
+  }, []);
+  const isTooSoon = useCallback(() => Date.now() - at.current < SECOND_TAP, []);
+  return { wait, isTooSoon };
 }
 
 type Props = {
@@ -105,9 +121,7 @@ export function ChangeSheets(p: Props) {
   const [where, setWhere] = useState<string | null>(null);
   const [leftOut, setLeftOut] = useState<LeftOut[]>([]);
   const [asking, setAsking] = useState(false);
-  /** Each tap lowers the weights once more, so a second one on the same question doesn't count. */
-  const answered = useRef(false);
-  const answeredAt = useRef(0);
+  const { isTooSoon, wait } = useTaps();
   const used = useRef<RoutineExercise[]>(undefined);
   const now = useBody(swapping !== null);
 
@@ -127,7 +141,9 @@ export function ChangeSheets(p: Props) {
 
   const bring = async (exercise: RoutineExercise, call: Bring, asPlanned = false) => {
     const out = await tryToBring(body, exercise, call, asPlanned, show);
-    if (out) setLeftOut((list) => [...list, out]);
+    if (!out) return;
+    wait();
+    setLeftOut((list) => [...list, out]);
   };
 
   const addAll = useEffectEvent(async (chosen: RoutineExercise[]) => {
@@ -144,7 +160,7 @@ export function ChangeSheets(p: Props) {
 
   const swap = (chosen: CatalogExercise | OwnExercise) => {
     const from = swapping;
-    if (!from) return;
+    if (!from || isTooSoon()) return;
     onSwapping(null);
     const to = routineExercise(p.own.find((one) => one.id === chosen.id) ?? byId(chosen.id)!);
     void bring(to, (asPlanned) => workout.swap(from, to, today(), asPlanned));
@@ -152,10 +168,12 @@ export function ChangeSheets(p: Props) {
 
   const hurts = async (place: InjuryArea) => {
     const entryId = where;
-    if (!entryId || answered.current) return;
-    answered.current = true;
+    if (!entryId || isTooSoon()) return;
+    wait();
     setWhere(null);
     await sayHurts(workout, entryId, place, show);
+    // The write can take a moment, and Swap comes only now
+    wait();
     onSwapping(entryId);
   };
 
@@ -164,10 +182,15 @@ export function ChangeSheets(p: Props) {
     setAsking(false);
     setLeftOut((list) => list.slice(1));
   };
+  const leaveIt = () => {
+    if (isTooSoon()) return;
+    wait();
+    next();
+  };
   const asPlanned = () => {
-    if (!current || Date.now() - answeredAt.current < SECOND_TAP) return;
+    if (!current || isTooSoon()) return;
+    wait();
     if (current.ask && !asking) return setAsking(true);
-    answeredAt.current = Date.now();
     next();
     void bring(current.exercise, current.bring, true);
   };
@@ -185,7 +208,8 @@ export function ChangeSheets(p: Props) {
             kind="danger"
             label="It hurts"
             onPress={() => {
-              answered.current = false;
+              if (isTooSoon()) return;
+              wait();
               setWhere(swapping);
               onSwapping(null);
             }}
@@ -205,13 +229,13 @@ export function ChangeSheets(p: Props) {
             <Text style={[styles.text, { color: colors.ink }]}>
               {asking ? current.ask : current.note}
             </Text>
-            {/* Where Do as planned was, so that two quick taps there say no */}
-            {asking && <Button kind="main" label="Leave it out" onPress={next} />}
             <Button
               kind="soft"
               label={asking ? "Do it anyway" : "Do as planned"}
               onPress={asPlanned}
             />
+            {/* Last, because the sheet grows upward and this stands where Do as planned was */}
+            {asking && <Button kind="main" label="Leave it out" onPress={leaveIt} />}
           </View>
         )}
       </Sheet>

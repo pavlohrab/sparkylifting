@@ -1,5 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { byId } from "../src/catalog/types";
 import { type Injury, type Mark, momentOf, musclesOf } from "../src/core/body";
@@ -79,6 +79,8 @@ const press = async (name: string | RegExp) => {
   fireEvent.press(screen.getByRole("button", { name }));
   await moment();
 };
+/** Long enough that the next tap isn't the second of two quick ones. */
+const later = () => act(() => new Promise<void>((done) => setTimeout(done, 500)));
 const check = async (name: string | RegExp) => {
   fireEvent.press(screen.getByRole("checkbox", { name }));
   await moment();
@@ -120,6 +122,7 @@ const options = (id: string) => press(`Options for ${nameOf(id)}`);
 const itHurts = async (id: string, place = "Shoulder") => {
   await options(id);
   await press("It hurts");
+  await later();
   await press(place);
 };
 
@@ -155,9 +158,11 @@ describe("Swap", () => {
     await press(row(nameOf(PRESS)));
     expect(screen.getByText("Not today. It loads your left shoulder.")).toBeOnTheScreen();
     expect(keys()).toEqual([CURL]);
+    await later();
     await press("Do as planned");
     expect(screen.getByText("This loads your left shoulder. Do it anyway?")).toBeOnTheScreen();
     expect(keys()).toEqual([CURL]);
+    await later();
     await press("Do it anyway");
     expect(keys()).toEqual([PRESS]);
   });
@@ -187,18 +192,42 @@ describe("Add exercise", () => {
     await injure();
     await addPress();
     expect(screen.getByText("Not today. It loads your left shoulder.")).toBeOnTheScreen();
+    await later();
     await press("Do as planned");
     expect(screen.getByText("This loads your left shoulder. Do it anyway?")).toBeOnTheScreen();
     expect(keys()).toEqual([CURL]);
+    await later();
     await press("Do it anyway");
     expect(keys()).toEqual([CURL, PRESS]);
+  });
+
+  it("does not take the second of two quick taps as the yes to the question", async () => {
+    await draw([CURL]);
+    await injure();
+    await addPress();
+    await later();
+    await press("Do as planned");
+    // It stands where Do as planned was
+    await press("Do it anyway");
+    expect(keys()).toEqual([CURL]);
+  });
+
+  it("does not take a tap on a question that has only just come", async () => {
+    await draw([CURL]);
+    await injure();
+    await addPress();
+    await press("Do as planned");
+    expect(screen.queryByText("This loads your left shoulder. Do it anyway?")).toBeNull();
+    expect(keys()).toEqual([CURL]);
   });
 
   it("leaves it out when the answer is no", async () => {
     await draw([CURL]);
     await injure();
     await addPress();
+    await later();
     await press("Do as planned");
+    await later();
     await press("Leave it out");
     expect(keys()).toEqual([CURL]);
     expect(screen.queryByText("Not today. It loads your left shoulder.")).toBeNull();
@@ -219,6 +248,7 @@ describe("Add exercise", () => {
     await check(row(nameOf(BENCH)));
     await press(/^Add 1/);
     expect(screen.getByText("Not today. It loads your chest.")).toBeOnTheScreen();
+    await later();
     await press("Do as planned");
     expect(keys()).toEqual([CURL, BENCH]);
   });
@@ -238,6 +268,7 @@ describe("Add exercise", () => {
     await check(row(nameOf(BENCH)));
     await check(row(nameOf("barbell-incline-bench-press")));
     await press(/^Add 2/);
+    await later();
     fireEvent.press(screen.getByRole("button", { name: "Do as planned" }));
     fireEvent.press(screen.getByRole("button", { name: "Do as planned" }));
     await moment();
@@ -254,6 +285,7 @@ describe("It hurts", () => {
     await options(BENCH);
     await press("It hurts");
     expect(screen.getByText("Where?")).toBeOnTheScreen();
+    await later();
     await press("Shoulder");
     expect(kg(BENCH)[0]).toBeLessThan(before[0]!);
     expect((await marks()).sort()).toEqual([...musclesOf("shoulder")].sort());
@@ -276,6 +308,7 @@ describe("It hurts", () => {
     const hurts = jest.spyOn(workout, "hurts");
     await options(BENCH);
     await press("It hurts");
+    await later();
     const place = screen.getByRole("button", { name: "Shoulder" });
     fireEvent.press(place);
     fireEvent.press(place);
@@ -283,11 +316,54 @@ describe("It hurts", () => {
     expect(hurts).toHaveBeenCalledTimes(1);
   });
 
+  it("takes no place with the second tap on It hurts", async () => {
+    await draw([BENCH], [done(BENCH, 3)]);
+    const hurts = jest.spyOn(workout, "hurts");
+    await options(BENCH);
+    await press("It hurts");
+    await press("Ankle or foot");
+    expect(hurts).not.toHaveBeenCalled();
+    expect(screen.getByText("Where?")).toBeOnTheScreen();
+  });
+
+  it("swaps nothing with the second tap on a place", async () => {
+    await draw([BENCH], [done(BENCH, 3)]);
+    await itHurts(BENCH);
+    const other = similar(BENCH, await liveBody(store, mockExercises()).read(today()))[0]!;
+    await press(row(other.name));
+    expect(keys()).toEqual([BENCH]);
+    await press("It hurts");
+    expect(screen.queryByText("Where?")).toBeNull();
+  });
+
+  it("says it again when the second try to save the pain fails", async () => {
+    await draw([BENCH], [done(BENCH, 3)]);
+    jest.useFakeTimers({ advanceTimers: true });
+    const write = jest.spyOn(store, "write").mockRejectedValue(new Error("disk full"));
+    await itHurts(BENCH);
+    await act(() => jest.advanceTimersByTimeAsync(5000));
+    expect(
+      screen.getByText("The pain still isn’t saved. Keep the app open and tick a set."),
+    ).toBeOnTheScreen();
+    write.mockRestore();
+    jest.useRealTimers();
+  });
+
+  it("says nothing more when the second try saves the pain", async () => {
+    await draw([BENCH], [done(BENCH, 3)]);
+    jest.useFakeTimers({ advanceTimers: true });
+    jest.spyOn(store, "write").mockRejectedValueOnce(new Error("disk full"));
+    await itHurts(BENCH);
+    await act(() => jest.advanceTimersByTimeAsync(5000));
+    expect(screen.queryByText(/still isn’t saved/)).toBeNull();
+    jest.useRealTimers();
+  });
+
   it("says when the pain could not be saved", async () => {
     await draw([BENCH], [done(BENCH, 3)]);
     const write = jest.spyOn(store, "write").mockRejectedValue(new Error("disk full"));
     await itHurts(BENCH);
-    expect(screen.getByText("The pain couldn’t be saved.")).toBeOnTheScreen();
+    expect(screen.getByText("The pain couldn’t be saved. Keep the app open.")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeNull();
     write.mockRestore();
   });

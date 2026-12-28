@@ -15,7 +15,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FONT, SIZE, SPRING, useTheme } from "../theme";
+import { FONT, SIZE, SPRING, TOUCH_SLOP, useTheme } from "../theme";
 import { Press } from "./Press";
 
 type Message = { id: number; text: string; undo: (() => void) | undefined };
@@ -117,6 +117,7 @@ function Toast({
         <Press
           label="Undo"
           style={styles.undo}
+          hitSlop={TOUCH_SLOP}
           onPress={() => {
             onClose();
             undo();
