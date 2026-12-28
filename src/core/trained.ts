@@ -16,7 +16,7 @@ import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
 /** The muscles of each exercise by its key. */
 export type MusclesOf = ReadonlyMap<string, ExerciseMuscles | null>;
 
-type TrainedExercise = Pick<DoneExercise, "key" | "planned" | "pain" | "step"> & {
+type TrainedExercise = Pick<DoneExercise, "key" | "planned" | "left" | "pain" | "step"> & {
   sets: Pick<DoneSet, "warmup">[];
 };
 /** What the body needs of a workout. Years of them fit into memory. */
@@ -27,9 +27,10 @@ export type Training = Pick<
 
 export function trainingOf(workout: WorkoutRecord): Training {
   const { date, startedAt, finishedAt, name, sport, feel, pain } = workout;
-  const exercises = workout.exercises.map(({ key, planned, pain, step, sets }) => ({
+  const exercises = workout.exercises.map(({ key, planned, left, pain, step, sets }) => ({
     key,
     planned,
+    left,
     pain,
     step,
     sets: sets.map(({ warmup }) => ({ warmup })),
@@ -80,7 +81,9 @@ function wentWell({ feel, pain, exercises }: Training): boolean {
   return (
     feel !== "hard" &&
     !pain &&
-    exercises.every((done) => done.pain === null && workingSets(done) >= done.planned)
+    exercises.every(
+      (done) => done.pain === null && workingSets(done) >= done.planned - (done.left ?? 0),
+    )
   );
 }
 

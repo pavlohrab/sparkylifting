@@ -3,7 +3,7 @@ import { isPool, type Routine } from "../core/routineTypes";
 import { nextRoutine, type Plan } from "../core/week";
 import type { LiftingServices } from "../services/types";
 
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export type UpNext = {
   plan: Plan;

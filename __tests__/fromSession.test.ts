@@ -384,6 +384,22 @@ describe("fromSession", () => {
     ]);
   });
 
+  test("a pain of a workout without any set keeps its exercises", () => {
+    const hurt = felt({ difficulty: null, pain: true });
+    const record = done(workout({ exercises: [entry({ sets: [] })] }), hurt);
+    expect(record).toMatchObject({ pain: true, exercises: [{ pain: null, sets: [] }] });
+  });
+
+  test("with a pain of the workout, an exercise without sets stays", () => {
+    const skipped = entry({ id: "e2", sets: [] });
+    const hurt = felt({ difficulty: null, pain: true });
+    const record = done(workout({ exercises: [entry(), skipped] }), hurt);
+    expect(record.exercises.map((e) => [e.entryId, e.sets.length])).toEqual([
+      ["e1", 3],
+      ["e2", 0],
+    ]);
+  });
+
   test("pain of the workout, or of an entry that isn't there, isn't lost", () => {
     expect(done(workout(), felt({ difficulty: null, pain: true })).pain).toBe(true);
     const gone = { exercise_entry_id: "e9", difficulty: null, pain: true };

@@ -20,6 +20,16 @@ import type { SyncServer } from "./syncTypes";
 /** One without a set is in the record only because it hurt, and keeps the pain on the server. */
 const sentOf = (w: WorkoutRecord) => w.exercises.filter((e) => e.sets.length > 0 || e.pain);
 
+/**
+ * A swim that hurt before anything was swum has no exercise to send, and the server takes no
+ * workout without one. So its first part is sent with the pain.
+ */
+function withPainPlaced(w: WorkoutRecord): WorkoutRecord {
+  const [first, ...rest] = w.exercises;
+  if (w.sport === "lift" || !w.pain || !first || sentOf(w).length) return w;
+  return { ...w, exercises: [{ ...first, pain: { after: 0, bar: [] } }, ...rest] };
+}
+
 const lastDone = (e: DoneExercise): number | null => {
   const times = e.sets.flatMap((s) => (s.completedAt === null ? [] : [Date.parse(s.completedAt)]));
   return times.length ? Math.max(...times) : null;
@@ -497,7 +507,7 @@ export async function pushWorkouts(
     if (link?.state === "kept") continue;
     const row = await store.row("workout", id);
     if (!row || row.deleted) continue;
-    const w = row.value as WorkoutRecord;
+    const w = withPainPlaced(row.value as WorkoutRecord);
     if (link?.state === "linked") edits.push({ row, w, link });
     else due.push({ row, w, link });
   }
@@ -531,8 +541,6 @@ export async function pushWorkouts(
   let sent = 0;
   for (const { row, w, link } of due) {
     const exercises = sentOf(w);
-    // The pool comes later.
-    if (w.sport !== "lift") continue;
     if (!exercises.length) {
       // The server takes no workout without an exercise. One that may be there goes.
       // Not one from elsewhere that an Undo brought back: what it has there isn't on the phone.

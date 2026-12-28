@@ -44,6 +44,7 @@ export function Progress() {
   const { colors } = useTheme();
   const { history, reminders } = useServices();
   const [goal, setGoal] = useState<number | null>(null);
+  const [watched, setWatched] = useState<readonly Muscle[]>(TRACKED);
   const [week, setWeek] = useState<Week | null>(null);
   const [part, setPart] = useState<(typeof PARTS)[number]>("Muscles");
   const load = useCallback(() => {
@@ -53,7 +54,11 @@ export function Progress() {
       (error: unknown) => addLog(`[Lifting] Could not read the week: ${String(error)}`, "ERROR"),
     );
     reminders.read().then(
-      (read) => !gone && setGoal(read.goal),
+      (read) => {
+        if (gone) return;
+        setGoal(read.goal);
+        setWatched(read.watched);
+      },
       (error: unknown) => addLog(`[Lifting] Could not read the goal: ${String(error)}`, "ERROR"),
     );
     return () => {
@@ -92,7 +97,7 @@ export function Progress() {
         )}
         {week?.first && <Nothing />}
         {week && !week.first && part === "Muscles" && goal !== null && (
-          <Muscles sets={week.sets} goal={goal} onGoal={change} />
+          <Muscles sets={week.sets} goal={goal} watched={watched} onGoal={change} />
         )}
         {week && !week.first && part === "Strength" && <Strength />}
         {week && !week.first && part === "Workouts" && <PastWorkouts />}
@@ -140,10 +145,12 @@ function levelOf(sets: number, goal: number): "main" | "ok" | "low" {
 function Muscles({
   sets,
   goal,
+  watched,
   onGoal,
 }: {
   sets: RecentSets[];
   goal: number;
+  watched: readonly Muscle[];
   onGoal: (goal: number) => void;
 }) {
   const { colors } = useTheme();
@@ -166,12 +173,14 @@ function Muscles({
   const rows = [...TRACKED, ...others]
     .map((muscle) => [muscle, got[muscle] ?? 0] as const)
     .sort(([, a], [, b]) => b - a);
-  const hit = TRACKED.filter((muscle) => (got[muscle] ?? 0) >= ENOUGH).length;
+  // With none to watch, all count
+  const counted = watched.length ? watched : TRACKED;
+  const hit = counted.filter((muscle) => (got[muscle] ?? 0) >= ENOUGH).length;
   return (
     <>
       <View style={[styles.stage, { backgroundColor: colors.now }]}>
         <Text style={[styles.hit, { color: colors.onNow }]}>
-          {hit} of {TRACKED.length}
+          {hit} of {counted.length}
         </Text>
         <Text style={[styles.sub, { color: colors.onNow2 }]}>
           muscles got {ENOUGH} sets or more this week

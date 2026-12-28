@@ -194,6 +194,15 @@ describe("whyKept and waiting", () => {
     expect(waiting(history)).toEqual(reason && { days, reason, sets: null });
   });
 
+  it("keeps the weight after a workout from another phone in which something else hurt", () => {
+    const away = workout(3, full, { asked: null, full: null });
+    const history = liftDays([workout(0, full), { ...away, pain: true }], BENCH);
+    expect(whyKept(history, history[1]!)).toBe("pain");
+    // One of this phone knows which muscles hurt, and says so itself
+    const own = liftDays([workout(0, full), { ...workout(3, full), pain: true }], BENCH);
+    expect(whyKept(own, own[1]!)).toBeNull();
+  });
+
   it("lets go of missing sets when it was too hard again, and never of a pain", () => {
     const hard = { asked: three(40), feel: "hard" as const };
     const after = (more: Partial<DoneExercise>) =>
