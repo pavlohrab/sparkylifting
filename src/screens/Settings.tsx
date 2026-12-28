@@ -8,6 +8,7 @@ import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 import { CopyButtons } from "./CopyButtons";
+import { HealthRow } from "./HealthRow";
 import { SparkyRows } from "./SparkyRows";
 import { SwimRows } from "./SwimRows";
 import { TrainingRows } from "./TrainingRows";
@@ -36,6 +37,7 @@ export function Settings() {
         </Text>
         <SparkyRows />
         <TrainingRows />
+        <HealthRow />
         <SwimRows />
         <CopyButtons />
         <View>

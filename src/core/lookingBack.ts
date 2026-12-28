@@ -85,8 +85,9 @@ export function newBests(all: WorkoutRecord[], today: string): Best[] {
   return [...found.values()].reverse();
 }
 
-/** `pages` pages of the list, with what stands above it. */
-export function pastOf(all: WorkoutRecord[], pages: number, today: string) {
+/** `pages` pages of the list, with what stands above it. `swims`: of swimming and water polo only. */
+export function pastOf(every: WorkoutRecord[], pages: number, today: string, swims = false) {
+  const all = swims ? every.filter((w) => w.sport !== "lift") : every;
   const from = firstDayShown(today);
   const days = new Set(all.map((w) => w.date).filter((date) => date >= from && date <= today));
   return {

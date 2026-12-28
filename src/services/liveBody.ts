@@ -263,6 +263,10 @@ export function liveBody(
     return trainings;
   }
 
+  /** The steady pace of the swim settings, for the minutes of a swim. */
+  const pace = async () =>
+    (await store.get<{ pace?: number | null }>("setting", "swim"))?.pace ?? null;
+
   async function musclesIn(workouts: Training[]): Promise<MusclesOf> {
     const keys = new Set(workouts.flatMap((workout) => workout.exercises.map(({ key }) => key)));
     const known = [...keys].map(async (key) => {
@@ -310,9 +314,10 @@ export function liveBody(
       const healedFrom = firstDayAfter(over) ?? tiredFrom;
       const workouts = await trainingsSince(healedFrom < tiredFrom ? healedFrom : tiredFrom);
       const muscles = await musclesIn(workouts);
+      const swimPace = await pace();
       const days = workouts
         .filter(({ date }) => date >= tiredFrom)
-        .map((workout) => trainingDayOf(workout, muscles));
+        .map((workout) => trainingDayOf(workout, muscles, swimPace));
       return {
         marks: marks.filter((mark) => lasts(mark, today)),
         injuries: injuries.filter(({ to }) => to === null),
@@ -423,7 +428,8 @@ export function liveBody(
     trainingDays: async (today, days) => {
       const workouts = await workoutsSince(firstOf(today, days));
       const muscles = await musclesIn(workouts);
-      return workouts.map((workout) => trainingDayOf(workout, muscles)).reverse();
+      const swimPace = await pace();
+      return workouts.map((workout) => trainingDayOf(workout, muscles, swimPace)).reverse();
     },
     unreadable: async () => {
       const seen = await store.get<unknown>(SEEN.kind, SEEN.id);

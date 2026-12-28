@@ -12,8 +12,8 @@ import { openFile } from "../src/services/store/openFile";
 import { openStore } from "../src/services/store/openStore";
 import { ServicesContext } from "../src/services/types";
 import { FONT, SIZE } from "../src/theme";
-import { SheetHost } from "../src/ui/Sheet";
 import { ICONS } from "../src/ui/Icon";
+import { SheetHost } from "../src/ui/Sheet";
 import { ToastProvider } from "../src/ui/Toast";
 import { createRawTestDb } from "./helpers/testDb";
 

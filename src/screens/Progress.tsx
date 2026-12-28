@@ -21,12 +21,13 @@ import { Stepper } from "../ui/Stepper";
 import { Tabs } from "../ui/Tabs";
 import { PastWorkouts } from "./PastWorkouts";
 import { Strength } from "./Strength";
+import { SwimProgress } from "./SwimProgress";
 
 /** At least so many a week, as Iversen 2021 recommends. */
 const ENOUGH = 4;
 /** Far enough back to hold every workout. */
 const ALL_DAYS = 36_500;
-const PARTS = ["Muscles", "Strength", "Workouts"] as const;
+const PARTS = ["Muscles", "Strength", "Swim", "Workouts"] as const;
 
 /** `first`: there is no workout yet. */
 type Week = { sets: RecentSets[]; first: boolean };
@@ -42,7 +43,8 @@ async function readWeek(history: HistoryServices): Promise<Week> {
 
 export function Progress() {
   const { colors } = useTheme();
-  const { history, reminders } = useServices();
+  const { history, reminders, swims } = useServices();
+  const [swimming, setSwimming] = useState(false);
   const [goal, setGoal] = useState<number | null>(null);
   const [watched, setWatched] = useState<readonly Muscle[]>(TRACKED);
   const [week, setWeek] = useState<Week | null>(null);
@@ -61,10 +63,15 @@ export function Progress() {
       },
       (error: unknown) => addLog(`[Lifting] Could not read the goal: ${String(error)}`, "ERROR"),
     );
+    swims.settings().then(
+      ({ on }) => !gone && setSwimming(on),
+      (error: unknown) =>
+        addLog(`[Lifting] Could not read the swim settings: ${String(error)}`, "ERROR"),
+    );
     return () => {
       gone = true;
     };
-  }, [history, reminders]);
+  }, [history, reminders, swims]);
   useFocusEffect(load);
   // A workout can be deleted or changed in Workouts, so it is read again
   const openPart = (next: (typeof PARTS)[number]) => {
@@ -79,6 +86,9 @@ export function Progress() {
         addLog(`[Lifting] Could not save the goal: ${String(error)}`, "ERROR"),
       );
   };
+  const names = PARTS.filter((name) => name !== "Swim" || swimming);
+  // Swimming can be switched off while its part is open
+  const shown = names.includes(part) ? part : "Muscles";
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.inside}>
@@ -92,15 +102,17 @@ export function Progress() {
         <ToBody />
         {week && !week.first && (
           <View style={styles.tabs}>
-            <Tabs names={PARTS} open={part} onOpen={openPart} />
+            {/* Drawn anew when a tab comes or goes, so that the light part is at its place */}
+            <Tabs key={names.length} names={names} open={shown} onOpen={openPart} />
           </View>
         )}
         {week?.first && <Nothing />}
-        {week && !week.first && part === "Muscles" && goal !== null && (
+        {week && !week.first && shown === "Muscles" && goal !== null && (
           <Muscles sets={week.sets} goal={goal} watched={watched} onGoal={change} />
         )}
-        {week && !week.first && part === "Strength" && <Strength />}
-        {week && !week.first && part === "Workouts" && <PastWorkouts />}
+        {week && !week.first && shown === "Strength" && <Strength />}
+        {week && !week.first && shown === "Swim" && <SwimProgress />}
+        {week && !week.first && shown === "Workouts" && <PastWorkouts />}
       </ScrollView>
     </Screen>
   );
