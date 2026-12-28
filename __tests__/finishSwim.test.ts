@@ -152,6 +152,20 @@ test("a full good swim makes the routine longer, and delete and Undo take that a
   expect((await stored()).parts).toEqual(grown);
 });
 
+test("an edit of the routine after the swim stays when the swim is deleted", async () => {
+  await swim(plain);
+  const { sessionId } = await app.swims.finish(OK, dayOf(0));
+  const edited = [part("easy", { repeats: 6, meters: 50 })];
+  await save({ ...(await stored()), parts: edited } as Routine);
+
+  const { undo } = await app.workout.remove(sessionId);
+  expect(await log()).toHaveLength(0);
+  expect((await stored()).parts).toEqual(edited);
+
+  await undo();
+  expect((await stored()).parts).toEqual(edited);
+});
+
 test("with pain the routine is saved shorter, with its own parts and not the substitutes", async () => {
   await app.body.mark(["front-delts"], "hurt", { day: dayOf(0), at: at(0).toISOString() });
   goTo(0, 1);
@@ -326,6 +340,24 @@ test("a swim is not sent to the server, and it makes no exercise there", async (
   await pushExercises(store, server, "ann");
   expect(await pushWorkouts(store, server, "ann")).toEqual({ sent: 0 });
   expect(created).not.toHaveBeenCalled();
+  expect(sent).not.toHaveBeenCalled();
+});
+
+test("a swim stays on the phone also when its parts have an exercise on the server", async () => {
+  await swim(plain);
+  await app.swims.finish(OK, dayOf(0));
+  const link = { state: "linked" as const, sentChange: 1, revision: null, original: null };
+  await store.write(
+    [],
+    ["pool:easy", "pool:steady", "pool:kick"].map((id, n) => ({
+      ...{ account: "ann", kind: "own-exercise" as const, id },
+      link: { ...link, serverId: `server-${n}` },
+    })),
+  );
+  const server = fakeServer();
+  const sent = jest.spyOn(server, "createWorkout");
+
+  expect(await pushWorkouts(store, server, "ann")).toEqual({ sent: 0 });
   expect(sent).not.toHaveBeenCalled();
 });
 

@@ -353,7 +353,7 @@ describe("remove", () => {
         value: {
           ...{ sessionId: "w1", finishedAt: moment(0, "11:00").at, holds: {} },
           ...{ marks: { opened: [], closed: [] }, choice: null },
-          parts: { routineId: "s1", parts: parts(4) },
+          parts: { routineId: "s1", parts: parts(4), left: parts(8) },
         },
       },
     ]);
