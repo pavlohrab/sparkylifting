@@ -148,16 +148,19 @@ async function send(
   };
   const isThere = link?.state === "linked";
   let answer;
+  /** An earlier try can have left something there, which may have to go. */
+  let isEarlier = link !== null;
   try {
     if (isThere) answer = await update(await server.getWorkout(e.uid));
     else {
       await save("sending", e.uid);
       answer = await server.createWorkout(body);
       // An earlier try can have left an older one there, also one whose link a copy took away
-      if (link || isStale(answer, e)) answer = await update(answer);
+      isEarlier ||= isStale(answer, e);
+      if (isEarlier) answer = await update(answer);
     }
     const feedback = feedbackOf(e);
-    if (isThere) {
+    if (isEarlier) {
       const pain = e.hurt ? { after: 0, bar: [] } : null;
       const phone = { exercises: [{ entryId: e.uid, pain }] } as unknown as WorkoutRecord;
       const there = await server.readFeedback(e.uid);

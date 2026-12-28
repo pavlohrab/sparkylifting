@@ -300,7 +300,9 @@ export async function replaceAll(db: Db, backup: Backup): Promise<void> {
             await remove("kind = 'setting' AND id = ?", [id]);
           }
         }
-        await tx.run("DELETE FROM store_links");
+        // With the links of the workouts that stay, or a delete of one would never be sent
+        const gone = hasCardio ? "" : " WHERE kind NOT IN ('cardio', 'cardio-you')";
+        await tx.run(`DELETE FROM store_links${gone}`);
         for (const { kind, id, text, shape, change } of textRows(backup)) {
           if (isOfPhone(kind, id, text ?? "") || isReadSoFar(kind, id)) continue;
           await tx.run(
@@ -323,7 +325,7 @@ export async function replaceAll(db: Db, backup: Backup): Promise<void> {
         }
         for (const one of textLinks(backup)) {
           await tx.run(
-            `INSERT INTO store_links
+            `INSERT OR IGNORE INTO store_links
                (account, kind, id, server_id, state, sent_change, revision, original)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
             [

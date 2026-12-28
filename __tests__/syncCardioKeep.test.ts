@@ -27,12 +27,12 @@ const cardioOf = (store: LocalStore) =>
     workout: liveWorkout(store, liveBody(store, mockExercises())),
   });
 
-async function walk(store: LocalStore): Promise<string> {
+async function walk(store: LocalStore, hurt: string | null = "shoulder-l"): Promise<string> {
   const cardio = cardioOf(store);
   await cardio.start({ id: "tread-walk-20m" }, day(5));
   jest.setSystemTime(Date.now() + 20 * 60_000);
   const { uid } = (await cardio.running())!.running;
-  await cardio.finish(uid, { feel: "hard", hurt: "shoulder-l" });
+  await cardio.finish(uid, { feel: "hard", hurt });
   return uid;
 }
 
@@ -83,4 +83,32 @@ test("an edit that wasn't sent still goes after a copy without cardio is brought
   expect(server.data.workouts).toHaveLength(1);
   expect(first(server).exercises[0]!.duration_minutes).toBe(10);
   db.close();
+});
+
+test("a delete after a copy without cardio still reaches the server", async () => {
+  const db = createRawTestDb();
+  const phone = await openStore(db);
+  const server = fakeServer();
+  const copy = readBackup(await writeBackup(phone, null));
+  if ("problem" in copy) throw new Error(copy.problem);
+  const uid = await walk(phone);
+  await sync(phone, server, 5);
+  await replaceAll(db, copy);
+  await cardioOf(phone).remove(uid);
+  await sync(phone, server, 5);
+
+  expect(server.data.workouts).toEqual([]);
+  db.close();
+});
+
+test("a feeling that was taken back after a lost answer leaves the server too", async () => {
+  const phone = await newPhone();
+  const server = fakeServer();
+  const uid = await walk(phone, null);
+  server.loseNext("feedback");
+  await expect(sync(phone, server, 5)).rejects.toThrow();
+  await cardioOf(phone).setFeel(uid, null);
+  await sync(phone, server, 5);
+
+  expect(server.data.feedback[uid]!.session).toBeNull();
 });
