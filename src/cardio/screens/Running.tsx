@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
 import { DiscardMenu } from "../../screens/DiscardMenu";
-import { PLACES } from "../../screens/places";
+import { WhereSheet } from "../../screens/WhereSheet";
+import { useServices } from "../../services/types";
 import { FONT, SIZE, useTheme } from "../../theme";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
@@ -15,7 +16,6 @@ import { Sheet } from "../../ui/Sheet";
 import { useToast } from "../../ui/Toast";
 import { adjust, little, stepValues } from "../core";
 import type { RunView } from "../services/types";
-import { useCardio } from "./context";
 import { Shape } from "./parts";
 import { clockText } from "./words";
 
@@ -29,7 +29,7 @@ const NUMBERS = {
 
 export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: () => void }) {
   useKeepAwake();
-  const cardio = useCardio();
+  const { cardio } = useServices();
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
@@ -231,59 +231,58 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
           />
         )}
       </View>
-      <Sheet title="Where?" open={sheet === "where"} onClose={closeSheet}>
-        <View style={styles.sheet}>
-          <View style={styles.chips}>
-            {[...PLACES, ["Head", "head"], ["Something else", "other"]].map(([label, area]) => (
-              <Chip
-                key={area}
-                label={label!}
-                on={place === area}
-                onPress={() => {
-                  if (isTooSoon()) return;
-                  wait();
-                  setPlace(area!);
-                }}
-              />
-            ))}
-            <Chip
-              label="Chest pain or pressure"
-              onPress={() => {
-                if (isTooSoon()) return;
-                wait();
-                setSheet("chest");
-                void tapChest();
-              }}
-            />
-          </View>
-          {easier && (
-            <Button
-              kind="soft"
-              label="Go on easier"
-              onPress={() =>
-                void tap(async () => {
-                  await cardio.hurt(place!, "little");
-                  await cardio.goOn();
-                  closeSheet();
-                })
-              }
-            />
-          )}
-          {place && (
-            <Button
-              kind="soft"
-              label="Finish"
-              onPress={() =>
-                void tap(async () => {
-                  await cardio.hurt(place, "worse");
-                  // The clock is over now, so Finish opens with the next tick
-                  closeSheet();
-                })
-              }
-            />
-          )}
-        </View>
-      </Sheet>
+      <WhereSheet
+        open={sheet === "where"}
+        onClose={closeSheet}
+        more={[
+          ["Head", "head"],
+          ["Something else", "other"],
+        ]}
+        chosen={place}
+        onPlace={(area) => {
+          if (isTooSoon()) return;
+          wait();
+          setPlace(area);
+        }}
+        chips={
+          <Chip
+            label="Chest pain or pressure"
+            onPress={() => {
+              if (isTooSoon()) return;
+              wait();
+              setSheet("chest");
+              void tapChest();
+            }}
+          />
+        }
+      >
+        {easier && (
+          <Button
+            kind="soft"
+            label="Go on easier"
+            onPress={() =>
+              void tap(async () => {
+                await cardio.hurt(place!, "little");
+                await cardio.goOn();
+                closeSheet();
+              })
+            }
+          />
+        )}
+        {place && (
+          <Button
+            kind="soft"
+            label="Finish"
+            onPress={() =>
+              void tap(async () => {
+                await cardio.hurt(place, "worse");
+                // The clock is over now, so Finish opens with the next tick
+                closeSheet();
+              })
+            }
+          />
+        )}
+      </WhereSheet>
       <Sheet title="Stop" open={sheet === "chest"} onClose={closeSheet}>
         <View style={styles.sheet}>
           <Text style={[styles.stop, ink]}>Stop. Call emergency services now.</Text>
@@ -318,6 +317,5 @@ const styles = StyleSheet.create({
   duo: { flexDirection: "row", gap: 10 },
   half: { flex: 1 },
   sheet: { gap: 10 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   stop: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
 });

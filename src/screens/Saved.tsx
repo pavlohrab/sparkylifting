@@ -6,6 +6,7 @@ import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Svg } from "react-native-svg";
 import { momentOf } from "../core/body";
+import { sessionById } from "../cardio/core";
 import { type SavedSummary, summaryOf, workedIn, type Worked } from "../core/saved";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -38,6 +39,7 @@ export function Saved({
   const { show } = useToast();
   // Cardio hands over its own summary
   const given = route.params?.summary;
+  const isCardio = given?.sport === "cardio";
   const [sessionId] = useState(() => given?.sessionId ?? workout.saved()?.sessionId);
   const [summary, setSummary] = useState<SavedSummary | "failed" | null>(given ?? null);
   const [next, setNext] = useState("");
@@ -83,11 +85,16 @@ export function Saved({
 
   // On its own, so that the plan can't hold back the workout
   useEffect(() => {
-    upNext(services, momentOf(new Date()).day).then(
-      (found) => setNext(found?.next?.title ?? ""),
-      (error: unknown) => failed("read what comes next", error),
-    );
-  }, [services]);
+    // After cardio it is the next workout of its plan, or nothing
+    const found = isCardio
+      ? services.cardio
+          .plan(momentOf(new Date()).day)
+          .then((plan) =>
+            plan?.next && !plan.over ? `${sessionById(plan.next).name} is next` : "",
+          )
+      : upNext(services, momentOf(new Date()).day).then((up) => up?.next?.title ?? "");
+    found.then(setNext, (error: unknown) => failed("read what comes next", error));
+  }, [services, isCardio]);
 
   const share = async () => {
     if (isSharing.current || !picture.current) return;

@@ -2,7 +2,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import type { RunView, StartWhat } from "../cardio/services/types";
+import type { StartWhat } from "../cardio/services/types";
 import { momentOf } from "../core/body";
 import { keyOf, notToday } from "../core/dayPlan";
 import { waitText } from "../core/poolReady";
@@ -103,26 +103,29 @@ export function useStart() {
   /** Ends whatever goes on, without saving it. */
   const discardRunning = async () =>
     (await cardio.running()) ? cardio.discard() : workout.discard();
-  /** `name` is what the sheet calls it. */
-  const startCardio = async (what: StartWhat, name: string) => {
+  /** `name` is what the sheet calls it. `replace`: Back doesn't return to the screen of Start. */
+  const startCardio = async (what: StartWhat, name: string, replace = false) => {
     if (starting.current) return;
     starting.current = true;
     try {
       const result = await cardio.start(what, momentOf(new Date()).day);
-      if (result.state === "started") navigation.navigate("CardioRun");
+      if (result.state === "started") {
+        if (replace) navigation.replace("CardioRun");
+        else navigation.navigate("CardioRun");
+      } else if (result.state === "locked") show("Not open yet");
       else if (result.state === "closed") show(result.line);
       else if (result.state === "running") {
-        const replace = () => {
+        const inItsPlace = () => {
           setBusy(null);
           discardRunning().then(
-            () => startCardio(what, name),
+            () => startCardio(what, name, replace),
             (error: unknown) => {
               addLog(`[Lifting] Could not replace the workout: ${error}`, "ERROR");
               show("The workout couldn’t be discarded. Try again.");
             },
           );
         };
-        setBusy({ running: result.name, next: name, replace });
+        setBusy({ running: result.name, next: name, replace: inItsPlace });
       }
     } catch (error) {
       addLog(`[Lifting] Could not start the cardio: ${error}`, "ERROR");
@@ -304,17 +307,9 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
 /** The workout or the swim that is going on, and the way back to it. */
 export function RunningCard() {
   const running = useRunning();
-  const cardio = useCardioRun();
-  if (cardio) return <CardioRunning view={cardio} />;
   if (!running) return null;
   const Shown = running.pool ? SwimRunning : LiftRunning;
   return <Shown session={running.session} />;
-}
-
-function CardioRunning({ view }: { view: RunView }) {
-  const { startedAt, session } = view.running;
-  const text = `part ${view.part} of ${view.parts}`;
-  return <Card session={{ startedAt, name: session.name }} screen="CardioRun" text={text} />;
 }
 
 function LiftRunning({ session }: { session: LiveSession }) {
@@ -330,7 +325,7 @@ function SwimRunning({ session }: { session: LiveSession }) {
 
 function Card(p: {
   session: Pick<LiveSession, "name" | "startedAt">;
-  screen: "Workout" | "Swim" | "CardioRun";
+  screen: "Workout" | "Swim";
   text: string;
 }) {
   const { colors } = useTheme();

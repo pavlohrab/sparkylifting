@@ -13,11 +13,10 @@ import { type LiftingServices, useServices } from "../services/types";
 import type { AddResult, Running, WorkoutServices } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { Chip } from "../ui/Chip";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
-import { PLACES } from "./places";
 import { SwapSheet } from "./SwapSheet";
+import { WhereSheet } from "./WhereSheet";
 import { useBody } from "./useBody";
 
 type Show = ReturnType<typeof useToast>["show"];
@@ -230,13 +229,11 @@ export function ChangeSheets(p: Props) {
           </View>
         }
       />
-      <Sheet title="Where?" open={where !== null} onClose={() => setWhere(null)}>
-        <View style={styles.places}>
-          {PLACES.map(([name, place]) => (
-            <Chip key={place} label={name} onPress={() => void hurts(place)} />
-          ))}
-        </View>
-      </Sheet>
+      <WhereSheet
+        open={where !== null}
+        onClose={() => setWhere(null)}
+        onPlace={(place) => void hurts(place)}
+      />
       <Sheet title={current?.exercise.name ?? ""} open={current !== undefined} onClose={next}>
         {current && (
           <View style={styles.ask}>
@@ -258,7 +255,6 @@ export function ChangeSheets(p: Props) {
 }
 
 const styles = StyleSheet.create({
-  places: { flexDirection: "row", flexWrap: "wrap", gap: 10, paddingVertical: 4 },
   ask: { gap: 10 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
 });

@@ -7,13 +7,13 @@ import { DiscardMenu } from "../../screens/DiscardMenu";
 import type { Answer } from "../../screens/finishHurt";
 import { FinishQuestions } from "../../screens/FinishQuestions";
 import { PLACES } from "../../screens/places";
+import { useServices } from "../../services/types";
 import { FONT, SIZE, useTheme } from "../../theme";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import type { Feel } from "../core";
 import type { Record_, RunView } from "../services/types";
-import { useCardio } from "./context";
 import { Note, Page, Shape } from "./parts";
 
 export function FinishCardio(p: {
@@ -21,7 +21,7 @@ export function FinishCardio(p: {
   onGone: () => void;
   onSaved: (entry: Record_) => void;
 }) {
-  const cardio = useCardio();
+  const { cardio } = useServices();
   const { colors } = useTheme();
   const { show } = useToast();
   const { isTooSoon, wait } = useTaps();

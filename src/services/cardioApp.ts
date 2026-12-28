@@ -8,11 +8,16 @@ import { stateOf } from "../core/bodyState";
 import type { BodyServices } from "./bodyTypes";
 import { cardioMuscles } from "./cardioTired";
 import type { LocalStore } from "./store/storeTypes";
+import { partSignal } from "./restAlarm";
 import { marksBack } from "./takeBack";
 import type { WorkoutServices } from "./workoutTypes";
 
 /** `onChange` tells of every write of cardio. The answer stops it. */
-export type AppCardio = CardioServices & { onChange(f: () => void): () => void };
+export type AppCardio = CardioServices & {
+  onChange(f: () => void): () => void;
+  /** Vibrates for a new part of the running workout. */
+  newPart(name: string): void;
+};
 
 const LEGS: Muscle[] = ["quads", "hamstrings", "glutes", "calves", "adductors"];
 /** An exercise with one of these first is a leg day. */
@@ -72,6 +77,7 @@ export function liveAppCardio(
   );
   return {
     ...cardio,
+    newPart: (name) => void partSignal(name),
     onChange: (f) => {
       listeners.add(f);
       return () => void listeners.delete(f);

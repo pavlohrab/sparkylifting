@@ -1,11 +1,13 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { BackHandler, Linking } from "react-native";
 import { Cardio } from "../../src/cardio/screens/Cardio";
-import { CardioContext } from "../../src/cardio/screens/context";
+import { CardioRun } from "../../src/cardio/screens/CardioRun";
 import { mockCardio } from "../../src/cardio/services/mock";
-import type { CardioServices } from "../../src/cardio/services/types";
+import type { AppCardio } from "../../src/services/cardioApp";
 import { planOpen, PROGRAMS, SESSIONS, sessionById } from "../../src/cardio/core";
 import { useKeepAwake } from "expo-keep-awake";
+import { useNavigation } from "@react-navigation/native";
+import { useEffect } from "react";
 import { Saved } from "../../src/screens/Saved";
 import { drawScreen } from "../helpers/drawScreen";
 
@@ -13,17 +15,25 @@ jest.mock("../../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: jest.fn() }));
 
-let cardio: CardioServices;
-const Flow = () => (
-  <CardioContext.Provider value={cardio}>
-    <Cardio />
-  </CardioContext.Provider>
-);
+let cardio: AppCardio;
+const appCardio = (): AppCardio => ({
+  ...mockCardio(),
+  onChange: () => () => {},
+  newPart: jest.fn(),
+});
+let first: "Cardio" | "CardioRun";
+/** As Train: the screen of cardio is opened over it. */
+function Home() {
+  const navigation = useNavigation<any>();
+  useEffect(() => navigation.navigate(first), [navigation]);
+  return null;
+}
 const Done = () => null;
 
 beforeEach(() => {
   jest.useFakeTimers({ now: new Date("2026-12-28T10:00:00") });
-  cardio = mockCardio();
+  cardio = appCardio();
+  first = "Cardio";
 });
 afterEach(() => jest.useRealTimers());
 
@@ -36,7 +46,7 @@ const press = async (name: string) => {
   await wait();
 };
 const draw = async () => {
-  drawScreen(Flow, { Saved: Done }, {});
+  drawScreen(Home, { Cardio, CardioRun, Saved: Done }, { cardio });
   await wait();
 };
 const toRunning = async () => {
@@ -61,13 +71,14 @@ test("the length is a choice that is kept", async () => {
   await draw();
   await press("Treadmill");
   await press("20 min");
-  expect((await cardio.you()).len.tread).toBe(20);
+  expect((await cardio.you()).len.tread).toMatchObject({ len: 20 });
 });
 
 test("the clock is right after time away and the screen opens on the running workout", async () => {
   await toRunning();
   screen.unmount();
   jest.setSystemTime(Date.now() + 120_000);
+  first = "CardioRun";
   await draw();
   const view = (await cardio.running())!;
   expect(view.done).toBeGreaterThanOrEqual(120);
@@ -214,7 +225,7 @@ test("a program is followed with one tap and can be stopped", async () => {
 });
 
 test("Saved shows the minutes of the cardio workout", async () => {
-  drawScreen(Flow, { Saved }, {});
+  drawScreen(Home, { Cardio, CardioRun, Saved }, { cardio });
   await wait();
   await press("Treadmill");
   await press("Start");
@@ -348,8 +359,8 @@ test("a finished program offers the next one and takes it only on the tap", asyn
     week: first.weeks.length,
     weeks: first.weeks.length,
     workouts: [],
-    over: false,
-    then: null,
+    over: true,
+    then: after.id,
     next,
   });
   await draw();
@@ -505,6 +516,7 @@ test("a running workout that can't be read still has a way back", async () => {
     .spyOn(cardio, "running")
     .mockResolvedValueOnce(run)
     .mockReturnValue(new Promise(() => {}));
+  first = "CardioRun";
   await draw();
   expect(isThere("Back")).toBe(true);
 });
