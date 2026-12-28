@@ -53,6 +53,8 @@ type SheetProps = {
   onBack?: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** As high as a sheet gets, so that it keeps its height when its content changes. */
+  tall?: boolean;
 };
 /** One opening of a sheet, until it has slid out. `here` is false behind another screen. */
 type Opening = { id: number; open: boolean; here: boolean; sheet: SheetProps };
@@ -309,7 +311,7 @@ function Layer({
         testID="sheet"
         pointerEvents={live ? "auto" : "none"}
         onLayout={onLayout}
-        style={[styles.sheet, { maxHeight }, moving]}
+        style={[styles.sheet, { maxHeight }, sheet.tall && { height: maxHeight }, moving]}
       >
         <View style={[styles.background, { backgroundColor: colors.bg }]} />
         <GestureDetector gesture={swipe}>
@@ -344,7 +346,7 @@ function Layer({
         </GestureDetector>
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          style={[styles.scroll, { marginBottom: gap }]}
+          style={[styles.scroll, sheet.tall && styles.grow, { marginBottom: gap }]}
         >
           <View style={[styles.content, { paddingBottom: 16 + (footer ? 0 : bottom) }]}>
             {children}
@@ -391,6 +393,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   scroll: { flexGrow: 0, flexShrink: 1 },
+  grow: { flexGrow: 1 },
   content: { paddingHorizontal: SIZE.gutter },
   foot: { gap: 10, paddingTop: 12, paddingHorizontal: SIZE.gutter, borderTopWidth: 1 },
 });

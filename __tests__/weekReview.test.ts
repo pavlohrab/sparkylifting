@@ -917,3 +917,23 @@ describe("the routines from the next one on", () => {
     expect(fromNext(fixed, "c")).toEqual(["c", "a", "b"]);
   });
 });
+
+describe("after an import from Hevy", () => {
+  const hevy = still([ROW]).map((w): WorkoutRecord => ({ ...w, from: "hevy" }));
+  const here = (date: string) => workout("other", date, { [CURL]: [10, 10, 10, 10] });
+
+  it("waits for a lift that is logged in the app", async () => {
+    await save([pull], hevy);
+    expect(await read()).toBeNull();
+  });
+
+  it("comes with one lift of the last 14 days", async () => {
+    await save([pull], [...hevy, here("2026-12-09")]);
+    expect(keys(await read())).toEqual([ROW]);
+  });
+
+  it("doesn't count an older one", async () => {
+    await save([pull], [...hevy, here("2026-12-08")]);
+    expect(await read()).toBeNull();
+  });
+});

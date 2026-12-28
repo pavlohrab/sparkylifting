@@ -172,10 +172,12 @@ export type Offer =
       injury: boolean;
     };
 
-export type StartWhat =
+/** `name`: of the routine that is started, in place of the name of the session. */
+export type StartWhat = { name?: string } & (
   | { machine: Machine }
   | { id: string }
-  | { timer: { pattern: TimerPattern; options?: TimerOptions } };
+  | { timer: { pattern: TimerPattern; options?: TimerOptions } }
+);
 
 export type Started =
   | { state: "started"; uid: string }

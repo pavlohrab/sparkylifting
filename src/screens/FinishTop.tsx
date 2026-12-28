@@ -6,7 +6,7 @@ import type { Running } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { doneSets } from "./FinishNext";
 import { useSecondsSince } from "./useRunning";
-import { clock, counted } from "./words";
+import { clock, counted, notTicked } from "./words";
 
 export function FinishTop({ running }: { running: Running }) {
   const { colors } = useTheme();
@@ -30,11 +30,7 @@ export function FinishTop({ running }: { running: Running }) {
         <Text style={soft}>{unit}</Text>
       </View>
       <Text style={soft}>{counts.join(", ")}</Text>
-      {open > 0 && (
-        <Text style={soft}>
-          {`${counted(open, "set")} ${open === 1 ? "isn’t" : "aren’t"} ticked and won’t be saved.`}
-        </Text>
-      )}
+      {open > 0 && <Text style={soft}>{notTicked(open, "set")}</Text>}
     </>
   );
 }

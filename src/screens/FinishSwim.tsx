@@ -21,7 +21,7 @@ import { PLACES } from "./places";
 import { useFinish } from "./useFinish";
 import { useSecondsSince } from "./useRunning";
 import { useSwim } from "./useSwim";
-import { clock, counted } from "./words";
+import { clock, counted, notTicked } from "./words";
 
 /** The places that the prototype has as chips. The others are behind "Something else". */
 const USUAL: InjuryArea[] = ["shoulder", "knee", "back"];
@@ -101,6 +101,7 @@ export function FinishSwim({ running }: { running: Running }) {
   }
 
   const meters = ticked.reduce((sum, card) => sum + card.ticked * (card.now?.meters ?? 0), 0);
+  const open = cards.filter((card) => card.of > 0 && card.ticked === 0).length;
   const unit = meters ? "m swum" : ticked.length === 1 ? "part done" : "parts done";
   const places = [...new Set([...USUAL, ...water])];
   const names = places.map((area) => ({
@@ -121,6 +122,9 @@ export function FinishSwim({ running }: { running: Running }) {
           <Text style={[styles.centered, { color: colors.ink2 }]}>
             {`Time ${clock(seconds)}, ${counted(ticked.length, "part")}`}
           </Text>
+          {open > 0 && (
+            <Text style={[styles.centered, { color: colors.ink2 }]}>{notTicked(open, "part")}</Text>
+          )}
           <FinishQuestions
             water
             feel={feel}

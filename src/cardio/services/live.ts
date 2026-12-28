@@ -480,7 +480,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           uid,
           asked: c.id,
           startedAt: new Date(now()).toISOString(),
-          session: c.ses,
+          session: what.name ? { ...c.ses, name: what.name } : c.ses,
           steps: c.ses.steps,
           me: a.you.me,
           at: 0,

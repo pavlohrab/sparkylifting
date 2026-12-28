@@ -32,3 +32,7 @@ const AREA_NAME: Record<InjuryArea, string> = {
 /** Such as "left shoulder". The side is the person's own. */
 export const injuryName = ({ area, side }: { area: InjuryArea; side: Side | null }) =>
   side ? `${side} ${AREA_NAME[area]}` : AREA_NAME[area];
+
+/** On Finish, of what has no tick. */
+export const notTicked = (count: number, noun: string) =>
+  `${counted(count, noun)} ${count === 1 ? "isn’t" : "aren’t"} ticked and won’t be saved.`;

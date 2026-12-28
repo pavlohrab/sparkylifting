@@ -1,6 +1,6 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { byId } from "../src/catalog/types";
 import { type Injury, type Mark, momentOf } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
@@ -110,6 +110,19 @@ test("Something else today starts the chosen workout, and the routine stays", as
   expect(keys()!.length).toBeGreaterThan(0);
   expect(keys()).not.toContain(BENCH);
   expect(await saved()).toEqual(routineOf(BENCH));
+});
+
+test("the sheet of Something else today keeps one height for every sport", async () => {
+  await draw();
+  await press("Something else today");
+  const height = () => StyleSheet.flatten(screen.getByTestId("sheet").props.style).height;
+  const before = height();
+  expect(before).toBeGreaterThan(0);
+  // In large text the sports are chips
+  fireEvent.press(
+    screen.queryByRole("tab", { name: "Cardio" }) ?? screen.getByRole("button", { name: "Cardio" }),
+  );
+  expect(height()).toBe(before);
 });
 
 test("Something else today can be saved as a routine", async () => {

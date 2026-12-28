@@ -90,6 +90,14 @@ test("one of the workouts can be chosen, and Start on the row starts it", async 
   expect(await screen.findByText("the clock")).toBeTruthy();
 });
 
+test("the workout of a routine has the name of the routine", async () => {
+  const t = make();
+  await t.services.cardioRoutines.save(routine());
+  await draw(t);
+  await press("Start Treadmill");
+  expect((await t.services.cardio.running())!.running.session.name).toBe("Treadmill");
+});
+
 test("its menu has Edit and Delete, and Delete can be taken back", async () => {
   const t = make();
   await t.services.cardioRoutines.save(routine());

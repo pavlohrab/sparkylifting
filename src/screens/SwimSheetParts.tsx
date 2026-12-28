@@ -14,7 +14,7 @@ import { setText } from "./pastWords";
 function levelsOf(parts: DonePart[]): BodyLevels {
   const levels: BodyLevels = {};
   for (const { part } of parts) {
-    for (const muscle of PARTS[part].helping) levels[muscle] ??= "low";
+    for (const muscle of PARTS[part].helping) levels[muscle] ??= "helping";
     for (const muscle of PARTS[part].main) levels[muscle] = "main";
   }
   return levels;

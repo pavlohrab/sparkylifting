@@ -6,7 +6,7 @@ import { byId } from "../catalog/types";
 import { dayBefore } from "../core/body";
 import type { Body } from "../core/body";
 import { keyOf, leftOut } from "../core/dayPlan";
-import { findOne, wentDown } from "../core/review";
+import { findOne, isRecent, wentDown } from "../core/review";
 import type { Down, Found, Said } from "../core/review";
 import { offerFor } from "../core/reviewOffer";
 import type { Offer } from "../core/reviewOffer";
@@ -244,6 +244,9 @@ export async function reviewOf(
     routines.list(),
     plan.read(),
   ]);
+  // A file from Hevy alone says too little to bring the row on Train
+  const isLoggedHere = all.some((w) => w.sport === "lift" && !w.from && isRecent(w, day));
+  if (!isLoggedHere) return null;
   const ordered = planFirst(list, thePlan);
   const less = thePlan && (await lighterFor(from, all, ordered, thePlan, state, day));
   if (less) return { kind: "lighter", down: less.down, ...less.lighter };

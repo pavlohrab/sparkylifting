@@ -350,3 +350,21 @@ test("a workout whose text can't be read counts as lost", async () => {
   const broken = { ...mockStore(), unreadable: async () => [row] };
   expect(await liveBody(broken, mockExercises()).lostWorkouts(TODAY)).toBe(true);
 });
+
+test("weights that only stay the same give no Lighter today", async () => {
+  await draw({ workouts: chestTired });
+  expect(screen.getByRole("header", { name: "Push is next" })).toBeTruthy();
+  expect(button("Lighter today")).toBe(false);
+  expect(button("As planned today")).toBe(false);
+});
+
+test("with all done as planned, the button says so", async () => {
+  await draw({ routines: [PRESSES], marks: [injured] });
+  await press("Lighter today");
+  for (let i = 0; i < 2; i++) {
+    await press("Do as planned");
+    await press("Do it anyway");
+  }
+  await press("Close");
+  expect(button("As planned today")).toBe(true);
+});
