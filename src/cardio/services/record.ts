@@ -1,0 +1,84 @@
+/** Days, records of an older version, and the numbers that are worked out from a record. */
+import { calories, type CardioEntry } from "../core";
+import type { Record_, SavedCardio, You } from "./types";
+
+export const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
+
+export const NOBODY: You = {
+  settings: { coach: "min", pausePodcast: false },
+  health: null,
+  me: {},
+  answers: {},
+  plan: null,
+  warning: null,
+  doctor: null,
+  lost: [],
+  gone: {},
+};
+export const youOf = (stored: Partial<You> | null): You => ({
+  ...NOBODY,
+  ...stored,
+  settings: { ...NOBODY.settings, ...stored?.settings },
+});
+
+/** A record that lacks a field of a newer version gets what it means to lack it. */
+export function entryOf(stored: Record_): Record_ {
+  const date = stored.date ?? new Date((stored.day ?? 0) * 86_400_000).toISOString().slice(0, 10);
+  const base = { date, startedAt: `${date}T12:00:00.000Z`, name: "Cardio" };
+  if (stored.kind === "timer") return { ...base, ...stored, day: stored.day ?? dayNumber(date) };
+  const steps = stored.steps ?? [];
+  const done = stored.done ?? steps.reduce((a, s) => a + s.sec, 0);
+  return {
+    ...base,
+    ...stored,
+    hill: stored.hill ?? false,
+    day: stored.day ?? dayNumber(date),
+    steps,
+    done,
+    planned: stored.planned ?? done,
+    all: stored.all ?? steps,
+  };
+}
+
+/** The steps up to `sec` seconds. Longer than planned lengthens the last one. */
+export function stepsUpTo(all: CardioEntry["steps"], sec: number): CardioEntry["steps"] {
+  const out: CardioEntry["steps"] = [];
+  let left = Math.round(sec);
+  for (const s of all) {
+    const n = Math.min(s.sec, left);
+    if (n <= 0) break;
+    left -= n;
+    out.push({ ...s, sec: n });
+  }
+  const last = out.at(-1);
+  if (left > 0 && last) last.sec += left;
+  return out;
+}
+
+/** With a real distance every speed or split is scaled to it. */
+export function scaled(e: SavedCardio): SavedCardio {
+  if (!e.km) return e;
+  const planned = e.steps.reduce(
+    (a, s) =>
+      a +
+      (e.machine === "row"
+        ? s.split
+          ? (s.sec / s.split) * 0.5
+          : 0
+        : ((s.speed ?? 0) * s.sec) / 3600),
+    0,
+  );
+  if (!planned) return e;
+  const f = e.km / planned;
+  return {
+    ...e,
+    steps: e.steps.map((s) => ({
+      ...s,
+      ...(s.speed !== undefined ? { speed: s.speed * f } : {}),
+      ...(s.split !== undefined ? { split: s.split / f } : {}),
+    })),
+  };
+}
+
+export const kcal = (e: Record_, kg?: number): number =>
+  calories.cardio(e.kind === "timer" ? e : scaled(e), kg);
