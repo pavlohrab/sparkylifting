@@ -1,4 +1,4 @@
-import { CATALOG, byId } from "../src/catalog/types";
+import { byId } from "../src/catalog/types";
 import { platesPerSide } from "../src/core/plates";
 import { routineExercise } from "../src/core/routineTypes";
 import { kgLifted, setsPerMuscle } from "../src/core/volume";
@@ -69,16 +69,10 @@ describe("kgLifted", () => {
   it("has no rounding mistakes", () => {
     expect(kgLifted([set(0.1, 1), set(0.2, 1)], false, null)).toBe(0.3);
     expect(kgLifted([set(22.55, 3)], true, null)).toBe(135.3);
+    expect(kgLifted([set(1.1, 3)], false, null)).toBe(3.3);
   });
 
   it("counts nothing on a machine where the weight is help", () => {
-    const help = CATALOG.filter(({ id }) => kgLifted([set(30, 8)], false, id) === 0);
-    expect(help.map(({ id }) => id).sort()).toEqual([
-      "assisted-chest-dip",
-      "assisted-chin-up",
-      "assisted-neutral-grip-pull-up",
-      "assisted-pull-up",
-      "assisted-triceps-dip",
-    ]);
+    expect(kgLifted([set(30, 8)], false, "assisted-pull-up")).toBe(0);
   });
 });

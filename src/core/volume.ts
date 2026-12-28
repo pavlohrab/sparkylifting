@@ -2,6 +2,7 @@
  * How much was trained: the sets for each muscle and the weight lifted.
  */
 import type { Muscle } from "../catalog/types";
+import { isHelp } from "./assisted";
 import type { ExerciseMuscles } from "./routineTypes";
 
 /** A set counts in full for a main muscle and in part for a helping one, as in SparkyFitness. */
@@ -22,12 +23,6 @@ export function setsPerMuscle(
   }
   return total;
 }
-
-/**
- * On an assisted pull-up or dip machine the weight is help, so nobody lifts it. The ids of
- * these machines are the only ones in the catalog that start like this.
- */
-const isHelp = (catalogId: string | null): boolean => !!catalogId?.startsWith("assisted-");
 
 /**
  * The weight of the finished sets of one exercise, without warm-ups. `perHand` says that
