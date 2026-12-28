@@ -181,6 +181,41 @@ test("a pain elsewhere never brings the heavier weight of another routine", asyn
   expect(kg).toEqual([40, 40, 40]);
 });
 
+describe("an exercise that was not yet done on the new phone", () => {
+  const heavy = async (store: LocalStore) => {
+    await train(store, 2, UPPER, { repeat: [BENCH] }, () => ({ kg: 40, reps: 12 }));
+  };
+  const bench = async (store: LocalStore, n: number) =>
+    numbers(await targetsOn(store, n, UPPER), BENCH).map(({ kg }) => kg);
+  const mine = async (phone: LocalStore) =>
+    (await phone.list<typeof UPPER>("routine")).find((r) => r.id === UPPER.id)!;
+
+  test("asks no more than was last done, also when the old phone held it back", async () => {
+    const { old, phone } = await twoPhones(heavy);
+    expect(await bench(old, 9)).toEqual([40, 40, 40]);
+    expect(await bench(phone, 9)).toEqual([40, 40, 40]);
+    expect((await targetsOn(phone, 9, UPPER))[BENCH]!.why).toBe(
+      "Same weight as last time, until you have done it once on this phone.",
+    );
+  });
+
+  test("goes up as usual after it was done once there", async () => {
+    const { phone } = await twoPhones(heavy);
+    await train(phone, 9, await mine(phone), {}, () => ({ reps: 12 }));
+    expect(await bench(phone, 12)).toEqual([42.5, 42.5, 42.5]);
+  });
+
+  test("a lighter day there does not end it, and lowers nothing after it", async () => {
+    const { phone } = await twoPhones(heavy);
+    const body = liveBody(phone, mockExercises());
+    await body.mark(musclesOf("shoulder"), "hurt", at(9));
+    await train(phone, 9, await mine(phone), {}, () => ({ reps: 12 }));
+    await body.unmark(musclesOf("shoulder"), at(12));
+    const after = (await targetsOn(phone, 20, UPPER))[BENCH]!.full.map(({ kg }) => kg);
+    expect(after).toEqual([40, 40, 40]);
+  });
+});
+
 test("sends a pain that came before the first set of its exercise", () => {
   const pain = { after: 0, bar: [] };
   const record = { feel: null, pain: false, exercises: [{ pain, sets: [] }] };

@@ -504,6 +504,69 @@ describe("a first pull that is cut off", () => {
   });
 });
 
+describe("a workout without sets", () => {
+  const empty = (part: object = {}) =>
+    preset("empty", 40, bench, { exercises: [entry("e", bench, [])], ...part });
+  let asked = 0;
+  const counted = (server: Fake): Fake => ({
+    ...server,
+    readFeedback: (id) => ((asked += 1), server.readFeedback(id)),
+  });
+  beforeEach(() => (asked = 0));
+
+  test("is asked for its pain once, and again after a week", async () => {
+    const server = counted(fakeServer({ exercises: [bench], workouts: [empty()] }));
+    await pullAll(server);
+    await pull(server);
+    expect(asked).toBe(1);
+    await pull(server, daysAgo(-7));
+    expect(asked).toBe(2);
+  });
+
+  test("is asked again at once when the server shows that it changed", async () => {
+    const server = counted(fakeServer({ exercises: [bench], workouts: [empty()] }));
+    await pullAll(server);
+    server.data.workouts[0] = empty({ revision: 4 });
+    server.data.feedback["empty"] = { session: { difficulty: null, pain: true } };
+    await pull(server);
+    expect(asked).toBe(2);
+    expect(await ids()).toEqual(["empty"]);
+  });
+
+  test("with a pain comes in", async () => {
+    const server = fakeServer({ exercises: [bench], workouts: [empty()] });
+    server.data.feedback["empty"] = { session: { difficulty: null, pain: true } };
+    await pullAll(server);
+    expect(await workouts()).toMatchObject([{ id: "empty", pain: true }]);
+  });
+
+  test("whose answers could not be read is not remembered", async () => {
+    const server = counted(fakeServer({ exercises: [bench], workouts: [empty()] }));
+    server.failNext("readFeedback", 500);
+    await pull(server);
+    await pull(server);
+    expect(asked).toBe(2);
+  });
+
+  test("is asked once also when the first pull is cut off after it", async () => {
+    const server = fakeServer({ exercises: [bench], workouts: [empty(), ...many(3, 50)] });
+    const answered: string[] = [];
+    let isCut = true;
+    const cut: Fake = {
+      ...server,
+      readFeedback: async (id) => {
+        if (isCut && answered.length === 2) throw new ApiError(429, "");
+        answered.push(id);
+        return server.readFeedback(id);
+      },
+    };
+    await expect(pull(cut)).rejects.toThrow(ApiError);
+    isCut = false;
+    await pullAll(cut);
+    expect(answered.filter((id) => id === "empty")).toHaveLength(1);
+  });
+});
+
 describe("cardio stays out", () => {
   test("a walk with a distance stays out, a single bench press comes in", async () => {
     const server = fakeServer({

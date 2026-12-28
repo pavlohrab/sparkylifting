@@ -15,6 +15,7 @@ import {
   wasTooHard,
 } from "../core/history";
 import { easier } from "../core/loads";
+import { newHere } from "../core/newHere";
 import { isEasierAfter, liftDays, painsInRow } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
@@ -1085,7 +1086,8 @@ export function targetOf(
   const target = nextTarget(base, hold, isPlanned ? null : item);
   const hasWhy = target.from === "day" || target.from === "program";
   const why = hasWhy ? target.why : whyOf(e, target, from, history, today);
-  return capped({ ...target, why }, e, history, item, today, asPlanned);
+  const view = capped({ ...target, why }, e, history, item, today, asPlanned);
+  return newHere(view, item, e, history, today);
 }
 
 function whyOf(

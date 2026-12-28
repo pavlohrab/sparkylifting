@@ -8,6 +8,8 @@ import { matchServer } from "../core/match";
 import type { ServerExercise } from "../core/match";
 import { addLog } from "../log";
 import type { LocalStore } from "../services/store/storeTypes";
+import { emptyWorkout, isStillEmpty } from "./emptyWorkouts";
+import type { EmptyWorkouts } from "./emptyWorkouts";
 import { bringExercises, exerciseIds } from "./exercises";
 import { fromSession } from "./fromSession";
 import { ApiError } from "./http";
@@ -17,9 +19,15 @@ import type { SyncServer } from "./syncTypes";
 
 /**
  * `later`: ids of workouts that weren't finished or that the server refused to give. `day`: of the
- * last pass over all pages.
+ * last pass over all pages. `empty`: workouts without anything to show. It is one row for each
+ * account.
  */
-type PullState = { complete: boolean; later: string[]; day?: string | undefined };
+type PullState = {
+  complete: boolean;
+  later: string[];
+  day?: string | undefined;
+  empty?: EmptyWorkouts | undefined;
+};
 
 /** A pass over all pages is due after this many days. */
 const WHOLE_DAYS = 7;
@@ -95,7 +103,10 @@ export async function pullWorkouts(
     before.complete &&
     before.day !== undefined &&
     Math.abs(daysBetween(before.day, today)) < WHOLE_DAYS;
-  const saveState = (value: PullState) => store.write([{ kind: "setting", id: stateId, value }]);
+  const saveState = ({ empty, ...state }: PullState) => {
+    const value = { ...state, ...(empty && Object.keys(empty).length && { empty }) };
+    return store.write([{ kind: "setting", id: stateId, value }]);
+  };
 
   let read: Promise<Map<string, ServerExercise>> | null = null;
   /** The server's exercises, read at most once in a pass. */
@@ -103,6 +114,7 @@ export async function pullWorkouts(
     (read ??= server.exercises().then((all) => new Map(all.map((e) => [e.id, e]))));
 
   const later = new Set<string>();
+  const empty: EmptyWorkouts = { ...before.empty };
   let added = 0;
   let isMarked = false;
 
@@ -140,6 +152,7 @@ export async function pullWorkouts(
           // Not saved without its pain
           logRefusal(error, s.id);
           later.add(s.id);
+          delete empty[s.id];
           continue;
         }
       }
@@ -148,12 +161,18 @@ export async function pullWorkouts(
         presetId === null ? null : await store.findLink(account, "routine", String(presetId));
       const record = fromSession(s, feedback, keyOf, () => routine?.id ?? null);
       if (record === "later") later.add(s.id);
+      // Saved at once, so that a pass that is cut off doesn't ask again
+      if (record === null && feedback) {
+        empty[s.id] = emptyWorkout(s, today);
+        await saveState({ ...before, complete: before.complete && !isMarked, empty });
+      }
       if (record === "later" || record === null) continue;
+      delete empty[s.id];
 
       // A pass that stops after this would leave workouts behind the pages that we have, so until it
       // ends the history isn't complete
       if (before.complete && !isMarked) {
-        await saveState({ ...before, complete: false });
+        await saveState({ ...before, complete: false, empty });
         isMarked = true;
       }
       const source = s.type === "preset" ? s.source : (s.source ?? null);
@@ -195,6 +214,7 @@ export async function pullWorkouts(
     let skipped = 0;
     for (const s of sessions) {
       if (await isKnown(store, account, s.id)) continue;
+      if (isStillEmpty(empty, s.id, today, s)) continue;
       if (await isCardio(s, theirs)) skipped += 1;
       else fresh.push(s);
     }
@@ -204,7 +224,7 @@ export async function pullWorkouts(
   }
 
   for (const id of before.later) {
-    if (await isKnown(store, account, id)) continue;
+    if ((await isKnown(store, account, id)) || isStillEmpty(empty, id, today)) continue;
     let workout;
     try {
       workout = await orNotFound(server.getWorkout(id));
@@ -218,6 +238,6 @@ export async function pullWorkouts(
 
   // `break` leaves `hasMore` true, and only a quick pass breaks
   const complete = before.complete || (!hasMore && added === 0);
-  await saveState({ complete, later: [...later], day: hasMore ? before.day : today });
+  await saveState({ complete, later: [...later], day: hasMore ? before.day : today, empty });
   return { added, more: !complete };
 }
