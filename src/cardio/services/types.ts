@@ -70,7 +70,7 @@ export type You = {
   /** The last chest pain. It is written the moment it is tapped. */
   warning: Stamp | null;
   doctor: Stamp | null;
-  /** Pains without a muscle to mark (head, other) of workouts that were thrown away. */
+  /** Pains without a muscle to mark (head, other), written the moment they are told. */
   lost: { area: string; day: number }[];
 };
 
@@ -95,14 +95,22 @@ export type SavedTimer = TimerEntry & Saved;
 export type Record_ = SavedCardio | SavedTimer;
 
 /** A step of the running workout. `same`: the rest of a part that was changed in the middle. */
-export type RunStep = Step & { same?: boolean };
+export type RunStep = Step & {
+  same?: boolean;
+  /** As it was before Easier or Harder. */
+  base?: Step;
+};
 
 export type Running = {
   uid: string;
+  /** The workout that was asked for, which "Do as planned" belongs to. */
+  asked?: string;
   startedAt: string;
   session: Session;
   steps: RunStep[];
   me: Me;
+  /** `me` before Easier or Harder. */
+  baseMe?: Me;
   /** Seconds of the clock at `since`. */
   at: number;
   /** When the clock last started, in ms. Null while paused. */
@@ -142,6 +150,8 @@ export type Offer =
       eased: boolean;
       /** "Do as planned" would change what is done. */
       can: boolean;
+      /** An injury changed it, so the screen says "Do it anyway" and asks first. */
+      injury: boolean;
     };
 
 export type StartWhat =
@@ -167,6 +177,9 @@ export type PlanView = {
   weeks: number;
   workouts: { id: string; done: boolean }[];
   next: string | null;
+  /** The plan is finished. `then` is the plan that follows it, if there is one. */
+  over: boolean;
+  then: string | null;
 };
 
 export interface CardioServices {

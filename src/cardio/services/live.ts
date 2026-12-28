@@ -1,15 +1,18 @@
 /** `CardioServices` over the store. */
 import {
   CHECK,
+  column,
   easyId,
   judgeSession,
   locked,
   muscles,
   notRested,
+  good,
   planIds,
   planOpen,
   PROGRAMS,
   suggest,
+  swap,
   isHard,
   next,
   nextSteady,
@@ -53,11 +56,35 @@ const TRIES = 5;
 const LEGS: Muscle[] = ["quads", "hamstrings", "glutes", "calves", "adductors"];
 /** A pain without a muscle closes for this many days. */
 const UNMARKED_DAYS = 7;
+const MACHINES: readonly string[] = ["tread", "ellip", "row", "bike", "climb", "run"];
+
+/** A pain is never lost, also when the write fails once. */
+const again = <T>(work: () => Promise<T>) => work().catch(() => work());
+
+/** "Do as planned" was for the workout that is over now. */
+function usedUp(you: You, id: string | undefined): You {
+  if (!id || !you.asDone[id]) return you;
+  const { [id]: _, ...asDone } = you.asDone;
+  return { ...you, asDone };
+}
 
 export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioServices {
   const now = deps.now ?? Date.now;
   const newId = deps.newId ?? newUuid;
-  const stamp = () => ({ day: dayNumber(momentOf(new Date(now())).day), at: now() });
+  /** `after`: the other stamp, which stays the older one also when the phone clock was set back. */
+  const stamp = (after?: { at: number } | null) => ({
+    day: dayNumber(momentOf(new Date(now())).day),
+    at: Math.max(now(), (after?.at ?? 0) + 1),
+  });
+
+  /** What a pain leaves on the person: the chest closes, and head and "other" have no muscle. */
+  function told(you: You, where: string | null | undefined): You {
+    if (where === "chest-pain") return { ...you, warning: stamp(you.doctor) };
+    if (where !== "head" && where !== "other") return you;
+    const { day } = stamp();
+    if (you.lost.some((p) => p.area === where && p.day === day)) return you;
+    return { ...you, lost: [...you.lost, { area: where, day }] };
+  }
 
   /** One write after another, so that two changes don't undo each other. */
   let last: Promise<unknown> = Promise.resolve();
@@ -101,6 +128,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
 
   const list = async () =>
     (await store.list<Record_>("cardio"))
+      .filter((e) => typeof e === "object")
       .map(entryOf)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
@@ -109,7 +137,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     if (!where || !isArea(where) || !musclesOf(where).length) {
       return { changes: [] as CardioChange[], marked: before };
     }
-    const marks = await store.list<Mark>("mark");
+    // A mark that can't be read must not stop a new one
+    const marks = (await store.list<Mark>("mark")).filter((m) => typeof m.from?.day === "string");
     const at = momentOf(new Date(now()));
     const made = withMark(marks, musclesOf(where), "hurt", at, newId);
     const changes: CardioChange[] = markChanges(made).map(({ id, value, ifChange }) => ({
@@ -136,14 +165,19 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     return machine === "run" ? { id: "run", machine } : { machine };
   }
 
+  /** The core reads a log as it grew, so two workouts of one day need their order. */
+  const history = async () => (await list()).reverse();
+
   async function around(today: string) {
-    const [{ you }, log, facts, marks] = await Promise.all([
+    const [{ you: stored }, log, facts, marks] = await Promise.all([
       readYou(),
-      list(),
+      history(),
       deps.facts?.(today),
       store.list<Mark>("mark"),
     ]);
     const day = dayNumber(today);
+    // A plan of a newer version is left in the store and not followed
+    const you = { ...stored, plan: stored.plan && PROGRAMS[stored.plan.id] ? stored.plan : null };
     const { warning, doctor } = you;
     const warned = !!warning && !(doctor && doctor.at > warning.at);
     const open = marks.filter((m) => m.to === null);
@@ -154,7 +188,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     ].filter((p) => p.area !== "chest-pain" && p.area !== "heart");
     const unmarked = pains.filter(
       (p) =>
-        (p.area === "head" || p.area === "other") &&
+        (!isArea(p.area) || musclesOf(p.area).length === 0) &&
         day - p.day < UNMARKED_DAYS &&
         p.day > (doctor?.day ?? -Infinity),
     );
@@ -177,12 +211,17 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       opened: you.opened,
       plan: you.plan,
     };
-    return { you, log, day, today, warned, hurt, gone, place, opening };
+    const a = { you, log, day, today, warned, hurt, gone, place, opening };
+    // What comes after a finished plan is open, as the plan itself was
+    const then = you.plan && upcoming(a, programById(you.plan.id).machine).now;
+    if (then) opening.opened = [...opening.opened, then];
+    return a;
   }
   type Around = Awaited<ReturnType<typeof around>>;
+  type Known = Pick<Around, "you" | "log" | "day" | "warned" | "hurt" | "gone">;
 
-  function upcoming(a: Around, machine: Machine): NextResult {
-    return next(trackOf(a.you, machine), a.log, a.day, {
+  function upcoming(a: Known, machine: Machine, log = a.log, day = a.day): NextResult {
+    return next(trackOf(a.you, machine), log, day, {
       hurt: a.hurt,
       gone: a.gone,
       warning: a.warned,
@@ -201,25 +240,32 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   function judged(a: Around, what: string | Session, n: NextResult | null) {
     const id = typeof what === "string" ? what : what.id;
     const session = typeof what === "string" ? sessionById(what) : what;
-    return judgeSession(
+    const injured = a.place.injured ?? [];
+    // "Do as planned" never opens a machine that an injury closes
+    const shut = injured.some((x) => swap(column(session), [x]).ok === "no");
+    const judged = judgeSession(
       session,
       {
         warned: a.warned,
         open: a.hurt,
-        injured: a.place.injured ?? [],
+        injured,
         day: a.place,
         me: a.you.me,
-        own: a.you.asDone[id] === a.today,
+        own: !shut && a.you.asDone[id] === a.today,
       },
       n,
     );
+    return shut ? { ...judged, can: false } : judged;
   }
 
   /** The machine to offer: the plan's, else the one used last. */
   const usual = (you: You, log: Record_[]): Machine | undefined =>
     you.plan
       ? programById(you.plan.id).machine
-      : log.find((e): e is SavedCardio => e.kind !== "timer")?.machine;
+      : [...log]
+          .reverse()
+          .find((e): e is SavedCardio => e.kind !== "timer" && MACHINES.includes(e.machine))
+          ?.machine;
 
   /** Changes one record, and gives how to take it back. */
   async function edit(uid: string, f: (e: Record_) => Record_): Promise<Undo> {
@@ -237,7 +283,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           const { you, change } = await readYou();
           const { key, from } = value.steady;
           if (newest?.uid === uid && (you.me[key] ?? null) === (old as SavedCardio).steady?.to) {
-            const history = log.map((e) => (e.uid === uid ? value : e));
+            const history = log.map((e) => (e.uid === uid ? value : e)).reverse();
             const level = nextSteady(value.machine, from, history, you.me) as number | null;
             value.steady = { key, from, to: level };
             changes.push(
@@ -265,7 +311,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     you: async () => (await readYou()).you,
     setSettings: async (given) =>
       void (await changeYou((y) => ({ ...y, settings: { ...y.settings, ...given } }))),
-    doctorSaidYes: async () => void (await changeYou((y) => ({ ...y, doctor: stamp() }))),
+    doctorSaidYes: async () => void (await changeYou((y) => ({ ...y, doctor: stamp(y.warning) }))),
     setLevels: async (levels) =>
       void (await changeYou((y) => ({ ...y, me: { ...y.me, ...levels } }))),
     setLength: async (machine, min) =>
@@ -284,7 +330,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const a = await around(today);
       const n = upcoming(a, machine);
       const { first, more } = suggest(machine, { ...a.you, log: a.log, next: n });
-      const open = (id: string) => judged(a, id, n).kind !== "closed";
+      const open = (id: string) => ["go", "easy"].includes(judged(a, id, n).kind);
       const ids = [first, ...more].filter((id): id is string => !!id && open(id));
       const plans = Object.values(PROGRAMS).filter((p) => p.machine === machine);
       const plan = [a.you.plan?.id, ...plans.map((p) => p.id)].find(
@@ -307,14 +353,32 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const program = programById(a.you.plan.id);
       const result = upcoming(a, program.machine);
       const week = result.over ? program.weeks.length : (result.week ?? a.you.plan.week);
-      const done = a.log.flatMap((e) => (e.kind === "timer" ? [] : [e.id]));
-      const workouts = (program.weeks[week - 1]?.s ?? []).map((id) => {
+      /* ticked: done well in a workout of this week */
+      const ids = program.weeks[week - 1]?.s ?? [];
+      const left = [...ids];
+      const done: string[] = [];
+      a.log.forEach((e, k) => {
+        if (e.kind === "timer" || !left.includes(e.id) || !good(e)) return;
+        if (upcoming(a, program.machine, a.log.slice(0, k), e.day).week !== week) return;
+        done.push(e.id);
+        left.splice(left.indexOf(e.id), 1);
+      });
+      const workouts = ids.map((id) => {
         const at = done.indexOf(id);
         if (at >= 0) done.splice(at, 1);
         return { id, done: at >= 0 };
       });
       const { id, name } = program;
-      return { id, name, week, weeks: program.weeks.length, workouts, next: result.id ?? null };
+      return {
+        id,
+        name,
+        week,
+        weeks: program.weeks.length,
+        workouts,
+        next: result.id ?? null,
+        over: !!result.over,
+        then: result.now ?? null,
+      };
     },
 
     today: async (today, machine) => {
@@ -326,13 +390,14 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const n = upcoming(a, m);
       const c = judged(a, pick(a, m, n), n);
       if (c.kind === "closed") return { state: "closed", line: c.line };
-      const { ses, min, line, eased, can } = c;
-      return { state: "offer", session: ses, min, line, eased, can };
+      const { ses, min, line, eased, can, injury } = c;
+      return { state: "offer", session: ses, min, line, eased, can, injury };
     },
 
     start: async (what, today) => {
       const a = await around(today);
-      let c: { kind: string; line: string; ses: Session; eased?: boolean };
+      let c: { id: string; kind: string; line: string; ses: Session; eased?: boolean };
+      let step = 0;
       if ("timer" in what) c = judged(a, timer(what.timer.pattern, what.timer.options), null);
       else {
         let machine: Machine | null;
@@ -351,6 +416,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           id = pick(a, machine, n);
         }
         c = judged(a, id, n);
+        // A step up or down that the rules give this workout
+        if (c.kind === "go" && n?.id === id) step = n.notch ?? 0;
       }
       if (c.kind === "closed") return { state: "closed", line: c.line };
       const other = await deps.other?.runningName();
@@ -360,8 +427,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         if (row.value)
           return { changes: [], result: { state: "running", name: row.value.session.name } };
         const uid = newId();
-        const value: Running = {
+        const plain: Running = {
           uid,
+          asked: c.id,
           startedAt: new Date(now()).toISOString(),
           session: c.ses,
           steps: c.ses.steps,
@@ -375,6 +443,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           hurt: null,
           over: false,
         };
+        const value = step ? clock.notched(plain, step < 0 ? -1 : 1, now()) : plain;
         return {
           changes: [{ ...RUN, value, ifChange: row.change }],
           result: { state: "started", uid },
@@ -382,7 +451,12 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       });
     },
     running: async () => {
-      const { value } = await readRunning();
+      let { value } = await readRunning();
+      // The phone clock was set back: the workout goes on from here, or it would stand still
+      if (value && value.since !== null && now() < value.since) {
+        await changeRunning((r) => (r.since === null ? r : { ...r, since: now() }));
+        ({ value } = await readRunning());
+      }
       return value ? clock.view(value, now()) : null;
     },
     pause: () => changeRunning((r) => clock.paused(r, now())),
@@ -390,117 +464,124 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     skip: () => changeRunning((r) => (r.over ? r : clock.skipped(r, now()))),
     change: (by) => changeRunning((r) => (r.over ? r : clock.notched(r, by, now()))),
     hurt: (where, how) =>
-      onBody<"eased" | "stop">(async () => {
-        const { value: r, change } = await readRunning();
-        // A pain is never lost, also when the workout is gone
-        if (!r) return { changes: (await marking(where)).changes, result: "stop" };
-        const easy = how === "little" ? clock.eased(r, where, now()) : null;
-        const value = easy ?? {
-          ...clock.paused(r, now()),
-          hurt: where,
-          over: how === "worse" || r.over,
-        };
-        const { changes, marked } = await marking(where, r.marked);
-        return {
-          changes: [{ ...RUN, value: { ...value, marked }, ifChange: change }, ...changes],
-          result: easy ? "eased" : "stop",
-        };
-      }),
-    chestPain: () =>
-      atomically(async () => {
-        const [{ you, change }, row] = await Promise.all([readYou(), readRunning()]);
-        const changes = [youChange({ ...you, warning: stamp() }, change)];
-        if (row.value) {
-          const value = { ...clock.paused(row.value, now()), hurt: "chest-pain", over: true };
-          changes.push({ ...RUN, value, ifChange: row.change });
-        }
-        return { changes, result: undefined };
-      }),
-    finish: (uid, said = {}) =>
-      onBody<Finished>(async () => {
-        const [running, saved] = await Promise.all([
-          readRunning(),
-          store.read<Record_>("cardio", uid),
-        ]);
-        // The second tap of Save
-        if (saved.value)
-          return { changes: [], result: { state: "saved", entry: entryOf(saved.value) } };
-        const r = running.value;
-        if (!r || r.uid !== uid) return { changes: [], result: { state: "none" } };
-        const { steps, all } = clock.record(r, now());
-        const done = steps.reduce((a, s) => a + s.sec, 0);
-        if (done < 60)
-          return {
-            changes: (await marking(said.hurt ?? null)).changes,
-            result: { state: "short" },
-          };
-        const date = momentOf(new Date(r.startedAt)).day;
-        // Chest pain is never written over by what hurt
-        const hurt = r.hurt === "chest-pain" ? r.hurt : (said.hurt ?? r.hurt);
-        // Before `finishedAt`, so that the pain that is said here doesn't count as a later one
-        const pain = await marking(said.hurt ?? null, r.marked);
-        const common = {
-          uid,
-          date,
-          day: dayNumber(date),
-          startedAt: r.startedAt,
-          name: r.session.name,
-          feel: said.feel ?? null,
-          hurt,
-          better: null,
-          eased: r.eased,
-          finishedAt: new Date(now()).toISOString(),
-        };
-        const changes: CardioChange[] = [{ ...RUN, value: null, ifChange: running.change }];
-        let entry: Record_;
-        const { machine } = r.session;
-        if (machine === "timer") {
-          const each = clock.doneSteps(r, now());
-          const sec = r.steps.reduce((a, s, i) => a + (s.kind === "work" ? each[i]! : 0), 0);
-          const { ex, effort } = r.session;
-          entry = { ...common, kind: "timer", ex, effort, sec, done, marked: pain.marked };
-        } else {
-          const value: SavedCardio = {
-            ...common,
-            marked: pain.marked,
-            id: r.session.id,
-            machine,
-            hill: !!r.session.hill,
-            planned: r.planned,
-            done,
-            steps,
-            all,
-          };
-          const { you, change } = await readYou();
-          const key = machine === "bike" ? "bikeS" : machine === "climb" ? "stairS" : null;
-          const from = (key && you.me[key]) || null;
-          const to =
-            key && (nextSteady(machine, from, [...(await list()), value], you.me) as number | null);
-          if (key && (from !== null || to)) {
-            // Also when it stays, because a changed feel may move it later
-            value.steady = { key, from, to: to || null };
-            if (to !== from)
-              changes.push(
-                youChange({ ...you, me: { ...you.me, [key]: to ?? undefined } }, change),
-              );
+      again(() =>
+        onBody<"eased" | "stop">(async () => {
+          const [{ value: r, change }, mine] = await Promise.all([readRunning(), readYou()]);
+          const next = told(mine.you, where);
+          // A pain is never lost, also when the workout is gone
+          const { changes, marked } = await marking(where, r?.marked);
+          if (next !== mine.you) changes.push(youChange(next, mine.change));
+          if (!r) return { changes, result: "stop" };
+          // A stopped workout stays as it was stopped
+          if (r.over) {
+            changes.push({ ...RUN, value: { ...r, marked }, ifChange: change });
+            return { changes, result: "stop" };
           }
-          entry = value;
-        }
-        changes.push(...pain.changes);
-        changes.push({ kind: "cardio", id: uid, value: entry, ifChange: saved.change });
-        return { changes, result: { state: "saved", entry } };
-      }),
+          const easy = how === "little" ? clock.eased(r, where, now()) : null;
+          const value = easy ?? { ...clock.paused(r, now()), hurt: where, over: how === "worse" };
+          changes.push({ ...RUN, value: { ...value, marked }, ifChange: change });
+          return { changes, result: easy ? "eased" : "stop" };
+        }),
+      ),
+    chestPain: () =>
+      again(() =>
+        atomically(async () => {
+          const [{ you, change }, row] = await Promise.all([readYou(), readRunning()]);
+          const changes = [youChange(told(you, "chest-pain"), change)];
+          if (row.value) {
+            const value = { ...clock.paused(row.value, now()), hurt: "chest-pain", over: true };
+            changes.push({ ...RUN, value, ifChange: row.change });
+          }
+          return { changes, result: undefined };
+        }),
+      ),
+    finish: (uid, said = {}) =>
+      again(() =>
+        onBody<Finished>(async () => {
+          const [running, saved] = await Promise.all([
+            readRunning(),
+            store.read<Record_>("cardio", uid),
+          ]);
+          // The second tap of Save
+          if (saved.value)
+            return { changes: [], result: { state: "saved", entry: entryOf(saved.value) } };
+          const r = running.value;
+          if (!r || r.uid !== uid) return { changes: [], result: { state: "none" } };
+          const { steps, all } = clock.record(r, now());
+          const done = steps.reduce((a, s) => a + s.sec, 0);
+          const mine = await readYou();
+          let you = told(mine.you, said.hurt);
+          if (done < 60) {
+            const { changes } = await marking(said.hurt ?? null);
+            if (you !== mine.you) changes.push(youChange(you, mine.change));
+            return { changes, result: { state: "short" } };
+          }
+          you = usedUp(you, r.asked);
+          const date = momentOf(new Date(r.startedAt)).day;
+          // Chest pain is never written over by what hurt
+          const hurt = r.hurt === "chest-pain" ? r.hurt : (said.hurt ?? r.hurt);
+          // Before `finishedAt`, so that the pain that is said here doesn't count as a later one
+          const pain = await marking(said.hurt ?? null, r.marked);
+          const common = {
+            uid,
+            date,
+            day: dayNumber(date),
+            startedAt: r.startedAt,
+            name: r.session.name,
+            feel: said.feel ?? null,
+            hurt,
+            better: null,
+            eased: r.eased,
+            finishedAt: new Date(now()).toISOString(),
+            marked: pain.marked,
+          };
+          const changes: CardioChange[] = [{ ...RUN, value: null, ifChange: running.change }];
+          let entry: Record_;
+          const { machine } = r.session;
+          if (machine === "timer") {
+            const each = clock.doneSteps(r, now());
+            const sec = r.steps.reduce((a, s, i) => a + (s.kind === "work" ? each[i]! : 0), 0);
+            const { ex, effort } = r.session;
+            entry = { ...common, kind: "timer", ex, effort, sec, done };
+          } else {
+            const value: SavedCardio = {
+              ...common,
+              id: r.session.id,
+              machine,
+              hill: !!r.session.hill,
+              planned: r.planned,
+              done,
+              steps,
+              all,
+            };
+            const key = machine === "bike" ? "bikeS" : machine === "climb" ? "stairS" : null;
+            const from = (key && you.me[key]) || null;
+            const to =
+              key &&
+              (nextSteady(machine, from, [...(await history()), value], you.me) as number | null);
+            if (key && (from !== null || to)) {
+              // Also when it stays, because a changed feel may move it later
+              value.steady = { key, from, to: to || null };
+              if (to !== from) you = { ...you, me: { ...you.me, [key]: to ?? undefined } };
+            }
+            entry = value;
+          }
+          if (you !== mine.you) changes.push(youChange(you, mine.change));
+          changes.push(...pain.changes);
+          changes.push({ kind: "cardio", id: uid, value: entry, ifChange: saved.change });
+          return { changes, result: { state: "saved", entry } };
+        }),
+      ),
+    // In the body's turn, so that a Save tapped just before comes first
     discard: () =>
-      atomically(async () => {
+      onBody(async () => {
         const row = await readRunning();
         const r = row.value;
         if (!r) return { changes: [], result: undefined };
         const changes: CardioChange[] = [{ ...RUN, value: null, ifChange: row.change }];
-        if (r.hurt === "head" || r.hurt === "other") {
-          const { you, change } = await readYou();
-          const lost = [...you.lost, { area: r.hurt, day: stamp().day }];
-          changes.push(youChange({ ...you, lost }, change));
-        }
+        const mine = await readYou();
+        const you = usedUp(mine.you, r.asked);
+        if (you !== mine.you) changes.push(youChange(you, mine.change));
         return { changes, result: undefined };
       }),
 

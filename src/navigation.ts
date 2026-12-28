@@ -1,6 +1,7 @@
 import type { LinkingOptions } from "@react-navigation/native";
 import type { SessionMachine } from "./cardio/core";
 import type { Muscle } from "./catalog/types";
+import type { SavedSummary } from "./core/saved";
 import type { PoolRoutine, Routine, RoutineExercise } from "./core/routineTypes";
 
 export type LiftingStackParamList = {
@@ -13,7 +14,8 @@ export type LiftingStackParamList = {
   /** The running swim. */
   Swim: undefined;
   Finish: undefined;
-  Saved: undefined;
+  /** `summary`: of a cardio workout. Without it the workout that was just finished. */
+  Saved: { summary?: SavedSummary } | undefined;
   Exercise: { id: string };
   /**
    * `start`: a routine that isn't saved yet. `note`: which muscles got no exercise there. `added`:
@@ -30,7 +32,7 @@ export type LiftingStackParamList = {
   ImportPlan: undefined;
   YourBody: undefined;
   /** The page of one machine of cardio. */
-  Cardio: { machine: SessionMachine };
+  Cardio: { machine: SessionMachine } | undefined;
   /** The running cardio workout. */
   CardioRun: undefined;
 };
