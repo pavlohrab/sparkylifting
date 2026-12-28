@@ -18,6 +18,8 @@ export type ProgramState = {
   week: number;
   /** GZCLP medium lift: the last weight with sets of 10, which it starts again from. */
   firstKg: number | null;
+  /** 5/3/1: how many rounds in a row had a missed week. */
+  missedRounds: number;
 };
 
 /** Which steps count: legs and deadlifts, or the upper body. */
@@ -62,8 +64,10 @@ const RULES = {
   t3: { sets: 3, reps: 15, repsToGoUp: 25, stepKg: 2.5 },
   w531: {
     startPercentOfMax: 90,
-    /** After three missed weeks the training weight goes down by this many steps. */
+    /** The training weight goes down by this many steps after three missed weeks in one round,
+     * or after this many rounds in a row with a missed week. */
     stepsDown: 3,
+    missedRoundsToGoDown: 2,
     /** Percent of the training weight, and reps. */
     weeks: [
       {
@@ -151,7 +155,13 @@ function backOffSets(lift: ProgramLift, state: ProgramState): ProgramSet[] {
 
 /** `bestFiveKg` is the most that the person can lift for five reps. */
 export function startState(l: ProgramLift, bestFiveKg: number): ProgramState {
-  const start = (kg: number): ProgramState => ({ kg, stage: 0, week: 0, firstKg: null });
+  const start = (kg: number): ProgramState => ({
+    kg,
+    stage: 0,
+    week: 0,
+    firstKg: null,
+    missedRounds: 0,
+  });
   switch (l.kind) {
     case "t1":
       return start(part(bestFiveKg, RULES.t1.startPercentOfFive));
@@ -278,8 +288,15 @@ function advanceWeek(l: ProgramLift, s: ProgramState, done: LoggedSet[], body: B
     return { state: { ...s, stage, week }, why };
   }
   const step = RULES.stepKg[body];
-  const newRound = (kg: number): ProgramState => ({ ...s, kg, stage: 0, week: 0 });
-  if (stage === RULES.w531.weeks.length) {
+  const missedRounds = stage > 0 ? s.missedRounds + 1 : 0;
+  const newRound = (kg: number, count = 0): ProgramState => ({
+    ...s,
+    kg,
+    stage: 0,
+    week: 0,
+    missedRounds: count,
+  });
+  if (stage === RULES.w531.weeks.length || missedRounds === RULES.w531.missedRoundsToGoDown) {
     const kg = toBar(s.kg - RULES.w531.stepsDown * step);
     // With the empty bar there is nothing to take off
     const lighter = kg < s.kg ? " a little lighter," : "";
@@ -287,7 +304,7 @@ function advanceWeek(l: ProgramLift, s: ProgramState, done: LoggedSet[], body: B
   }
   if (stage > 0) {
     return {
-      state: newRound(s.kg),
+      state: newRound(s.kg, missedRounds),
       why: `You missed a rep this round, so your training weight stays at ${s.kg} kg.`,
     };
   }

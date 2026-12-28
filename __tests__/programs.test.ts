@@ -17,6 +17,7 @@ const at = (kg: number, change: Partial<ProgramState> = {}): ProgramState => ({
   stage: 0,
   week: 0,
   firstKg: null,
+  missedRounds: 0,
   ...change,
 });
 const set = (kg: number, reps: number | null, warmup = false): LoggedSet => ({
@@ -330,7 +331,7 @@ describe("5/3/1", () => {
 
     test.each([[[0]], [[1]], [[2]], [[0, 2]]])("keeps the training weight, weeks %j", (missed) => {
       const stays = {
-        state: at(100),
+        state: at(100, { missedRounds: 1 }),
         why: "You missed a rep this round, so your training weight stays at 100 kg.",
       };
       expect(end(FSL, 100, missed, LOWER)).toEqual(stays);
@@ -361,9 +362,37 @@ describe("5/3/1", () => {
       expect(replay(FSL, at(100), rounds, LOWER)).toEqual(at(105));
     });
 
+    test("a round without a miss sets the count of missed rounds back to zero", () => {
+      const rounds = [...round(FSL, 100, [0]), ...round(FSL, 100, []), ...round(FSL, 102.5, [0])];
+      expect(replay(FSL, at(100), rounds, UPPER)).toEqual(at(102.5, { missedRounds: 1 }));
+    });
+
+    test.each([
+      ["FSL", FSL, 3],
+      ["Boring But Big", BBB, 4],
+    ])(
+      "two in a row take three steps off, over 40 weeks with one missed in each round, %s",
+      (_, lift, length) => {
+        let state = at(200);
+        const history: LoggedSet[][] = [];
+        const roundEnds: number[] = [];
+        for (let week = 0; week < 40; week += 1) {
+          const done = asPlanned(lift, state).map((each, i) =>
+            i === 2 && state.week === 0 ? { ...each, reps: (each.reps ?? 0) - 1 } : each,
+          );
+          history.push(done);
+          state = next(lift, state, done, LOWER);
+          expect(replay(lift, at(200), history, LOWER)).toEqual(state);
+          if (state.week === 0) roundEnds.push(state.kg);
+        }
+        expect(roundEnds).toHaveLength(Math.floor(40 / length));
+        expect(roundEnds.slice(0, 6)).toEqual([200, 185, 185, 170, 170, 155]);
+      },
+    );
+
     test("the lighter fourth week can't be missed", () => {
       expect(end(BBB, 100, [3], UPPER).state).toEqual(at(102.5));
-      expect(end(BBB, 100, [0, 1, 3], UPPER).state).toEqual(at(100));
+      expect(end(BBB, 100, [0, 1, 3], UPPER).state).toEqual(at(100, { missedRounds: 1 }));
     });
 
     test("only the last main set counts", () => {
