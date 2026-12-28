@@ -4,6 +4,7 @@ import type { OwnExercise } from "../src/core/routineTypes";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { openStore } from "../src/services/store/openStore";
 import type { Link, LocalStore } from "../src/services/store/storeTypes";
+import { ApiError } from "../src/sync/http";
 import { pullWorkouts } from "../src/sync/pullWorkouts";
 import { exerciseSessionResponseSchema } from "../src/sync/serverTypes";
 import type { ExerciseSessionResponse } from "../src/sync/serverTypes";
@@ -132,12 +133,12 @@ const linkOf = (id: string) => store.link(ACCOUNT, "workout", id);
 const state = () => store.get("setting", `pull:${ACCOUNT}`);
 
 type Fake = ReturnType<typeof fakeServer>;
-const pull = (server: Fake) => pullWorkouts(store, server, ACCOUNT);
+const pull = (server: Fake, today = daysAgo(0)) => pullWorkouts(store, server, ACCOUNT, today);
 
-async function pullAll(server: Fake) {
+async function pullAll(server: Fake, today?: string) {
   let added = 0;
   for (let pass = 1; pass <= 10; pass += 1) {
-    const result = await pull(server);
+    const result = await pull(server, today);
     added += result.added;
     if (!result.more) return { added, passes: pass };
   }
@@ -170,7 +171,7 @@ describe("which workouts come in", () => {
     expect(await workouts()).toHaveLength(150);
     expect(await store.waiting(ACCOUNT, "workout")).toEqual([]);
     expect(await store.list("own-exercise")).toHaveLength(40);
-    expect(await state()).toEqual({ complete: true, later: [] });
+    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(0) });
     expect(await linkOf("w0")).toEqual({
       serverId: "w0",
       state: "linked",
@@ -185,7 +186,7 @@ describe("which workouts come in", () => {
   test("the first pass says that there is more", async () => {
     const server = fakeServer({ exercises: [bench], workouts: many(2) });
     expect(await pull(server)).toEqual({ added: 2, more: true });
-    expect(await state()).toEqual({ complete: false, later: [] });
+    expect(await state()).toEqual({ complete: false, later: [], day: daysAgo(0) });
     expect(await pull(server)).toEqual({ added: 0, more: false });
   });
 
@@ -248,7 +249,7 @@ describe("which workouts come in", () => {
     const next = watched(server);
     expect(await pull(next.server)).toEqual({ added: 1, more: false });
     expect(next.pages).toEqual([1, 2]);
-    expect(await state()).toEqual({ complete: true, later: [] });
+    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(0) });
   });
 
   test("when complete, a pass that stops half way leaves none out", async () => {
@@ -265,8 +266,27 @@ describe("which workouts come in", () => {
     const server = fakeServer({ exercises: [bench], workouts: [preset("w0", 3)] });
     const write: LocalStore["write"] = async (changes, links) =>
       changes.some((c) => c.kind === "workout") ? false : store.write(changes, links);
-    const result = await pullWorkouts({ ...store, write }, server, ACCOUNT);
+    const result = await pullWorkouts({ ...store, write }, server, ACCOUNT, daysAgo(0));
     expect(result.added).toBe(0);
+  });
+
+  test("a workout that appears while the pass runs isn't written over", async () => {
+    const server = fakeServer({ exercises: [bench], workouts: [preset("w0", 3)] });
+    const write: LocalStore["write"] = async (changes, links) => {
+      if (changes.some((c) => c.kind === "workout")) {
+        await store.write([{ kind: "workout", id: "w0", value: { id: "w0", exercises: [] } }]);
+      }
+      return store.write(changes, links);
+    };
+    expect((await pullWorkouts({ ...store, write }, server, ACCOUNT, daysAgo(0))).added).toBe(0);
+    expect(await store.get("workout", "w0")).toEqual({ id: "w0", exercises: [] });
+  });
+
+  test("the exercises are read once, also when two pages need them", async () => {
+    // Not listed, so it is still unknown on the second page
+    const server = fakeServer({ workouts: many(150) });
+    await pull(server);
+    expect(count(server, "exercises")).toBe(1);
   });
 });
 
@@ -346,12 +366,16 @@ describe("what comes in", () => {
     const server = fakeServer({ exercises: [bench], workouts: [running, gone, open] });
     await pullAll(server);
     expect(await ids()).toEqual([]);
-    expect(await state()).toEqual({ complete: true, later: ["run", "gone", "open"] });
+    expect(await state()).toEqual({
+      complete: true,
+      later: ["run", "gone", "open"],
+      day: daysAgo(0),
+    });
     // The newest page has a known workout only, so these two are reached by their ids
     server.data.workouts = [preset("run", 1), open, ...many(100, 0, "n")];
     await pullAll(server);
     expect(await ids()).toContain("run");
-    expect(await state()).toEqual({ complete: true, later: ["open"] });
+    expect(await state()).toEqual({ complete: true, later: ["open"], day: daysAgo(0) });
   });
 
   test("a finished one that no page shows any more is asked for by its id", async () => {
@@ -359,14 +383,14 @@ describe("what comes in", () => {
     const gone = preset("gone", 201, bench, { status: "planned" });
     const server = fakeServer({ exercises: [bench], workouts: [...many(100), running, gone] });
     await pullAll(server);
-    expect(await state()).toEqual({ complete: true, later: ["run", "gone"] });
+    expect(await state()).toEqual({ complete: true, later: ["run", "gone"], day: daysAgo(0) });
     server.data.workouts = [...many(100), preset("run", 200)];
     const next = watched(server);
     expect(await pull(next.server)).toEqual({ added: 1, more: false });
     expect(next.pages).toEqual([1]);
     expect(await ids()).toContain("run");
     expect(await linkOf("run")).toMatchObject({ serverId: "run", state: "linked" });
-    expect(await state()).toEqual({ complete: true, later: [] });
+    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(0) });
   });
 
   test("a Hevy workout gets the link kept, and a single entry says that it is one", async () => {
@@ -421,17 +445,14 @@ describe("what comes in", () => {
       asked.push(id);
       return server.readFeedback(id);
     };
-    await pullWorkouts(store, { ...server, readFeedback }, ACCOUNT);
+    await pullWorkouts(store, { ...server, readFeedback }, ACCOUNT, daysAgo(0));
     expect(asked).toEqual(["d28"]);
     expect((await store.get<WorkoutRecord>("workout", "d28"))!.feel).toBe("hard");
     expect((await store.get<WorkoutRecord>("workout", "d29"))!.feel).toBeNull();
   });
 
-  test("feedback that is not found is none, and any other error goes up", async () => {
+  test("feedback that is not found is none", async () => {
     const server = fakeServer({ exercises: [bench], workouts: [preset("a", 3)] });
-    server.failNext("readFeedback", 500);
-    await expect(pull(server)).rejects.toThrow();
-    expect(await ids()).toEqual([]);
     server.failNext("readFeedback", 404);
     expect((await pull(server)).added).toBe(1);
   });
@@ -473,6 +494,14 @@ describe("cardio stays out", () => {
     expect(await ids()).toEqual([]);
   });
 
+  test("the server writes Cardio with a capital for a Health Connect walk", async () => {
+    const type = { ...walkType, category: "Cardio" };
+    const list = [single("walk1", 2, type, [set({ reps: null, weight: null, duration: 1800 })])];
+    const server = fakeServer({ exercises: [type], workouts: list });
+    await pullAll(server);
+    expect(await ids()).toEqual([]);
+  });
+
   test("cardio with reps, and a grouped workout with cardio, come in", async () => {
     const skips = single("skips", 2, walkType, [set({ reps: 50, weight: null })]);
     const run = preset("group", 3, walkType, {
@@ -487,7 +516,7 @@ describe("cardio stays out", () => {
     const walks = Array.from({ length: 100 }, (_, i) => walk(`walk${i}`, 1 + i));
     const server = fakeServer({ exercises: [walkType], workouts: walks });
     expect(await pullAll(server)).toEqual({ added: 0, passes: 1 });
-    expect(await state()).toEqual({ complete: true, later: [] });
+    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(0) });
   });
 
   test("a page of walks only doesn't hide the new lift behind it", async () => {
@@ -497,5 +526,108 @@ describe("cardio stays out", () => {
     server.data.workouts.push(...walks, preset("new", 2));
     expect((await pullAll(server)).added).toBe(1);
     expect(await ids()).toContain("new");
+  });
+});
+
+describe("the whole pass once a week", () => {
+  async function completeSince(ago: number) {
+    const server = fakeServer({ exercises: [bench], workouts: many(250) });
+    await pullAll(server, daysAgo(ago));
+    // As a second import does: older than all that we have
+    server.data.workouts.push(preset("old", 900));
+    return server;
+  }
+
+  test("after six days a pass stops at the first known page", async () => {
+    const server = await completeSince(6);
+    const next = watched(server);
+    expect(await pull(next.server)).toEqual({ added: 0, more: false });
+    expect(next.pages).toEqual([1]);
+    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(6) });
+  });
+
+  test("after seven days it reads all pages and brings an old one", async () => {
+    const server = await completeSince(7);
+    const next = watched(server);
+    expect(await pull(next.server)).toEqual({ added: 1, more: false });
+    expect(next.pages).toEqual([1, 2, 3]);
+    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(0) });
+  });
+
+  test("a state without the day is due", async () => {
+    const server = await completeSince(1);
+    const value = { complete: true, later: [] };
+    await store.write([{ kind: "setting", id: `pull:${ACCOUNT}`, value }]);
+    expect(await pull(server)).toEqual({ added: 1, more: false });
+  });
+
+  test("a whole pass that fails stays due", async () => {
+    const server = await completeSince(7);
+    await expect(pull(watched(server, failAt(3)).server)).rejects.toThrow("No answer");
+    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(7) });
+    expect((await pull(server)).added).toBe(1);
+  });
+});
+
+describe("one workout that always fails", () => {
+  const refuse = (status: number) => async (): Promise<never> => {
+    throw new ApiError(status, "");
+  };
+
+  test("a later one that the server refuses stays later, and the pass ends", async () => {
+    const running = preset("run", 200, bench, { status: "in_progress" });
+    const open = preset("open", 201, bench, { status: "planned" });
+    const server = fakeServer({ exercises: [bench], workouts: [...many(100), running, open] });
+    await pullAll(server);
+    server.data.workouts = [...many(100), preset("open", 201)];
+    const getWorkout: Fake["getWorkout"] = (id) =>
+      id === "run" ? refuse(500)() : server.getWorkout(id);
+    const result = await pullAll({ ...server, getWorkout });
+    expect(result.added).toBe(1);
+    expect(await state()).toEqual({ complete: true, later: ["run"], day: daysAgo(0) });
+  });
+
+  test("one whose feedback fails waits, the others come in", async () => {
+    const server = fakeServer({ exercises: [bench], workouts: [preset("a", 3), preset("b", 4)] });
+    const readFeedback: Fake["readFeedback"] = (id) =>
+      id === "a" ? refuse(500)() : server.readFeedback(id);
+    expect((await pullAll({ ...server, readFeedback })).added).toBe(1);
+    expect(await ids()).toEqual(["b"]);
+    expect(await state()).toEqual({ complete: true, later: ["a"], day: daysAgo(0) });
+    server.data.feedback["a"] = { session: { difficulty: "too_hard", pain: true } };
+    expect((await pull(server)).added).toBe(1);
+    expect((await store.get<WorkoutRecord>("workout", "a"))!.pain).toBe(true);
+    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(0) });
+  });
+
+  test("a waiting one that no quick pass reaches is asked for by its id", async () => {
+    const newer = Array.from({ length: 100 }, (_, i) => preset(`w${i}`, 1));
+    const list = [...newer, preset("a", 27)];
+    const server = fakeServer({ exercises: [bench], workouts: list });
+    await pullAll({
+      ...server,
+      readFeedback: async (id) => (id === "a" ? refuse(500)() : server.readFeedback(id)),
+    });
+    expect(await ids()).not.toContain("a");
+    const next = watched(server);
+    expect((await pull(next.server)).added).toBe(1);
+    expect(next.pages).toEqual([1]);
+  });
+
+  test.each([401, 429])("a %i goes up", async (status) => {
+    const running = preset("run", 2, bench, { status: "in_progress" });
+    const server = fakeServer({ exercises: [bench], workouts: [preset("a", 3), running] });
+    server.failNext("readFeedback", status);
+    await expect(pull(server)).rejects.toThrow(String(status));
+    await pullAll(server);
+    server.failNext("getWorkout", status);
+    await expect(pull(server)).rejects.toThrow(String(status));
+  });
+
+  test("no answer goes up", async () => {
+    const server = fakeServer({ exercises: [bench], workouts: [preset("a", 3)] });
+    server.loseNext("readFeedback");
+    await expect(pull(server)).rejects.toThrow("No answer");
+    expect(await ids()).toEqual([]);
   });
 });

@@ -1,11 +1,12 @@
 /**
  * Brings in the workouts that were made elsewhere. No page number is kept, because a workout that is
  * added between two pages moves all others down by one. Every pass starts at page 1 and skips what
- * we have.
+ * we have. Once a week a pass reads all pages, because older workouts can be added later.
  */
 import { daysBetween } from "../core/body";
 import { matchServer } from "../core/match";
 import type { ServerExercise } from "../core/match";
+import { addLog } from "../log";
 import type { LocalStore } from "../services/store/storeTypes";
 import { bringExercises, exerciseIds } from "./exercises";
 import { fromSession } from "./fromSession";
@@ -14,8 +15,14 @@ import { canEditGroupedWorkout } from "./serverTypes";
 import type { ExerciseSessionResponse } from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
 
-/** `later`: ids of workouts that weren't finished. */
-type PullState = { complete: boolean; later: string[] };
+/**
+ * `later`: ids of workouts that weren't finished or that the server refused to give. `day`: of the
+ * last pass over all pages.
+ */
+type PullState = { complete: boolean; later: string[]; day?: string | undefined };
+
+/** A pass over all pages is due after this many days. */
+const WHOLE_DAYS = 7;
 
 /** How long the answers about effort and pain count. */
 const FEEDBACK_DAYS = 28;
@@ -31,10 +38,15 @@ async function orNotFound<T>(read: Promise<T>): Promise<T | null> {
   }
 }
 
-function today(): string {
-  const d = new Date();
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+/**
+ * For a refusal that can concern one workout only, so that it doesn't stop the others. A 401, a 429
+ * and no answer go up.
+ */
+function logRefusal(error: unknown, id: string): void {
+  if (!(error instanceof ApiError) || error.statusCode === 401 || error.statusCode === 429) {
+    throw error;
+  }
+  addLog(`[Lifting] Workout ${id} is left for later: ${error.statusCode}`, "WARNING");
 }
 
 const exerciseIdsOf = (s: ExerciseSessionResponse): string[] =>
@@ -71,9 +83,15 @@ export async function pullWorkouts(
   store: LocalStore,
   server: SyncServer,
   account: string,
+  today: string,
 ): Promise<{ added: number; more: boolean }> {
   const stateId = `pull:${account}`;
   const before = (await store.get<PullState>("setting", stateId)) ?? { complete: false, later: [] };
+  // A day ahead of today also counts, for a phone whose clock was set back
+  const isQuick =
+    before.complete &&
+    before.day !== undefined &&
+    Math.abs(daysBetween(before.day, today)) < WHOLE_DAYS;
   const saveState = (value: PullState) => store.write([{ kind: "setting", id: stateId, value }]);
 
   let read: Promise<Map<string, ServerExercise>> | null = null;
@@ -82,7 +100,6 @@ export async function pullWorkouts(
     (read ??= server.exercises().then((all) => new Map(all.map((e) => [e.id, e]))));
 
   const later = new Set<string>();
-  const day = today();
   let added = 0;
   let isMarked = false;
 
@@ -111,8 +128,18 @@ export async function pullWorkouts(
         s.status !== "planned" &&
         s.status !== "in_progress" &&
         s.entry_date !== null &&
-        daysBetween(s.entry_date.slice(0, 10), day) <= FEEDBACK_DAYS;
-      const feedback = isRecent ? await orNotFound(server.readFeedback(s.id)) : null;
+        daysBetween(s.entry_date.slice(0, 10), today) <= FEEDBACK_DAYS;
+      let feedback = null;
+      if (isRecent) {
+        try {
+          feedback = await orNotFound(server.readFeedback(s.id));
+        } catch (error) {
+          // Not saved without its pain
+          logRefusal(error, s.id);
+          later.add(s.id);
+          continue;
+        }
+      }
       const presetId = s.type === "preset" ? s.workout_preset_id : null;
       const routine =
         presetId === null ? null : await store.findLink(account, "routine", String(presetId));
@@ -123,7 +150,7 @@ export async function pullWorkouts(
       // A pass that stops after this would leave workouts behind the pages that we have, so until it
       // ends the history isn't complete
       if (before.complete && !isMarked) {
-        await saveState({ complete: false, later: before.later });
+        await saveState({ ...before, complete: false });
         isMarked = true;
       }
       const source = s.type === "preset" ? s.source : (s.source ?? null);
@@ -161,17 +188,24 @@ export async function pullWorkouts(
     }
     if (fresh.length) await bring(fresh);
     // A page of walks only says nothing about what we have, so it doesn't end the pass
-    else if (before.complete && skipped < sessions.length) break;
+    else if (isQuick && skipped < sessions.length) break;
   }
 
   for (const id of before.later) {
     if (await isKnown(store, account, id)) continue;
-    const workout = await orNotFound(server.getWorkout(id));
+    let workout;
+    try {
+      workout = await orNotFound(server.getWorkout(id));
+    } catch (error) {
+      logRefusal(error, id);
+      later.add(id);
+      continue;
+    }
     if (workout) await bring([workout]);
   }
 
-  // `break` leaves `hasMore` true, and only a pass that is complete already breaks
+  // `break` leaves `hasMore` true, and only a quick pass breaks
   const complete = before.complete || (!hasMore && added === 0);
-  await saveState({ complete, later: [...later] });
+  await saveState({ complete, later: [...later], day: hasMore ? before.day : today });
   return { added, more: !complete };
 }
