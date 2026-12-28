@@ -102,6 +102,17 @@ test("Undo while Your plan is open shows the old plan there, and keeps it", asyn
   expect(screen.getByRole("header", { name: "Workout A is next" })).toBeTruthy();
 });
 
+test("Undo says that a plan you changed stays", async () => {
+  await draw(undefined, "linear_5x5");
+  await go(/^Your plan/);
+  await go(FULL_BODY);
+  await go("Use this plan");
+  await go(/^Your plan/);
+  await go("More days a week");
+  await go("Undo");
+  expect(screen.getByText("You changed this plan, so it stays.")).toBeTruthy();
+});
+
 test("Use a ready-made plan shows the ready-made plans, also when you have one", async () => {
   await draw(undefined, "linear_5x5");
   await openPlans();
