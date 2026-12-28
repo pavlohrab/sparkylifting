@@ -171,6 +171,19 @@ describe("the picture of Welcome", () => {
     ]);
   });
 
+  test("is the same on both sides of the middle", () => {
+    render(<WelcomeArt />);
+    const middle = 80; // of the viewBox, "-20 0 200 120"
+    const shapes = screen.UNSAFE_getAllByType(Rect).map(({ props }) => ({
+      from: Number((props.x - middle).toFixed(2)),
+      to: Number((props.x + props.width - middle).toFixed(2)),
+      look: [props.y, props.height, props.rx, props.fill, props.stroke],
+    }));
+    for (const { from, to, look } of shapes) {
+      expect(shapes).toContainEqual({ from: 0 - to, to: 0 - from, look });
+    }
+  });
+
   test("has the weight in the middle of each plate", () => {
     render(<WelcomeArt />);
     const numbers = screen.UNSAFE_getAllByType(SvgText);
