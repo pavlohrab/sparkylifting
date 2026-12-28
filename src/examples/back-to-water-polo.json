@@ -1,0 +1,643 @@
+{
+  "format": "sparkyfitness.workout-program",
+  "version": 1,
+  "exercises": [
+    {
+      "key": "squat",
+      "name": "Dumbbell Goblet Squat",
+      "source": "sparkylifting",
+      "sourceId": "dumbbell-goblet-squat"
+    },
+    {
+      "key": "floor",
+      "name": "Dumbbell Floor Press",
+      "source": "sparkylifting",
+      "sourceId": "dumbbell-floor-press"
+    },
+    {
+      "key": "row",
+      "name": "Cable Seated Row",
+      "source": "sparkylifting",
+      "sourceId": "cable-seated-row"
+    },
+    {
+      "key": "er",
+      "name": "Band External Rotation",
+      "source": "sparkylifting",
+      "sourceId": "band-external-rotation"
+    },
+    {
+      "key": "add",
+      "name": "Machine Hip Adduction",
+      "source": "sparkylifting",
+      "sourceId": "machine-hip-adduction"
+    },
+    {
+      "key": "calf",
+      "name": "Machine Standing Calf Raise",
+      "source": "sparkylifting",
+      "sourceId": "machine-standing-calf-raise"
+    },
+    {
+      "key": "rdl",
+      "name": "Dumbbell Romanian Deadlift",
+      "source": "sparkylifting",
+      "sourceId": "dumbbell-romanian-deadlift"
+    },
+    {
+      "key": "split",
+      "name": "Dumbbell Bulgarian Split Squat",
+      "source": "sparkylifting",
+      "sourceId": "dumbbell-bulgarian-split-squat"
+    },
+    {
+      "key": "pull",
+      "name": "Neutral Grip Lat Pulldown",
+      "source": "sparkylifting",
+      "sourceId": "neutral-grip-lat-pulldown"
+    },
+    {
+      "key": "plus",
+      "name": "Push-Up Plus",
+      "source": "sparkylifting",
+      "sourceId": "push-up-plus"
+    },
+    {
+      "key": "ytw",
+      "name": "Prone Y T W Raise",
+      "source": "sparkylifting",
+      "sourceId": "prone-y-t-w-raise"
+    },
+    {
+      "key": "side",
+      "name": "Side Plank",
+      "source": "sparkylifting",
+      "sourceId": "side-plank"
+    },
+    {
+      "key": "easy",
+      "name": "Easy freestyle",
+      "source": "sparkylifting",
+      "sourceId": "pool:easy"
+    },
+    {
+      "key": "flyk",
+      "name": "Butterfly kick, arms still",
+      "source": "sparkylifting",
+      "sourceId": "pool:flykick"
+    },
+    {
+      "key": "steady",
+      "name": "Steady freestyle",
+      "source": "sparkylifting",
+      "sourceId": "pool:steady"
+    },
+    {
+      "key": "back",
+      "name": "Backstroke",
+      "source": "sparkylifting",
+      "sourceId": "pool:back"
+    },
+    {
+      "key": "egg",
+      "name": "Eggbeater hold",
+      "source": "sparkylifting",
+      "sourceId": "pool:egg"
+    },
+    {
+      "key": "eggf",
+      "name": "Eggbeater forward and back",
+      "source": "sparkylifting",
+      "sourceId": "pool:eggfwd"
+    },
+    {
+      "key": "breast",
+      "name": "Breaststroke",
+      "source": "sparkylifting",
+      "sourceId": "pool:breast"
+    }
+  ],
+  "presets": [
+    {
+      "key": "gym-a",
+      "name": "Gym A",
+      "description": "Legs, a push and a pull that are easy on the shoulder, and shoulder care.",
+      "exercises": [
+        {
+          "exercise": "squat",
+          "progressionMode": "double_progression",
+          "repRangeMin": 8,
+          "repGoal": 12,
+          "incrementType": "weight",
+          "incrementValue": 2.5,
+          "sets": [
+            {
+              "setNumber": 1,
+              "reps": 8,
+              "restTime": 120
+            },
+            {
+              "setNumber": 2,
+              "reps": 8,
+              "restTime": 120
+            },
+            {
+              "setNumber": 3,
+              "reps": 8,
+              "restTime": 120
+            }
+          ]
+        },
+        {
+          "exercise": "floor",
+          "progressionMode": "double_progression",
+          "repRangeMin": 8,
+          "repGoal": 12,
+          "incrementType": "weight",
+          "incrementValue": 2,
+          "sets": [
+            {
+              "setNumber": 1,
+              "reps": 8,
+              "restTime": 120
+            },
+            {
+              "setNumber": 2,
+              "reps": 8,
+              "restTime": 120
+            },
+            {
+              "setNumber": 3,
+              "reps": 8,
+              "restTime": 120
+            }
+          ]
+        },
+        {
+          "exercise": "row",
+          "progressionMode": "double_progression",
+          "repRangeMin": 8,
+          "repGoal": 12,
+          "incrementType": "weight",
+          "incrementValue": 2.5,
+          "sets": [
+            {
+              "setNumber": 1,
+              "reps": 8,
+              "restTime": 120
+            },
+            {
+              "setNumber": 2,
+              "reps": 8,
+              "restTime": 120
+            },
+            {
+              "setNumber": 3,
+              "reps": 8,
+              "restTime": 120
+            }
+          ]
+        },
+        {
+          "exercise": "er",
+          "progressionMode": "double_progression",
+          "repRangeMin": 12,
+          "repGoal": 20,
+          "incrementType": "weight",
+          "incrementValue": 2.5,
+          "sets": [
+            {
+              "setNumber": 1,
+              "reps": 12,
+              "restTime": 60
+            },
+            {
+              "setNumber": 2,
+              "reps": 12,
+              "restTime": 60
+            }
+          ]
+        },
+        {
+          "exercise": "add",
+          "progressionMode": "double_progression",
+          "repRangeMin": 10,
+          "repGoal": 15,
+          "incrementType": "weight",
+          "incrementValue": 2.5,
+          "sets": [
+            {
+              "setNumber": 1,
+              "reps": 10,
+              "restTime": 60
+            },
+            {
+              "setNumber": 2,
+              "reps": 10,
+              "restTime": 60
+            }
+          ]
+        },
+        {
+          "exercise": "calf",
+          "progressionMode": "double_progression",
+          "repRangeMin": 10,
+          "repGoal": 15,
+          "incrementType": "weight",
+          "incrementValue": 2.5,
+          "sets": [
+            {
+              "setNumber": 1,
+              "reps": 10,
+              "restTime": 60
+            },
+            {
+              "setNumber": 2,
+              "reps": 10,
+              "restTime": 60
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "pool-1",
+      "name": "Pool 1, easy freestyle",
+      "description": "Slow, with long rests. No throwing.",
+      "exercises": [
+        {
+          "exercise": "easy",
+          "sets": [
+            {
+              "setNumber": 1,
+              "distance": 0.025,
+              "restTime": 30
+            },
+            {
+              "setNumber": 2,
+              "distance": 0.025,
+              "restTime": 30
+            },
+            {
+              "setNumber": 3,
+              "distance": 0.025,
+              "restTime": 30
+            },
+            {
+              "setNumber": 4,
+              "distance": 0.025,
+              "restTime": 30
+            }
+          ]
+        },
+        {
+          "exercise": "flyk",
+          "sets": [
+            {
+              "setNumber": 1,
+              "distance": 0.025,
+              "restTime": 30
+            },
+            {
+              "setNumber": 2,
+              "distance": 0.025,
+              "restTime": 30
+            },
+            {
+              "setNumber": 3,
+              "distance": 0.025,
+              "restTime": 30
+            },
+            {
+              "setNumber": 4,
+              "distance": 0.025,
+              "restTime": 30
+            }
+          ]
+        },
+        {
+          "exercise": "steady",
+          "sets": [
+            {
+              "setNumber": 1,
+              "distance": 0.05,
+              "restTime": 40
+            },
+            {
+              "setNumber": 2,
+              "distance": 0.05,
+              "restTime": 40
+            },
+            {
+              "setNumber": 3,
+              "distance": 0.05,
+              "restTime": 40
+            },
+            {
+              "setNumber": 4,
+              "distance": 0.05,
+              "restTime": 40
+            }
+          ]
+        },
+        {
+          "exercise": "back",
+          "sets": [
+            {
+              "setNumber": 1,
+              "distance": 0.025,
+              "restTime": 30
+            },
+            {
+              "setNumber": 2,
+              "distance": 0.025,
+              "restTime": 30
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "gym-b",
+      "name": "Gym B",
+      "description": "Back of the legs, pulling and shoulder control.",
+      "exercises": [
+        {
+          "exercise": "rdl",
+          "progressionMode": "double_progression",
+          "repRangeMin": 8,
+          "repGoal": 12,
+          "incrementType": "weight",
+          "incrementValue": 2.5,
+          "sets": [
+            {
+              "setNumber": 1,
+              "reps": 8,
+              "restTime": 120
+            },
+            {
+              "setNumber": 2,
+              "reps": 8,
+              "restTime": 120
+            },
+            {
+              "setNumber": 3,
+              "reps": 8,
+              "restTime": 120
+            }
+          ]
+        },
+        {
+          "exercise": "split",
+          "progressionMode": "double_progression",
+          "repRangeMin": 8,
+          "repGoal": 12,
+          "incrementType": "weight",
+          "incrementValue": 2,
+          "sets": [
+            {
+              "setNumber": 1,
+              "reps": 8,
+              "restTime": 90
+            },
+            {
+              "setNumber": 2,
+              "reps": 8,
+              "restTime": 90
+            }
+          ]
+        },
+        {
+          "exercise": "pull",
+          "progressionMode": "double_progression",
+          "repRangeMin": 8,
+          "repGoal": 12,
+          "incrementType": "weight",
+          "incrementValue": 2.5,
+          "sets": [
+            {
+              "setNumber": 1,
+              "reps": 8,
+              "restTime": 120
+            },
+            {
+              "setNumber": 2,
+              "reps": 8,
+              "restTime": 120
+            },
+            {
+              "setNumber": 3,
+              "reps": 8,
+              "restTime": 120
+            }
+          ]
+        },
+        {
+          "exercise": "plus",
+          "progressionMode": "double_progression",
+          "repRangeMin": 8,
+          "repGoal": 15,
+          "incrementType": "weight",
+          "incrementValue": 2.5,
+          "sets": [
+            {
+              "setNumber": 1,
+              "reps": 8,
+              "restTime": 60
+            },
+            {
+              "setNumber": 2,
+              "reps": 8,
+              "restTime": 60
+            }
+          ]
+        },
+        {
+          "exercise": "ytw",
+          "progressionMode": "double_progression",
+          "repRangeMin": 8,
+          "repGoal": 12,
+          "incrementType": "weight",
+          "incrementValue": 1,
+          "sets": [
+            {
+              "setNumber": 1,
+              "reps": 8,
+              "restTime": 60
+            },
+            {
+              "setNumber": 2,
+              "reps": 8,
+              "restTime": 60
+            }
+          ]
+        },
+        {
+          "exercise": "side",
+          "sets": [
+            {
+              "setNumber": 1,
+              "duration": 20,
+              "restTime": 45
+            },
+            {
+              "setNumber": 2,
+              "duration": 20,
+              "restTime": 45
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "pool-2",
+      "name": "Pool 2, legs",
+      "description": "Eggbeater and kicking. No throwing.",
+      "exercises": [
+        {
+          "exercise": "easy",
+          "sets": [
+            {
+              "setNumber": 1,
+              "distance": 0.025,
+              "restTime": 30
+            },
+            {
+              "setNumber": 2,
+              "distance": 0.025,
+              "restTime": 30
+            },
+            {
+              "setNumber": 3,
+              "distance": 0.025,
+              "restTime": 30
+            },
+            {
+              "setNumber": 4,
+              "distance": 0.025,
+              "restTime": 30
+            }
+          ]
+        },
+        {
+          "exercise": "flyk",
+          "sets": [
+            {
+              "setNumber": 1,
+              "distance": 0.025,
+              "restTime": 40
+            },
+            {
+              "setNumber": 2,
+              "distance": 0.025,
+              "restTime": 40
+            },
+            {
+              "setNumber": 3,
+              "distance": 0.025,
+              "restTime": 40
+            },
+            {
+              "setNumber": 4,
+              "distance": 0.025,
+              "restTime": 40
+            }
+          ]
+        },
+        {
+          "exercise": "egg",
+          "sets": [
+            {
+              "setNumber": 1,
+              "duration": 15,
+              "restTime": 40
+            },
+            {
+              "setNumber": 2,
+              "duration": 15,
+              "restTime": 40
+            },
+            {
+              "setNumber": 3,
+              "duration": 15,
+              "restTime": 40
+            },
+            {
+              "setNumber": 4,
+              "duration": 15,
+              "restTime": 40
+            },
+            {
+              "setNumber": 5,
+              "duration": 15,
+              "restTime": 40
+            }
+          ]
+        },
+        {
+          "exercise": "eggf",
+          "sets": [
+            {
+              "setNumber": 1,
+              "distance": 0.015,
+              "restTime": 40
+            },
+            {
+              "setNumber": 2,
+              "distance": 0.015,
+              "restTime": 40
+            },
+            {
+              "setNumber": 3,
+              "distance": 0.015,
+              "restTime": 40
+            },
+            {
+              "setNumber": 4,
+              "distance": 0.015,
+              "restTime": 40
+            }
+          ]
+        },
+        {
+          "exercise": "breast",
+          "sets": [
+            {
+              "setNumber": 1,
+              "distance": 0.025,
+              "restTime": 30
+            },
+            {
+              "setNumber": 2,
+              "distance": 0.025,
+              "restTime": 30
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "plan": {
+    "name": "Back to water polo",
+    "description": "Two gym days and two pool days, with short distances and long rests. Shots, throws, butterfly and overhead presses are left out until a doctor or physiotherapist says yes.",
+    "scheduleType": "weekly",
+    "sessions": [
+      {
+        "dayOfWeek": 1,
+        "preset": "gym-a"
+      },
+      {
+        "dayOfWeek": 2,
+        "preset": "pool-1"
+      },
+      {
+        "dayOfWeek": 4,
+        "preset": "gym-b"
+      },
+      {
+        "dayOfWeek": 6,
+        "preset": "pool-2"
+      }
+    ]
+  }
+}
