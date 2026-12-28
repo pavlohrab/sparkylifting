@@ -26,6 +26,21 @@ function enough(e: CardioEntry, s: Session | undefined): boolean {
 
 export type Last = { row: number; kind: NextKind; why: string };
 
+/* after "Too hard" the workouts are only easy ones, and an eased one counts for nothing else. Two of
+   them in a row that weren't "Too hard" end it, so nobody stays at the light version for good */
+export function lighterDone(
+  st: { max: number | null; light: number; notch: number },
+  e: CardioEntry,
+): boolean {
+  if (!st.max) return false;
+  st.light = e.feel !== "hard" && e.done >= 0.8 * e.planned ? st.light + 1 : 0;
+  if (st.light < 2) return false;
+  st.light = 0;
+  st.max = null;
+  st.notch = 0;
+  return true;
+}
+
 export function replay(p: Program, start: number, log: readonly Entry[], skip = 0) {
   const n = p.weeks.length;
   const st = {
@@ -38,6 +53,7 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
     hard: 0,
     hard1: 0,
     max: null as number | null,
+    light: 0,
     skip: [] as boolean[],
     queue: [] as string[],
     stops: {} as Record<string, number>,
@@ -124,6 +140,7 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
       /* running: the first time back after a pain is one week back, and nothing else */
       if (p.machine === "run" && e.better === "gone" && loads("run", e.hurt)) goto(st.week - 1);
       if (mine) st.last = { row: 2, kind: "same", why: WHY.painDoesNotCount };
+      st.light = 0;
       continue;
     }
     if (!mine || !isCardio(e)) continue;
@@ -144,6 +161,7 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
     if (!queued && slot < 0 && !inWeek(st.week)) continue;
     if (slot >= 0) st.tried[slot] = true;
     if (e.eased) {
+      if (lighterDone(st, e)) st.hard = 0;
       st.last = { row: 6, kind: "go", why: WHY.planGoesOn };
       if (slot >= 0) {
         st.skip[slot] = true;
@@ -154,6 +172,7 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
     if (e.feel === "hard") {
       st.hard++;
       st.notch = -1;
+      st.light = 0;
       if (st.week === 1) {
         st.hard1++;
         st.max = 2;

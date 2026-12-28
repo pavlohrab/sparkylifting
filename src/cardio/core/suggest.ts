@@ -1,13 +1,17 @@
 /** The one suggested workout, the other lengths, and what is still locked. */
 import { PROGRAMS } from "./programs";
+import { easyLen, LENGTHS, type Length } from "./rules/free";
 import { met } from "./rules/targets";
 import { offerTest } from "./rules/start";
 import { SESSIONS } from "./sessions";
 import type { CardioEntry, Entry, Machine, Me, NextResult } from "./types";
 
-export type Length = 10 | 20 | 30;
-export const LENGTHS: readonly Length[] = [10, 20, 30];
-export type Lengths = Partial<Record<Machine, Length>>;
+/** A tapped length, and how many workouts were saved on the machine then. */
+export type Tapped = { len: Length; own: number };
+/** A plain number is a tap saved by an older version. */
+export type Lengths = Partial<Record<Machine, Tapped | Length>>;
+
+export { LENGTHS, type Length };
 
 /* easy workouts of 10, 20 and 30 minutes. The rower's and the stairs' very first one has its own */
 const EASY: Record<Exclude<Machine, "run">, readonly [string, string, string]> = {
@@ -21,24 +25,30 @@ const FIRST10: Partial<Record<Machine, string>> = { row: "row-r1", climb: "climb
 
 const cardio = (log: readonly Entry[]) => log.filter((e): e is CardioEntry => e.kind !== "timer");
 
-/** The chosen length, else the last one, 10 for somebody new. */
-export function length(m: Machine, log: readonly Entry[], len: Lengths): Length {
-  const last = cardio(log)
-    .filter((e) => e.machine === m)
-    .sort((a, b) => a.day - b.day)
-    .at(-1);
-  if (len[m]) return len[m];
-  if (!last?.planned) return 10;
-  const min = last.planned / 60;
-  return LENGTHS.reduce((a, b) => (Math.abs(b - min) < Math.abs(a - min) ? b : a));
-}
+/** The saved workouts on the machine. */
+export const savedOn = (m: Machine, log: readonly Entry[]) =>
+  cardio(log).filter((e) => e.machine === m).length;
 
-export function easyId(
+/**
+ * A tapped length holds until the next saved workout there, then the rule says it. `hold`: something
+ * limits the machine today.
+ */
+export function length(
   m: Machine,
   log: readonly Entry[],
   len: Lengths,
-  min: Length = length(m, log, len),
-): string | undefined {
+  today: number,
+  hold: boolean,
+): Length {
+  const pick = len[m];
+  const own = savedOn(m, log);
+  if (typeof pick === "number")
+    /* when it was tapped is not known, so it is never longer than the last workout */
+    return own ? (Math.min(pick, easyLen(m, log, today, true)) as Length) : pick;
+  return pick?.own === own ? pick.len : easyLen(m, log, today, hold);
+}
+
+export function easyId(m: Machine, log: readonly Entry[], min: Length): string | undefined {
   if (min === 10 && FIRST10[m] && !cardio(log).some((e) => e.machine === m)) return FIRST10[m];
   return m === "run" ? undefined : EASY[m][LENGTHS.indexOf(min)];
 }
@@ -113,19 +123,17 @@ export function suggest(
   m: Machine,
   given: {
     log: readonly Entry[];
-    len: Lengths;
+    chosen: Length;
     plan: { id: string } | null;
     next: NextResult | null;
   },
 ): { first: string | null; more: string[] } {
-  const chosen = length(m, given.log, given.len);
+  const { chosen } = given;
   const planned = given.plan && PROGRAMS[given.plan.id]?.machine === m;
   const ids = (
     planned || m === "run"
       ? [given.next?.id]
-      : [chosen, ...LENGTHS.filter((n) => n !== chosen)].map((n) =>
-          easyId(m, given.log, given.len, n),
-        )
+      : [chosen, ...LENGTHS.filter((n) => n !== chosen)].map((n) => easyId(m, given.log, n))
   ).filter((id): id is string => !!id && !!SESSIONS[id]);
   return { first: ids[0] ?? null, more: ids.slice(1, 3) };
 }

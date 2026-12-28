@@ -4,9 +4,9 @@ import { sessionById } from "../sessions";
 import type { Entry, Machine } from "../types";
 import { WHY } from "../words";
 import { gap, level, onMachine, shorter } from "./breaks";
-import { isCardio } from "./effort";
+import { isCardio, sorted } from "./effort";
 import { LADDER } from "./numbers";
-import type { Last } from "./plan";
+import { lighterDone, type Last } from "./plan";
 
 export const FREE: Record<Machine, string[]> = {
   /* walks stop growing at 45 minutes */
@@ -60,6 +60,7 @@ export function free(machine: Machine, log: readonly Entry[], t0 = 10, skip = 0)
     hardLow: 0,
     notch: 0,
     max: null as number | null,
+    light: 0,
     stops: 0,
     count: 0,
     held: false,
@@ -114,6 +115,7 @@ export function free(machine: Machine, log: readonly Entry[], t0 = 10, skip = 0)
           st.hard++;
           st.ok = 0;
           st.notch = -1;
+          st.light = 0;
           if (step === 0) {
             st.hardLow++;
             st.max = 2;
@@ -162,12 +164,47 @@ export function free(machine: Machine, log: readonly Entry[], t0 = 10, skip = 0)
             st.ok = 0;
           } else st.last = { row: 11, kind: "same", why: WHY.sameAsLast };
         }
-      } else
+      } else {
+        if (e.hurt) st.light = 0;
+        else if (lighterDone(st, e)) st.hard = 0;
         st.last = e.eased
           ? { row: 6, kind: "same", why: WHY.sameAsLast }
           : { row: 2, kind: "same", why: WHY.painDoesNotCount };
+      }
     }
     st.seen = [...st.seen, e];
   }
   return st;
+}
+
+export type Length = 10 | 20 | 30;
+export const LENGTHS: readonly Length[] = [10, 20, 30];
+
+/**
+ * The suggested easy length without a plan: the last one, and one longer after "Too easy" twice in a
+ * row at that length. Never longer after a pain or a break, or while `hold` says that something limits
+ * the machine.
+ */
+export function easyLen(
+  machine: string,
+  log: readonly Entry[],
+  today: number,
+  hold = false,
+): Length {
+  const all = sorted(log);
+  const own = all.filter(isCardio).filter((e) => e.machine === machine && e.day <= today);
+  const newest = own.at(-1);
+  if (!newest) return 10;
+  const of = (e: { planned: number }) =>
+    LENGTHS.reduce((a, b) => (Math.abs(b * 60 - e.planned) < Math.abs(a * 60 - e.planned) ? b : a));
+  const len = of(newest);
+  if (hold || level(gap(machine, all, today).days)) return len;
+  const two = own.slice(-2);
+  const good =
+    two.length === 2 &&
+    two.every(
+      (e) => e.feel === "easy" && !e.hurt && !e.eased && e.done >= 0.8 * e.planned && of(e) === len,
+    ) &&
+    two[1]!.day - two[0]!.day < 10;
+  return good ? LENGTHS[Math.min(LENGTHS.indexOf(len) + 1, 2)]! : len;
 }

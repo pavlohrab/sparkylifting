@@ -79,6 +79,8 @@ const OWN = {
   settings: (api, s, me) => s.steps.map((step) => api.CR.settings(step, me)),
   nextAfter: (api, track, log, gap, body) =>
     api.CR.next(track, log, log.length ? log[log.length - 1].day + gap : 100, body),
+  easyLenAfter: (api, machine, log, gap, hold) =>
+    api.CR.easyLen(machine, log, log.length ? log[log.length - 1].day + gap : 100, hold),
   /* a history that does mostly what the rules propose, the same for the same seed */
   history: (api, track, seed) => {
     let state = seed;
@@ -423,6 +425,80 @@ export function makeCases(api) {
           (feels) => feels.map((feel, i) => ({ $e: [ids[0], i + 1, { feel }] })),
         ),
       ],
+    );
+  }
+
+  /* "Too hard", and what follows it */
+  const hard = { feel: "hard" };
+  const light = { eased: true };
+  const AFTER_HARD = [
+    [hard, light],
+    [hard, light, light],
+    [hard, light, { eased: true, feel: null }, {}],
+    [hard, light, hard, light],
+    [hard, light, hard, light, light],
+    [hard, light, { hurt: "knee", better: "gone" }, light],
+    [hard, light, { hurt: "shoulder", better: "gone" }, light, light],
+    [hard, light, { eased: true, done: 200 }, light],
+    [hard, light, { eased: true, feel: "hard" }, light],
+    [hard, hard, light, light, {}],
+  ];
+  for (const id of Object.keys(programs))
+    add(
+      `lighter ${id}`,
+      "nextAfter",
+      [id],
+      [0, 3, 8].flatMap((n) => AFTER_HARD.map((last) => ({ $log: { from: id, n, last } }))),
+      [2, 12],
+      [{}],
+    );
+  for (const [machine, ids] of Object.entries(free))
+    add(
+      `lighter free ${machine}`,
+      "nextAfter",
+      tracksOf(machine),
+      ids.flatMap((id) =>
+        [0, 3, 9].flatMap((n) => AFTER_HARD.map((last) => ({ $log: { from: [id], n, last } }))),
+      ),
+      [2],
+      [{}],
+    );
+
+  /* the suggested easy length: two workouts, so many days apart */
+  const easy = { feel: "easy" };
+  const SECONDS = [600, 900, 1200, 1800, 2700];
+  const two = (id, day, a, b) => [
+    { $e: [id, 1, { ...easy, ...a }] },
+    { $e: [id, 1 + day, { ...easy, ...b }] },
+  ];
+  for (const [machine, ids] of Object.entries(free)) {
+    const id = ids[0];
+    const logs = [
+      [],
+      [{ $e: [id, 1, easy] }],
+      ...SECONDS.flatMap((sec) => {
+        const at = { planned: sec, done: sec };
+        return [two(id, 2, at, at), two(id, 2, at, { planned: 600, done: 600 })];
+      }),
+      ...[0, 9, 10, 11, 30].map((day) => two(id, day, {}, {})),
+      ...[
+        { feel: "ok" },
+        { feel: "hard" },
+        { feel: null },
+        { hurt: "knee" },
+        { eased: true },
+        { done: 100 },
+      ].flatMap((o) => [two(id, 2, o, {}), two(id, 2, {}, o)]),
+      [...two(id, 2, {}, {}), { $e: ["bike-easy20", 5, easy] }],
+      [{ $e: ["bike-easy20", 1, easy] }, ...two(id, 12, {}, {})],
+    ];
+    add(
+      `easyLen ${machine}`,
+      "easyLenAfter",
+      [machine],
+      logs,
+      [-1, 0, 2, 9, 10, 30],
+      [false, true],
     );
   }
 
