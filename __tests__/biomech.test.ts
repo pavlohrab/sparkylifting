@@ -58,15 +58,15 @@ describe("joint actions, plane and force", () => {
   it.each([
     [
       "barbell-bench-press",
-      ["Shoulder horizontal adduction", "Elbow extension"],
+      ["Shoulder horizontal adduction", "Shoulder flexion", "Elbow extension"],
       "transverse",
       "push",
     ],
     ["dumbbell-lateral-raise", ["Shoulder abduction"], "frontal", "push"],
     ["barbell-romanian-deadlift", ["Hip extension"], "sagittal", "pull"],
     ["seated-leg-curl", ["Knee flexion"], "sagittal", "pull"],
-    ["pull-up", ["Shoulder adduction", "Elbow flexion"], "frontal", "pull"],
-    ["chin-up", ["Shoulder extension", "Elbow flexion"], "sagittal", "pull"],
+    ["pull-up", ["Shoulder adduction", "Shoulder extension", "Elbow flexion"], "frontal", "pull"],
+    ["chin-up", ["Shoulder extension", "Shoulder adduction", "Elbow flexion"], "sagittal", "pull"],
     ["barbell-reverse-wrist-curl", ["Wrist extension"], "sagittal", "pull"],
     ["glute-bridge", ["Hip extension"], "sagittal", "push"],
     [
@@ -82,7 +82,7 @@ describe("joint actions, plane and force", () => {
     ["cable-high-pulley-curl", ["Elbow flexion"], "sagittal", "pull"],
     [
       "barbell-spoto-press",
-      ["Shoulder horizontal adduction", "Elbow extension"],
+      ["Shoulder horizontal adduction", "Shoulder flexion", "Elbow extension"],
       "transverse",
       "push",
     ],
@@ -213,7 +213,7 @@ describe("answers that were wrong", () => {
     ["cable-kayak-row", [...ROW, "Spine rotation"], "sagittal", "pull", "Standing"],
     [
       "cable-stability-ball-chest-press",
-      ["Shoulder horizontal adduction", "Elbow extension"],
+      ["Shoulder horizontal adduction", "Shoulder flexion", "Elbow extension"],
       "transverse",
       "push",
       "Lying",
@@ -227,7 +227,7 @@ describe("answers that were wrong", () => {
     ],
     [
       "dumbbell-stability-ball-chest-press",
-      ["Shoulder horizontal adduction", "Elbow extension"],
+      ["Shoulder horizontal adduction", "Shoulder flexion", "Elbow extension"],
       "transverse",
       "push",
       "Lying",
@@ -241,7 +241,7 @@ describe("answers that were wrong", () => {
     ],
     [
       "dumbbell-stability-ball-single-arm-chest-press",
-      ["Shoulder horizontal adduction", "Elbow extension"],
+      ["Shoulder horizontal adduction", "Shoulder flexion", "Elbow extension"],
       "transverse",
       "push",
       "Lying",
@@ -390,20 +390,63 @@ describe("one exercise for each rule", () => {
     ["cat-cow", [], null, null, "Hands and feet on the floor"],
     [
       "neutral-grip-lat-pulldown",
-      ["Shoulder extension", "Elbow flexion"],
+      ["Shoulder extension", "Shoulder adduction", "Elbow flexion"],
       "sagittal",
       "pull",
       "Seated",
     ],
     [
       "barbell-incline-bench-press",
-      ["Shoulder horizontal adduction", "Elbow extension"],
+      ["Shoulder horizontal adduction", "Shoulder flexion", "Elbow extension"],
       "transverse",
       "push",
       "Lying",
     ],
   ])("reads %s", (id, joints, plane, force, position) => {
     expect(biomech(id)).toEqual(expect.objectContaining({ joints, plane, force, position }));
+  });
+});
+
+describe("both movements of the upper arm, decided on 28 December", () => {
+  const FLAT: JointAction[] = [
+    "Shoulder horizontal adduction",
+    "Shoulder flexion",
+    "Elbow extension",
+  ];
+  const OUT: JointAction[] = ["Shoulder adduction", "Shoulder extension", "Elbow flexion"];
+  const FRONT: JointAction[] = ["Shoulder extension", "Shoulder adduction", "Elbow flexion"];
+  const ONE: JointAction[] = ["Shoulder horizontal adduction", "Elbow extension"];
+  const CLOSE: JointAction[] = ["Shoulder flexion", "Elbow extension"];
+  const BEHIND: JointAction[] = ["Shoulder adduction", "Elbow flexion"];
+
+  it.each<[string, JointAction[], Plane]>([
+    ["assisted-pull-up", OUT, "frontal"],
+    ["lat-pulldown", OUT, "frontal"],
+    ["machine-lat-pulldown", OUT, "frontal"],
+    ["assisted-chin-up", FRONT, "sagittal"],
+    ["reverse-grip-lat-pulldown", FRONT, "sagittal"],
+    ["push-up", FLAT, "transverse"],
+    ["decline-push-up", FLAT, "transverse"],
+    ["dumbbell-bench-press", FLAT, "transverse"],
+    ["dumbbell-incline-bench-press", FLAT, "transverse"],
+    ["machine-chest-press", FLAT, "transverse"],
+    ["smith-machine-incline-bench-press", FLAT, "transverse"],
+    ["barbell-floor-press", FLAT, "transverse"],
+    ["barbell-decline-bench-press", ONE, "transverse"],
+    ["machine-decline-chest-press", ONE, "transverse"],
+    ["cable-decline-bench-press", ONE, "transverse"],
+    ["cable-bench-press", FLAT, "transverse"],
+    ["cable-incline-bench-press", FLAT, "transverse"],
+    ["cable-standing-chest-press", FLAT, "transverse"],
+    ["band-bench-press", FLAT, "transverse"],
+    ["band-seated-chest-press", FLAT, "transverse"],
+    ["kettlebell-floor-press", FLAT, "transverse"],
+    ["plate-svend-press", FLAT, "transverse"],
+    ["ez-bar-close-grip-bench-press", CLOSE, "sagittal"],
+    ["behind-the-neck-lat-pulldown", BEHIND, "frontal"],
+    ["behind-the-neck-pull-up", BEHIND, "frontal"],
+  ])("reads %s", (id, joints, plane) => {
+    expect(biomech(id)).toMatchObject({ joints, plane });
   });
 });
 
@@ -444,8 +487,18 @@ describe("level and status", () => {
     expect(biomech("barbell-back-squat").level).toBeNull();
   });
 
-  it("has 268 levels, all for exercises of the catalog", () => {
-    expect(CATALOG.filter((e) => biomech(e.id).level !== null)).toHaveLength(268);
+  it.each([
+    ["push-up", "beginner"],
+    ["pull-up", "intermediate"],
+    ["chin-up", "intermediate"],
+    ["trap-bar-deadlift", "intermediate"],
+    ["dragon-flag", "expert"],
+  ])("puts %s at %s", (id, level) => {
+    expect(biomech(id).level).toBe(level);
+  });
+
+  it("has 270 levels, all for exercises of the catalog", () => {
+    expect(CATALOG.filter((e) => biomech(e.id).level !== null)).toHaveLength(270);
   });
 
   it("marks every answer as derived that isn't in the file of checked exercises", () => {

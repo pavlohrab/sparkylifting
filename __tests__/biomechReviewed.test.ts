@@ -1,5 +1,5 @@
 import reviewed from "../src/catalog/biomech-reviewed.json";
-import { byId } from "../src/catalog/types";
+import { byId, CATALOG } from "../src/catalog/types";
 import {
   biomech,
   type Biomech,
@@ -36,7 +36,7 @@ const COMMON = `
 
 /** Common exercises that no source settles. They keep the answer of the rules. */
 const DOUBTS = [
-  "barbell-bench-press",
+  "barbell-bench-press", // decided on 28 December: both movements
   "barbell-hip-thrust",
   "machine-hip-thrust",
   "glute-bridge",
@@ -47,19 +47,20 @@ const DOUBTS = [
   "cable-face-pull",
   "cable-pallof-press",
   "dead-bug",
-  "lat-pulldown",
-  "dumbbell-bench-press",
-  "pull-up",
-  "push-up",
-  "dumbbell-incline-bench-press",
-  "barbell-incline-bench-press",
-  "machine-chest-press",
+  "lat-pulldown", // decided on 28 December: both movements
+  "dumbbell-bench-press", // decided on 28 December: both movements
+  "pull-up", // decided on 28 December: both movements
+  "push-up", // decided on 28 December: both movements
+  "dumbbell-incline-bench-press", // decided on 28 December: both movements
+  "barbell-incline-bench-press", // decided on 28 December: both movements
+  "machine-chest-press", // decided on 28 December: both movements
   "hack-squat",
-  "assisted-pull-up",
-  "machine-lat-pulldown",
+  "assisted-pull-up", // decided on 28 December: both movements
+  "machine-lat-pulldown", // decided on 28 December: both movements
   "hanging-leg-raise",
   "hanging-knee-raise",
   "ab-wheel-rollout",
+  "chin-up", // decided on 28 December: both movements
 ];
 
 type Pin = [Plane | null, ...JointAction[]];
@@ -74,7 +75,6 @@ const LEG_EXTENSION: Pin = ["sagittal", "Knee extension"];
 const LEG_CURL: Pin = ["sagittal", "Knee flexion"];
 const CALF_RAISE: Pin = ["sagittal", "Ankle plantar flexion"];
 const ROW: Pin = ["sagittal", "Shoulder extension", "Elbow flexion", "Shoulder blades together"];
-const CHIN_UP: Pin = ["sagittal", "Shoulder extension", "Elbow flexion"];
 const PULLOVER: Pin = ["sagittal", "Shoulder extension"];
 const DIP: Pin = ["sagittal", "Shoulder flexion", "Elbow extension"];
 const OVERHEAD_PRESS: Pin = [
@@ -127,7 +127,6 @@ const PINNED: Record<string, Pin> = {
   "dumbbell-romanian-deadlift": HINGE,
   "machine-standing-calf-raise": CALF_RAISE,
   "seated-calf-raise": CALF_RAISE,
-  "chin-up": CHIN_UP,
   "machine-seated-row": ROW,
   "machine-t-bar-row": ROW,
   "cable-straight-arm-pulldown": PULLOVER,
@@ -212,14 +211,37 @@ describe("checked joint actions", () => {
     expect(reviewed).toHaveProperty("barbell-back-squat");
     expect(biomech("barbell-back-squat")).toEqual({
       ...reviewed["barbell-back-squat"],
+      force: "push",
+      position: "Standing",
+      level: null,
       status: "reviewed",
     });
   });
 
   it("gives the values of the file for every exercise in it", () => {
     for (const [id, values] of FILE) {
-      expect([id, biomech(id)]).toEqual([id, { ...values, status: "reviewed" }]);
+      const { joints, plane, status } = biomech(id);
+      expect([id, { joints, plane, status }]).toEqual([id, { ...values, status: "reviewed" }]);
     }
+  });
+
+  it("holds the joint actions and the plane only, because only these were checked", () => {
+    const more = FILE.filter(([, e]) => Object.keys(e).sort().join() !== "joints,plane");
+    expect(more.map(([id]) => id)).toEqual([]);
+  });
+
+  it("takes force, position and level from the rules", () => {
+    expect(biomech("trap-bar-deadlift")).toMatchObject({
+      force: "pull",
+      position: "Standing",
+      level: "intermediate",
+    });
+    expect(biomech("nordic-hamstring-curl")).toMatchObject({
+      force: "pull",
+      position: "Kneeling",
+      level: "expert",
+    });
+    expect(biomech("plank")).toMatchObject({ force: "static", joints: [], plane: null });
   });
 
   it("has the pinned plane and joint actions, and no other exercise", () => {
@@ -243,15 +265,21 @@ describe("checked joint actions", () => {
 
   it("has only values that the app knows", () => {
     const fits = (known: object, value: string | null) => value === null || value in known;
-    const wrong = FILE.filter(
-      ([, e]) =>
+    const wrong = CATALOG.filter(({ id }) => {
+      const e = biomech(id);
+      return (
         !e.joints.every((joint) => joint in JOINTS) ||
         !fits(PLANES, e.plane) ||
         !fits(FORCES, e.force) ||
         !fits(POSITIONS, e.position) ||
-        !fits(LEVELS, e.level),
+        !fits(LEVELS, e.level)
+      );
+    });
+    expect(wrong.map(({ id }) => id)).toEqual([]);
+    const strange = FILE.filter(
+      ([, e]) => !e.joints.every((joint) => joint in JOINTS) || !fits(PLANES, e.plane),
     );
-    expect(wrong.map(([id]) => id)).toEqual([]);
+    expect(strange.map(([id]) => id)).toEqual([]);
   });
 
   it("has each common exercise, or names it as a doubt", () => {

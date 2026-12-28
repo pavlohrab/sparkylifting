@@ -1,443 +1,250 @@
 {
   "barbell-back-squat": {
     "joints": ["Knee extension", "Hip extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Standing",
-    "level": null
+    "plane": "sagittal"
   },
   "barbell-deadlift": {
     "joints": ["Hip extension", "Knee extension"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": "intermediate"
+    "plane": "sagittal"
   },
   "dumbbell-lateral-raise": {
     "joints": ["Shoulder abduction"],
-    "plane": "frontal",
-    "force": "push",
-    "position": "Standing",
-    "level": "beginner"
+    "plane": "frontal"
   },
   "leg-press": {
     "joints": ["Knee extension", "Hip extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Seated",
-    "level": null
+    "plane": "sagittal"
   },
   "leg-extension": {
     "joints": ["Knee extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Seated",
-    "level": null
+    "plane": "sagittal"
   },
   "barbell-romanian-deadlift": {
     "joints": ["Hip extension"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": "intermediate"
+    "plane": "sagittal"
   },
   "seated-leg-curl": {
     "joints": ["Knee flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Seated",
-    "level": null
+    "plane": "sagittal"
   },
   "lying-leg-curl": {
     "joints": ["Knee flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Lying",
-    "level": null
+    "plane": "sagittal"
   },
   "dumbbell-curl": {
     "joints": ["Elbow flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": null
+    "plane": "sagittal"
   },
   "barbell-curl": {
     "joints": ["Elbow flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": "beginner"
+    "plane": "sagittal"
   },
   "dumbbell-hammer-curl": {
     "joints": ["Elbow flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": "beginner"
+    "plane": "sagittal"
   },
   "cable-triceps-pushdown": {
     "joints": ["Elbow extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": null,
-    "level": null
+    "plane": "sagittal"
   },
   "cable-rope-triceps-pushdown": {
     "joints": ["Elbow extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": null,
-    "level": null
+    "plane": "sagittal"
   },
   "cable-seated-row": {
     "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Seated",
-    "level": "intermediate"
+    "plane": "sagittal"
   },
   "barbell-bent-over-row": {
     "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": null
+    "plane": "sagittal"
   },
   "dumbbell-single-arm-row": {
     "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": null
+    "plane": "sagittal"
   },
   "pec-deck-fly": {
     "joints": ["Shoulder horizontal adduction"],
-    "plane": "transverse",
-    "force": "push",
-    "position": "Seated",
-    "level": null
+    "plane": "transverse"
   },
   "cable-standing-chest-fly": {
     "joints": ["Shoulder horizontal adduction"],
-    "plane": "transverse",
-    "force": "push",
-    "position": "Standing",
-    "level": null
+    "plane": "transverse"
   },
   "dumbbell-fly": {
     "joints": ["Shoulder horizontal adduction"],
-    "plane": "transverse",
-    "force": "push",
-    "position": "Lying",
-    "level": "intermediate"
+    "plane": "transverse"
   },
   "dumbbell-shoulder-press": {
     "joints": ["Shoulder abduction", "Shoulder flexion", "Elbow extension"],
-    "plane": "frontal",
-    "force": "push",
-    "position": "Standing",
-    "level": null
+    "plane": "frontal"
   },
   "dumbbell-seated-shoulder-press": {
     "joints": ["Shoulder abduction", "Shoulder flexion", "Elbow extension"],
-    "plane": "frontal",
-    "force": "push",
-    "position": "Seated",
-    "level": "intermediate"
+    "plane": "frontal"
   },
   "barbell-overhead-press": {
     "joints": ["Shoulder abduction", "Shoulder flexion", "Elbow extension"],
-    "plane": "frontal",
-    "force": "push",
-    "position": "Standing",
-    "level": null
+    "plane": "frontal"
   },
   "machine-shoulder-press": {
     "joints": ["Shoulder abduction", "Shoulder flexion", "Elbow extension"],
-    "plane": "frontal",
-    "force": "push",
-    "position": "Seated",
-    "level": null
+    "plane": "frontal"
   },
   "dumbbell-arnold-press": {
     "joints": ["Shoulder abduction", "Shoulder flexion", "Elbow extension"],
-    "plane": "frontal",
-    "force": "push",
-    "position": "Seated",
-    "level": "intermediate"
+    "plane": "frontal"
   },
   "cable-lateral-raise": {
     "joints": ["Shoulder abduction"],
-    "plane": "frontal",
-    "force": "push",
-    "position": "Standing",
-    "level": "beginner"
+    "plane": "frontal"
   },
   "machine-lateral-raise": {
     "joints": ["Shoulder abduction"],
-    "plane": "frontal",
-    "force": "push",
-    "position": "Seated",
-    "level": null
+    "plane": "frontal"
   },
   "dumbbell-reverse-fly": {
     "joints": ["Shoulder horizontal abduction"],
-    "plane": "transverse",
-    "force": "pull",
-    "position": "Standing",
-    "level": "intermediate"
+    "plane": "transverse"
   },
   "dumbbell-goblet-squat": {
     "joints": ["Knee extension", "Hip extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Standing",
-    "level": "beginner"
+    "plane": "sagittal"
   },
   "dumbbell-bulgarian-split-squat": {
     "joints": ["Knee extension", "Hip extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Standing",
-    "level": null
+    "plane": "sagittal"
   },
   "dumbbell-romanian-deadlift": {
     "joints": ["Hip extension"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": "intermediate"
+    "plane": "sagittal"
   },
   "machine-standing-calf-raise": {
     "joints": ["Ankle plantar flexion"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Standing",
-    "level": null
+    "plane": "sagittal"
   },
   "seated-calf-raise": {
     "joints": ["Ankle plantar flexion"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Seated",
-    "level": null
-  },
-  "chin-up": {
-    "joints": ["Shoulder extension", "Elbow flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Hanging",
-    "level": "beginner"
+    "plane": "sagittal"
   },
   "machine-seated-row": {
     "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Seated",
-    "level": null
+    "plane": "sagittal"
   },
   "machine-t-bar-row": {
     "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Lying",
-    "level": null
+    "plane": "sagittal"
   },
   "cable-straight-arm-pulldown": {
     "joints": ["Shoulder extension"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": null
+    "plane": "sagittal"
   },
   "barbell-shrug": {
     "joints": ["Shoulder blades up"],
-    "plane": "frontal",
-    "force": "pull",
-    "position": "Standing",
-    "level": "beginner"
+    "plane": "frontal"
   },
   "dumbbell-shrug": {
     "joints": ["Shoulder blades up"],
-    "plane": "frontal",
-    "force": "pull",
-    "position": "Standing",
-    "level": "beginner"
+    "plane": "frontal"
   },
   "ez-bar-curl": {
     "joints": ["Elbow flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": null
+    "plane": "sagittal"
   },
   "ez-bar-preacher-curl": {
     "joints": ["Elbow flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Seated",
-    "level": null
+    "plane": "sagittal"
   },
   "dumbbell-incline-curl": {
     "joints": ["Elbow flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Seated",
-    "level": "beginner"
+    "plane": "sagittal"
   },
   "cable-curl": {
     "joints": ["Elbow flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": "beginner"
+    "plane": "sagittal"
   },
   "cable-overhead-triceps-extension": {
     "joints": ["Elbow extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Standing",
-    "level": null
+    "plane": "sagittal"
   },
   "dumbbell-overhead-triceps-extension": {
     "joints": ["Elbow extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Standing",
-    "level": null
+    "plane": "sagittal"
   },
   "triceps-dip": {
     "joints": ["Shoulder flexion", "Elbow extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": null,
-    "level": "intermediate"
+    "plane": "sagittal"
   },
   "chest-dip": {
     "joints": ["Shoulder flexion", "Elbow extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": null,
-    "level": "intermediate"
+    "plane": "sagittal"
   },
   "bench-dip": {
     "joints": ["Shoulder flexion", "Elbow extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Seated",
-    "level": null
+    "plane": "sagittal"
   },
   "barbell-front-squat": {
     "joints": ["Knee extension", "Hip extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Standing",
-    "level": "expert"
+    "plane": "sagittal"
   },
   "barbell-sumo-deadlift": {
     "joints": ["Hip extension", "Knee extension"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": "intermediate"
+    "plane": "sagittal"
   },
   "trap-bar-deadlift": {
     "joints": ["Hip extension", "Knee extension"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": "beginner"
+    "plane": "sagittal"
   },
   "bodyweight-squat": {
     "joints": ["Knee extension", "Hip extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Standing",
-    "level": null
+    "plane": "sagittal"
   },
   "machine-hip-abduction": {
     "joints": ["Hip abduction"],
-    "plane": "frontal",
-    "force": "push",
-    "position": "Seated",
-    "level": null
+    "plane": "frontal"
   },
   "machine-hip-adduction": {
     "joints": ["Hip adduction"],
-    "plane": "frontal",
-    "force": "pull",
-    "position": "Seated",
-    "level": null
+    "plane": "frontal"
   },
   "plank": {
     "joints": [],
-    "plane": null,
-    "force": "static",
-    "position": "Hands and feet on the floor",
-    "level": null
+    "plane": null
   },
   "side-plank": {
     "joints": [],
-    "plane": null,
-    "force": "static",
-    "position": "Hands and feet on the floor",
-    "level": null
+    "plane": null
   },
   "crunch": {
     "joints": ["Spine flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Lying",
-    "level": null
+    "plane": "sagittal"
   },
   "cable-kneeling-crunch": {
     "joints": ["Spine flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Kneeling",
-    "level": "beginner"
+    "plane": "sagittal"
   },
   "russian-twist": {
     "joints": ["Spine rotation"],
-    "plane": "transverse",
-    "force": "pull",
-    "position": "Seated",
-    "level": "intermediate"
+    "plane": "transverse"
   },
   "back-extension": {
     "joints": ["Hip extension"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": null,
-    "level": null
+    "plane": "sagittal"
   },
   "superman": {
     "joints": ["Spine extension", "Hip extension"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Lying",
-    "level": null
+    "plane": "sagittal"
   },
   "kettlebell-swing": {
     "joints": ["Hip extension"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Standing",
-    "level": "intermediate"
+    "plane": "sagittal"
   },
   "nordic-hamstring-curl": {
     "joints": ["Knee flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Kneeling",
-    "level": null
+    "plane": "sagittal"
   },
   "bodyweight-standing-calf-raise": {
     "joints": ["Ankle plantar flexion"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Standing",
-    "level": "beginner"
+    "plane": "sagittal"
   }
 }
