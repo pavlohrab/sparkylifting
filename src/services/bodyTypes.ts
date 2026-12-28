@@ -1,6 +1,7 @@
 import type { Muscle } from "../catalog/types";
 import type { Body, Injury, InjuryArea, Mark, Moment, Side } from "../core/body";
 import type { TrainingDay } from "../core/rested";
+import type { WorkoutRecord } from "../core/workoutTypes";
 import type { LocalStore } from "./store/storeTypes";
 
 type Done = { undo(): Promise<void> };
@@ -33,6 +34,8 @@ export interface BodyServices {
    * mark keeps its old start, so this is kept beside it.
    */
   lastSaid(muscle: Muscle): Promise<string | null>;
+  /** The workouts that say what comes next: without the lifts of a file from during an injury. */
+  forTargets(workouts: WorkoutRecord[]): Promise<WorkoutRecord[]>;
   /** The workouts of the last `days` days with today, the newest first. */
   trainingDays(today: string, days: number): Promise<TrainingDay[]>;
   /**

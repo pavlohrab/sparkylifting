@@ -199,14 +199,18 @@ export function liveWorkout(
     }
   }
 
-  /** One that can't be read is left out and logged, and doesn't hide the others. */
+  /**
+   * Those that set a target. One that can't be read is left out and logged, and doesn't hide the
+   * others.
+   */
   async function finished(): Promise<WorkoutRecord[]> {
     const rows = await Promise.all([store.list<unknown>("workout"), store.list("lost-pain")]);
-    return rows.flat().filter((value): value is WorkoutRecord => {
+    const read = rows.flat().filter((value): value is WorkoutRecord => {
       if (isWorkout(value) && hasTargets(value)) return true;
       addLog(`[Lifting] Could not read workout ${(value as { id?: unknown } | null)?.id}`, "ERROR");
       return false;
     });
+    return body.forTargets(read);
   }
 
   /** The finished workouts, and what hurt in the ones that weren't finished, also in this one. */

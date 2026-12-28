@@ -54,6 +54,11 @@ describe("endedMarks", () => {
     expect(ends([chest], elsewhere, "2026-12-08")).toEqual([]);
   });
 
+  it("doesn't count a workout that nobody was asked about", () => {
+    const silent = [work("2026-12-03", { unasked: true }), work("2026-12-05", { unasked: true })];
+    expect(ends([hurt("chest")], silent, "2026-12-10")).toEqual([]);
+  });
+
   it("starts again after the pain was said again", () => {
     const two = [work("2026-12-03"), work("2026-12-05")];
     expect(ends([chest], two, "2026-12-08", { chest: "2026-12-04" })).toEqual([]);

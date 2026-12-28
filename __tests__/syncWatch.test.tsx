@@ -180,6 +180,19 @@ test("walks skipped before come in once, a few pages at a time", async () => {
   expect(reads() - before).toBe(1);
 });
 
+test("runs of a watch don't end a pain, because nobody was asked about one", async () => {
+  const phone = await newPhone();
+  const server = fakeServer();
+  const from = { day: day(1), at: `${day(1)}T10:00:00.000Z` };
+  const mark = { id: "m", muscle: "quads", kind: "hurt", from, to: null };
+  await phone.write([{ kind: "mark", id: "m", value: mark }]);
+  server.data.workouts.push(theirs("Running", 2), theirs("Running", 3));
+  await sync(phone, server, 5);
+  expect(await records(phone)).toHaveLength(2);
+  const { marks } = await liveBody(phone, mockExercises()).read(day(5));
+  expect(marks.map((one) => one.muscle)).toEqual(["quads"]);
+});
+
 test("its page shows day, minutes and distance, with nothing to change", async () => {
   const phone = await newPhone();
   const server = fakeServer();
