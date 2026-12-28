@@ -208,7 +208,8 @@ describe("the first Train", () => {
     const make = screen.getByRole("button", { name: "New routine" });
     const settings = screen.getByRole("button", { name: "Settings" });
     const exercises = screen.getByRole("button", { name: "Exercises" });
-    expect(screen.getAllByRole("button")).toEqual([make, openTab(), exercises, settings]);
+    const progress = screen.getByRole("button", { name: "Progress" });
+    expect(screen.getAllByRole("button")).toEqual([make, openTab(), exercises, progress, settings]);
     expect(make).toBeEnabled();
     expect(styleOf(make).minHeight).toBeGreaterThanOrEqual(48);
     const paths = within(make)
@@ -216,9 +217,15 @@ describe("the first Train", () => {
       .map((path) => path.props.d);
     expect(paths).toEqual(ICONS.plus.filter((shape) => typeof shape === "string"));
     expect(words()).toBe(
-      ["Train", "You have no routines yet.", "New routine", "Train", "Exercises", "Settings"].join(
-        "\n",
-      ),
+      [
+        "Train",
+        "You have no routines yet.",
+        "New routine",
+        "Train",
+        "Exercises",
+        "Progress",
+        "Settings",
+      ].join("\n"),
     );
   });
 

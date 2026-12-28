@@ -2,7 +2,9 @@ import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import {
   type CompositeNavigationProp,
   type NavigationProp,
+  type RouteProp,
   useNavigation,
+  useRoute,
 } from "@react-navigation/native";
 import {
   type ComponentRef,
@@ -28,7 +30,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import type { CatalogExercise } from "../catalog/types";
+import type { CatalogExercise, Muscle } from "../catalog/types";
 import { type Filters, prepareSearch, search, searchOwn } from "../core/search";
 import { addLog } from "../log";
 import type { LiftingStackParamList, LiftingTabParamList } from "../navigation";
@@ -44,7 +46,7 @@ import { counted, FilterSheet, MuscleSheet } from "./ExerciseFilters";
 import { chosen, NO_FILTERS, QUICK } from "./filterOptions";
 
 type Navigation = CompositeNavigationProp<
-  BottomTabNavigationProp<LiftingTabParamList>,
+  BottomTabNavigationProp<LiftingTabParamList, "Exercises">,
   NavigationProp<LiftingStackParamList>
 >;
 
@@ -104,6 +106,11 @@ export function Exercises() {
   const navigation = useNavigation<Navigation>();
   const cramped = useCramped();
   const field = useRef<Field>(null);
+  const muscle = useRoute<RouteProp<LiftingTabParamList, "Exercises">>().params?.muscle;
+  // It is taken by now, and the same muscle can come again.
+  useEffect(() => {
+    if (muscle) navigation.setParams({ muscle: undefined });
+  }, [muscle, navigation]);
   useEffect(
     () =>
       navigation.addListener("tabPress", () => {
@@ -134,6 +141,7 @@ export function Exercises() {
       )}
       <ExerciseFinder
         field={field}
+        muscle={muscle}
         onPress={open}
         title={
           // The tab has the name too, and here the title would stand below the field.
@@ -161,6 +169,7 @@ export function ExerciseFinder({
   field,
   own = NONE,
   keepsFree,
+  muscle,
   ...rows
 }: RowActions & {
   title: ReactNode;
@@ -171,12 +180,22 @@ export function ExerciseFinder({
   own?: CatalogExercise[] | null;
   /** The screen ends the list above the keyboard itself. */
   keepsFree?: boolean;
+  /** When it comes, it takes the place of what was typed and picked. */
+  muscle?: Muscle | undefined;
 }) {
   const [typed, setTyped] = useState("");
   // What is typed is kept apart, so that a letter doesn't draw the chips again.
   const [picked, setPicked] = useState(NO_FILTERS);
   const filters = useMemo(() => ({ ...picked, q: typed }), [picked, typed]);
   const [sheet, setSheet] = useState<"muscle" | "filters" | null>(null);
+  const [taken, setTaken] = useState<Muscle>();
+  if (muscle !== taken) {
+    setTaken(muscle);
+    if (muscle) {
+      setTyped("");
+      setPicked({ ...NO_FILTERS, muscles: [muscle] });
+    }
+  }
   // A letter or a chip is drawn first, and the search follows.
   const late = useDeferredValue<Filters | null>(filters, null);
   // Without a word the search is quick, and old results would stand under the empty field.

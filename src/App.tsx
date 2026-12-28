@@ -14,6 +14,7 @@ import { Exercise } from "./screens/Exercise";
 import { Exercises } from "./screens/Exercises";
 import { License } from "./screens/License";
 import { Placeholder } from "./screens/Placeholder";
+import { Progress } from "./screens/Progress";
 import { Settings } from "./screens/Settings";
 import { Train } from "./screens/Train";
 import { Welcome } from "./screens/Welcome";
@@ -161,6 +162,11 @@ function Tabs() {
           lazy: !ready,
           tabBarIcon: ({ color }) => <Icon name="search" color={color} />,
         }}
+      />
+      <Tab.Screen
+        name="Progress"
+        component={Progress}
+        options={{ tabBarIcon: ({ color }) => <Icon name="chart-column" color={color} /> }}
       />
       <Tab.Screen
         name="Settings"
