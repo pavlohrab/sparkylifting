@@ -247,6 +247,11 @@ test("a name that isn't sure is no match, until the equipment is said", () => {
   expect(find("Lunge (Barbell)")).toBe("barbell-forward-lunge");
 });
 
+test("a link finds ours, though the name alone isn't sure", () => {
+  const linked = ours("1", "Body Saw", "foam-roller-body-saw");
+  expect(matchServer(linked)).toBe(byId("foam-roller-body-saw"));
+});
+
 test("every exercise of ours finds itself on a server, with and without its link", () => {
   const ids = CATALOG.map((e) => e.id);
   for (const source of ["sparkylifting", "Hevy"]) {
