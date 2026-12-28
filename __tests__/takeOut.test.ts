@@ -1,0 +1,309 @@
+import { byId } from "../src/catalog/types";
+import type { Muscle } from "../src/catalog/types";
+import { routineExercise } from "../src/core/routineTypes";
+import type { Routine, RoutineExercise } from "../src/core/routineTypes";
+import { changeSet, tick } from "../src/core/running";
+import type { TargetSet } from "../src/core/targetTypes";
+import type { FinishAnswers, WorkoutRecord } from "../src/core/workoutTypes";
+import { liveBody } from "../src/services/liveBody";
+import { liveWorkout } from "../src/services/liveWorkout";
+import { mockExercises } from "../src/services/mockExercises";
+import { openStore } from "../src/services/store/openStore";
+import type { LocalStore } from "../src/services/store/storeTypes";
+import { takeExerciseOut, takeSetOut } from "../src/services/takeOut";
+import type { WorkoutServices } from "../src/services/workoutTypes";
+import { createRawTestDb } from "./helpers/testDb";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
+
+const BENCH = "barbell-bench-press";
+const PRESS = "barbell-overhead-press";
+const CURL = "barbell-curl";
+const START = Date.parse("2026-01-05T10:00:00.000Z");
+const SHOULDER: Muscle[] = ["front-delts", "side-delts", "rear-delts", "rotator-cuff"];
+const OK: FinishAnswers = { feel: "ok", hurt: "no", repeat: [] };
+
+function lift(id: string, changes: Partial<RoutineExercise> = {}): RoutineExercise {
+  return { ...routineExercise(byId(id)!), sets: 3, restSeconds: 120, ...changes };
+}
+const routineOf = (...exercises: RoutineExercise[]): Routine => ({
+  ...{ id: "r1", name: "Upper", folder: null, sport: "lift", exercises },
+});
+const sets = (kg: number, ...reps: number[]): TargetSet[] =>
+  reps.map((n) => ({ kg, reps: n, seconds: null }));
+const dateOf = (day: number) => new Date(START + day * 86_400_000).toISOString().slice(0, 10);
+const goTo = (day: number, time = "10:00") =>
+  jest.setSystemTime(new Date(`${dateOf(day)}T${time}:00.000Z`));
+
+let db: ReturnType<typeof createRawTestDb>;
+let store: LocalStore;
+const alarm = { set: jest.fn(async () => {}), exact: jest.fn(), openExactSettings: jest.fn() };
+
+beforeEach(async () => {
+  jest.useFakeTimers({ now: START, doNotFake: ["nextTick", "setImmediate"] });
+  db = createRawTestDb();
+  store = await openStore(db);
+});
+afterEach(() => {
+  jest.useRealTimers();
+  db.close();
+});
+
+const service = () => liveWorkout(store, liveBody(store, mockExercises()), alarm);
+
+/** A workout of day 0 in which all was done as asked for. */
+async function history(routine: Routine, done: Record<string, TargetSet[]>) {
+  await store.write([{ kind: "routine", id: routine.id, value: routine }]);
+  const at = `${dateOf(0)}T10:00:00.000Z`;
+  const value: WorkoutRecord = {
+    ...{ id: "before", date: dateOf(0), name: "Upper", sport: "lift", routineId: "r1" },
+    ...{ startedAt: at, finishedAt: `${dateOf(0)}T11:00:00.000Z`, feel: "ok", pain: false },
+    exercises: Object.entries(done).map(([key, asked]) => ({
+      ...{ entryId: key, key, name: key, supersetGroup: null, pain: null, state: null },
+      ...{ program: false, planned: asked.length, asked, full: asked },
+      sets: asked.map((set) => ({
+        ...{ ...set, warmup: false, meters: null, setType: null, restSeconds: null },
+        ...{ rir: null, rpe: null, startedAt: null, completedAt: at },
+      })),
+    })),
+  };
+  await store.write([{ kind: "workout", id: value.id, value }]);
+}
+
+async function startOn(day: number, routine: Routine) {
+  goTo(day);
+  const workouts = service();
+  expect(await workouts.start(routine, dateOf(day), [])).toEqual({ state: "started" });
+  return workouts;
+}
+const liveOf = (w: WorkoutServices, key = BENCH) =>
+  w.running()!.session.exercises.find((e) => e.key === key)!;
+const setsOf = (w: WorkoutServices, key = BENCH) => liveOf(w, key).sets;
+const tickSet = (w: WorkoutServices, id: string) =>
+  w.change((r) => ({ ...r, session: tick(r.session, id, new Date().toISOString()) }));
+const tickAll = async (w: WorkoutServices) => {
+  for (const e of w.running()!.session.exercises)
+    for (const set of e.sets) await tickSet(w, set.id);
+};
+const next = async (day: number, routine: Routine) => {
+  goTo(day);
+  return (await service().prepare(routine, dateOf(day), [])).targets;
+};
+const kgs = (list: { kg: number }[]) => list.map(({ kg }) => kg);
+const finishOn = async (w: WorkoutServices, day: number) => {
+  goTo(day, "11:00");
+  await w.finish(OK, dateOf(day));
+};
+
+describe("a set that was taken out", () => {
+  const routine = routineOf(lift(BENCH));
+
+  it("is the last one that isn't ticked, and Undo brings it back as it was", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    const [first, second, third] = setsOf(w);
+    await w.change((r) => ({
+      ...r,
+      session: {
+        ...r.session,
+        exercises: r.session.exercises.map((e) => ({
+          ...e,
+          sets: e.sets.map((s) => (s.id === second!.id ? { ...s, kg: 55, typed: true } : s)),
+        })),
+      },
+    }));
+    await tickSet(w, third!.id);
+    const before = setsOf(w);
+    const taken = takeSetOut(w, liveOf(w).entryId)!;
+    expect(taken.place).toBe(1);
+    expect(setsOf(w).map((s) => s.id)).toEqual([first!.id, third!.id]);
+    taken.undo();
+    expect(setsOf(w)).toEqual(before);
+  });
+
+  it("is none with every set ticked, and never the only set", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    await tickAll(w);
+    expect(takeSetOut(w, liveOf(w).entryId)).toBeNull();
+    const one = routineOf(lift(CURL, { sets: 1 }));
+    await w.discard();
+    await w.start(one, dateOf(3), []);
+    expect(takeSetOut(w, liveOf(w, CURL).entryId)).toBeNull();
+  });
+
+  it("makes nothing heavier, and the routine's sets come again", async () => {
+    await history(routine, { [BENCH]: sets(60, 12, 12, 12) });
+    const w = await startOn(3, routine);
+    takeSetOut(w, liveOf(w).entryId);
+    await tickAll(w);
+    const asked = kgs(setsOf(w));
+    await finishOn(w, 3);
+    const target = (await next(6, routine))[BENCH]!;
+    expect(target.sets).toHaveLength(3);
+    expect(Math.max(...kgs(target.sets))).toBeLessThanOrEqual(Math.max(...asked));
+    expect(await store.get("routine", "r1")).toEqual(routine);
+  });
+
+  it("never raises the limit after a pain", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const hurt = await startOn(3, routine);
+    await hurt.hurts(BENCH, "shoulder", dateOf(3));
+    await tickAll(hurt);
+    await finishOn(hurt, 3);
+    // The pain mark is cleared, so only the limit holds the weight
+    for (const mark of await store.list<{ id: string; muscle: Muscle }>("mark"))
+      if (SHOULDER.includes(mark.muscle))
+        await store.write([{ kind: "mark", id: mark.id, value: null }]);
+    const limit = kgs((await next(6, routine))[BENCH]!.sets);
+    for (const day of [6, 9, 12]) {
+      const w = await startOn(day, routine);
+      takeSetOut(w, liveOf(w).entryId);
+      await tickAll(w);
+      await finishOn(w, day);
+    }
+    const after = (await next(15, routine))[BENCH]!;
+    expect(after.sets).toHaveLength(3);
+    expect(kgs(after.sets)).toEqual(limit);
+  });
+
+  it("is still gone after the app was stopped, and back after Undo", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    const all = setsOf(w);
+    const taken = takeSetOut(w, liveOf(w).entryId)!;
+    await w.change((r) => r);
+    let again = service();
+    await again.resume();
+    expect(setsOf(again)).toEqual(all.slice(0, 2));
+    taken.undo();
+    await w.change((r) => r);
+    again = service();
+    await again.resume();
+    expect(setsOf(again)).toEqual(all);
+  });
+
+  it("comes back with the typed weight after a pain that was told before", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    await w.hurts(BENCH, "shoulder", dateOf(3));
+    const last = setsOf(w)[2]!.id;
+    await w.change((r) => ({
+      ...r,
+      session: changeSet(r.session, last, { kg: 57.5, typed: true }),
+    }));
+    takeSetOut(w, liveOf(w).entryId)!.undo();
+    expect(setsOf(w)[2]).toMatchObject({ id: last, kg: 57.5, typed: true });
+  });
+
+  it("asks for no more weight next time, though the other sets were at the top", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const top = async (w: WorkoutServices) => {
+      for (const { id } of setsOf(w)) {
+        await w.change((r) => ({ ...r, session: changeSet(r.session, id, { reps: 12 }) }));
+        await tickSet(w, id);
+      }
+    };
+    const whole = await startOn(3, routine);
+    const asked = Math.max(...kgs(setsOf(whole)));
+    await top(whole);
+    await finishOn(whole, 3);
+    // With all three sets the weight goes up
+    expect(Math.max(...kgs((await next(6, routine))[BENCH]!.sets))).toBeGreaterThan(asked);
+    const [done] = (await store.list<WorkoutRecord>("workout")).filter((r) => r.id !== "before");
+    await store.write([{ kind: "workout", id: done!.id, value: null }]);
+
+    const short = await startOn(3, routine);
+    takeSetOut(short, liveOf(short).entryId);
+    await top(short);
+    await finishOn(short, 3);
+    const target = (await next(6, routine))[BENCH]!;
+    expect(target.sets).toHaveLength(3);
+    expect(Math.max(...kgs(target.sets))).toBeLessThanOrEqual(asked);
+  });
+
+  it("comes back lighter when something hurt after it was taken out", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    const taken = takeSetOut(w, liveOf(w).entryId)!;
+    await w.hurts(BENCH, "shoulder", dateOf(3));
+    const lowered = kgs(setsOf(w));
+    taken.undo();
+    expect(setsOf(w)).toHaveLength(3);
+    expect(Math.max(...kgs(setsOf(w)))).toBe(Math.max(...lowered));
+  });
+});
+
+describe("an exercise that was taken out", () => {
+  const routine = routineOf(lift(BENCH), lift(PRESS), lift(CURL));
+
+  async function paired() {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    await w.change((r) => ({
+      ...r,
+      session: {
+        ...r.session,
+        exercises: r.session.exercises.map((e) =>
+          e.key === CURL ? e : { ...e, supersetGroup: 1 },
+        ),
+      },
+    }));
+    return w;
+  }
+
+  it("leaves its partner alone, ends its rest, and Undo brings place and ticks back", async () => {
+    const w = await paired();
+    const [first] = setsOf(w, PRESS);
+    await tickSet(w, first!.id);
+    expect(w.running()!.session.rest?.setId).toBe(first!.id);
+    const before = w.running()!.session.exercises;
+    const taken = takeExerciseOut(w, liveOf(w, PRESS).entryId)!;
+    expect(w.running()!.session.exercises.map((e) => [e.key, e.supersetGroup])).toEqual([
+      [BENCH, null],
+      [CURL, null],
+    ]);
+    expect(w.running()!.session.rest).toBeNull();
+    taken.undo();
+    expect(w.running()!.session.exercises).toEqual(before);
+  });
+
+  it("keeps a pain in the workout and on the body, also with ticked sets", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    await tickSet(w, setsOf(w)[0]!.id);
+    await w.hurts(BENCH, "shoulder", dateOf(3));
+    takeExerciseOut(w, liveOf(w).entryId);
+    await finishOn(w, 3);
+    const saved = (await store.list<WorkoutRecord>("workout")).find((r) => r.id !== "before")!;
+    expect(saved.exercises.find((e) => e.key === BENCH)!.pain).not.toBeNull();
+    expect((await store.list("mark")).length).toBeGreaterThan(0);
+    const target = (await next(6, routine))[BENCH]!;
+    expect(Math.max(...kgs(target.sets))).toBeLessThan(60);
+  });
+
+  it("can be the last one, and the workout is empty", async () => {
+    const only = routineOf(lift(BENCH));
+    await history(only, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, only);
+    const taken = takeExerciseOut(w, liveOf(w).entryId)!;
+    expect(w.running()!.session.exercises).toEqual([]);
+    const again = service();
+    await w.change((r) => r);
+    await again.resume();
+    expect(again.running()!.session.exercises).toEqual([]);
+    taken.undo();
+    expect(setsOf(w)).toHaveLength(3);
+  });
+
+  it("does not put its Undo into another workout", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    const taken = takeExerciseOut(w, liveOf(w).entryId)!;
+    await w.discard();
+    await w.start(routineOf(lift(CURL)), dateOf(3), []);
+    taken.undo();
+    expect(w.running()!.session.exercises.map((e) => e.key)).toEqual([CURL]);
+  });
+});

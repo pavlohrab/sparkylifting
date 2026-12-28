@@ -676,10 +676,10 @@ export function liveWorkout(
       const day = await services.prepare(r.day.routine, today, r.asPlanned);
       await services.change((now) => retarget(now, day));
     },
-    change: async (f) => {
+    change: async (f, back) => {
       if (!current) return;
       const before = current;
-      current = withPainKept(before, f(before));
+      current = withPainKept(before, f(before), back);
       // In the queue before anyone hears of it, so a discard comes after it
       const saving = inTurn(() => saveOrRetry());
       const endsAt = current.session.rest?.endsAt ?? null;
@@ -864,10 +864,11 @@ function withCorrected(r: Running): Running {
 }
 
 /** A set that comes into an exercise that hurt is never as heavy as the one that hurt. */
-function withPainKept(before: Running, changed: Running): Running {
+function withPainKept(before: Running, changed: Running, back: string[] = []): Running {
   if (changed.hurt.length === 0 || changed.session === before.session) return changed;
   const after = withCorrected(changed);
-  const old = new Set(before.session.exercises.flatMap(({ sets }) => sets.map(({ id }) => id)));
+  const had = before.session.exercises.flatMap(({ sets }) => sets.map(({ id }) => id));
+  const old = new Set([...had, ...back]);
   const added = after.hurt
     .filter(({ key }) => workingSets(after.session, key).some(({ id }) => !old.has(id)))
     .flatMap(({ key }) => lowered(after, key, [], dayOf(after)))

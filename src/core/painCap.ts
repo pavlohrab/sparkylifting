@@ -254,7 +254,7 @@ function setsThatHurt(day: LiftDay, e: Capped, before: Cap | null): AnySet[] {
 }
 
 /** With a weight hung on the body, 0 kg is a set without it. Anywhere else nobody noted the weight. */
-export const isWeightMissing = ({ kg }: AnySet, e: Capped): boolean =>
+export const isWeightMissing = ({ kg }: AnySet, e: Loaded): boolean =>
   kg === 0 && e.stepKg > 0 && !isHungOn(e);
 
 /** The weight asked for in this set, or the one of the plan, and at most the cap. 0 without any. */

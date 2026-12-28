@@ -6,7 +6,9 @@ import { notToday } from "../core/dayPlan";
 import { type OwnExercise, type RoutineExercise, routineExercise } from "../core/routineTypes";
 import type { LiveExercise } from "../core/running";
 import { otherMovement } from "../core/similar";
+import { removableSet } from "../core/takeOut";
 import { addLog } from "../log";
+import { takeExerciseOut, takeSetOut } from "../services/takeOut";
 import { type LiftingServices, useServices } from "../services/types";
 import type { AddResult, Running, WorkoutServices } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -102,7 +104,7 @@ type Props = {
   onAddedUsed: () => void;
 };
 
-/** Swap, It hurts, and the question for an exercise that the body leaves out. */
+/** Swap, It hurts, Remove, and the question for an exercise that the body leaves out. */
 export function ChangeSheets(p: Props) {
   const { colors } = useTheme();
   const { workout, body } = useServices();
@@ -167,6 +169,21 @@ export function ChangeSheets(p: Props) {
     onSwapping(entryId);
   };
 
+  const name = p.own.find((one) => one.id === swapped?.key)?.name ?? swapped?.name;
+  const remove = (what: "set" | "exercise") => {
+    const entryId = swapping;
+    if (!entryId || isTooSoon()) return;
+    wait();
+    onSwapping(null);
+    if (what === "set") {
+      const taken = takeSetOut(workout, entryId);
+      if (taken) show(`Set ${taken.place + 1} of ${name} removed.`, { undo: taken.undo });
+    } else {
+      const taken = takeExerciseOut(workout, entryId);
+      if (taken) show(`${name} removed.`, { undo: taken.undo });
+    }
+  };
+
   const current = leftOut[0];
   const next = () => {
     setAsking(false);
@@ -194,16 +211,23 @@ export function ChangeSheets(p: Props) {
         onClose={() => onSwapping(null)}
         onChoose={swap}
         footer={
-          <Button
-            kind="danger"
-            label="It hurts"
-            onPress={() => {
-              if (isTooSoon()) return;
-              wait();
-              setWhere(swapping);
-              onSwapping(null);
-            }}
-          />
+          <View style={styles.ask}>
+            {swapped && removableSet(swapped) && (
+              <Button kind="soft" label="Remove set" onPress={() => remove("set")} />
+            )}
+            <Button kind="soft" label="Remove exercise" onPress={() => remove("exercise")} />
+            {/* Last, where it has always been */}
+            <Button
+              kind="danger"
+              label="It hurts"
+              onPress={() => {
+                if (isTooSoon()) return;
+                wait();
+                setWhere(swapping);
+                onSwapping(null);
+              }}
+            />
+          </View>
         }
       />
       <Sheet title="Where?" open={where !== null} onClose={() => setWhere(null)}>
