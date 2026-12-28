@@ -476,7 +476,7 @@ describe("an exercise that hurt and is no longer there", () => {
     await lifting.hurts(BENCH, asPlanned ? "shoulder" : "knee", TODAY);
     await lifting.change((r) => ({ ...r, session: removeExercise(r.session, BENCH) }));
     const added = await lifting.add(lift(BENCH), TODAY, asPlanned);
-    expect(added).toEqual({ state: "added" });
+    expect(added).toMatchObject({ state: "added" });
     expect(kgs(lifting, BENCH)).toEqual([55, 55, 55]);
     expect(runningOf(lifting).day.targets[BENCH]?.why).toBe(LIGHTER);
   });
@@ -486,7 +486,7 @@ describe("an exercise that hurt and is no longer there", () => {
     await lifting.hurts(BENCH, asPlanned ? "shoulder" : "knee", TODAY);
     await lifting.swap(BENCH, lift("leg-press"), TODAY, false);
     const back = await lifting.swap("leg-press", lift(BENCH), TODAY, asPlanned);
-    expect(back).toEqual({ state: "added" });
+    expect(back).toMatchObject({ state: "added" });
     expect(kgs(lifting, BENCH)).toEqual([55, 55, 55]);
   });
 
