@@ -48,7 +48,7 @@ function sessionsOf(all: WorkoutRecord[], key: string): Session[] {
 }
 
 /** The id decides between two that finished at the same time, so that the order is always the same. */
-function newestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
+export function newestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
   return (
     daysBetween(a.date, b.date) ||
     // As a number, because the same ISO time can be written in more than one way
@@ -63,13 +63,21 @@ function newestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
  * `whyKept` has a reason for is left out, because the next full target would start from it. It
  * counts only when there is no other, and a day that was made lighter only as the very last choice.
  */
-export function pastSets(
+export const pastSets = (
+  all: WorkoutRecord[],
+  key: string,
+  routineId: string | null,
+  asIfAway = false,
+): ExerciseRecentSessionSet[][] => pastSetsBoth(all, key, routineId, asIfAway)[0];
+
+/** `pastSets` of the routine and of all workouts, with one read of the history. */
+export function pastSetsBoth(
   all: WorkoutRecord[],
   key: string,
   routineId: string | null,
   /** As if nothing had hurt in a workout from elsewhere, so what would be asked without that. */
   asIfAway = false,
-): ExerciseRecentSessionSet[][] {
+): [ofRoutine: ExerciseRecentSessionSet[][], anywhere: ExerciseRecentSessionSet[][]] {
   const history = liftDays(all, key);
   const withSets = sessionsOf(all, key)
     .map(({ workout, done }) => {
@@ -91,9 +99,9 @@ export function pastSets(
   const [last, lastOfRoutine] = [past[0], ofRoutine[0]];
   const isRecent =
     !!last && !!lastOfRoutine && daysBetween(lastOfRoutine.date, last.date) < LONG_BREAK_DAYS;
-  return (isRecent ? ofRoutine : past)
-    .slice(0, PROGRESSION_HISTORY_SESSIONS)
-    .map(({ sets }) => sets);
+  const newest = (sessions: typeof past) =>
+    sessions.slice(0, PROGRESSION_HISTORY_SESSIONS).map(({ sets }) => sets);
+  return [newest(isRecent ? ofRoutine : past), newest(past)];
 }
 
 /**

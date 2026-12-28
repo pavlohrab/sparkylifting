@@ -6,17 +6,17 @@ import { dayBefore, momentOf } from "../core/body";
 import { firstDayShown, type WorkoutEntry } from "../core/pastWorkouts";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
+import type { Past } from "../services/historyTypes";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
+import { Gear } from "../ui/Gear";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { dayText, factsOf } from "./pastWords";
+import { WorkoutNumbers } from "./WorkoutNumbers";
 import { WorkoutSheet } from "./WorkoutSheet";
-
-const PAGE = 20;
-type Read = { entries: WorkoutEntry[]; more: boolean; days: string[] };
 
 const failed = (error: unknown) =>
   addLog(`[Lifting] Could not read the workouts: ${String(error)}`, "ERROR");
@@ -24,20 +24,13 @@ const failed = (error: unknown) =>
 export function PastWorkouts() {
   const { colors } = useTheme();
   const { history } = useServices();
-  const [read, setRead] = useState<Read | null>(null);
+  const [read, setRead] = useState<Past | null>(null);
   const [day, setDay] = useState<{ date: string; entries: WorkoutEntry[] } | null>(null);
   const [open, setOpen] = useState<WorkoutRecord | null>(null);
   const pages = useRef(1);
 
   const load = useCallback(() => {
-    const numbers = Array.from({ length: pages.current }, (_, page) => page);
-    Promise.all([
-      Promise.all(numbers.map((page) => history.workouts(page))),
-      history.days(momentOf(new Date()).day),
-    ]).then(([found, days]) => {
-      const more = found.at(-1)!.length === PAGE;
-      setRead({ entries: found.flat(), more, days });
-    }, failed);
+    history.past(pages.current, momentOf(new Date()).day).then(setRead, failed);
   }, [history]);
   useFocusEffect(load);
 
@@ -48,6 +41,7 @@ export function PastWorkouts() {
   if (!read) return null;
   return (
     <>
+      {read.entries.length > 0 && <WorkoutNumbers numbers={read.numbers} />}
       <Calendar
         days={read.days}
         onDay={(date) =>
@@ -99,6 +93,13 @@ function Row({ entry, onPress }: { entry: WorkoutEntry; onPress: (id: string) =>
         <Text style={[styles.name, { color: colors.ink }]}>{entry.name}</Text>
         <Text style={[styles.sub, { color: colors.ink2 }]}>{said}</Text>
       </View>
+      {entry.gear.length > 0 && (
+        <View style={styles.minis}>
+          {entry.gear.map((kind, index) => (
+            <Gear key={index} kind={kind} still={40} />
+          ))}
+        </View>
+      )}
       <Icon name="chevron-right" />
     </Press>
   );
@@ -142,13 +143,16 @@ function Calendar({ days, onDay }: { days: string[]; onDay: (date: string) => vo
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: 12,
     minHeight: 64,
     paddingVertical: 8,
     borderBottomWidth: 1,
   },
-  grow: { flex: 1 },
+  // The drawings go to a second line when large text needs the room
+  grow: { flex: 1, minWidth: 150 },
+  minis: { flexDirection: "row" },
   name: { fontFamily: FONT.bold, fontSize: SIZE.text },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small, textAlign: "left" },
   calendar: { flexDirection: "row", flexWrap: "wrap", marginBottom: 12 },

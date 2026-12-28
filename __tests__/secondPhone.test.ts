@@ -118,19 +118,17 @@ test("gets a pain that is older than four weeks, and is not heavier for it", asy
   expect(await kgOn(phone)).toEqual([35, 35, 35]);
 });
 
-/** What the person does on the new phone after "Yes, add it". */
+/** What the person adds on the new phone. */
 async function added(phone: LocalStore, what: (body: BodyServices) => Promise<unknown>) {
   const body = liveBody(phone, mockExercises());
-  expect(await body.asksInjuries()).toBe(true);
   await what(body);
-  expect(await body.asksInjuries()).toBe(false);
 }
 const at = (n: number) => ({ day: day(n), at: `${day(n)}T11:30:00.000Z` });
 const base = async (store: LocalStore) => {
   await train(store, 1, UPPER, {}, (_, key) => ({ kg: key === BENCH ? 40 : 30, reps: 12 }));
 };
 
-test("after the pain was added through the card, the press is the old phone's", async () => {
+test("after the pain was added on the new phone, the press is the old phone's", async () => {
   const { old, phone } = await twoPhones(async (store) => {
     await base(store);
     await train(store, 5, UPPER, { hurt: [{ key: BENCH, area: "shoulder" }] }, (_, key) =>
@@ -144,7 +142,7 @@ test("after the pain was added through the card, the press is the old phone's", 
   expect((await on(phone)).map(({ kg }) => kg)).toEqual([32.5, 32.5, 32.5]);
 });
 
-test("after the injury was added through the card, the bench is the old phone's", async () => {
+test("after the injury was added on the new phone, the bench is the old phone's", async () => {
   const injury = { area: "shoulder", side: "left", cleared: null, from: at(5) } as const;
   const { old, phone } = await twoPhones(async (store) => {
     await base(store);
@@ -219,5 +217,6 @@ describe("an exercise that was not yet done on the new phone", () => {
 test("sends a pain that came before the first set of its exercise", () => {
   const pain = { after: 0, bar: [] };
   const record = { feel: null, pain: false, exercises: [{ pain, sets: [] }] };
-  expect(toFeedback(record as unknown as WorkoutRecord, [])?.session?.pain).toBe(true);
+  const sent = toFeedback(record as unknown as WorkoutRecord, ["entry"]);
+  expect(sent?.exercises).toEqual([{ exercise_entry_id: "entry", difficulty: null, pain: true }]);
 });

@@ -177,7 +177,11 @@ describe("which workouts come in", () => {
       state: "linked",
       sentChange: 1,
       revision: 3,
-      original: { source: "manual" },
+      original: {
+        source: "manual",
+        pulled: true,
+        base: expect.objectContaining({ date: daysAgo(40) }),
+      },
     });
     // Nothing is sent
     const reads = ["history", "exercises", "readFeedback"];

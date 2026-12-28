@@ -30,10 +30,6 @@ export interface BodyServices {
   stillHurts(today: string): Promise<void>;
   /** The day of the last one. */
   lastAnswer(): Promise<string | null>;
-  /** Whether to ask a phone that got its workouts from the server about injuries. */
-  asksInjuries(): Promise<boolean>;
-  /** The answer "No" to it. */
-  noInjuries(): Promise<void>;
   /**
    * The day on which "It hurts" was last said about the muscle, in a workout or at Finish. The
    * mark keeps its old start, so this is how the question knows.

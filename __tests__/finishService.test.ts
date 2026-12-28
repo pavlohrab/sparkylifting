@@ -148,6 +148,28 @@ const copies = async () =>
 const workoutsIn = async () =>
   (await store.list<WorkoutRecord>("workout")).filter(({ id }) => id !== "before");
 
+describe("a repeat and a newer workout from elsewhere", () => {
+  const routine = routineOf(lift(BENCH));
+
+  it("stays over when a later finish on this phone is taken back", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    await train(3, routine, { repeat: [BENCH] });
+    const [own] = await workoutsIn();
+    const [done] = own!.exercises;
+    const lighter = done!.sets.map((set) => ({ ...set, kg: 40 }));
+    const exercises = [{ ...done!, asked: null, full: null, sets: lighter }];
+    const [startedAt, finishedAt] = [moment(5).at, moment(5, "11:00").at];
+    const theirs = { ...own!, id: "web", date: dateOf(5), startedAt, finishedAt, exercises };
+    await store.write([{ kind: "workout", id: theirs.id, value: theirs }]);
+    expect(kgs((await next(7, routine))[BENCH])).toEqual([40, 40, 40]);
+
+    const { result, workouts } = await train(7, routine);
+    await workouts.remove(result.sessionId);
+    expect(await store.get("hold", BENCH)).toMatchObject({ reason: "repeat" });
+    expect(kgs((await next(9, routine))[BENCH])).toEqual([40, 40, 40]);
+  });
+});
+
 describe("finish", () => {
   const routine = routineOf(lift(BENCH));
 

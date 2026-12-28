@@ -4,6 +4,8 @@
  */
 import { isHelp } from "./assisted";
 import { dayBefore } from "./body";
+import { byId } from "../catalog/types";
+import { gearOf, type GearKind } from "./gear";
 import type { Sport } from "./poolTypes";
 import type { LoggedSet } from "./targetTypes";
 import { workoutKg } from "./volume";
@@ -17,6 +19,8 @@ export type WorkoutEntry = {
   minutes: number;
   kgLifted: number;
   meters: number;
+  /** The drawings of its first three exercises that have one. */
+  gear: GearKind[];
 };
 
 /**
@@ -29,12 +33,20 @@ export type SetsChange = { entryId: string; sets: (LoggedSet | null)[] };
 export type StrengthLine = { key: string; name: string; help: boolean; kgs: number[] };
 
 /** This week and the seven before it. */
-const WEEKS = 8;
+export const WEEKS = 8;
+
+const gearFor = (key: string): GearKind[] => {
+  const exercise = byId(key);
+  const kind = exercise && gearOf(exercise);
+  return kind ? [kind] : [];
+};
 
 const newestFirst = (a: WorkoutRecord, b: WorkoutRecord): number =>
   b.date.localeCompare(a.date) ||
   Date.parse(b.finishedAt) - Date.parse(a.finishedAt) ||
   b.id.localeCompare(a.id);
+
+export const oldestFirst = (a: WorkoutRecord, b: WorkoutRecord): number => newestFirst(b, a);
 
 function entryOf(w: WorkoutRecord): WorkoutEntry {
   const { id, date, name, sport, startedAt, finishedAt, exercises } = w;
@@ -44,16 +56,31 @@ function entryOf(w: WorkoutRecord): WorkoutEntry {
     minutes: Math.max(1, Math.round(time / 60_000)),
     kgLifted: workoutKg(exercises),
     meters: exercises.flatMap(({ sets }) => sets).reduce((sum, set) => sum + (set.meters ?? 0), 0),
+    gear: exercises.flatMap(({ key }) => gearFor(key)).slice(0, 3),
   };
 }
 
-export const entriesOf = (all: WorkoutRecord[]): WorkoutEntry[] =>
-  [...all].sort(newestFirst).map(entryOf);
+/** Only those that are shown are worked out, because a long log has many. */
+export const entriesOf = (all: WorkoutRecord[], from = 0, to = all.length): WorkoutEntry[] =>
+  [...all].sort(newestFirst).slice(from, to).map(entryOf);
 
 /** The Monday of the week of a day. */
-const mondayOf = (day: string): string => dayBefore(day, (new Date(day).getUTCDay() + 6) % 7);
+export const mondayOf = (day: string): string =>
+  dayBefore(day, (new Date(day).getUTCDay() + 6) % 7);
 
 export const firstDayShown = (today: string): string => dayBefore(mondayOf(today), 7 * (WEEKS - 1));
+
+/**
+ * The best weight of the sets that count, and `null` when none does. With help less is better, and
+ * 0 is no help at all.
+ */
+export function bestKgOf(key: string, sets: DoneSet[]): number | null {
+  const kgs = sets
+    .filter((s) => !s.warmup && ((s.reps ?? 0) > 0 || (s.seconds ?? 0) > 0))
+    .map(({ kg }) => kg);
+  if (!kgs.length) return null;
+  return isHelp(key) ? Math.min(...kgs) : Math.max(...kgs);
+}
 
 export function strengthOf(all: WorkoutRecord[], today: string): StrengthLine[] {
   const from = firstDayShown(today);
@@ -63,14 +90,16 @@ export function strengthOf(all: WorkoutRecord[], today: string): StrengthLine[] 
     .sort(newestFirst);
   for (const { date, exercises } of lifts) {
     for (const { key, name, sets } of exercises) {
-      const kgs = sets
-        .filter((s) => !s.warmup && s.kg > 0 && ((s.reps ?? 0) > 0 || (s.seconds ?? 0) > 0))
-        .map(({ kg }) => kg);
-      if (!kgs.length) continue;
+      // A set without a weight is no point of a line
+      const kg = bestKgOf(
+        key,
+        sets.filter((s) => s.kg > 0),
+      );
+      if (kg === null) continue;
       const line = lines.get(key) ?? { name, weeks: new Map<string, number>() };
       const best = isHelp(key) ? Math.min : Math.max;
       const week = mondayOf(date);
-      line.weeks.set(week, best(...kgs, line.weeks.get(week) ?? kgs[0]!));
+      line.weeks.set(week, best(kg, line.weeks.get(week) ?? kg));
       lines.set(key, line);
     }
   }

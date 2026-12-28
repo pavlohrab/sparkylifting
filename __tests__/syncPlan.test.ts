@@ -190,7 +190,57 @@ describe("pushPlan", () => {
     },
   );
 
-  it("sends nothing when no routine is left", async () => {
+  it("switches our plan off when no routine is left, and the next one turns it on", async () => {
+    await addRoutines();
+    await writePlan(plan());
+    const server = fakeServer();
+    await run(server);
+    // Added on the web
+    server.data.plans[0]!.assignments!.push({
+      ...onServer(9, [77]).assignments![0]!,
+      session_index: 4,
+      sort_order: 3,
+    });
+    for (const id of ["push", "pull", "legs"]) {
+      await store.write([{ kind: "routine", id, value: null }]);
+    }
+    await writePlan(plan({ order: [] }));
+
+    await run(server);
+    expect(server.data.plans).toHaveLength(1);
+    expect(server.data.plans[0]!.is_active).toBe(false);
+    expect(server.data.plans[0]!.assignments!.map((a) => a.workout_preset_id)).toContain(77);
+    expect(await planLink()).toMatchObject({ serverId: "1", state: "linked", sentChange: 2 });
+    const requests = server.requests.length;
+    await run(server);
+    expect(server.requests).toHaveLength(requests);
+
+    await addRoutine("push");
+    await writePlan(plan({ order: ["push"] }));
+    await run(server);
+    expect(server.data.plans).toHaveLength(1);
+    expect(server.data.plans[0]!.is_active).toBe(true);
+    expect(server.data.plans[0]!.assignments!.map((a) => a.workout_preset_id)).toEqual(
+      expect.arrayContaining([11, 77]),
+    );
+  });
+
+  it("leaves our plan on while a new routine waits to be sent", async () => {
+    await addRoutines();
+    await writePlan(plan());
+    const server = fakeServer();
+    await run(server);
+    for (const id of ["push", "pull", "legs"]) {
+      await store.write([{ kind: "routine", id, value: null }]);
+    }
+    await addRoutine("push", null);
+    await store.write([], [{ account: ACCOUNT, kind: "routine", id: "push", link: null }]);
+    await writePlan(plan({ order: ["push"] }));
+    await run(server);
+    expect(server.data.plans[0]!.is_active).toBe(true);
+  });
+
+  it("sends nothing when no routine is left and there is no plan of ours", async () => {
     await addRoutine("push", "kept");
     await writePlan(plan({ order: ["push", "gone"] }));
     const server = fakeServer();

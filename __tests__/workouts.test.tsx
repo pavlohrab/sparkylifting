@@ -60,21 +60,22 @@ describe("the list", () => {
       sport: "swim",
     });
     const history = historyOf(mockStore(rows(...many, swim)));
-    const first = await history.workouts(0);
+    const { entries: first } = await history.past(1, TODAY);
     expect(first).toHaveLength(20);
     expect(first[0]).toEqual({
       ...{ sessionId: "swim", date: ago(1), name: "swim", sport: "swim" },
-      ...{ minutes: 45, kgLifted: 0, meters: 800 },
+      ...{ minutes: 45, kgLifted: 0, meters: 800, gear: [] },
     });
     expect(first[1]).toMatchObject({ sessionId: "w20", kgLifted: 600 });
-    expect((await history.workouts(1)).map((w) => w.sessionId)).toEqual(["w1", "w0"]);
+    const both = (await history.past(2, TODAY)).entries;
+    expect(both.slice(20).map((w) => w.sessionId)).toEqual(["w1", "w0"]);
   });
 
   it("shows both workouts of a day", async () => {
     const late = workout("late", ago(2), undefined, { finishedAt: `${ago(2)}T20:00:00.000Z` });
     const history = historyOf(mockStore(rows(workout("early", ago(2)), late)));
     expect((await history.onDay(ago(2))).map((w) => w.sessionId)).toEqual(["late", "early"]);
-    expect(await history.days(TODAY)).toEqual([ago(2)]);
+    expect((await history.past(1, TODAY)).days).toEqual([ago(2)]);
   });
 });
 
@@ -214,7 +215,7 @@ describe("a corrected workout that is repeated", () => {
   };
 
   /** A finished workout of the app where the person chose to repeat the sets. */
-  async function repeated(store: LocalStore, kg: number) {
+  async function repeated(store: LocalStore, kg: number, repeat = [BENCH]) {
     const workouts = liveWorkout(store, liveBody(store, mockExercises()), {
       set: async () => {},
       exact: async () => true,
@@ -229,7 +230,7 @@ describe("a corrected workout that is repeated", () => {
         r.session,
       ),
     }));
-    const { sessionId } = await workouts.finish({ feel: "ok", hurt: "no", repeat: [BENCH] }, TODAY);
+    const { sessionId } = await workouts.finish({ feel: "ok", hurt: "no", repeat }, TODAY);
     // Some days later, when the muscles are rested and nothing else holds the weight
     const next = async () =>
       (await workouts.prepare(ROUTINE, ago(-4), [])).targets[BENCH]!.sets.map((s) => s.kg);
@@ -263,6 +264,33 @@ describe("a corrected workout that is repeated", () => {
     expect(await store.get("hold", BENCH)).toBeNull();
   });
 
+  /** Removes all sets of the bench press, in a workout that has another exercise too. */
+  async function removeAll(store: LocalStore, id: string) {
+    const record = (await read(store, id))!;
+    record.exercises.push(done(HELPED, [set(20, 8)]));
+    await store.write(rows(record));
+    return correct(store, id, null);
+  }
+
+  it("has the older repeat again when a later one without it loses its sets", async () => {
+    const store = await openStore(createRawTestDb());
+    await repeated(store, 100);
+    const later = await repeated(store, 40, []);
+    const { undo } = await removeAll(store, later.sessionId);
+    expect(await store.get("hold", BENCH)).toMatchObject({ sets: [{ kg: 100 }, {}, {}] });
+    await undo();
+    expect(await store.get("hold", BENCH)).toBeNull();
+  });
+
+  it("repeats nothing of a deleted workout after a later one lost its sets", async () => {
+    const store = await openStore(createRawTestDb());
+    const first = await repeated(store, 100);
+    const later = await repeated(store, 200);
+    await removeAll(store, later.sessionId);
+    await first.workouts.remove(first.sessionId);
+    expect(await store.get("hold", BENCH)).toBeNull();
+  });
+
   it("stays corrected when a later workout is deleted", async () => {
     const store = await openStore(createRawTestDb());
     const first = await repeated(store, 200);
@@ -283,7 +311,7 @@ describe("Strength", () => {
         ),
       ),
     );
-    expect(await history.strength(TODAY)).toEqual([
+    expect((await history.strength(TODAY)).lines).toEqual([
       { key: HELPED, name: HELPED, help: true, kgs: [30, 25] },
     ]);
   });
@@ -387,8 +415,9 @@ describe("Progress", () => {
   it("shows the strength of an exercise with two workouts", async () => {
     await draw(workout("a", ago(14)), workout("b", ago(0), [done(BENCH, [set(65, 8)])]));
     await press("Strength");
-    expect(screen.getByText("Bench press")).toBeTruthy();
-    expect(screen.getByText("65 kg")).toBeTruthy();
+    // Once in its line and once as a new best
+    expect(screen.getAllByText("Bench press")).toHaveLength(2);
+    expect(screen.getAllByText("65 kg")).toHaveLength(2);
     expect(screen.getByText("+5 kg")).toBeTruthy();
   });
 });

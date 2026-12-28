@@ -3,7 +3,7 @@
  * added between two pages moves all others down by one. Every pass starts at page 1 and skips what
  * we have. Once a week a pass reads all pages, because older workouts can be added later.
  */
-import { daysBetween, INJURY_QUESTION } from "../core/body";
+import { daysBetween } from "../core/body";
 import { matchServer } from "../core/match";
 import type { ServerExercise } from "../core/match";
 import { addLog } from "../log";
@@ -176,17 +176,8 @@ export async function pullWorkouts(
         isMarked = true;
       }
       const source = s.type === "preset" ? s.source : (s.source ?? null);
-      // A phone without a workout of its own is asked for injuries. In one write with the first
-      // workout, so that a pass that is cut off doesn't lose the question.
-      const isFirst =
-        added === 0 &&
-        (await store.list("workout")).length === 0 &&
-        (await store.row(INJURY_QUESTION.kind, INJURY_QUESTION.id)) === null;
       const isSaved = await store.write(
-        [
-          { kind: "workout", id: record.id, value: record, ifChange: 0 },
-          ...(isFirst ? [{ ...INJURY_QUESTION, value: "ask" }] : []),
-        ],
+        [{ kind: "workout", id: record.id, value: record, ifChange: 0 }],
         [
           {
             account,
@@ -197,7 +188,8 @@ export async function pullWorkouts(
               state: canEditGroupedWorkout(source) ? "linked" : "kept",
               sentChange: 1,
               revision: s.type === "preset" ? (s.revision ?? null) : null,
-              original: s.type === "preset" ? { source } : { entry: true },
+              original:
+                s.type === "preset" ? { source, base: record, pulled: true } : { entry: true },
             },
           },
         ],
