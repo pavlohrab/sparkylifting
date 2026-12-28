@@ -1,5 +1,7 @@
 import type { SwimLevel } from "../core/poolParts";
+import type { Routine } from "../core/routineTypes";
 import type { Swimmer, SwimPlan, SwimRow } from "../core/swimNow";
+import type { StartResult } from "./workoutTypes";
 
 export type SwimSettings = {
   /** Everything about swimming and water polo shows only while this is true. */
@@ -15,6 +17,14 @@ export type SwimSettings = {
   atTeamOn: string | null;
 };
 
+/** A row of the running swim. */
+export type SwimCard = SwimRow & {
+  /** The repeats that are done. 0 while it is open. */
+  ticked: number;
+  /** As far as it can be ticked today. `now.repeats` of a ticked card are only the done ones. */
+  of: number;
+};
+
 export interface SwimServices {
   settings(): Promise<SwimSettings>;
   set(s: Partial<SwimSettings>): Promise<void>;
@@ -26,4 +36,23 @@ export interface SwimServices {
   hasPoolRoutines(): Promise<boolean>;
   /** Fits every saved pool routine to this level. */
   shortenRoutines(level: SwimLevel): Promise<void>;
+  /**
+   * The running swim is the running workout, so only one of the two runs. `easy`: only the easy
+   * parts. `left-out`, with no items, when no part is left. Throws for a lift.
+   */
+  start(r: Routine, today: string, easy: boolean): Promise<StartResult>;
+  /** The rows as they are today, one for each part of the plan. `null` when no swim runs. */
+  running(today: string): Promise<SwimCard[] | null>;
+  /**
+   * The repeats of this card that are done, and 0 takes the tick out. Never more than its `of`.
+   * A part that went into this card is finished with it.
+   */
+  tick(index: number, repeats: number, today: string): Promise<void>;
+  /** Not possible here: no deep corner from this part on. */
+  notHere(index: number): Promise<{ undo(): Promise<void> }>;
+  /**
+   * Do as planned. Without something of the pool it does the part anyway, and for the body it says
+   * yes to `ask`. A stage is never set aside, and a row without either stays as it is.
+   */
+  keep(index: number): Promise<{ undo(): Promise<void> }>;
 }

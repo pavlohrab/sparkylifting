@@ -39,7 +39,14 @@ import { restAlarm } from "./restAlarm";
 import type { RestAlarm } from "./restAlarm";
 import type { Change as RowChange, LocalStore } from "./store/storeTypes";
 import { hasTargets, isRepeat, isWorkout } from "./workoutRow";
-import type { AddResult, DayView, Running, SaidNow, WorkoutServices } from "./workoutTypes";
+import type {
+  AddResult,
+  DayView,
+  Running,
+  SaidNow,
+  StartResult,
+  WorkoutServices,
+} from "./workoutTypes";
 
 /** What the next target starts from, and what waits in place of it. */
 type Start = { base: BaseTarget; hold: Hold | null };
@@ -304,6 +311,17 @@ export function liveWorkout(
     }
   }
 
+  /** Only in a turn. Writes the row, or says what runs. */
+  async function put(running: Running): Promise<StartResult> {
+    // The one in the row is from before the app was stopped
+    if (!current) await takeSaved();
+    if (current) return { state: "running", name: current.session.name };
+    inRow = { value: running, change: await writeRunning(running) };
+    current = running;
+    tellAll();
+    return { state: "started" };
+  }
+
   const services: WorkoutServices = {
     prepare: async (routine, today, asPlanned) => {
       if (routine.sport !== "lift") throw new Error("prepare is for lifts and not for a swim");
@@ -382,12 +400,14 @@ export function liveWorkout(
             [...exercises, ...savedExercises].map((e) => [keyOf(e), e.sets]),
           ),
           hurt: [],
+          pool: null,
         };
-        inRow = { value: running, change: await writeRunning(running) };
-        current = running;
-        tellAll();
-        return { state: "started" };
+        return put(running);
       });
+    },
+    begin: (given) => {
+      const running = structuredClone(given);
+      return inTurn(() => put(running));
     },
     running: () => current,
     discard: () =>

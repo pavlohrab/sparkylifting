@@ -3,6 +3,7 @@ import type { BodyState } from "../core/bodyState";
 import type { Sport } from "../core/poolTypes";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
 import type { LiveSession } from "../core/running";
+import type { SwimPlan } from "../core/swimNow";
 import type { Change, DayItem, TargetView } from "../core/targetTypes";
 import type { PainSaid } from "../core/workoutTypes";
 
@@ -50,6 +51,11 @@ export type Running = {
   planned: Record<string, number>;
   /** What the person marked during the workout, once for each exercise. */
   hurt: SaidNow[];
+  /**
+   * The swim as it is written, with the finished rows in `done`. `null` for a lift, and a row from
+   * before swims has none. What is swum is never in the row: `SwimServices.running` works it out.
+   */
+  pool?: SwimPlan | null;
 };
 
 /**
@@ -79,6 +85,11 @@ export interface WorkoutServices {
   prepare(r: Routine, today: string, asPlanned: string[]): Promise<DayView>;
   /** Throws for a swim, and when it can't be saved. Nothing has started then. */
   start(r: Routine, today: string, asPlanned: string[]): Promise<StartResult>;
+  /**
+   * Writes this as the running one, or says what runs. `start` uses it too, and a swim starts with it.
+   * Throws when it can't be saved.
+   */
+  begin(r: Running): Promise<StartResult>;
   /** The same object until something changes. A set with 0 kg can have a weight we don't know. */
   running(): Running | null;
   /**
