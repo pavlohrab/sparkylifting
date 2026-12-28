@@ -214,11 +214,12 @@ test("a running swim is shown as a swim on Train and in the bar, never as a lift
   await draw();
   await press("Start Evening");
   await press("Back");
-  expect(has("Evening is running")).toBe(true);
-  expect(has(/, 3 parts planned$/)).toBe(true);
+  // Only the bar says it, and leads back
+  expect(has("Evening is running")).toBe(false);
+  expect(screen.getAllByRole("button", { name: "Back to Evening" })).toHaveLength(1);
   expect(has("3 planned")).toBe(true);
   expect(has(/sets/)).toBe(false);
-  await press("Back to Evening", 1);
+  await press("Back to Evening");
   await tick("Easy freestyle");
   await press("Back");
   expect(has("1 of 3 parts")).toBe(true);

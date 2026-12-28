@@ -18,7 +18,7 @@ export const TRACKED: readonly Muscle[] = [
   "calves",
 ];
 
-/** "Side delts, calves and abs need more sets", on the card and in the notification. */
+/** "Side delts, calves and abs need more sets", in the notification. */
 export function dueTitle(muscles: Muscle[]): string {
   const names = muscles.map((muscle) => MUSCLE_NAME[muscle].toLowerCase());
   const last = names.pop()!;
@@ -35,8 +35,6 @@ export type ReminderSettings = { goal: number; notification: boolean; watched: M
 export interface ReminderServices {
   /** The three muscles with the fewest sets. Also brings the notification up to date. */
   due(today: string): Promise<{ muscle: Muscle; sets: number }[]>;
-  /** Nothing is due before the day `until`. */
-  snooze(until: string): Promise<void>;
   /** Asks Android for the permission. Resolves to whether the notification is on now. */
   setNotification(on: boolean): Promise<boolean>;
   read(): Promise<ReminderSettings>;

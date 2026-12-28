@@ -103,14 +103,13 @@ describe("New routine", () => {
     await go(way);
   };
 
-  test("has five ways to start, and says nothing of SparkyFitness", async () => {
+  test("has four ways to start, and says nothing of SparkyFitness", async () => {
     await start();
     await go("New routine");
     const ways = within(screen.getByTestId("ways")).getAllByRole("button");
     expect(ways.map(({ props }) => props.accessibilityLabel)).toEqual([
       "Use a ready-made plan",
       "Choose muscles and time",
-      "Compound lifts, You need a gym for these.",
       "Import a plan",
       "Start with an empty routine",
     ]);
@@ -237,35 +236,6 @@ describe("New routine", () => {
     expect(button("Choose a muscle first")).toBeDisabled();
   });
 
-  test("Compound lifts opens the builder with compound lifts only", async () => {
-    await open("Compound lifts, You need a gym for these.");
-    pick("Upper body");
-    pick("60 min");
-    await go("Make the routine");
-    expect(nameField()).toBe("Upper body");
-    const [draft] = (await routines.drafts()) as Lifting[];
-    const lifts = draft!.exercises.map(({ catalogId }) => byId(catalogId!)!);
-    expect(names()).toEqual(lifts.map(({ name }) => name));
-    expect(lifts.length).toBeGreaterThan(3);
-    expect(lifts.every(({ mechanic }) => mechanic === "compound")).toBe(true);
-    expect(await routines.list()).toEqual([]);
-  });
-
-  test("Compound lifts has no press over the head for an injured shoulder", async () => {
-    const press = () => screen.queryByText(byId("dumbbell-shoulder-press")!.name);
-    const compound = async (body?: Partial<Body>) => {
-      await start({}, body);
-      await go("New routine");
-      await go("Compound lifts, You need a gym for these.");
-      pick("Upper body");
-    };
-    await compound();
-    expect(press()).toBeTruthy();
-    screen.unmount();
-    await compound(INJURED);
-    expect(press()).toBeNull();
-  });
-
   test.each(["45 min", "Fewest sets"])(
     "in %s it says which muscles an injury leaves without an exercise",
     async (time) => {
@@ -311,11 +281,8 @@ describe("New routine", () => {
   });
 
   describe.each(["the phone", "the arrow"])("Back on %s", (where) => {
-    const COMPOUND = "Compound lifts, You need a gym for these.";
-    test.each([
-      ["Choose muscles and time", ["Chest", "60 min", "Dumbbells"]],
-      [COMPOUND, ["Upper body", "60 min"]],
-    ])("goes from %s to New routine, and then to Train", async (way, chosen) => {
+    test("goes from the muscles to New routine, and then to Train", async () => {
+      const [way, chosen] = ["Choose muscles and time", ["Chest", "60 min", "Dumbbells"]];
       const onPhone = phoneBack();
       const back = where === "the phone" ? onPhone : () => go("Back");
       await open(way);
@@ -341,10 +308,11 @@ describe("New routine", () => {
   });
 
   test("a saved one stands on Train", async () => {
-    await open("Compound lifts, You need a gym for these.");
+    await open("Choose muscles and time");
+    pick("Chest");
     await go("Make the routine");
     await go("Save");
-    expect(button(/^Whole body, \d exercises, about \d+ min$/)).toBeTruthy();
+    expect(button(/^Chest, \d exercises?, about \d+ min$/)).toBeTruthy();
     expect(screen.queryByText("Not saved yet.")).toBeNull();
   });
 });

@@ -129,6 +129,12 @@ const press = async (name: string | RegExp) => {
   fireEvent.press(screen.getAllByRole("button", { name })[0]!);
   await moment();
 };
+/** Start on the card. A row's says which routine. */
+const cardStart = async () => {
+  later();
+  fireEvent.press(screen.getByLabelText("Start"));
+  await moment();
+};
 const has = (text: string | RegExp) => screen.queryByText(text) !== null;
 const button = (name: string | RegExp) => screen.queryByRole("button", { name }) !== null;
 
@@ -161,9 +167,56 @@ test("Undo after Do Pull first gives Push back", async () => {
   expect(button("Do Pull first")).toBe(true);
 });
 
-test("with nothing tired, the muscle that is due shows", async () => {
+test("with nothing tired, Train says nothing about missed muscles", async () => {
   await draw({ history: ABS_DUE });
-  expect(screen.getByRole("header", { name: "Abs need more sets" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "Push is next" })).toBeTruthy();
+  expect(has(/more sets/)).toBe(false);
+  expect(button("Not this week")).toBe(false);
+});
+
+const running = () => services.workout.running()!;
+/** What a start gives: each exercise as today has it, with its weights. */
+const started = () => ({
+  items: running().day.items,
+  sets: running().session.exercises.map((e) => e.sets.map((s) => [s.kg, s.reps])),
+});
+
+test("Start on the card starts what Start on the row starts, also as planned", async () => {
+  const workouts = [record(dayBefore(TODAY, 5), PRESSES)];
+  await draw({ routines: [PRESSES], marks: [injured], workouts });
+  await press("Lighter today");
+  await press("Do as planned");
+  await press("Do it anyway");
+  await press("Close");
+  await cardStart();
+  expect(has("Workout is open")).toBe(true);
+  const fromCard = started();
+  expect(fromCard.items.map(({ kind }) => kind)).toEqual(["planned", "out"]);
+  await act(async () => {
+    await services.workout.discard();
+  });
+  screen.unmount();
+
+  await draw({ routines: [PRESSES], marks: [injured], workouts });
+  await press("Lighter today");
+  await press("Do as planned");
+  await press("Do it anyway");
+  await press("Close");
+  await press("Start Press");
+  expect(started()).toEqual(fromCard);
+});
+
+test("while a workout runs the card has no Start", async () => {
+  await draw({});
+  await act(async () => {
+    await services.workout.start(PULL, TODAY, []);
+  });
+  await moment();
+  expect(screen.getByRole("header", { name: "Push is next" })).toBeTruthy();
+  expect(screen.queryByLabelText("Start")).toBeNull();
+  expect(button("Start Push")).toBe(false);
+  expect(has("Pull is running")).toBe(false);
+  expect(button("Back to Pull")).toBe(false);
 });
 
 const PRESSES = lift("Press", "barbell-overhead-press", "dumbbell-shoulder-press");
@@ -257,6 +310,8 @@ test("on a rest day of a plan with fixed days nothing is offered first", async (
   await moment();
   expect(screen.getByRole("header", { name: "Push is on Tuesday" })).toBeTruthy();
   expect(button("Do Pull first")).toBe(false);
+  await cardStart();
+  expect(services.workout.running()!.session.name).toBe("Push");
 });
 
 test("with a workout that can't be read nothing is offered", async () => {

@@ -7,6 +7,7 @@ import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { Train } from "../src/screens/Train";
 import { WhySheet } from "../src/screens/WhySheet";
 import { Workout } from "../src/screens/Workout";
+import { WorkoutBar } from "../src/screens/WorkoutBar";
 import * as card from "../src/screens/WorkoutExercise";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
@@ -75,8 +76,15 @@ async function draw(
   const services = mockBody(body, { workouts });
   for (const value of workouts) await store.write([{ kind: "workout", id: value.id, value }]);
   workout = mockWorkout(store, services);
+  // The bar above the tabs is the way back to a running workout
+  const Tab = () => (
+    <>
+      <Train />
+      <WorkoutBar onHeight={() => {}} />
+    </>
+  );
   drawScreen(
-    Train,
+    Tab,
     { Workout, Exercise: () => <Text>How to is open</Text> },
     {
       ...{ routines: liveRoutines(store), plan: mockPlan({}, store), body: services, workout },
@@ -150,8 +158,10 @@ test("a running workout is on Train, and one tap goes back", async () => {
   await draw(routineOf(lift(BENCH)));
   await start();
   await press("Back");
-  expect(screen.getByText("Upper is running")).toBeOnTheScreen();
-  expect(screen.getByText(/^0:\d\d, 0 of 3 sets$/)).toBeOnTheScreen();
+  // Only the bar says it, and leads back
+  expect(screen.queryByText("Upper is running")).toBeNull();
+  expect(screen.getByText("0 of 3 sets")).toBeOnTheScreen();
+  expect(screen.getAllByRole("button", { name: "Back to Upper" })).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "Start Upper" })).toBeNull();
   await press("Back to Upper");
   expect(tickBox("Barbell Bench Press, set 1 done")).toBeOnTheScreen();

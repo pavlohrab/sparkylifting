@@ -24,7 +24,7 @@ import { StillHurts } from "./StillHurts";
 import { TodayCard } from "./TodayCard";
 import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
 import { ShortSheet, TodayStarts } from "./TrainToday";
-import { RunningCard, StartSheets, useStart } from "./TrainWorkout";
+import { StartSheets, useStart } from "./TrainWorkout";
 import { useKept } from "./useKept";
 import { useRunning } from "./useRunning";
 import { WeekReviewRow } from "./WeekReview";
@@ -103,7 +103,7 @@ export function Train() {
   const page = useRef<ScrollViewInstance>(null);
   const runningId = running?.session.id;
 
-  // The way back to it is on top, and a start can be far down the list
+  // A start can be far down the list, and the way back shows Train from its top
   useEffect(() => {
     if (runningId) page.current?.scrollTo({ y: 0, animated: false });
   }, [runningId]);
@@ -186,12 +186,16 @@ export function Train() {
         </View>
         {entries && (
           <View style={styles.inside}>
-            <RunningCard />
             <StillHurts onChange={() => setTries((n) => n + 1)} />
             <YourPlan
               key={`plan-${tries}`}
               asPlanned={asPlanned}
               onDay={() => setDay((n) => n + 1)}
+              startFor={(id) => {
+                if (entries === "failed") return undefined;
+                const entry = entries.find(({ routine }) => routine.id === id);
+                return entry && starter(entry);
+              }}
             />
             <TodayCard key={`card-${tries}`} />
             <WeekReviewRow key={`review-${tries}`} today={momentOf(new Date()).day} />
