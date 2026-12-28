@@ -1,4 +1,5 @@
 import type { LinkingOptions } from "@react-navigation/native";
+import type { Routine, RoutineExercise } from "./core/routineTypes";
 
 export type LiftingStackParamList = {
   Tabs: undefined;
@@ -8,6 +9,10 @@ export type LiftingStackParamList = {
   Saved: undefined;
   Exercise: { id: string };
   License: { title: string; text: string };
+  /** `start`: a routine that isn't saved yet. `added`: what ChooseExercise brings back, used once. */
+  Builder: { routineId?: string; start?: Routine; added?: RoutineExercise[] } | undefined;
+  /** `one`: a tap chooses, for a swap. */
+  ChooseExercise: { returnTo: "Builder" | "Workout"; one?: boolean };
 };
 
 export type LiftingTabParamList = {
