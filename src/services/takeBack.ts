@@ -31,6 +31,7 @@ export async function snapshotRow(
   { id, finishedAt }: WorkoutRecord,
   writes: Change[],
   { opened, closed }: { opened: Mark[]; closed: Mark[] },
+  parts: FinishSnapshot["parts"] = null,
 ): Promise<Change> {
   const holds: FinishSnapshot["holds"] = {};
   for (const write of writes) {
@@ -42,8 +43,7 @@ export async function snapshotRow(
     ...{ sessionId: id, finishedAt, holds },
     marks: { opened: opened.map((m) => m.id), closed: closed.map((m) => m.id) },
     choice: await store.get<TodayChoice>(CHOICE.kind, CHOICE.id),
-    // A swim that can be finished will have its own
-    parts: null,
+    parts,
   };
   return { kind: "snapshot", id, value, ifChange: 0 };
 }

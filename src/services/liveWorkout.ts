@@ -54,6 +54,7 @@ import type {
   SaidNow,
   StartResult,
   WorkoutServices,
+  SwimFinisher,
 } from "./workoutTypes";
 
 /** What the next target starts from, and what waits in place of it. */
@@ -324,7 +325,11 @@ export function liveWorkout(
 
   // ---- Finish
 
-  async function finishNow(a: FinishAnswers, today: string): Promise<FinishResult> {
+  async function finishNow(
+    a: FinishAnswers,
+    today: string,
+    swim?: SwimFinisher,
+  ): Promise<FinishResult> {
     if (!current) await takeSaved();
     if (!current) {
       if (again) return again;
@@ -333,19 +338,26 @@ export function liveWorkout(
     const running = current;
     const { id } = running.session;
     // Another service may have finished it, or a write that threw may have saved it
-    if (!(await isFinished(store, id))) await writeFinished(a, today);
+    let why: string | null = null;
+    if (!(await isFinished(store, id))) why = await writeFinished(a, today, swim);
     const finished = current;
     current = null;
     inRow = null;
     // Not awaited, as in `discard`
     void alarm.set(null);
-    last = again = { sessionId: id, targets: await comingTargets(finished, today) };
+    // A swim has no targets
+    const targets = finished.pool ? {} : await comingTargets(finished, today);
+    last = again = { sessionId: id, targets, ...(why !== null && { why }) };
     tellAll();
     return last;
   }
 
   /** The record, what to repeat, the marks and the end of the running workout, all in one write. */
-  async function writeFinished(a: FinishAnswers, today: string): Promise<void> {
+  async function writeFinished(
+    a: FinishAnswers,
+    today: string,
+    swim: SwimFinisher | undefined,
+  ): Promise<string | null> {
     for (;;) {
       const value = current!;
       const row = await store.row(RUNNING.kind, RUNNING.id);
@@ -356,12 +368,16 @@ export function liveWorkout(
       }
       const bodyNow = { ...(await body.read(today)), marks: await openMarks(today) };
       const now = { day: today, at: new Date().toISOString() };
-      const { record, holds, marks } = finishWorkout(value, a, bodyNow, now);
+      if (value.pool && !swim) throw new Error("A swim is finished by the swims");
+      const done = value.pool
+        ? await swim!(value, a, bodyNow, now)
+        : { ...finishWorkout(value, a, bodyNow, now), next: [], parts: null, why: null };
+      const { record, holds, marks, next, parts, why } = done;
       // In `markRows`, so that a second try has them too
       const said = (Array.isArray(a.hurt) ? a.hurt : []).flatMap(({ area }) => musclesOf(area));
       for (const muscle of hurtBefore(bodyNow.marks, said, today)) saidToSave.set(muscle, today);
       const repeats = await holdRows(store, holds);
-      const snapshot = await snapshotRow(store, record, repeats, marks);
+      const snapshot = await snapshotRow(store, record, repeats, marks, parts);
       const ended = await replacing(store, null);
       // A tick or a weight came in while we read
       if (current !== value) continue;
@@ -369,6 +385,7 @@ export function liveWorkout(
         // First, because `written` looks at the first one after a write that threw
         { kind: "workout", id: record.id, value: record, ifChange: 0 },
         ...repeats,
+        ...next,
         // Before the new marks, which can close one of these
         ...markRows(),
         ...markChanges(marks),
@@ -377,7 +394,7 @@ export function liveWorkout(
       ]);
       if (!saved) throw new Error("The running workout has changed");
       marksSaved();
-      return;
+      return why;
     }
   }
 
@@ -572,11 +589,13 @@ export function liveWorkout(
       return inTurn(() => put(running));
     },
     running: () => current,
-    finish: (answers, today) => {
+    finish: (answers, today, swim) => {
       const a = structuredClone(answers);
-      return inBothTurns(() => finishNow(a, today));
+      return inBothTurns(() => finishNow(a, today, swim));
     },
     preview: (answers, today) => {
+      // A swim changes no target
+      if (current?.pool) return Promise.resolve({});
       const open = (on: LocalStore, its: BodyServices) => liveWorkout(on, its, NO_ALARM);
       const now: RowChange[] = current ? [{ ...RUNNING, value: current }] : [];
       const first = [...now, ...markRows()];

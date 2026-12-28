@@ -1,11 +1,14 @@
-import type { InjuryArea } from "../core/body";
+import type { Body, InjuryArea, Mark, Moment } from "../core/body";
 import type { BodyState } from "../core/bodyState";
 import type { Sport } from "../core/poolTypes";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
 import type { LiveSession } from "../core/running";
 import type { SwimPlan } from "../core/swimNow";
+import type { FinishSnapshot } from "../core/snapshot";
+import type { Hold } from "../core/targets";
 import type { Change, DayItem, TargetView } from "../core/targetTypes";
-import type { Feel, FinishAnswers, PainSaid } from "../core/workoutTypes";
+import type { Feel, FinishAnswers, PainSaid, WorkoutRecord } from "../core/workoutTypes";
+import type { Change as StoreChange } from "./store/storeTypes";
 
 /** A routine as it is today. */
 export type DayView = {
@@ -36,7 +39,28 @@ export type FinishResult = {
   sessionId: string;
   /** By the key of the exercise, what comes next time. One that is left out has no sets. */
   targets: Record<string, TargetView>;
+  /** For a swim of a saved routine, one line on the next one. */
+  why?: string;
 };
+
+/**
+ * What a swim saves, from `finishSwim.ts`. The first three are those of a lift. `next` is the routine
+ * for next time when it changes, and `parts` what it had before, for the snapshot.
+ */
+export type SwimFinisher = (
+  r: Running,
+  a: FinishAnswers,
+  /** The body at Finish. */
+  body: Body,
+  now: Moment,
+) => Promise<{
+  record: WorkoutRecord;
+  holds: Record<string, Hold | null>;
+  marks: { opened: Mark[]; closed: Mark[] };
+  next: StoreChange[];
+  parts: FinishSnapshot["parts"];
+  why: string | null;
+}>;
 
 /** The workout that is going on, as it is in its row. */
 export type Running = {
@@ -128,9 +152,10 @@ export interface WorkoutServices {
   ): Promise<{ saved: boolean; undo(): Promise<void> }>;
   /**
    * Saves the workout, what to repeat and the marks in one write, and ends it. A second call gives
-   * the first result. Throws when it can't be saved, and the workout goes on then.
+   * the first result. Throws when it can't be saved, and the workout goes on then. A swim is finished
+   * by `SwimServices.finish`, which gives `swim`, and throws without it.
    */
-  finish(a: FinishAnswers, today: string): Promise<FinishResult>;
+  finish(a: FinishAnswers, today: string, swim?: SwimFinisher): Promise<FinishResult>;
   /**
    * What `finish` with these answers would give as `targets`. Writes nothing and never waits for a
    * write. `{}` when it can't be worked out.

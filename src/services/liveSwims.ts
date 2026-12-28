@@ -7,6 +7,7 @@ import { cardsOf, type SwimCard, ticked } from "../core/swimCards";
 import { type SwimPlan, swimNow, swum } from "../core/swimNow";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
+import { swimFinisher } from "./finishSwim";
 import { type Draft, liveRoutines } from "./liveRoutines";
 import { liveWorkout } from "./liveWorkout";
 import type { Change, LocalStore } from "./store/storeTypes";
@@ -50,9 +51,10 @@ export function runningSwim(
   settings: () => Promise<SwimSettings>,
   bodies: Pick<BodyServices, "read">,
   workout: WorkoutServices,
-  store: Pick<LocalStore, "get">,
-): Pick<SwimServices, "start" | "running" | "tick" | "notHere" | "keep" | "takeBack"> {
+  store: LocalStore,
+): Pick<SwimServices, "start" | "running" | "tick" | "notHere" | "keep" | "takeBack" | "finish"> {
   const { swimmer } = swimmerFrom(settings, bodies);
+  const finisher = swimFinisher(store, swimmer, async () => (await settings()).noBallOn);
   /** One change after another, because each one starts from the rows that the one before left. */
   let last: Promise<unknown> = Promise.resolve();
   function inTurn<T>(work: () => Promise<T>): Promise<T> {
@@ -80,6 +82,15 @@ export function runningSwim(
     });
 
   return {
+    finish: (answers, today) => {
+      const a = structuredClone(answers);
+      // After the ticks that are still waiting
+      return inTurn(async () => {
+        const r = workout.running();
+        if (r && !r.pool) throw new Error("The running workout is not a swim");
+        return workout.finish(a, today, finisher);
+      });
+    },
     start: async (given, today, easy) => {
       // As it is now, because the caller may go on changing it
       const routine = structuredClone(given);

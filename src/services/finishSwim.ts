@@ -1,0 +1,163 @@
+/**
+ * What a finished swim saves besides what a finish of a lift saves too: each part with what was swum
+ * of it, its name, and the routine for next time. `liveWorkout.ts` writes it all in one write. The
+ * rule for the weight after a pain is only for lifts, so no part has a pain or asked sets.
+ */
+import type { Moment } from "../core/body";
+import { PARTS } from "../core/poolParts";
+import { publicForm } from "../core/poolPlace";
+import { poolExercise, toPoolSession } from "../core/poolSession";
+import type { PoolPart, PoolPartId } from "../core/poolTypes";
+import { isPool, type Routine } from "../core/routineTypes";
+import { type DonePart, nextPool } from "../core/swim";
+import { cardsOf, type SwimCard } from "../core/swimCards";
+import { steadyPace, type SwimPlan, type Swimmer, swimTitle } from "../core/swimNow";
+import type { DoneExercise, WorkoutRecord } from "../core/workoutTypes";
+import { newUuid } from "../newUuid";
+import { finishWorkout } from "./finishRecord";
+import type { LocalStore } from "./store/storeTypes";
+import type { SwimFinisher } from "./workoutTypes";
+
+const CHANGED = "We changed a part today, so your routine stays as it was.";
+const DAYS_OF_LONGEST = 30;
+
+/** A medley that was swum without a stroke doesn't keep a name that promises a medley. */
+const SAVED_AS: Partial<Record<PoolPartId, string>> = {
+  mednofly: "Medley, without butterfly",
+  medfree: "Medley, without butterfly and backstroke",
+  mednobr: "Medley, without breaststroke",
+  mednoleg: "Medley, without butterfly and breaststroke",
+  kick: "Medley, only the legs",
+  flykick: "Medley, only the legs",
+  backkick: "Medley, only the legs",
+};
+const MEDLEYS: PoolPartId[] = ["medley", "medley2", "strokes"];
+
+/** A part as it was swum, or was to be swum: `repeats` of it, and `done` of those. */
+type Swum = { planned: PoolPart; part: DonePart };
+
+/** Also the parts that are open or were skipped. One that is left out today isn't in it. */
+function swumParts(plan: SwimPlan, cards: SwimCard[]): Swum[] {
+  return cards.flatMap((card, index) => {
+    const finished = plan.done[index];
+    const row = finished ?? card;
+    // An unticked card that today's body closes has no repeats left in its row
+    const repeats = row.now?.repeats || card.of;
+    if (!row.now || repeats === 0) return [];
+    const done = finished?.repeats ?? 0;
+    const part = { ...row.now, repeats, done, ok: done >= repeats };
+    return [{ planned: row.planned, part }];
+  });
+}
+
+/** Whether today made another swim of it than the routine has in this pool. */
+function isChanged(plan: SwimPlan, cards: SwimCard[], { poolMeters, level }: Swimmer): boolean {
+  return cards.some((card, index) => {
+    const { planned, now } = plan.done[index] ?? card;
+    if (!now) return true;
+    const usual = plan.place === "alone" ? publicForm(planned, poolMeters, level).part : planned;
+    return (["part", "repeats", "meters", "seconds", "reps"] as const).some(
+      (key) => now[key] !== usual[key],
+    );
+  });
+}
+
+function doneExercises(
+  swum: Swum[],
+  sport: "swim" | "polo",
+  endedAt: string,
+  pace: number,
+): DoneExercise[] {
+  const parts = swum.map(({ part }) => part);
+  // One for each part with a finished repeat, in the same order
+  const entries = toPoolSession(parts, sport, endedAt, pace);
+  let next = 0;
+  return parts.map((part) => {
+    const { sourceId, name } = poolExercise(part.part, sport);
+    const sets = part.done > 0 ? entries[next++]!.sets : [];
+    const throws = PARTS[part.part].loads.includes("throw");
+    return {
+      ...{ entryId: newUuid(), key: sourceId, name, supersetGroup: null },
+      ...{ pain: null, state: null, program: false, asked: null, full: null },
+      planned: part.repeats,
+      ...(throws && { step: (part.step ?? null) as NonNullable<DoneExercise["step"]> | null }),
+      sets: sets.map((set) => ({
+        ...{ ...set, kg: 0, warmup: false },
+        ...{ setType: null, rir: null, rpe: null },
+      })),
+    };
+  });
+}
+
+const metersOf = (exercises: DoneExercise[]) =>
+  exercises.flatMap((e) => e.sets).reduce((sum, set) => sum + (set.meters ?? 0), 0);
+
+/** In the 30 days before this day. */
+async function longestSwim(store: LocalStore, now: Moment): Promise<number> {
+  const first = Date.parse(now.at) - DAYS_OF_LONGEST * 86_400_000;
+  const all = await store.list<WorkoutRecord>("workout");
+  const swims = all.filter((w) => w.sport !== "lift" && Date.parse(w.finishedAt) >= first);
+  return Math.max(0, ...swims.map((w) => metersOf(w.exercises)));
+}
+
+export function swimFinisher(
+  store: LocalStore,
+  swimmer: (today: string) => Promise<Swimmer>,
+  noBallOn: () => Promise<string | null>,
+): SwimFinisher {
+  return async (r, a, body, now) => {
+    const plan = r.pool!;
+    const sport = r.sport === "polo" ? "polo" : "swim";
+    const state = { ...(await swimmer(now.day)), body };
+    const cards = cardsOf({ ...plan, noBall: (await noBallOn()) === now.day }, state);
+    const base = finishWorkout(r, a, body, now);
+    const swum = swumParts(plan, cards);
+    const exercises = doneExercises(swum, sport, now.at, steadyPace(state.pace));
+
+    const said = Array.isArray(a.hurt) ? a.hurt : [];
+    // Marked on the body while the swim was going on, whatever is said at Finish
+    const inWater = body.marks.some(
+      ({ kind, to, from }) =>
+        kind === "hurt" && to === null && Date.parse(from.at) >= Date.parse(r.session.startedAt),
+    );
+    const pain = said.length > 0 || r.hurt.length > 0 || inWater;
+
+    const medley = swum.find(
+      ({ planned, part }) => part.done > 0 && MEDLEYS.includes(planned.part) && SAVED_AS[part.part],
+    );
+    const name =
+      medley && /medley/i.test(r.session.name)
+        ? SAVED_AS[medley.part.part]!
+        : swimTitle(cards, r.session.name, state).title;
+    const record = { ...base.record, name, pain, exercises };
+
+    const unchanged = { ...base, record, next: [], parts: null, why: null };
+    // 19b: a comeback swim leaves its routine as it is, and gets no line about it from here
+    const row = r.routineId === null ? null : await store.row("routine", r.routineId);
+    const saved = row?.value as Routine | null | undefined;
+    const started = r.day.routine;
+    if (!row || !isPool(saved) || !isPool(started)) return unchanged;
+    // One that was edited during the swim stays as the person left it
+    if (JSON.stringify(saved.parts) !== JSON.stringify(started.parts)) return unchanged;
+    if (!pain && isChanged(plan, cards, state)) return { ...unchanged, why: CHANGED };
+
+    const { parts, why } = nextPool(
+      saved.parts,
+      swum.map(({ part }) => part),
+      {
+        feel: a.feel,
+        hurt: pain ? (said[0]?.area ?? "something else") : null,
+        metersDone: metersOf(exercises),
+        longestIn30Days: await longestSwim(store, now),
+        level: state.level,
+      },
+    );
+    if (JSON.stringify(parts) === JSON.stringify(saved.parts)) return { ...unchanged, why };
+    return {
+      ...unchanged,
+      why,
+      parts: { routineId: saved.id, parts: saved.parts },
+      next: [{ kind: "routine", id: saved.id, value: { ...saved, parts }, ifChange: row.change }],
+    };
+  };
+}
