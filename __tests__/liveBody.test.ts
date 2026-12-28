@@ -1,24 +1,28 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
-import ts from "typescript";
+import { join } from "node:path";
 import type { Muscle } from "../src/catalog/types";
 import { NO_BODY } from "../src/core/body";
 import type { Body, Injury, Mark, Moment } from "../src/core/body";
 import { stateOf } from "../src/core/bodyState";
 import { addLog } from "../src/log";
-import { liveBody, markChanges, withMark } from "../src/services/liveBody";
+import * as live from "../src/services/liveBody";
 import { mockBody } from "../src/services/mockBody";
+import { mockExercises } from "../src/services/mockExercises";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
+import { buildKiller } from "./helpers/buildKiller";
+import type { Killer } from "./helpers/buildKiller";
 import { createFileTestDb } from "./helpers/testDb";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
 
+const { markChanges, withMark } = live;
+const liveBody = (of: LocalStore) => live.liveBody(of, mockExercises());
+
 const on = (day: number, hour = 10): Moment => {
-  const date = `2026-12-${day}`;
+  const date = `2026-12-${String(day).padStart(2, "0")}`;
   return { day: date, at: `${date}T${hour}:00:00.000Z` };
 };
 const now = on(27);
@@ -414,34 +418,11 @@ test("the mock makes its own ids, and never one that is there", async () => {
 });
 
 describe("a phone that stops", () => {
-  let built: string;
-
-  /** Puts a file and all that it imports into `built` as JavaScript, for a process without Jest. */
-  function build(file: string) {
-    const root = join(__dirname, "..");
-    const target = join(built, relative(root, file).replace(/\.ts$/, ".js"));
-    if (existsSync(target)) return;
-    const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    });
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, outputText);
-    for (const [, from] of outputText.matchAll(/require\("(\.[^"]+)"\)/g)) {
-      build(`${join(dirname(file), from!)}.ts`);
-    }
-  }
-
+  let killer: Killer;
   beforeAll(() => {
-    built = mkdtempSync(join(tmpdir(), "kill-"));
-    build(join(__dirname, "helpers/killAt.ts"));
-    const crypto = join(built, "node_modules/expo-crypto");
-    mkdirSync(crypto, { recursive: true });
-    writeFileSync(
-      join(crypto, "index.js"),
-      'exports.randomUUID = () => require("node:crypto").randomUUID();',
-    );
+    killer = buildKiller();
   });
-  afterAll(() => rmSync(built, { recursive: true }));
+  afterAll(() => killer.remove());
 
   const start = { marks: ["biceps hurt 20", "front-delts sore 26"], over: [] };
   const marked = {
@@ -465,11 +446,7 @@ describe("a phone that stops", () => {
         const body = liveBody(await openStore(own));
         await body.mark(["biceps"], "hurt", on(20));
         await body.mark(["front-delts"], "sore", on(26));
-        const { signal, status, stderr } = spawnSync(
-          process.execPath,
-          [join(built, "__tests__/helpers/killAt.js"), path, action, String(at)],
-          { encoding: "utf8" },
-        );
+        const { signal, status, stderr } = killer.run(path, action, at);
         const found = shorts(await liveBody(await openStore(own)).read(today));
         own.close();
         if (signal === null) {

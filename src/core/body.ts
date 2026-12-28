@@ -53,11 +53,15 @@ export type Body = {
   over: (Mark | Injury)[];
   /** Muscles that aren't rested yet. `from` is the name of the workout. */
   tired: Partial<Record<Muscle, { daysLeft: 1 | 2 | 3; from: string }>>;
-  /** For each exercise and pool part, the `startedAt` of the last workout that has a set of it. */
+  /**
+   * For each exercise and pool part, the `startedAt` of the last workout that has a working set of
+   * it. This and the next two leave out workouts from before the last days and before everything
+   * in `over`.
+   */
   trained: Record<string, string>;
   /** The same for each main muscle. */
   trainedMuscles: Partial<Record<Muscle, string>>;
-  /** Every finished workout, swims too. `good`: complete, without pain and not too hard. */
+  /** The finished workouts, swims too, the oldest first. `good`: complete, without pain and not too hard. */
   workouts: { startedAt: string; finishedAt: string; day: string; sport: Sport; good: boolean }[];
 };
 
@@ -96,6 +100,10 @@ const PARTS: Record<string, Muscle[]> = {
   abs: ["abs", "obliques"],
 };
 
+export function isArea(value: unknown): value is InjuryArea {
+  return typeof value === "string" && Object.hasOwn(MUSCLES_OF, value);
+}
+
 export function musclesOf(area: InjuryArea): Muscle[] {
   return MUSCLES_OF[area];
 }
@@ -117,4 +125,9 @@ const DAY_MS = 86_400_000;
 /** How many days `to` is after `from`. Both are read as UTC, where every day has 24 hours. */
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
+}
+
+/** The day that is `days` before `day`. */
+export function dayBefore(day: string, days: number): string {
+  return new Date(Date.parse(day) - days * DAY_MS).toISOString().slice(0, 10);
 }

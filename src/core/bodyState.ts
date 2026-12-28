@@ -65,7 +65,9 @@ export function lastOver(
   trainedAt: string | null,
   hits: (entry: Mark | Injury) => boolean,
 ): Mark | Injury | null {
-  const endOf = (entry: Mark | Injury) => (entry.to ? timeOf(entry.to.at) : 0);
+  // Never before its start, also when the clock of the phone went back in between
+  const endOf = ({ from, to }: Mark | Injury) =>
+    to ? Math.max(timeOf(from.at), timeOf(to.at)) : 0;
   const entries = body.over.filter(
     (entry) =>
       !(isMark(entry) && entry.kind === "sore") &&
@@ -82,6 +84,8 @@ export function lastOver(
 function wasMistake({ from, to }: Mark | Injury, { workouts }: Body): boolean {
   if (from.day !== to?.day) return false;
   const [start, end] = [timeOf(from.at), timeOf(to.at)];
+  // The clock went back, so nobody knows what was in between
+  if (end < start) return false;
   return !workouts.some(({ finishedAt }) => {
     const finished = timeOf(finishedAt);
     return start <= finished && finished < end;

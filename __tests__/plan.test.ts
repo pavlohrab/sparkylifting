@@ -95,6 +95,24 @@ const failAfterCommit = () => {
   });
 };
 
+/** The next write stops before its statement `after`, counted from 0. */
+const failInWrite = (after: number) => {
+  const transaction = db.transaction;
+  jest.spyOn(db, "transaction").mockImplementationOnce((task) =>
+    transaction(async (tx) => {
+      let left = after;
+      return task({
+        ...tx,
+        run: async (sql, params) => {
+          if (left === 0) throw new Error("disk full");
+          left -= 1;
+          return tx.run(sql, params);
+        },
+      });
+    }),
+  );
+};
+
 describe("the ready plans", () => {
   const all = READY_PLANS.flatMap((plan) =>
     plan.routines.flatMap(({ name, exercises }) =>
@@ -435,6 +453,19 @@ describe.each(["live", "mock"])("the %s plan", (kind) => {
     expect(await names()).toEqual(["legs", "pull", "push"]);
   });
 
+  it("comes back with the draft of a deleted routine", async () => {
+    await plan.write(old);
+    const draft = { ...routine("pull"), name: "Pull, longer" };
+    await routines.keepDraft(draft);
+    const { undo } = await routines.remove("pull");
+    expect(await routines.drafts()).toEqual([]);
+    expect((await plan.read())!.order).toEqual(["push", "legs"]);
+    await undo();
+    expect(await routines.drafts()).toEqual([draft]);
+    expect(await plan.read()).toEqual(old);
+    expect(await names()).toEqual(["legs", "pull", "push"]);
+  });
+
   it.each([[[0, 1, 2]], [[2, 1, 0]], [[1, 2, 0]]])(
     "gets three deleted routines back in the order %j",
     async (turns) => {
@@ -556,6 +587,25 @@ describe.each(["live", "mock"])("the %s plan", (kind) => {
   });
 });
 
+test("the mock store finds and counts the workouts as the real one", async () => {
+  for (const each of [store, mockStore()]) {
+    await each.write([
+      { kind: "workout", id: "b", value: { date: "2026-12-24" } },
+      { kind: "workout", id: "a", value: { name: "No date" } },
+      { kind: "workout", id: "c", value: { date: "2026-12-23" } },
+      { kind: "workout", id: "d", value: { date: "2026-12-25" } },
+    ]);
+    await each.write([{ kind: "workout", id: "d", value: null }]);
+    expect(await each.write([{ kind: "workout", id: "b", value: {}, ifChange: 9 }])).toBe(false);
+    await each.write([{ kind: "routine", id: "e", value: routine("e") }]);
+    expect(await each.workoutsSince("2026-12-24")).toEqual([
+      { name: "No date" },
+      { date: "2026-12-24" },
+    ]);
+    expect(each.workoutWrites()).toBe(3);
+  }
+});
+
 test("the mock starts with what it gets, and mockServices share their routines", async () => {
   const choice = { date: today, routineId: "push" };
   const plan = mockPlan({ plan: old, choice });
@@ -584,31 +634,87 @@ describe("in a file", () => {
     await livePlan(store).write(old);
     await liveRoutines(store).save(routine("pull"));
     const before = await dump();
-    const run = db.transaction;
-    const cut = (after: number) =>
-      jest.spyOn(db, "transaction").mockImplementationOnce((task) =>
-        run(async (tx) => {
-          let left = after;
-          return task({
-            ...tx,
-            run: async (sql, params) => {
-              if (left === 0) throw new Error("disk full");
-              left -= 1;
-              return tx.run(sql, params);
-            },
-          });
-        }),
-      );
     for (const after of [0, 1, 2]) {
-      cut(after);
+      failInWrite(after);
       await expect(livePlan(store).use(ready, today)).rejects.toThrow("disk full");
       expect(await dump()).toEqual(before);
     }
     for (const after of [0, 1]) {
-      cut(after);
+      failInWrite(after);
       await expect(liveRoutines(store).remove("pull")).rejects.toThrow("disk full");
       expect(await dump()).toEqual(before);
     }
+  });
+
+  describe("a deleted routine with a draft and a place in the plan", () => {
+    const draft = { ...routine("pull"), name: "Pull, longer" };
+    /** What a new start of the app finds. */
+    const found = async () => {
+      const again = await openStore(db);
+      return {
+        plan: await livePlan(again).read(),
+        routines: await liveRoutines(again).list(),
+        drafts: await liveRoutines(again).drafts(),
+      };
+    };
+    const before = {
+      plan: old,
+      routines: ["legs", "pull", "push"].map((id) => routine(id)),
+      drafts: [draft],
+    };
+    const removed = {
+      plan: { ...old, order: ["push", "legs"], weekday: { push: 1, legs: 5 } },
+      routines: ["legs", "push"].map((id) => routine(id)),
+      drafts: [],
+    };
+    let routines: RoutineServices;
+    beforeEach(async () => {
+      routines = liveRoutines(store);
+      for (const id of old.order) await routines.save(routine(id));
+      await livePlan(store).write(old);
+      await routines.keepDraft(draft);
+      expect(await found()).toEqual(before);
+    });
+
+    it("goes and comes back as a whole", async () => {
+      const { undo } = await routines.remove("pull");
+      expect(await found()).toEqual(removed);
+      await undo();
+      expect(await found()).toEqual(before);
+    });
+
+    it.each([0, 1, 2])("does so after a write that stops at row %i", async (after) => {
+      failInWrite(after);
+      await expect(routines.remove("pull")).rejects.toThrow("disk full");
+      expect(await found()).toEqual(before);
+      const { undo } = await routines.remove("pull");
+      expect(await found()).toEqual(removed);
+      failInWrite(after);
+      await expect(undo()).rejects.toThrow("disk full");
+      expect(await found()).toEqual(removed);
+      await undo();
+      expect(await found()).toEqual(before);
+    });
+
+    it("does so when a write doesn't fit the first time", async () => {
+      const write = jest.spyOn(store, "write");
+      write.mockResolvedValueOnce(false);
+      const { undo } = await routines.remove("pull");
+      expect(await found()).toEqual(removed);
+      write.mockResolvedValueOnce(false);
+      await undo();
+      expect(await found()).toEqual(before);
+      expect(write).toHaveBeenCalledTimes(4);
+    });
+
+    it("does so when a write fails after its COMMIT", async () => {
+      failAfterCommit();
+      const { undo } = await routines.remove("pull");
+      expect(await found()).toEqual(removed);
+      failAfterCommit();
+      await undo();
+      expect(await found()).toEqual(before);
+    });
   });
 
   it("an error after the COMMIT counts as saved, each time", async () => {
@@ -732,12 +838,19 @@ describe("a phone that stops", () => {
     const list = await liveRoutines(from).list();
     const plan = await livePlan(from).read();
     const order = plan?.order.map((id) => list.find((one) => one.id === id)?.name ?? "missing");
-    return { start: plan?.start, order, all: list.map(({ name }) => name) };
+    const drafts = (await liveRoutines(from).drafts()).map(({ name }) => name);
+    return { start: plan?.start, order, all: list.map(({ name }) => name), drafts };
   }
 
-  const before = { start: old.start, order: old.order, all: ["legs", "pull", "push"] };
-  const used = { start: today, order: ["One", "Two"], all: ["legs", "One", "pull", "push", "Two"] };
-  const removed = { start: old.start, order: ["push", "legs"], all: ["legs", "push"] };
+  const drafts = ["Pull, longer"];
+  const before = { start: old.start, order: old.order, all: ["legs", "pull", "push"], drafts };
+  const used = {
+    start: today,
+    order: ["One", "Two"],
+    all: ["legs", "One", "pull", "push", "Two"],
+    drafts,
+  };
+  const removed = { start: old.start, order: ["push", "legs"], all: ["legs", "push"], drafts: [] };
 
   it.each([
     ["use", before, used],
@@ -754,6 +867,7 @@ describe("a phone that stops", () => {
         const start = await openStore(own);
         for (const id of old.order) await liveRoutines(start).save(routine(id));
         await livePlan(start).write(old);
+        await liveRoutines(start).keepDraft(routine("pull", "Pull, longer"));
         const { signal, status, stderr } = spawnSync(
           process.execPath,
           [join(built, "__tests__/helpers/killPlanAt.js"), path, action, String(at)],

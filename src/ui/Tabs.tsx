@@ -1,0 +1,67 @@
+import { StyleSheet, Text, View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
+import { FONT, SHEET_SPRING, SIZE, useTheme } from "../theme";
+import { Press } from "./Press";
+
+const PAD = 4;
+
+/** Two or more views of one thing. The light part slides to the open one. */
+export function Tabs<Name extends string>({
+  names,
+  open,
+  onOpen,
+}: {
+  names: readonly Name[];
+  open: Name;
+  onOpen: (name: Name) => void;
+}) {
+  const { colors } = useTheme();
+  const reduced = useReducedMotion();
+  const at = useSharedValue(names.indexOf(open));
+  const sliding = useAnimatedStyle(() => ({ transform: [{ translateX: `${at.value * 100}%` }] }));
+  return (
+    <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: colors.soft }]}>
+      <View style={styles.under}>
+        <Animated.View
+          style={[
+            styles.open,
+            { width: `${100 / names.length}%`, backgroundColor: colors.bg },
+            sliding,
+          ]}
+        />
+      </View>
+      {names.map((name, i) => (
+        <Press
+          key={name}
+          role="tab"
+          label={name}
+          state={{ selected: name === open }}
+          onPress={() => {
+            at.set(reduced ? i : withSpring(i, SHEET_SPRING));
+            onOpen(name);
+          }}
+          style={styles.tab}
+        >
+          <Text style={[styles.name, { color: name === open ? colors.ink : colors.ink2 }]}>
+            {name}
+          </Text>
+        </Press>
+      ))}
+    </View>
+  );
+}
+
+const RADIUS = SIZE.touch / 2;
+
+const styles = StyleSheet.create({
+  tabs: { flexDirection: "row", padding: PAD, borderRadius: RADIUS + PAD },
+  under: { position: "absolute", top: PAD, right: PAD, bottom: PAD, left: PAD },
+  open: { height: "100%", borderRadius: RADIUS },
+  tab: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: SIZE.touch },
+  name: { fontFamily: FONT.semibold, fontSize: 15, textAlign: "center" },
+});

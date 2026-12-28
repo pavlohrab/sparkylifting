@@ -25,18 +25,26 @@ export function mockStore(start: Change[] = []): LocalStore {
     const keys = [...rows.keys()].sort();
     return structuredClone(keys.flatMap((key) => rows.get(key) ?? []));
   };
+  const list = <T>(kind: Kind) =>
+    sorted()
+      .filter((row) => row.kind === kind && !row.deleted)
+      .map(({ value }) => value as T);
+  let workoutWrites = 0;
   return {
     get: async <T>(kind: Kind, id: string) =>
       structuredClone(find(kind, id)?.value ?? null) as T | null,
-    list: async <T>(kind: Kind) =>
-      sorted()
-        .filter((row) => row.kind === kind && !row.deleted)
-        .map(({ value }) => value as T),
+    list: async <T>(kind: Kind) => list<T>(kind),
+    workoutsSince: async (day) =>
+      list<{ date?: unknown }>("workout").filter(
+        ({ date }) => typeof date !== "string" || date >= day,
+      ),
+    workoutWrites: () => workoutWrites,
     row: async (kind, id) => structuredClone(find(kind, id)),
     rows: async () => sorted(),
     write: async (changes) => {
       // All of them first, so one that is refused leaves the others unwritten
       const texts = changes.map(throughJson);
+      if (texts.some(({ kind }) => kind === "workout")) workoutWrites += 1;
       const fits = changes.every(
         ({ kind, id, ifChange }) =>
           ifChange === undefined || ifChange === (find(kind, id)?.change ?? 0),
