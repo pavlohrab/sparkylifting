@@ -4,8 +4,11 @@
  */
 import { type Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
+import { swimParts } from "./pastSwims";
+import { poolMinutes } from "./poolParts";
 import { poolPartOf } from "./poolSession";
-import type { PoolPartId, Sport } from "./poolTypes";
+import type { PoolPart, PoolPartId, Sport } from "./poolTypes";
+import { steadyPace } from "./swimNow";
 import type { ExerciseMuscles } from "./routineTypes";
 import { setsPerMuscle, workoutKg } from "./volume";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
@@ -108,11 +111,18 @@ export function workedBy(amounts: Partial<Record<Muscle, number>>): Worked {
   );
 }
 
+/** A swim has its muscles from its parts, by their minutes, as on Progress. */
+export function workedInSwim(parts: PoolPart[]): Worked {
+  const minutes = Object.entries(poolMinutes(parts, steadyPace(null)));
+  return workedBy(Object.fromEntries(minutes.filter(([, amount]) => amount > 0)));
+}
+
 /** Of the working sets of a saved workout. */
 export async function workedIn(
-  { exercises }: WorkoutRecord,
+  { sport, exercises }: WorkoutRecord,
   muscles: (key: string) => Promise<ExerciseMuscles | null>,
 ): Promise<Worked> {
+  if (sport !== "lift") return workedInSwim(swimParts(exercises));
   return worked(
     await Promise.all(
       exercises

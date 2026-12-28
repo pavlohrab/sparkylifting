@@ -193,3 +193,11 @@ test("two quick taps on Save workout make one swim", async () => {
   await moment();
   expect(await log()).toHaveLength(1);
 });
+
+test("Finish and Saved of a swim show the muscles it worked", async () => {
+  await draw();
+  await press("Finish");
+  expect(screen.getByText("Muscles you worked")).toBeOnTheScreen();
+  await press("Save workout");
+  expect(screen.getByRole("image").props.accessibilityLabel).toMatch(/shoulders|back|chest/i);
+});

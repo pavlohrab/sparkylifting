@@ -558,3 +558,31 @@ test("Back does not leave Finish while the workout is being saved", async () => 
   await press("Back");
   expect(screen.getByRole("button", { name: "Save workout" })).toBeOnTheScreen();
 });
+
+test("what was said on Finish is still there after the app was stopped", async () => {
+  await toRunning();
+  await wait(120_000);
+  await press("Pause");
+  await press("Finish");
+  await press("Too hard");
+  await press("Did something hurt?");
+  await press("Something else");
+  screen.unmount();
+  first = "CardioRun";
+  await draw();
+  await press("Finish");
+  expect(screen.getByRole("button", { name: "Too hard" })).toBeSelected();
+  expect(screen.getByRole("button", { name: "Something else" })).toBeSelected();
+  await press("Save workout");
+  expect((await cardio.list())[0]).toMatchObject({ feel: "hard", hurt: "other" });
+});
+
+test("a workout under a minute can be discarded from its Finish", async () => {
+  await toRunning();
+  await press("Pause");
+  await press("Finish");
+  await press("Workout menu");
+  await press("Discard workout");
+  await press("Discard workout");
+  expect(await cardio.running()).toBeNull();
+});
