@@ -425,6 +425,9 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
           }}
         />
         {nameless && <Problem text={NO_NAME} />}
+        {route.params?.note && (
+          <Text style={[styles.text, styles.note, { color: colors.ink }]}>{route.params.note}</Text>
+        )}
         {exercises.length > 0 && <Volume exercises={exercises} />}
         <View testID="exercises" onLayout={(e) => (listTop.current = e.nativeEvent.layout.y)}>
           {exercises.map((exercise, index) => (
@@ -732,6 +735,7 @@ const styles = StyleSheet.create({
   },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   problem: { marginTop: 8 },
+  note: { marginTop: 14 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   add: { marginTop: 16 },
   section: { marginTop: 26 },

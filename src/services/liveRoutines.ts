@@ -2,8 +2,9 @@ import { byId } from "../catalog/types";
 import { routineExercise } from "../core/routineTypes";
 import type { OwnExercise, Routine, RoutineExercise } from "../core/routineTypes";
 import { addLog } from "../log";
+import { planWithout, written } from "./livePlan";
 import type { RoutineServices } from "./routinesTypes";
-import type { Change, Kind, LocalStore, Row } from "./store/storeTypes";
+import type { Change, Kind, LocalStore } from "./store/storeTypes";
 
 /** A row has no time of its own, so `at` says when the draft was kept. */
 type Draft = { at: number; routine: Routine };
@@ -12,12 +13,17 @@ type Draft = { at: number; routine: Routine };
 const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
 
 export function liveRoutines(store: LocalStore): RoutineServices {
+  const listeners = new Set<() => void>();
+
   /** One after another, so a draft that is still being written can't come after its save. */
   function inTurn<T>(work: () => Promise<T>): Promise<T> {
     const run = (lastWrites.get(store) ?? Promise.resolve()).then(work);
     lastWrites.set(
       store,
-      run.catch(() => {}),
+      run.then(
+        () => listeners.forEach((listener) => listener()),
+        () => {},
+      ),
     );
     return run;
   }
@@ -93,19 +99,6 @@ export function liveRoutines(store: LocalStore): RoutineServices {
     return row && !row.deleted ? row : null;
   }
 
-  /** Whether the routine is gone, and its draft with it. A write that throws may still be saved. */
-  async function removed(id: string, change: number, draft: Row | null): Promise<boolean> {
-    const changes: Change[] = [{ kind: "routine", id, value: null, ifChange: change }];
-    if (draft) changes.push({ kind: "draft", id, value: null, ifChange: draft.change });
-    try {
-      return await store.write(changes);
-    } catch (error) {
-      const now = await store.row("routine", id);
-      if (now?.deleted && now.change === change + 1) return true;
-      throw error;
-    }
-  }
-
   return {
     list: async () => {
       const routines = await Promise.all((await store.list<Routine>("routine")).map(readable));
@@ -129,13 +122,20 @@ export function liveRoutines(store: LocalStore): RoutineServices {
         while (old && !old.deleted) {
           const { value, change } = old;
           const draft = await draftRow(id);
-          if (await removed(id, change, draft)) {
-            // Each without a newer one in its place
+          const plan = await planWithout(store, id);
+          const gone: Change[] = [{ kind: "routine", id, value: null, ifChange: change }];
+          if (draft) gone.push({ kind: "draft", id, value: null, ifChange: draft.change });
+          if (await written(store, [...gone, ...plan.changes])) {
             const undo = async () => {
-              const back: Change[] = [{ kind: "routine", id, value, ifChange: change + 1 }];
-              if (draft && (await store.row("draft", id))?.change === draft.change + 1)
-                back.push({ kind: "draft", id, value: draft.value });
-              await store.write(back);
+              // Each without a newer one in its place
+              while ((await store.row("routine", id))?.change === change + 1) {
+                const back: Change[] = [{ kind: "routine", id, value, ifChange: change + 1 }];
+                const gap = draft && (await store.row("draft", id));
+                if (draft && gap?.change === draft.change + 1) {
+                  back.push({ kind: "draft", id, value: draft.value, ifChange: gap.change });
+                }
+                if (await written(store, [...back, ...(await plan.back())])) return;
+              }
             };
             return { undo: () => inTurn(undo) };
           }
@@ -155,5 +155,9 @@ export function liveRoutines(store: LocalStore): RoutineServices {
       await inTurn(() => writeFitting(() => replacing("draft", value.routine.id, value)));
     },
     dropDraft: (id) => inTurn(() => writeFitting(() => replacing("draft", id, null))),
+    onChange: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
   };
 }

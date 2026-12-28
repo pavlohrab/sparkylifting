@@ -13,6 +13,7 @@ import { Train } from "../src/screens/Train";
 import { Welcome } from "../src/screens/Welcome";
 import { mockServices } from "../src/services/mockServices";
 import { ServicesContext } from "../src/services/types";
+import { SheetHost } from "../src/ui/Sheet";
 import { ToastProvider } from "../src/ui/Toast";
 
 type Node = ReturnType<typeof screen.UNSAFE_getByType>;
@@ -25,7 +26,9 @@ const show = (element: ReactElement, top = TOP) =>
     <SafeAreaInsetsContext.Provider value={{ top, bottom: 0, left: 0, right: 0 }}>
       <ServicesContext.Provider value={mockServices()}>
         <NavigationContainer>
-          <ToastProvider>{element}</ToastProvider>
+          <ToastProvider>
+            <SheetHost>{element}</SheetHost>
+          </ToastProvider>
         </NavigationContainer>
       </ServicesContext.Provider>
     </SafeAreaInsetsContext.Provider>,
