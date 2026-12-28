@@ -314,3 +314,20 @@ test("a swap says that the program goes, and Undo brings it back with its state"
   expect(saved.exercises[0].program).toEqual({ kind: "t1" });
   expect(await livePrograms(store).target("r1", saved.exercises[0])).toEqual(before);
 });
+
+test("the first exercise chosen again after two swaps has its program", async () => {
+  await edit(routine());
+  await livePrograms(store).start("r1", BENCH, 100);
+  const [one, two] = similar(BENCH, NO_BODY);
+  await go("Swap");
+  await go(new RegExp(`^${one!.name}, `));
+  await go("Swap");
+  fireEvent.changeText(screen.getByLabelText("Search exercises"), two!.name);
+  await go(new RegExp(`^${two!.name}, `));
+  await go("Swap");
+  fireEvent.changeText(screen.getByLabelText("Search exercises"), bench);
+  await go(new RegExp(`^${bench}, `));
+  await go("Save");
+  const [saved] = await rows("routine");
+  expect(saved.exercises[0]).toEqual((routine() as { exercises: unknown[] }).exercises[0]);
+});
