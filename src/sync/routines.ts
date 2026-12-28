@@ -71,7 +71,10 @@ async function pushOne(
     if (start) starts[key] = start;
   }
   // The newest one, else what somebody added on the web since our last answer would be lost
-  const original = link && (await presetOf(presets, id, link));
+  // Without a link it may be there already, when a copy from before it was sent is brought back
+  const original = link
+    ? await presetOf(presets, id, link)
+    : (madeFor(await presets(), id) ?? null);
   const serverIdOf = (key: string) => ids.serverIdOf(key)!;
   const body = toPreset({ routine, starts }, serverIdOf, original, ids.keyOf);
   const serverId = original ? String(original.id) : null;

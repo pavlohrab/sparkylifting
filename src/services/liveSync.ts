@@ -10,6 +10,7 @@ import { connectionChanged, realServer } from "../sync/server";
 import { syncOnce } from "../sync/syncOnce";
 import type { SyncServer } from "../sync/syncTypes";
 import type { ConnectionServices } from "./connectionTypes";
+import { replacements } from "./store/backup";
 import type { Change, Kind, LocalStore } from "./store/storeTypes";
 import type { SyncServices, SyncStatus } from "./syncTypes";
 
@@ -127,31 +128,37 @@ export function liveSync(
     show({ state: code === 401 ? "key" : "readonly" });
   }
 
-  /** Makes no request once the account is another one, or these services are gone. */
-  function serverFor(account: string): SyncServer {
+  /**
+   * For a run that begins now. True once these services are gone, or a copy replaced the file, so
+   * an old answer must not mark a row there as sent.
+   */
+  function staleness(): () => boolean {
+    const file = replacements();
+    return () => isGone || file % 2 === 1 || replacements() !== file;
+  }
+
+  /** Makes no request once the account is another one, or the run is stale. */
+  function serverFor(account: string, isStale: () => boolean): SyncServer {
     const real = server(account);
     const guarded = Object.entries(real).map(([name, call]) => [
       name,
       async (...args: unknown[]) => {
         const isSame = (await connection.account()) === account;
-        if (!isSame || isGone) throw connectionChanged();
+        if (!isSame || isStale()) throw connectionChanged();
         return (call as (...a: unknown[]) => unknown)(...args);
       },
     ]);
     return Object.fromEntries(guarded) as SyncServer;
   }
 
-  /**
-   * The store that a run writes through. Once these services are gone, the file may be another
-   * one, and an old answer must not mark a row there as sent.
-   */
-  const forRun: LocalStore = {
+  /** The store that a run writes through. */
+  const forRun = (isStale: () => boolean): LocalStore => ({
     ...store,
     write: async (changes, links) => {
-      if (isGone) throw new Error("These services are gone");
+      if (isStale()) throw new Error("The file or these services are another one");
       return store.write(changes, links);
     },
-  };
+  });
 
   /** One run, or none. `inARow`: the runs before it that left more to do. */
   async function once(inARow: number): Promise<number> {
@@ -182,7 +189,8 @@ export function liveSync(
     show({ state: "running" });
     try {
       const today = momentOf(new Date()).day;
-      const { more } = await syncOnce(forRun, serverFor(account), account, today);
+      const isStale = staleness();
+      const { more } = await syncOnce(forRun(isStale), serverFor(account, isStale), account, today);
       await count(account, of);
       if (isGone || of !== connections) return 0;
       if (!more) {

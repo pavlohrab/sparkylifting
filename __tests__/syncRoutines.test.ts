@@ -77,7 +77,7 @@ test("a new routine becomes one preset, and the link remembers the answer", asyn
   const server = fakeServer();
   await push(server);
 
-  expect(server.requests).toEqual(["savePreset"]);
+  expect(server.requests).toEqual(["presets", "savePreset"]);
   expect(server.data.presets).toHaveLength(1);
   expect(server.data.presets[0]).toMatchObject({
     name: "Push",
@@ -330,7 +330,7 @@ test.each([401, 429, 500])("a %i ends the run", async (status) => {
   const server = fakeServer();
   server.failNext("savePreset", status);
   await expect(push(server)).rejects.toMatchObject({ statusCode: status });
-  expect(server.requests).toEqual(["savePreset"]);
+  expect(server.requests).toEqual(["presets", "savePreset"]);
   expect(await linkOf("r2")).toBeNull();
 });
 
