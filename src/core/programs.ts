@@ -1,0 +1,292 @@
+/**
+ * The rules of GZCLP and 5/3/1: the first weight of a lift, its sets today, and what a finished
+ * workout changes. Both programs load a barbell, so weights are in steps of 2.5 kg.
+ */
+import type { ProgramLift } from "./routineTypes";
+import type { LoggedSet } from "./targetTypes";
+
+/** With `orMore` you do as many reps as you can, and `reps` is the least. */
+export type ProgramSet = { kg: number; reps: number; orMore: boolean };
+
+export type ProgramState = {
+  /** The weight of the sets. In 5/3/1 it is the training weight, which the sets are a part of. */
+  kg: number;
+  /** GZCLP: 0 is the first row of `stages`, and each missed workout goes one down. */
+  stage: number;
+  /** 5/3/1: 0 is week 1. */
+  week: number;
+  /** GZCLP medium lift: the last weight with sets of 10, which it starts again from. */
+  firstKg: number | null;
+};
+
+/** Which steps count: legs and deadlifts, or the upper body. */
+type Body = "lower" | "upper";
+type Advance = { state: ProgramState; why: string };
+type Week = { main: [percent: number, reps: number][]; lighter?: true };
+
+const LIGHTER_WEEK: Week = {
+  main: [
+    [40, 5],
+    [50, 5],
+    [60, 5],
+  ],
+  lighter: true,
+};
+
+/** All numbers of the two programs. */
+const RULES = {
+  /** What a finished workout adds, or a finished round in 5/3/1. */
+  stepKg: { lower: 5, upper: 2.5 },
+  /** The best five reps are this part of the one-rep max. */
+  fiveOfMaxPercent: 86.3,
+  t1: {
+    startPercentOfFive: 85,
+    stages: [
+      { sets: 5, reps: 3 },
+      { sets: 6, reps: 2 },
+      { sets: 10, reps: 1 },
+    ],
+    restartPercent: 90,
+  },
+  t2: {
+    startPercentOfMax: 62,
+    stages: [
+      { sets: 3, reps: 10 },
+      { sets: 3, reps: 8 },
+      { sets: 3, reps: 6 },
+    ],
+    restartStepKg: { lower: 10, upper: 5 },
+  },
+  t3: { sets: 3, reps: 15, repsToGoUp: 25, stepKg: 2.5 },
+  w531: {
+    startPercentOfMax: 90,
+    /** Percent of the training weight, and reps. */
+    weeks: [
+      {
+        main: [
+          [65, 5],
+          [75, 5],
+          [85, 5],
+        ],
+      },
+      {
+        main: [
+          [70, 3],
+          [80, 3],
+          [90, 3],
+        ],
+      },
+      {
+        main: [
+          [75, 5],
+          [85, 3],
+          [95, 1],
+        ],
+      },
+    ] as Week[],
+    /** First Set Last repeats the first weight of the day. */
+    fsl: { sets: 5, reps: 5 },
+    /** Boring But Big, which also has a lighter fourth week. */
+    bbb: { sets: 5, reps: 10, percent: 55, lighterPercent: 45, fourthWeek: LIGHTER_WEEK },
+  },
+};
+
+const PLATE_STEP_KG = 2.5;
+const EMPTY_BAR_KG = 20;
+
+const toBar = (kg: number): number =>
+  Math.max(EMPTY_BAR_KG, Math.round(kg / PLATE_STEP_KG) * PLATE_STEP_KG);
+const part = (kg: number, percent: number): number => toBar((kg * percent) / 100);
+const partOfMax = (bestFiveKg: number, percent: number): number =>
+  toBar((bestFiveKg * percent) / RULES.fiveOfMaxPercent);
+
+const same = (state: ProgramState, because: string): Advance => ({
+  state,
+  why: `${because}, so this stays the same.`,
+});
+
+/** The row of a table. States come from `startState` and `advance`, so it is always there. */
+function rowOf<T>(rows: readonly T[], index: number): T {
+  const row = rows[index];
+  if (!row) throw new Error(`The program has no step ${index}`);
+  return row;
+}
+
+const repeat = (sets: number, set: ProgramSet): ProgramSet[] =>
+  Array.from({ length: sets }, () => ({ ...set }));
+
+function lastOrMore(sets: ProgramSet[]): ProgramSet[] {
+  return sets.map((set, i) => ({ ...set, orMore: i === sets.length - 1 }));
+}
+
+const weeksOf = (lift: ProgramLift): Week[] =>
+  lift.back === "bbb" ? [...RULES.w531.weeks, RULES.w531.bbb.fourthWeek] : RULES.w531.weeks;
+
+/** The three sets that count in 5/3/1. */
+function mainSets(lift: ProgramLift, state: ProgramState): ProgramSet[] {
+  const { main, lighter } = rowOf(weeksOf(lift), state.week);
+  const sets = main.map(([percent, reps]) => ({
+    kg: part(state.kg, percent),
+    reps,
+    orMore: false,
+  }));
+  return lighter ? sets : lastOrMore(sets);
+}
+
+/** The lighter sets after them. */
+function backOffSets(lift: ProgramLift, state: ProgramState): ProgramSet[] {
+  const { main, lighter } = rowOf(weeksOf(lift), state.week);
+  const { fsl, bbb } = RULES.w531;
+  if (lift.back === "bbb") {
+    const kg = part(state.kg, lighter ? bbb.lighterPercent : bbb.percent);
+    return repeat(bbb.sets, { kg, reps: bbb.reps, orMore: false });
+  }
+  const kg = part(state.kg, rowOf(main, 0)[0]);
+  return repeat(fsl.sets, { kg, reps: fsl.reps, orMore: false });
+}
+
+/** `bestFiveKg` is the most that the person can lift for five reps. */
+export function startState(l: ProgramLift, bestFiveKg: number): ProgramState {
+  const start = (kg: number): ProgramState => ({ kg, stage: 0, week: 0, firstKg: null });
+  switch (l.kind) {
+    case "t1":
+      return start(part(bestFiveKg, RULES.t1.startPercentOfFive));
+    case "t2":
+      return start(partOfMax(bestFiveKg, RULES.t2.startPercentOfMax));
+    case "t3":
+      // The person chooses the weight in the first workout
+      return start(0);
+    case "w531":
+      return start(partOfMax(bestFiveKg, RULES.w531.startPercentOfMax));
+  }
+}
+
+/** The full weights. A pain or an injury makes them lighter later, in `dayPlan`. */
+export function setsFor(l: ProgramLift, s: ProgramState): ProgramSet[] {
+  switch (l.kind) {
+    case "t1": {
+      const { sets, reps } = rowOf(RULES.t1.stages, s.stage);
+      return lastOrMore(repeat(sets, { kg: s.kg, reps, orMore: false }));
+    }
+    case "t2": {
+      const { sets, reps } = rowOf(RULES.t2.stages, s.stage);
+      return repeat(sets, { kg: s.kg, reps, orMore: false });
+    }
+    case "t3": {
+      const { sets, reps } = RULES.t3;
+      return lastOrMore(repeat(sets, { kg: s.kg, reps, orMore: false }));
+    }
+    case "w531":
+      return [...mainSets(l, s), ...backOffSets(l, s)];
+  }
+}
+
+/** After missed reps at a weight: the next stage, or a new start after the last one. */
+function afterMissed(kind: "t1" | "t2", s: ProgramState, body: Body): Advance {
+  const stage = s.stage + 1;
+  const next = RULES[kind].stages[stage];
+  if (next) {
+    const firstKg = kind === "t2" && s.stage === 0 ? s.kg : s.firstKg;
+    const why = `You missed a rep. Keep ${s.kg} kg and do ${next.sets} sets of ${next.reps}.`;
+    return { state: { ...s, stage, firstKg }, why };
+  }
+  const first = rowOf(RULES[kind].stages, 0);
+  if (kind === "t1") {
+    const kg = part(s.kg, RULES.t1.restartPercent);
+    return {
+      state: { ...s, kg, stage: 0, firstKg: null },
+      why: `Start again at ${kg} kg with ${first.sets} sets of ${first.reps}.`,
+    };
+  }
+  const kg = (s.firstKg ?? s.kg) + RULES.t2.restartStepKg[body];
+  return {
+    state: { ...s, kg, stage: 0, firstKg: null },
+    why: `Go back to ${first.sets} sets of ${first.reps}, now with ${kg} kg.`,
+  };
+}
+
+function advanceStages(kind: "t1" | "t2", s: ProgramState, done: LoggedSet[], body: Body): Advance {
+  const { sets, reps } = rowOf(RULES[kind].stages, s.stage);
+  if (done.length < sets) return same(s, `You did ${done.length} of ${sets} sets`);
+  const heavyEnough = done.filter(({ kg }) => kg >= s.kg).slice(0, sets);
+  if (heavyEnough.length < sets) return same(s, `You used less than ${s.kg} kg today`);
+  if (heavyEnough.some((set) => (set.reps ?? 0) < reps)) return afterMissed(kind, s, body);
+  const kg = s.kg + RULES.stepKg[body];
+  return { state: { ...s, kg }, why: `You got every rep, so next time it is ${kg} kg.` };
+}
+
+/** This lift has no lighter stage, so it follows the weight that the person used. */
+function advanceSmall(s: ProgramState, done: LoggedSet[]): Advance {
+  const { sets, repsToGoUp, stepKg } = RULES.t3;
+  const isUnfinished = done.length < sets;
+  if (isUnfinished && s.kg > 0) return same(s, `You did ${done.length} of ${sets} sets`);
+  const last = done.at(-1);
+  const usedKg = last?.kg ?? s.kg;
+  const reps = last?.reps ?? 0;
+  if (!isUnfinished && reps >= repsToGoUp) {
+    const kg = usedKg + stepKg;
+    return {
+      state: { ...s, kg },
+      why: `You did ${reps} on the last set, so next time it is ${kg} kg.`,
+    };
+  }
+  return {
+    state: { ...s, kg: usedKg },
+    why: `The weight goes up when you reach ${repsToGoUp} on the last set.`,
+  };
+}
+
+/** Missed reps change nothing here. The week goes on when the main weights were lifted. */
+function advanceWeek(l: ProgramLift, s: ProgramState, done: LoggedSet[], body: Body): Advance {
+  const heaviestFirst = (sets: { kg: number }[]) => sets.map(({ kg }) => kg).sort((a, b) => b - a);
+  const planned = heaviestFirst(mainSets(l, s));
+  if (done.length < planned.length) {
+    return same(s, `You did ${done.length} of the ${planned.length} main sets`);
+  }
+  // Heaviest first, so an extra light set doesn't count as one of the three
+  const used = heaviestFirst(done);
+  if (planned.some((kg, i) => (used[i] ?? 0) < kg)) {
+    return same(s, "You used less than planned today");
+  }
+  const week = s.week + 1;
+  const next = weeksOf(l)[week];
+  if (next) {
+    const why = `Next is week ${week + 1}${next.lighter ? ", a lighter one" : ""}.`;
+    return { state: { ...s, week }, why };
+  }
+  const step = RULES.stepKg[body];
+  return {
+    state: { ...s, kg: s.kg + step, week: 0 },
+    why: `A new round starts, with ${step} kg more on your training weight.`,
+  };
+}
+
+/** What one workout of this lift changes, and the reason in words for the person. */
+export function advance(
+  l: ProgramLift,
+  s: ProgramState,
+  done: LoggedSet[],
+  lowerBody: boolean,
+): Advance {
+  const work = done.filter(({ warmup }) => !warmup);
+  const body = lowerBody ? "lower" : "upper";
+  switch (l.kind) {
+    case "t1":
+    case "t2":
+      return advanceStages(l.kind, s, work, body);
+    case "t3":
+      return advanceSmall(s, work);
+    case "w531":
+      return advanceWeek(l, s, work, body);
+  }
+}
+
+/** The state after all workouts of one lift, oldest first. */
+export function replay(
+  l: ProgramLift,
+  start: ProgramState,
+  history: LoggedSet[][],
+  lowerBody: boolean,
+): ProgramState {
+  return history.reduce((state, done) => advance(l, state, done, lowerBody).state, start);
+}
