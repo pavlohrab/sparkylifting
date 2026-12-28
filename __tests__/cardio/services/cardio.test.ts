@@ -16,9 +16,7 @@ function setup(at = new Date(2026, 11, 28, 10).getTime(), deps: CardioDeps = {})
 
 async function started(t: ReturnType<typeof setup>, id = "tread-walk-10m") {
   const cardio = t.open();
-  await cardio.setHealth({});
   expect(await cardio.start({ id }, DAY)).toMatchObject({ state: "started" });
-  await cardio.startNow();
   return cardio;
 }
 
@@ -77,14 +75,12 @@ test("finish twice saves once", async () => {
 
 test("two starts at once make one workout, and a lift blocks a start", async () => {
   const t = setup();
-  await t.open().setHealth({});
   const both = await Promise.all([
     t.open().start({ id: "tread-walk-10m" }, DAY),
     t.open().start({ id: "tread-walk-10m" }, DAY),
   ]);
   expect(both.map((r) => r.state).sort()).toEqual(["running", "started"]);
   const busy = setup(undefined, { other: { runningName: async () => "Push" } });
-  await busy.open().setHealth({});
   expect(await busy.open().start({ id: "tread-walk-10m" }, DAY)).toEqual({
     state: "running",
     name: "Push",

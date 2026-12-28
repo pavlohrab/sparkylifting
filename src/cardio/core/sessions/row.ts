@@ -1,6 +1,6 @@
 /** Rower (topic 3). */
 import type { Rate, Session, SessionExtra, Step, StepKind, Who } from "../types";
-import { NEEDS, ROW, STEP, type Title } from "../words";
+import { NEEDS, ROW, PAUSE_CHECK, STEP, type Title } from "../words";
 import { between, rep, rest, session, st } from "./kit";
 
 const ro = (
@@ -66,8 +66,8 @@ row(
   "beginner",
   [
     rw(2),
-    ...rep(4, () => [
-      dr(1, 1, STEP.pause, null),
+    ...rep(4, (i) => [
+      { ...dr(1, 1, STEP.pause, null), ...(i ? {} : { say: PAUSE_CHECK }) },
       ro(0.5, 2, STEP.normalStrokes, "work", [18, 20], null),
     ]),
     rc(2),

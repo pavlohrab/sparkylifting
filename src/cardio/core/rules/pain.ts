@@ -29,6 +29,12 @@ const ALIAS: Partial<Record<InjuryArea | Muscle | string, PainRow>> = {
   lats: "chest",
   abs: "chest",
   obliques: "chest",
+  "rotator-cuff": "shoulder",
+  "front-delts": "shoulder",
+  "side-delts": "shoulder",
+  "rear-delts": "shoulder",
+  delts: "shoulder",
+  traps: "shoulder",
 };
 const Y: Allowed = "yes";
 const Z: Allowed = "easy";
@@ -71,6 +77,12 @@ const CELLS: Record<PainRow, readonly Allowed[]> = {
   other: [Z, N, N, N, N, N, N, N],
 };
 const COL: Record<string, number> = { tread: 0, walk: 0, incline: 1, run: 2, ellip: 3, row: 4 };
+
+const JUMPS =
+  /jump|burpee|high-knee|mountain-climber|squat-thrust|shuffle|shuttle|stair-running|skater|(^|-)hop/;
+/** An exercise or a column that means jumping. */
+export const jumps = (x: string | null | undefined) =>
+  x === "rope" || x === "jump" || JUMPS.test(x || "");
 
 /** Which column an exercise of the timer uses. */
 export const timerColumn = (ex: string): SwapColumn =>
@@ -124,5 +136,5 @@ export function swap(
   if (ok !== N && machine === "bike" && upper()) say = SWAP.noStanding;
   const also = row && ((swimOn && row.swim) || row.say);
   if (ok !== Y && also) say += " " + also;
-  return { ok, say, instead };
+  return { ok, say, instead, ...(say.startsWith(SWAP.noStanding) ? { noStand: true } : {}) };
 }

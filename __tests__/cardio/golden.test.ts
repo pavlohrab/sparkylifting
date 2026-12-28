@@ -9,7 +9,6 @@ import * as adapt from "../../src/cardio/core/rules/adapt";
 import * as breaks from "../../src/cardio/core/rules/breaks";
 import * as day from "../../src/cardio/core/rules/day";
 import * as effort from "../../src/cardio/core/rules/effort";
-import * as health from "../../src/cardio/core/rules/health";
 import * as muscles from "../../src/cardio/core/rules/muscles";
 import * as next from "../../src/cardio/core/rules/next";
 import * as pain from "../../src/cardio/core/rules/pain";
@@ -29,10 +28,6 @@ const api = {
   CD: {
     sessions: SESSIONS,
     programs: programs.PROGRAMS,
-    starts: programs.STARTS_OF,
-    shown: programs.SHOWN,
-    harder: programs.HARDER,
-    planOf: programs.PLAN_OF,
     timer,
   },
   CR: {
@@ -40,7 +35,6 @@ const api = {
     ...breaks,
     ...day,
     ...effort,
-    ...health,
     ...muscles,
     ...next,
     ...pain,

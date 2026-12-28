@@ -1,21 +1,25 @@
 /** What cardio needs of the store, so that the closed list of kinds stays as it is. */
+import { inBodyTurn } from "../../services/liveBody";
 import type { Kind, LocalStore } from "../../services/store/storeTypes";
 
-export type CardioKind = "cardio" | "cardio-running" | "cardio-you";
+/** "mark" is the app's own: a pain goes on the body as after a lift. */
+export type CardioKind = "cardio" | "cardio-running" | "cardio-you" | "mark";
 
 export type CardioChange = {
   kind: CardioKind;
   id: string;
   /** Null deletes. */
   value: unknown | null;
-  /** 0 means no row. */
-  ifChange: number;
+  /** 0 means no row. Left out when a mark is closed, which doesn't know its row. */
+  ifChange?: number;
 };
 
 export interface CardioStore {
   /** Also of a deleted row, whose value is null. No row has change 0. */
   read<T>(kind: CardioKind, id: string): Promise<{ value: T | null; change: number }>;
   list<T>(kind: CardioKind): Promise<T[]>;
+  /** One after another with every other write of the body. */
+  inBody<T>(work: () => Promise<T>): Promise<T>;
   /** All or nothing. False: an `ifChange` didn't fit. */
   write(changes: CardioChange[]): Promise<boolean>;
 }
@@ -32,6 +36,7 @@ export function cardioStore(store: LocalStore): CardioStore {
       return { value: (row?.value ?? null) as T | null, change: row?.change ?? 0 };
     },
     list: <T>(k: CardioKind) => store.list<T>(kind(k)),
+    inBody: (work) => inBodyTurn(store, work),
     write: (changes) => store.write(changes.map((c) => ({ ...c, kind: kind(c.kind) }))),
   };
 }

@@ -102,16 +102,20 @@ const OWN: Record<string, keyof typeof SHARE> = {
   walking: "walk",
 };
 
+/* a workout that felt "Hard": its parts of effort 2 and 3 count one effort higher (SPEC.md 15) */
+const felt = (e: MuscleSource, effort: number) =>
+  "feel" in e && e.feel === "hard" && (effort === 2 || effort === 3) ? effort + 1 : effort;
+
 export function muscles(e: MuscleSource, lookup?: ExerciseLookup): MuscleMinutes {
   if (e.kind === "timer") {
     const own = OWN[e.ex ?? ""];
-    return shared(own ? SHARE[own] : catalogShare(e, lookup), e.sec, e.effort || 3);
+    return shared(own ? SHARE[own] : catalogShare(e, lookup), e.sec, felt(e, e.effort || 3));
   }
   /* a part with only minutes (bike, stairs, ski): effort 3 throughout */
   if (e.kind) {
     const share =
       e.kind === "bike" ? SHARE.bike : e.kind === "stairs" ? SHARE.climb : catalogShare(e, lookup);
-    return shared(share, e.done, 3);
+    return shared(share, e.done, felt(e, 3));
   }
   const out: MuscleMinutes = {};
   for (const s of stepsOf(e)) {
@@ -137,7 +141,7 @@ export function muscles(e: MuscleSource, lookup?: ExerciseLookup): MuscleMinutes
     if (kind === "ellip" && s.arms) Object.assign(share, ARMS);
     for (const m of M) {
       const part = share[m];
-      if (part) out[m] = (out[m] || 0) + (s.sec / 60) * (WEIGHT[s.effort] ?? NaN) * part;
+      if (part) out[m] = (out[m] || 0) + (s.sec / 60) * (WEIGHT[felt(e, s.effort)] ?? NaN) * part;
     }
   }
   for (const m of M) if (m in out) out[m] = round(out[m] ?? 0);

@@ -5,9 +5,8 @@ import { sessionById } from "../sessions";
 import type { Entry, Machine, NextKind, NextResult, Today, Track } from "../types";
 import { DOING, WHY } from "../words";
 import { backWeek, gap, level, MAXB, onMachine, shorter } from "./breaks";
-import { idOf, isCardio, mins, sorted } from "./effort";
-import { free, freeId, listOf } from "./free";
-import { mini } from "./mini";
+import { isCardio, mins, sorted } from "./effort";
+import { free, freeId } from "./free";
 import { hasRun } from "./muscles";
 import { down, last } from "./numbers";
 import { area, loads, TABLE, type PainRow, worst } from "./pain";
@@ -51,6 +50,7 @@ type Out = {
   min?: number;
   cut?: boolean;
   fresh?: boolean;
+  one?: boolean;
 };
 
 export function next(
@@ -69,31 +69,8 @@ export function next(
   const machine = p ? p.machine : t.machine;
   if (!machine) throw new Error("A track names a plan or a machine");
   const all = sorted(log).filter((e) => e.day <= today);
-  const into = (id: string): NextResult => {
-    const out = next({ id, start: 1 }, log, today, body);
-    return out.over ? out : { ...out, over: true, now: id };
-  };
-  /* the walks lead into a plan */
-  const then = t.then;
-  if (
-    !p &&
-    then &&
-    all.some(
-      (e) =>
-        (idOf(e) === "tread-walk-20m" && good(e)) ||
-        programById(then).weeks.some((w) => w.s.includes(idOf(e))),
-    )
-  )
-    return into(then);
-  if (
-    !p &&
-    machine === "row" &&
-    t.answer === "short" &&
-    all.some((e) => idOf(e) === "row-mini-8" && good(e))
-  )
-    return into("row-learn");
   const planned = p ? replay(p, t.start || 1, all, t.skip) : null;
-  const loose = p ? null : free(machine, all, t.t, t.skip, listOf(machine, t.answer));
+  const loose = p ? null : free(machine, all, t.t, t.skip);
   const st = (planned ?? loose)!;
   if (p && planned?.over) {
     const after = NEXT[p.id];
@@ -101,7 +78,7 @@ export function next(
     const out = next(
       after
         ? { id: after, start: 1, skip: planned.used, base: p.id }
-        : { machine, t: length, answer: "long", skip: planned.used },
+        : { machine, t: length, skip: planned.used },
       log,
       today,
       body,
@@ -116,8 +93,6 @@ export function next(
       ...(fresh && out.kind !== "closed" ? { turned, why: turned } : {}),
     };
   }
-  /* somebody who said they can do it is not held to a new machine's start */
-  const known = ["long", "run30", "walk30", "min30", "km5"].includes(t.answer ?? "");
   let at: At = p && planned ? slotOf(p, planned) : { min: loose?.t };
   const own = all.filter(isCardio).filter((e) => onMachine(e, machine));
   let out: Out = { kind: st.last.kind, row: st.last.row, why: st.last.why, notch: st.notch };
@@ -130,20 +105,11 @@ export function next(
   };
   const g = gap(machine, all, today);
   const i = g.never ? 0 : level(g.days, body.ill);
-  /* mini workouts run until ten went well */
-  /* the stair plan is its own ladder. A new stair climber starts one minute on, one off */
-  const answer = t.answer || (machine === "climb" && !own.length ? "short" : undefined);
-  const small = p?.id === "climb-16" ? null : mini(machine, own, i, { answer, plan: !!p });
-  if (small) {
-    at = planned
-      ? { week: planned.week, index: 0, id: small.id }
-      : { id: small.id, min: sessionById(small.id).min };
-    say(small.row, small.kind, small.why);
-  }
-  /* a new bike starts with the ride that finds the levels */
-  const firstRide = !small && !p && machine === "bike" && !own.length;
   const done = (): NextResult => {
     const newest = all.at(-1);
+    /* after the first ride of all, "Same as last time" says nothing */
+    if (own.length === 1 && /-(first|find)$/.test(own[0]?.id ?? "") && out.why === WHY.sameAsLast)
+      out = { ...out, why: "" };
     if (
       newest &&
       isCardio(newest) &&
@@ -153,10 +119,7 @@ export function next(
       (out.row === 10 || out.row === 11)
     )
       out = { ...out, row: 7, kind: "same", why: WHY.stoppedNothing };
-    limit(body.health?.max);
     const cap = max && max < 5 ? { max } : {};
-    if (small) return { ...out, ...at, min: sessionById(at.id ?? small.id).min, ...cap };
-    if (firstRide && !out.cut) return { ...out, id: "bike-first", min: 15, ...cap };
     if (planned) {
       const slot = at.id ?? "";
       const s = sessionById(slot);
@@ -173,10 +136,10 @@ export function next(
     }
     const lengths = loose!;
     let min = out.min ?? lengths.t;
-    if (machine === "row" && lengths.count < 4 && !known) min = Math.min(min, 20);
+    if (machine === "row" && lengths.count < 4) min = Math.min(min, 20);
     return {
       ...out,
-      id: min === lengths.t ? lengths.id : freeId(listOf(machine, t.answer), min),
+      id: min === lengths.t ? lengths.id : freeId(machine, min),
       min,
       ...cap,
       ...(lengths.held ? { held: true } : {}),
@@ -192,11 +155,6 @@ export function next(
     say(1, "closed", WHY.warning);
     return done();
   }
-  if (body.health && !body.health.open) {
-    say(1, "closed", body.health.why);
-    return done();
-  }
-
   /* rows 3 and 2. Row 3 is read first: the third pain must not be answered with an easy workout. */
   const { hurts, open } = pains(all, body, today);
   const checked = list(body.checked).map(area);
@@ -216,13 +174,12 @@ export function next(
     const no =
       worst(machine, marked) === "no" ||
       (machine === "run" && marked.some((a) => RUN_NO.includes(a)));
-    const old = marked.some((a) => today - (open[a] ?? today) >= 7) ? WHY.week : "";
     const first = item(marked, 0);
     const sore = first === "other" ? WHY.soreIt : WHY.soreArea(first);
     say(
       2,
       no ? "closed" : "lighter",
-      (no ? WHY.noWhile(DOING[machine] ?? machine) : WHY.easyUntil(sore)) + old,
+      no ? WHY.noWhile(DOING[machine] ?? machine) : WHY.easyUntil(sore),
     );
     if (!no) {
       limit(2);
@@ -237,8 +194,7 @@ export function next(
   /* row 4 */
   const beforeAt = at;
   const before = p ? sessionById(at.id ?? "").min : loose!.t;
-  if (small) limit(MAXB[i]);
-  else if (i) {
+  if (i) {
     if (p && planned) {
       planned.breakAt(today, all, body.ill);
       at = slotOf(p, planned);
@@ -262,9 +218,16 @@ export function next(
       out.cut = true;
       out.notch = 0;
     }
+    /* the machine is new again: a picked workout of a plan is 10 minutes too (6-rules 2.4) */
+    if (p && ["bike", "ellip", "row"].includes(machine) && i === 4) {
+      out.min = 10;
+      out.cut = true;
+    }
+    /* 10 to 20 days: one interval comes off a workout that was picked, see dropOne */
+    if (i === 1) out.one = true;
     limit(MAXB[i]);
     say(4, i === 1 && !p ? "same" : "back", i === 4 ? WHY.longWhile : WHY.days(g.days));
-  } else if (loose && g.never && !known) {
+  } else if (loose && g.never) {
     limit(2);
     out.min = Math.min(10, loose.t);
     out.fresh = true;
@@ -272,7 +235,7 @@ export function next(
 
   /* row 5 */
   const back = hurts.filter((h) => loads(machine, h.area) && today - h.day <= 56).pop();
-  if (back && !small) {
+  if (back) {
     const since = all.filter((e) => e.day > back.day);
     if (machine === "run") {
       const ran = since.some((e) => hasRun(e) && good(e));
@@ -309,7 +272,7 @@ export function next(
         if (low < broken) {
           if (p) at = beforeAt;
           say(5, "back", n ? WHY.threeQuarters : WHY.half);
-          return { ...done(), min: low, cut: true };
+          return { ...done(), min: low, cut: true, one: false };
         }
       }
     }

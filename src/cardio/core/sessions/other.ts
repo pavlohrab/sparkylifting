@@ -136,7 +136,7 @@ bike(
 );
 
 /* ---- stair climber. Speeds are a share of Steady, made by CR.settings ---- */
-const cl = (
+export const cl = (
   min: number,
   effort: number,
   name: string,

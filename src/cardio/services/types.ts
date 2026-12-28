@@ -5,7 +5,8 @@ import type {
   DayPlace,
   ExerciseLookup,
   Feel,
-  HealthAnswers,
+  Length,
+  Lengths,
   Machine,
   Me,
   MuscleMinutes,
@@ -24,10 +25,10 @@ export interface OtherWorkout {
 
 /** What the main app knows about the body and the week. All of it may be missing. */
 export type DayFacts = DayPlace & {
-  /** Areas that hurt or are injured. */
+  /** Areas that hurt or are injured. The marks of a pain cardio reads itself. */
   hurt?: string[];
-  /** Days (YYYY-MM-DD) with a lift, for "3 workouts a week". */
-  liftDays?: string[];
+  /** Which of them are injuries. */
+  injured?: string[];
 };
 
 export type CardioDeps = {
@@ -44,18 +45,20 @@ type Stamp = { day: number; at: number };
 /** Everything about the person that cardio keeps. One row. */
 export type You = {
   settings: CardioSettings;
-  health: HealthAnswers | null;
   /** The levels and speeds for each machine. */
   me: Me;
-  answers: Partial<Record<Machine, { key: string; day: number }>>;
+  /** The length chosen on the page of a machine. */
+  len: Lengths;
+  /** Plans that were used. Their workouts stay open. */
+  opened: string[];
+  /** "Do as planned", by workout: the day it was said. */
+  asDone: Record<string, string>;
   plan: { id: string; week: number } | null;
   /** The last chest pain. It is written the moment it is tapped. */
   warning: Stamp | null;
   doctor: Stamp | null;
-  /** Pains of workouts that were thrown away. */
+  /** Pains without a muscle to mark (head, other) of workouts that were thrown away. */
   lost: { area: string; day: number }[];
-  /** The day somebody said a pain is gone, by area. */
-  gone: Record<string, number>;
 };
 
 type Saved = {
@@ -71,7 +74,7 @@ export type SavedCardio = CardioEntry &
     /** The whole workout, so that the minutes can be changed. */
     all: CardioEntry["steps"];
     /** The level before this workout moved it, and what it moved it to. */
-    steady?: { key: "bikeS" | "stairS"; from: number; to: number };
+    steady?: { key: "bikeS" | "stairS"; from: number | null; to: number | null };
   };
 export type SavedTimer = TimerEntry & Saved;
 export type Record_ = SavedCardio | SavedTimer;
@@ -85,7 +88,7 @@ export type Running = {
   session: Session;
   steps: RunStep[];
   me: Me;
-  /** Seconds of the clock at `since`, below 0 while getting on. */
+  /** Seconds of the clock at `since`. */
   at: number;
   /** When the clock last started, in ms. Null while paused. */
   since: number | null;
@@ -100,7 +103,6 @@ export type Running = {
 
 export type RunView = {
   running: Running;
-  /** Seconds, below 0 while getting on. */
   position: number;
   paused: boolean;
   over: boolean;
@@ -119,9 +121,11 @@ export type Offer =
       state: "offer";
       session: Session;
       min: number;
-      /** One sentence if today is different, or "". */
+      /** "Easy today", why a machine is closed, or "". */
       line: string;
       eased: boolean;
+      /** "Do as planned" would change what is done. */
+      can: boolean;
     };
 
 export type StartWhat =
@@ -133,10 +137,8 @@ export type Started =
   | { state: "started"; uid: string }
   | { state: "running"; name: string }
   | { state: "closed"; line: string }
-  /** The health questions come first. */
-  | { state: "health" }
-  /** The machine needs the answer to "How long can you go". */
-  | { state: "ask"; machine: Machine };
+  /** A hard workout waits until some easy ones are done. */
+  | { state: "locked" };
 
 export type Finished = { state: "saved"; entry: Record_ } | { state: "short" } | { state: "none" };
 
@@ -154,11 +156,17 @@ export type PlanView = {
 export interface CardioServices {
   you(): Promise<You>;
   setSettings(next: Partial<CardioSettings>): Promise<void>;
-  setHealth(answers: Omit<HealthAnswers, "day">): Promise<void>;
   doctorSaidYes(): Promise<void>;
   setLevels(levels: Partial<Me>): Promise<void>;
-  answer(machine: Machine, key: string): Promise<void>;
-  painGone(area: string): Promise<void>;
+  setLength(machine: Machine, min: Length): Promise<void>;
+  /** For today only. A warning sign is never skipped. */
+  doAsPlanned(id: string, today: string): Promise<Undo>;
+  suggest(
+    today: string,
+    machine: Machine,
+  ): Promise<{ first: string | null; more: string[]; plan: string | null }>;
+  /** Of these workouts, those that are still locked. They are not shown. */
+  locked(today: string, ids: string[]): Promise<string[]>;
   follow(program: string): Promise<Undo>;
   stopPlan(): Promise<Undo>;
   plan(today: string): Promise<PlanView | null>;
@@ -166,13 +174,12 @@ export interface CardioServices {
   today(today: string, machine?: Machine): Promise<Offer>;
   start(what: StartWhat, today: string): Promise<Started>;
   running(): Promise<RunView | null>;
-  startNow(): Promise<void>;
   pause(): Promise<void>;
   goOn(): Promise<void>;
   skip(): Promise<void>;
   /** -1 is easier, 1 is harder. */
   change(by: -1 | 1): Promise<void>;
-  /** "stop": even an easy version isn't allowed, so only finishing is left. */
+  /** Marked on the body at once. "stop": not even an easy version, so only finishing is left. */
   hurt(area: string, how: "little" | "worse"): Promise<"eased" | "stop">;
   chestPain(): Promise<void>;
   finish(uid: string, said?: { feel?: Feel | null; hurt?: string | null }): Promise<Finished>;

@@ -80,7 +80,7 @@ export type Session = SessionExtra & {
   work?: number;
 };
 
-export type TimerPattern = "minutes" | "30/30" | "60/60";
+export type TimerPattern = "minutes" | "20/40" | "30/30" | "60/60";
 export type TimerOptions = {
   ex?: string;
   name?: string;
@@ -124,6 +124,8 @@ export type Me = {
   stairS?: number;
   stairLevels?: boolean;
   stairSlow?: number;
+  /** "Show steps a minute" in Pause. */
+  showSteps?: boolean;
   /** The longest without a stop. */
   minutes?: number;
 };
@@ -209,19 +211,6 @@ export type ExerciseLookup = (
 
 export type MuscleMinutes = Partial<Record<Muscle, number>>;
 
-export type HealthAnswers = {
-  signs?: boolean;
-  treated?: boolean;
-  disease?: boolean;
-  active?: boolean;
-  pregnant?: boolean;
-  birth?: boolean;
-  doctor?: boolean;
-  /** The day they were given. */
-  day?: number;
-};
-export type Health = { open: boolean; max: 3 | 5; why: string };
-
 export type Track = {
   id?: string;
   program?: string;
@@ -230,8 +219,6 @@ export type Track = {
   base?: string;
   /** Minutes that free workouts start at. */
   t?: number;
-  then?: string;
-  answer?: string;
   skip?: number;
 };
 
@@ -248,7 +235,6 @@ export type Today = {
   /** 30 minutes of brisk walking without pain. */
   walked?: boolean;
   E?: number;
-  health?: Health;
 };
 
 export type NextKind = "go" | "same" | "up" | "down" | "back" | "lighter" | "closed";
@@ -266,27 +252,14 @@ export type NextResult = {
   max?: number;
   cut?: boolean;
   fresh?: boolean;
+  /** One interval comes off a picked workout. */
+  one?: boolean;
   held?: boolean;
   over?: boolean;
   now?: string | null;
   turned?: string;
   /** Another plan that a break leads to. */
   plan?: string;
-};
-
-export type StartOption = { key: string; label: string };
-
-export type Start = {
-  session: string;
-  program: string | null;
-  week: number;
-  machine: Machine;
-  key: string;
-  me: { E?: number; minutes?: number };
-  why: string;
-  t?: number;
-  then?: string;
-  goalMin: number;
 };
 
 export type DayPlace = {
@@ -321,7 +294,7 @@ export type SwapColumn =
   | "ropes"
   | "armerg";
 export type Allowed = "yes" | "easy" | "no";
-export type Swap = { ok: Allowed; say: string; instead: string | null };
+export type Swap = { ok: Allowed; say: string; instead: string | null; noStand?: boolean };
 
 export type Break = {
   days: number | null;

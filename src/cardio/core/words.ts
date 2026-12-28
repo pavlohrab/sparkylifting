@@ -134,7 +134,10 @@ export const NEEDS = {
 } as const;
 
 export const TREAD: Record<string, Title> = {
-  find: ["Find your walking speeds", "A little faster every two minutes until you tap Steady"],
+  find: [
+    "Find your walking speeds",
+    "A little faster every two minutes until you tap Talking is hard now",
+  ],
   findjog: ["Find your running speed", "Three short jogs, each a little faster"],
   easy10: ["Easy", "For a busy or tired day"],
   hill10: ["One small hill", "A short day with some work in it"],
@@ -177,7 +180,7 @@ export const walkLine = (week: number) => `Week ${week} of the walking plan`;
 
 export const ELLIP: Record<string, Title> = {
   first10: ["First time", "The very first time, or a tired day"],
-  find: ["Find your level", "A level heavier every two minutes until you tap Steady"],
+  find: ["Find your level", "A level heavier every two minutes until you tap Talking is hard now"],
   easy: ["Easy", "One easy level all the way"],
   surges: ["Short surges", "Four times half a minute of fast feet"],
   twohills: ["Two hills", "Two climbs with an easy way down"],
@@ -200,7 +203,7 @@ export const ELLIP_PLAN: Record<string, Title> = {
 
 export const ROW: Record<string, Title> = {
   r1: ["First strokes", "Legs, body, arms, one part at a time"],
-  r2: ["Pause and check", "Stop for a second before the knees bend"],
+  r2: ["Short break", "Stop for a second before the knees bend"],
   r3: ["Easy row", "Six minutes of easy rowing"],
   r5: ["First row", "Finds your easy split"],
   r6: ["Five short rows", "Two minutes rowing, one off the seat"],
@@ -262,8 +265,8 @@ export const FIVE_K = {
 };
 
 export const BIKE: Record<string, Title> = {
-  first: ["First ride", "A little heavier every two minutes until you tap Short sentences"],
-  find: ["Find your level", "A level heavier every two minutes until you tap Short sentences"],
+  first: ["First ride", "A little heavier every two minutes until you tap Talking is hard now"],
+  find: ["Find your level", "A level heavier every two minutes until you tap Talking is hard now"],
   easy: ["Easy", "One easy level all the way"],
   twohills: ["Two hills", "Two climbs with an easy way down"],
   quickfeet: ["Quick feet", "Six times half a minute with fast legs"],
@@ -283,7 +286,10 @@ export const BIKE_PLAN: Record<string, Title> = {
 };
 
 export const CLIMB: Record<string, Title> = {
-  find: ["Find your steady steps", "A little faster every two minutes until you tap Steady"],
+  find: [
+    "Find your steady steps",
+    "A little faster every two minutes until you tap Talking is hard now",
+  ],
   easy: ["Easy stairs", "One easy speed all the way"],
   floors: ["Four floors", "Two minutes steady, four times"],
   steady: ["Steady stairs", "One steady speed for 14 minutes"],
@@ -309,6 +315,8 @@ export const LADDER_WORDS = {
   noStop: "Easy, without a stop",
 };
 export const FREE_WORDS = {
+  easyStairs: "Easy stairs",
+  oneEasySpeed: "One easy speed",
   line: "One easy pace",
   walk: "Walk",
   steadyWalk: "Steady walk",
@@ -319,51 +327,15 @@ export const FREE_WORDS = {
   treadRun: "An easy run with a walk before and after",
 };
 
-export const START_LABEL = {
-  never: "I have never rowed",
-  short: "Under 10 minutes, or not sure",
-  mid: "10 to 29 minutes",
-  long: "30 minutes or more",
-  run30: "I can run 30 minutes",
-};
-
-export const START_WHY = {
-  walks: "Walks without a stop, a little longer each time.",
-  rowShort: "First the order of the stroke, then one minute at a time.",
-  rowNever: "First the order of the stroke.",
-  rowMid: "One look at the order of the stroke, then on from week 3.",
-  rowLong: "You know the stroke, so we start with Row for fitness.",
-  oneMinute: "One minute at a time, then we add more.",
-  treadLong: "Walks and hills, or running from zero.",
-  treadRun30: "Runs, intervals and the 5 km plan are open.",
-  zeroTo30: "From zero to 30 minutes.",
-  ellipLong: "From 30 to 45 minutes, and first your level.",
-  firstRide: "The first ride finds your levels.",
-  oneOnOff: "One minute on and one off.",
-  findSteps: "First we find your steady steps.",
-  runShort: "Walking first, on the treadmill.",
-  runMid: "The slower way starts with walking.",
-  runLong: "Running from zero, one minute at a time.",
-  run30: "You run 30 minutes, so the 5 km plan is open.",
-};
-
-/** The one sentence for what comes next. */
 export const WHY = {
-  oneMinute: "One minute at a time, then we add more.",
   sameAsLast: "Same as last time.",
-  miniHard: "That was too hard, so the same again, slower.",
-  miniBack: "Twice too hard, so one step back.",
   stoppedRepeat: "You stopped early, so repeat it.",
-  miniThree: "You stopped early three times, so one step back.",
-  miniUp: "A step more, because it went well.",
-  miniDone: "Ten minutes in one go went well.",
-  miniBreak: "It has been a while, so we start at the first step again.",
   nextOfPlan: "The next workout of your plan.",
   thirdStart: "You started this week three times, so we stay one week lower first.",
   weekCounts: "This week counts, so the next one is open.",
   painDoesNotCount: "A workout with pain does not count.",
   planGoesOn: "Your plan goes on.",
-  staysHard: "It stayed too hard. Keep it very easy and ask a doctor.",
+  staysHard: "It stayed too hard. Keep it very easy.",
   firstWeekHard: "That was too hard, so keep it at effort 1 to 2.",
   weekBack: "Twice too hard, so we go one week back.",
   lighter: "That was too hard, so the same again a little lighter. Rest or go easy the day after.",
@@ -378,7 +350,6 @@ export const WHY = {
   stoppedNothing: "You stopped early, so nothing changes.",
   warning: "You marked a warning sign. Talk to a doctor before you go on.",
   thrice: "The same place hurt three times in eight weeks. Have it checked.",
-  week: " It has been a week, so have it checked.",
   noWhile: (what: string) => `No ${what} while that place hurts.`,
   easyUntil: (sore: string) => `Easy and flat until ${sore} better.`,
   soreIt: "it is",
@@ -414,10 +385,23 @@ export const PLACE = {
   back: "Your back worked hard.",
 };
 
+/** "Easy" and "Steady" alone say nothing on Finish or in the history. */
+export const KIND_OF: Partial<Record<string, string>> = {
+  tread: "walk",
+  run: "run",
+  ellip: "elliptical",
+  row: "row",
+  bike: "ride",
+  climb: "stairs",
+};
+export const PAUSE_CHECK =
+  "Stop for a second with straight arms. Check that your back leans a little forward.";
+
 export const EASY = {
   stairs: "Easy stairs",
   walkName: "Easy walk",
   run: "Easy run",
+  ride: "Easy ride",
   steadyRun: "Steady run",
   steady: (what: string) => "Steady " + what,
   names: {
@@ -436,23 +420,25 @@ export const EASY = {
   } as Record<string, string>,
 };
 
-export const HEALTH = {
-  answer: "Answer the health questions first.",
-  doctor: "Talk to a doctor before you start.",
-  birth: "Nothing hard. Ask your midwife or doctor.",
-  disease: "Nothing hard until a doctor says yes.",
-  fourWeeks: "No hard parts in the first four weeks.",
-  open: "Everything is open.",
-};
-
+/** The one word on the screen for a knob. */
 export const KNOB = {
-  light: "Light. You could sing.",
-  feel: "Turn it until you feel the pedals. Full sentences still work.",
-  bit: "A bit heavier. Short sentences.",
-  hill: "Heavier, and slower legs.",
-  words: "Heavier. Only a few words.",
-  stage: "A little heavier.",
+  light: "Light",
+  feel: "Easy",
+  bit: "Steady",
+  hill: "Heavy",
+  words: "Heavy",
+  stage: "Heavier",
 };
+/** What the voice says for that word. */
+export const SAY_KNOB: Record<string, string> = {
+  Light: "Light. You could sing.",
+  Easy: "Turn it until you feel the pedals.",
+  Steady: "A bit heavier. Short sentences.",
+  Heavy: "Heavier. Only a few words.",
+  Heavier: "A little heavier.",
+};
+export const HEAVY_SLOW = "Heavier, and slower legs.";
+export const SLOWEST = "Set the slowest speed.";
 
 export const SWAP = {
   yes: "You can do this.",
@@ -649,6 +635,7 @@ export const LINE = {
   halfway: "Halfway.",
   timerEnd: "Time. That was it.",
   minutesToday: (minutes: string) => `${minutes} minutes today.`,
+  tapShort: "Tap the button when you can only talk in short sentences.",
   set: "Set",
   tenSeconds: "10 seconds.",
   inFifteen: (what: string) => `In 15 seconds, ${what}.`,
@@ -701,3 +688,52 @@ export const BEFORE = {
   ellip: ["Hold the handles while you start.", "If something hurts, slow down and stop."],
   outdoors: ["If something hurts, stop and walk.", "Chest pain or pressure means stop at once."],
 };
+
+/** What the check of a workout says. */
+export const CHECK = {
+  warning: "You had chest pain. No cardio until a doctor says yes.",
+  easyToday: "Easy today",
+  easyWalk: "Easy walk",
+  easyRide: "Easy ride",
+  why: (area: string, injured: boolean) =>
+    `Your ${area === "other" ? "body" : area} ${injured ? "is injured" : "hurts"}`,
+  shut: (why: string, noun: string) => `${why}, so no ${noun} today.`,
+  noun: {
+    run: "run",
+    incline: "hills",
+    tread: "walking",
+    ellip: "elliptical",
+    row: "rowing",
+    bike: "cycling",
+    climb: "stairs",
+  } as Record<string, string>,
+};
+/** The words beside the numbers of the clock. */
+export const CLOCK = {
+  rest: "Rest",
+  offSeat: "off the seat, or sit still",
+  holdRail: "stop, hold the rail",
+  breathe: "breathe",
+  walk: "Walk",
+  run: "Run",
+  walkOrJog: "Walk or jog",
+  slowest: "Slowest",
+  slowestShort: "slowest speed",
+  level: "level",
+  levelShort: (v: string) => `level ${v}`,
+  turnsUnit: "turns a minute",
+  turns: (v: string) => `${v} turns`,
+  strokesUnit: "strokes a minute",
+  strokes: (v: string) => `${v} strokes`,
+  stepsUnit: "steps a minute",
+  steps: (v: string) => `${v} steps`,
+  incline: "incline",
+  inclineShort: (v: string) => `incline ${v}%`,
+  kmh: "km/h",
+  speed: (v: string) => `${v} km/h`,
+  splitUnit: "for 500 m",
+  split: (v: string) => `${v} for 500 m`,
+  ramp: "ramp",
+  rampShort: (v: string) => `ramp ${v}`,
+};
+export const EFFORT_WORDS = ["", "very easy", "easy", "steady", "hard", "very hard"];

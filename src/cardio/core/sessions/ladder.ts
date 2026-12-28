@@ -1,7 +1,7 @@
 /** A start for everyone (9-start.md, section 2): the one-minute ladder and the free workouts. */
 import type { Machine, Session, Step, Who } from "../types";
 import { FREE_WORDS, LADDER_NAMES, LADDER_WORDS, STEP } from "../words";
-import { bk, rung } from "./other";
+import { bk, cl, rung } from "./other";
 import { el, ec, ee, ew } from "./ellip";
 import { between, E, E8, ER, JOG, rn, session, st, ST, w } from "./kit";
 import { rc, re, rw } from "./row";
@@ -87,6 +87,25 @@ for (const n of STEPS) {
     ]);
   }
 }
+
+/* the easy lengths of the machine page that no workout has yet */
+hidden("tread-walk-30m", "tread", FREE_WORDS.walk, [
+  w(2, 1, STEP.warmUp, "warm", E8),
+  w(26, 2, STEP.easyWalk, "easy", E),
+  w(2, 1, STEP.coolDown, "cool", E8),
+]);
+for (const n of [10, 20, 30])
+  hidden(
+    `climb-easy-${n}m`,
+    "climb",
+    FREE_WORDS.easyStairs,
+    [
+      cl(2, 1, STEP.warmUp, "warm"),
+      cl(n - 4, 2, STEP.easyClimb, "easy"),
+      cl(2, 1, STEP.coolDown, "cool"),
+    ],
+    FREE_WORDS.oneEasySpeed,
+  );
 
 /* for running after a plan, up to 45 minutes */
 for (const n of [33, 36, 39, 42, 45])

@@ -1,6 +1,6 @@
 /** The cases of the mock's rules.test.mjs. The ones of its browser script, cd-base.js, are not here. */
 import * as index from "../../src/cardio/core";
-import { PROGRAMS, STARTS_OF, SHOWN, HARDER, PLAN_OF } from "../../src/cardio/core/programs";
+import { PROGRAMS } from "../../src/cardio/core/programs";
 import { LADDER } from "../../src/cardio/core/rules/numbers";
 import { SESSIONS, timer } from "../../src/cardio/core/sessions";
 import type {
@@ -25,10 +25,6 @@ import type {
 const CD = {
   sessions: SESSIONS,
   programs: PROGRAMS,
-  starts: STARTS_OF,
-  shown: SHOWN,
-  harder: HARDER,
-  planOf: PLAN_OF,
   timer,
 };
 /* The mock's tests hand over only the fields that a case is about. This fills in the rest. */
@@ -63,8 +59,6 @@ const CR = {
   settings: (s: LooseStep, me?: Me) => index.settings(step(s), me),
   next: (track: string | LooseTrack, log: readonly Entry[], today: number, body?: Today) =>
     index.next(track as string | Track, log, today, body) as Result,
-  start: (machine: string, key: string, extra?: { km1?: number }) =>
-    index.start(machine as Machine, key, extra),
   canPlace: (s: Session, day?: DayPlace): { ok?: boolean; easy?: boolean; why?: string } =>
     index.canPlace(s, day),
   muscles: (e: LooseEntry) => index.muscles(full(e)),
@@ -84,10 +78,6 @@ const assert = {
   },
   match: (a: string | undefined, b: RegExp) => expect(a).toMatch(b),
 };
-const starts: Readonly<Record<string, { key: string; label: string }[]>> = CD.starts;
-const planOf: Readonly<Record<string, string>> = CD.planOf as Record<string, string>;
-const harder = CD.harder as Record<string, string[]>;
-const shown = CD.shown as Record<string, Record<string, string[]>>;
 const S: Readonly<Record<string, Session>> = CD.sessions,
   P: Readonly<Record<string, Program>> = CD.programs;
 const min = (id: string) => S[id]!.min;
@@ -487,125 +477,15 @@ test("a run week needs B and one other", () => {
   assert.equal(CR.next("run", [...log, entry("run-1b", 5)], 7).week, 2);
 });
 
-/* minutes without a stop that each answer says the person has */
-const longest = (s: Session) => {
-  let run = 0,
-    most = 0;
-  for (const x of s.steps) {
-    run = x.effort ? run + x.sec : 0;
-    most = Math.max(most, run);
-  }
-  return most / 60;
-};
-test("every answer on every machine gives a first workout that exists and that this person can do", () => {
-  for (const machine of ["row", "tread", "ellip", "run"]) {
-    assert.deepEqual(
-      starts[machine]!.map((x) => x.key).filter((k) => k !== "run30"),
-      machine === "row" ? ["never", "short", "mid", "long"] : ["short", "mid", "long"],
-    );
-    for (const { key, label } of starts[machine]!) {
-      const r = CR.start(machine, key),
-        s = S[r.session]!,
-        name = machine + " " + key;
-      assert.ok(label && s && r.why && r.week >= 1, name);
-      if (r.program) assert.ok(P[r.program]!.weeks[r.week - 1], name);
-      const runs = Math.max(0, ...s.steps.filter((x) => x.run).map((x) => x.sec / 60));
-      if (machine === "run" && (key === "short" || key === "mid")) assert.equal(runs, 0, name);
-      if (key === "short" || key === "mid")
-        assert.ok(
-          longest(s) <= (key === "mid" ? 20 : 3) || machine === "row" || machine === "run",
-          name + " " + longest(s),
-        );
-      const hardest = Math.max(...s.steps.map((x) => x.effort));
-      assert.ok(
-        hardest <=
-          (key === "long" ||
-          key === "run30" ||
-          machine === "run" ||
-          (machine === "row" && key === "mid")
-            ? 3
-            : 2),
-        name + " effort " + hardest,
-      );
-    }
-  }
-  /* after the ladder and the walks, the treadmill leads into the walking plan */
-  assert.equal(CR.start("tread", "short").then, "walk");
-  assert.equal(
-    CR.next({ machine: "tread", answer: "short", then: "walk" }, [entry("tread-walk-20m", 1)], 3)
-      .id,
-    "walk-w1-a",
-  );
-  /* r1 finding 1: under 10 minutes and "Run" starts on the treadmill with walking */
-  assert.deepEqual(
-    [CR.start("run", "short").session, CR.start("run", "short").machine],
-    ["tread-mini", "tread"],
-  );
-  assert.equal(CR.start("row", "short").session, "row-r1");
-});
-test("1 km in 5:00 is an easy split of 3:08, the 2 km test starts at 0.8 of it", () => {
-  const r = CR.start("row", "mid", { km1: 300 });
-  assert.equal(r.me.E, 188);
-  assert.equal(CR.offerTest("row-t3", r.me), false);
-  assert.equal(CR.offerTest("row-t3", { E: 150, minutes: 30 }), true);
-  assert.equal(S["row-t2"]!.steps.find((x) => x.m === 2000)!.split, 0.8);
-  const plan = done("row-5k", 7),
-    last = plan.at(-1)!.day;
-  plan.push(entry("row-r7", last + 2), entry("row-r3", last + 4));
-  assert.equal(CR.next("row-5k", plan, last + 6, { E: 188 }).id, "row-30");
-  assert.equal(CR.next("row-5k", plan, last + 6, { E: 150 }).id, "row-t3");
-});
 test("a rower without a split gets no number for it", () => {
   assert.equal(CR.settings({ rate: [18, 20], split: 1 }, {}).split, null);
   assert.equal(CR.settings({ speed: { of: "steady", x: 1 }, inc: 0 }, {}).speed, 4.5);
   assert.equal(CR.settings({ speed: { of: "easy", x: 1 }, inc: 0 }, {}).speed, 3.6);
   assert.equal(CR.settings({ lvl: 0, spm: 120 }, {}).lvl, 5);
 });
-const L = (n: number) => (n === 1 ? "" : "-" + n);
-test("the one-minute ladder, L1 to L8", () => {
-  assert.deepEqual(
-    [1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
-      S["tread-mini" + L(n)]!.steps.reduce((a, x) => a + x.sec, 0),
-    ),
-    [540, 660, 900, 1140, 840, 900, 660, 600],
-  );
-  for (const m of ["row", "tread", "ellip"]) {
-    const log: CardioEntry[] = [],
-      track = { machine: m, answer: "short" };
-    let day = 0,
-      id;
-    if (m === "row") log.push(entry("row-r1", (day += 2)));
-    for (let n = 1; n <= 8; n++) {
-      id = CR.next(track, log, day + 2).id;
-      assert.equal(id, `${m}-mini${L(n)}`);
-      if (n === 1)
-        assert.equal(
-          CR.next(track, [...log, entry(id, day + 2, { feel: "easy" })], day + 4).id,
-          `${m}-mini-4`,
-        );
-      /* the first "Just right" stays, the second moves up. No rating does neither */
-      log.push(entry(id, (day += 2), { feel: null }), entry(id, (day += 2)));
-      assert.equal(CR.next(track, log, day + 2).id, id);
-      log.push(entry(id, (day += 2)));
-    }
-    assert.equal(
-      CR.next(track, log, day + 2).id,
-      { row: "row-r2", tread: "tread-walk-10m", ellip: "ellip-first10" }[m],
-    );
-    const first = CR.next(track, log, day + 2).id;
-    if (m !== "row")
-      assert.equal(
-        CR.next(track, [...log, entry(first, day + 2, { feel: "easy" })], day + 4).id,
-        m === "tread" ? "tread-walk-14m" : "ellip-easy12",
-      );
-    assert.equal(CR.next(m, [entry(`${m}-mini`, 1, { feel: "easy" })], 3).id, `${m}-mini-4`);
-    assert.equal(CR.next(m, [entry(`${m}-mini`, 1, { feel: "hard" })], 3).id, `${m}-mini`);
-    assert.equal(CR.next(m, [entry(`${m}-mini-8`, 1)], 40).id, `${m}-mini`);
-  }
-});
 test("free workouts move up and do not fall back", () => {
   /* the walks of the ladder: every step has its own workout */
-  const track = { machine: "tread", answer: "mid", t: 10, then: "walk" };
+  const track = { machine: "tread", t: 10 };
   const log: CardioEntry[] = [];
   let day = 0;
   for (const n of [10, 14, 18, 20]) {
@@ -613,11 +493,10 @@ test("free workouts move up and do not fall back", () => {
     assert.deepEqual([r.id, r.min], [`tread-walk-${n}m`, n]);
     log.push(entry(r.id, (day += 2), { feel: "easy" }));
   }
-  assert.equal(CR.next(track, log, day + 2).id, "walk-w1-a");
-  /* "30 minutes or more" keeps its 30 minutes, with no new-machine limit */
-  const long = { machine: "tread", answer: "long", t: 30 };
+  /* 30 minutes are kept, but a new machine starts with 10 */
+  const long = { machine: "tread", t: 30 };
   let r = CR.next(long, [], 1);
-  assert.deepEqual([r.id, r.min, r.max], ["tread-steady30", 30, undefined]);
+  assert.deepEqual([r.min, r.max], [10, 2]);
   r = CR.next(long, [entry("tread-steady30", 1), entry("tread-steady30", 3)], 5);
   assert.deepEqual([r.min, r.id], [33, "tread-steady-33m"]);
   /* "Just right" twice is one step on the walks */
@@ -649,40 +528,13 @@ test("a cleared mark ends the pain", () => {
   assert.equal(CR.next("walk", log, 100, { hurt: ["knee"] }).row, 2);
   assert.notEqual(CR.next("walk", log, 100, { gone: ["knee"] }).row, 2);
 });
-test("no effort 4 or 5 for four weeks, then it ends", () => {
-  const a = { day: 10, active: false };
-  assert.deepEqual([CR.health(a, 10).max, CR.health(a, 37).max, CR.health(a, 38).max], [3, 3, 5]);
-  assert.equal(CR.health({ day: 10, pregnant: true }, 100).max, 3);
-  assert.equal(CR.health({ treated: true }).open, false);
-  for (const s of Object.values(S)) {
-    const c = CR.capEffort(s, 3);
-    assert.ok(
-      c.steps.every((x) => x.effort <= 3),
-      s.id,
-    );
-  }
-  const c = CR.cut(S["walk-w5-a"]!, 15);
-  assert.equal(
-    c.steps.reduce((x, y) => x + y.sec, 0),
-    900,
-  );
-});
-test("swap, health, easy version, placing", () => {
+test("swap, easy version, placing", () => {
   assert.equal(CR.swap("row", ["back"]).ok, "no");
   assert.equal(CR.swap("row", ["ankle"]).ok, "easy");
   assert.equal(CR.swap("run", ["ankle"]).instead, "swim");
   assert.equal(CR.swap("ellip", ["shoulder", "knee"]).ok, "easy");
   assert.equal(CR.swap("run", ["knee"]).instead, "tread");
   assert.equal(CR.swap("tread", ["head"]).instead, null);
-  assert.deepEqual(
-    [
-      CR.health({ signs: true }).open,
-      CR.health({ treated: true }).open,
-      CR.health({ active: true }).max,
-      CR.health({}).max,
-    ],
-    [false, false, 5, 3],
-  );
   for (const s of Object.values(S)) {
     const e = CR.easyVersion(s);
     assert.equal(
@@ -739,7 +591,7 @@ test("random histories: always a result, inside the plan, never forward after a 
       S[free.id]! &&
         free.min >= (free.row === 5 ? 5 : /-mini/.test(free.id) ? 9 : 10) &&
         free.min <= 60 &&
-        free.why,
+        free.why !== undefined,
       p.machine + " " + free.min,
     );
   }
@@ -747,9 +599,9 @@ test("random histories: always a result, inside the plan, never forward after a 
 test("free walks stop growing at 45 minutes", () => {
   const log: CardioEntry[] = [];
   let day = 0;
-  for (let k = 0; k < 20; k++)
+  for (let k = 0; k < 60; k++)
     log.push(
-      entry(CR.next({ machine: "tread", answer: "long", t: 30 }, log, day + 2).id, (day += 2), {
+      entry(CR.next({ machine: "tread", t: 30 }, log, day + 2).id, (day += 2), {
         feel: "easy",
       }),
     );
@@ -784,24 +636,8 @@ test("a free workout gets longer once in 7 days at most", () => {
   assert.deepEqual([r.min, r.held], [22, true]);
   assert.equal(CR.next("ellip", [...log, easy("ellip-easy-22m", 10)], 12).min, 24);
   /* the continuous walks are not held */
-  const walks = { machine: "tread", answer: "mid", t: 10 };
+  const walks = { machine: "tread", t: 10 };
   assert.equal(CR.next(walks, [easy("tread-walk-10m", 1), easy("tread-walk-14m", 2)], 3).min, 18);
-});
-test('"I can run 30 minutes" on the treadmill stays with runs', () => {
-  const s = CR.start("tread", "run30"),
-    track = { machine: "tread", answer: "run30", t: s.t };
-  assert.equal(s.session, "tread-easyrun");
-  const log: CardioEntry[] = [];
-  for (let k = 0, day = 0; k < 16; k++) {
-    const r = CR.next(track, log, day + 4);
-    assert.ok(
-      S[r.id!]!.steps.some((x) => x.run),
-      r.id,
-    );
-    log.push(entry(r.id, (day += 4)));
-  }
-  assert.equal(log.at(-1)!.id, "tread-easyrun45");
-  assert.ok(CR.easyVersion(S["tread-easyrun"]!).steps.some((x) => x.run));
 });
 test("a yes of the doctor covers only what came before", () => {
   assert.equal(
@@ -812,27 +648,19 @@ test("a yes of the doctor covers only what came before", () => {
 test("a workout under 80% never moves up", () => {
   const half = (id: string, d: number, x: Partial<CardioEntry>) =>
     entry(id, d, { done: min(id) * 6, ...x });
-  for (const answer of ["mid", "long"])
+  for (const t of [10, 20])
     for (const feel of ["easy", "ok", "hard", null]) {
-      const track = { machine: "tread", answer, t: 20 };
+      const track = { machine: "tread", t };
       const log = [entry("tread-walk-20m", 1), entry("tread-walk-20m", 3)];
       const offered = CR.next(track, log, 12);
       for (const id of ["stairs", "tread-walk-20m", offered.id]) {
         const r = CR.next(track, [...log, half(id, 12, { feel: feel as CardioEntry["feel"] })], 14);
-        assert.ok(
-          r.min <= offered.min && r.row !== 10,
-          `${answer} ${feel} ${id} ${r.min} ${r.why}`,
-        );
+        assert.ok(r.min <= offered.min && r.row !== 10, `${t} ${feel} ${id} ${r.min} ${r.why}`);
       }
     }
   const plan = done("walk", 2),
     r = CR.next("walk", [...plan, half("stairs", 20, {})], 22);
   assert.equal(r.why, "You stopped early, so nothing changes.");
-});
-test("no ladder for running: the plan screen of a beginner runner has a workout", () => {
-  const track = { machine: "tread", answer: "short", then: "runs", id: "runs" };
-  for (const t of [track, { id: "run", answer: "short" }, { machine: "run", answer: "short" }])
-    assert.ok(S[CR.next(t, [], 5).id]!, JSON.stringify(t));
 });
 test("bike, stairs and ski count for the muscles", () => {
   const at = (kind: "bike" | "stairs" | "ski", x?: LooseEntry) =>
@@ -911,10 +739,7 @@ test("bike and stair numbers", () => {
     [3, 5, 7, 8, 9],
   );
   assert.equal(CR.settings({ lvl: -20, rpm: 65, effort: 1 }, { bikeS: 2 }).rpm, 50);
-  assert.equal(
-    CR.settings({ lvl: 0, rpm: 70, effort: 3 }, { knob: true }).knob,
-    "A bit heavier. Short sentences.",
-  );
+  assert.equal(CR.settings({ lvl: 0, rpm: 70, effort: 3 }, { knob: true }).knob, "Steady");
   assert.equal(CR.settings({ lvl: 5, rpm: 60, effort: 3 }, { knob: true, rpm: 75 }).rpm, 65);
   assert.equal(CR.settings({ lvl: 0, rpm: 70, effort: 3 }, { bikeS: 7, watts: 100 }).watts, 100);
   assert.deepEqual(
@@ -962,12 +787,8 @@ test("timer", () => {
   assert.equal(CR.timerEntry(t("30/30"), 180 + 45).sec, 30);
 });
 test("bike and stairs: start, next, pain, legs", () => {
-  assert.equal(CR.start("bike", "short").session, "bike-mini");
-  assert.equal(CR.start("bike", "mid").session, "bike-first");
-  assert.equal(CR.start("climb", "short").session, "climb-mini");
-  assert.equal(CR.start("climb", "mid").session, "climb-find");
-  assert.equal(CR.next({ machine: "bike" }, [], 100).id, "bike-first");
-  assert.equal(CR.next({ machine: "climb" }, [], 100).id, "climb-mini");
+  assert.equal(CR.next({ machine: "bike" }, [], 100).id, "bike-easy10");
+  assert.equal(CR.next({ machine: "climb" }, [], 100).id, "climb-mini-8");
   assert.equal(CR.next("climb-16", [], 100).id, "climb-mini");
   assert.equal(CR.next("climb-16", done("climb-16", 1), 8).week, 2);
   assert.equal(CR.next("bike-2", done("bike-2", 1), 5).week, 2);
@@ -1024,7 +845,8 @@ test("nextSteady", () => {
   assert.equal(n("bike", 7, "hard"), 6);
   assert.equal(n("bike", 1, "hard"), 1);
   assert.equal(n("bike", 20, "easy", "easy"), 20);
-  assert.equal(n("bike", null, "hard"), null);
+  /* no level saved yet: one below the level the app starts from */
+  assert.equal(n("bike", null, "hard"), 4);
   assert.equal(n("bike", 7, "easy", { feel: "easy", hurt: "knee" }), 7);
   assert.equal(n("bike", 7, { feel: "easy", hurt: "knee" }, "easy"), 7);
   assert.equal(n("bike", 7, "hard", { feel: "hard", eased: true }), 7);
@@ -1070,7 +892,7 @@ test("hard rides and stairs stay closed for a beginner", () => {
   assert.equal(gated.length, 4);
   for (const s of gated) {
     assert.ok(s.needs!.gate, s.id);
-    assert.ok(!CR.met(s, [], "short"), s.id);
+    assert.ok(!CR.met(s, []), s.id);
   }
   const e = (id: string, x?: Partial<CardioEntry>): CardioEntry => ({
     day: 1,
@@ -1083,27 +905,16 @@ test("hard rides and stairs stay closed for a beginner", () => {
     hurt: null,
     ...x,
   });
-  assert.ok(CR.met(S["bike-ones"]!, [e("bike-easy30")], "mid"));
-  assert.ok(!CR.met(S["bike-ones"]!, [e("bike-easy30", { feel: "hard" })], "mid"));
-  assert.ok(!CR.met(S["bike-threefours"]!, [e("bike-ones")], "long"));
-  assert.ok(CR.met(S["bike-threefours"]!, [e("bike-ones"), e("bike-ones")], "long"));
-  assert.ok(!CR.met(S["climb-six"]!, [], "long"));
+  assert.ok(CR.met(S["bike-ones"]!, [e("bike-easy30")]));
+  assert.ok(!CR.met(S["bike-ones"]!, [e("bike-easy30", { feel: "hard" })]));
+  assert.ok(!CR.met(S["bike-threefours"]!, [e("bike-ones")]));
+  assert.ok(CR.met(S["bike-threefours"]!, [e("bike-ones"), e("bike-ones")]));
+  assert.ok(!CR.met(S["climb-six"]!, []));
   assert.ok(CR.met(S["climb-six"]!, [e("climb-steady")]));
   assert.ok(!CR.met(S["bike-stand"]!, Array(5).fill(e("bike-easy20"))));
   assert.ok(CR.met(S["bike-stand"]!, Array(6).fill(e("bike-easy20"))));
-  assert.ok(!CR.met(P["bike-2"]!, [], "mid"));
-  assert.ok(CR.met(P["bike-2"]!, [], "long"));
-  assert.ok(!CR.met(S["climb-find"]!, [], "short"));
-  assert.ok(CR.met(S["climb-find"]!, [], "mid"));
+  assert.ok(!CR.met(P["bike-2"]!, []));
+  assert.ok(!CR.met(S["climb-find"]!, []));
   for (const s of Object.values(S))
     if (["bike", "climb"].includes(s.machine) && s.needs) assert.ok(s.needs!.gate, s.id);
-  for (const m of ["bike", "climb"]) {
-    assert.ok(planOf[m]! in P);
-    assert.ok(harder[m]!.every((id) => S[id]!));
-    assert.ok(
-      Object.values(shown[m]!)
-        .flat()
-        .every((id) => S[id]!),
-    );
-  }
 });

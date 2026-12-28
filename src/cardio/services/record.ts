@@ -1,24 +1,33 @@
 /** Days, records of an older version, and the numbers that are worked out from a record. */
-import { calories, type CardioEntry } from "../core";
+import { calories, type CardioEntry, type Me } from "../core";
 import type { Record_, SavedCardio, You } from "./types";
 
 export const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
 
-export const NOBODY: You = {
-  settings: { coach: "min", pausePodcast: false },
-  health: null,
-  me: {},
-  answers: {},
-  plan: null,
-  warning: null,
-  doctor: null,
-  lost: [],
-  gone: {},
+/** A person who was asked nothing: a knob, so the bike is in words, and no ramp. */
+const ME: Me = {
+  easy: 3.6,
+  steady: 4.5,
+  easyrun: 7,
+  levels: 20,
+  S: 5,
+  ramp: false,
+  knob: true,
+  spm: 120,
+  E: null,
 };
+
+/** Only what is known now is read. What an older version asked about is left behind. */
 export const youOf = (stored: Partial<You> | null): You => ({
-  ...NOBODY,
-  ...stored,
-  settings: { ...NOBODY.settings, ...stored?.settings },
+  settings: { coach: "min", pausePodcast: false, ...stored?.settings },
+  me: { ...ME, ...stored?.me },
+  len: stored?.len ?? {},
+  opened: stored?.opened ?? [],
+  asDone: stored?.asDone ?? {},
+  plan: stored?.plan ?? null,
+  warning: stored?.warning ?? null,
+  doctor: stored?.doctor ?? null,
+  lost: stored?.lost ?? [],
 });
 
 /** A record that lacks a field of a newer version gets what it means to lack it. */

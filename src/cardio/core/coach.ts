@@ -16,7 +16,10 @@ import {
   COMING,
   FEEL_LINES,
   LINE,
+  HEAVY_SLOW,
   PART_WORDS,
+  SAY_KNOB,
+  SLOWEST,
   ROW_R1_SCRIPT,
   STAIRS_SCRIPT,
   TECH_LINES,
@@ -161,12 +164,22 @@ function make(session: Session, o: CoachOptions): CoachLine[] {
   /* start */
   const first = at(set, 0);
   const firstStep = at(steps, 0);
-  const startParts = changed({}, first).map((k) => partWords(first, k));
+  const slowest = m === "climb" && !me.stairS && !me.showSteps;
+  const startParts = changed({}, first)
+    .filter((k) => !(slowest && k === "spm"))
+    .map((k) => partWords(first, k));
+  const sayKnob = (n: Settings) =>
+    n.knob === "Heavy" && (n.rpm ?? 0) <= 60 ? HEAVY_SLOW : (SAY_KNOB[n.knob ?? ""] ?? "");
+  /* in a bike or stair test the button is what matters */
+  const tap = session.test && (m === "bike" || m === "climb");
   chain(0, "start", [
-    cap(LINE.minutesToday(num(minutes))),
+    /* on the stairs the time left says it */
+    ...(m === "climb" ? [] : [cap(LINE.minutesToday(num(minutes)))]),
     ...pack(startParts.length ? LINE.set : "", startParts),
-    ...(first.knob ? [first.knob] : []),
+    ...(slowest ? [SLOWEST] : []),
+    ...(first.knob ? [sayKnob(first)] : []),
     ...(firstStep.say ? [firstStep.say] : []),
+    ...(tap ? [LINE.tapShort] : []),
   ]);
 
   /* intervals: three or more hard work steps with something easier between them */
@@ -266,7 +279,7 @@ function make(session: Session, o: CoachOptions): CoachLine[] {
                 : LINE.carryOn;
         texts.push(head ? `${head} ${tail}.` : cap(tail) + ".");
       }
-      if (knob) texts.push(knob);
+      if (knob) texts.push(sayKnob(now));
       if (s.say) texts.push(s.say);
     }
     chain(podcast ? t - 10 : t, "change", texts);
@@ -323,7 +336,7 @@ function make(session: Session, o: CoachOptions): CoachLine[] {
   }
   const efforts = new Set<number>([0]);
   steps.forEach((s, i) => {
-    if (efforts.has(s.effort) || s.sec < 45) return;
+    if (efforts.has(s.effort) || s.sec < 45 || (tap && s.effort === 3)) return;
     const text = FEEL_LINES[s.effort] ?? "";
     if ([60, 45, 30, 20].some((d) => d < s.sec && extra(at(starts, i) + d, "feel", text, gap)))
       efforts.add(s.effort);

@@ -1,6 +1,6 @@
 /** Every plan, by its id. The workouts themselves are in sessions.ts. */
 import { EXT_CODES, FIVE, RUN_CODES, RUNS_CODES } from "./sessions/run";
-import type { Machine, PlanRule, PlanWeek, Program, Start, StartOption } from "./types";
+import type { Machine, PlanRule, PlanWeek, Program } from "./types";
 import {
   BIKE_PLAN,
   CLIMB_PLAN,
@@ -8,7 +8,6 @@ import {
   NEEDS,
   ROW_PLAN,
   RUN_PLAN,
-  START_LABEL,
   WALK_PLAN,
   type Title,
 } from "./words";
@@ -233,36 +232,3 @@ export function programById(id: string): Program {
   if (!found) throw new Error(`No plan ${id}`);
   return found;
 }
-
-/* ---- the answers to "How long can you go", and what fits each ---- */
-const options = (...keys: Start["key"][]): StartOption[] =>
-  keys.map((key) => ({ key, label: START_LABEL[key as keyof typeof START_LABEL] }));
-const foot = () => options("short", "mid", "long", "run30");
-export const STARTS_OF: Readonly<Record<Machine, StartOption[]>> = {
-  row: options("never", "short", "mid", "long"),
-  tread: foot(),
-  ellip: options("short", "mid", "long"),
-  run: foot(),
-  bike: options("short", "mid", "long"),
-  climb: options("short", "mid", "long"),
-};
-
-/** For the suggestions: what fits each answer, and what is offered when the length stays. */
-export const SHOWN: Readonly<Partial<Record<Machine, Record<string, string[]>>>> = {
-  bike: {
-    mid: ["bike-first", "bike-easy10", "bike-twohills"],
-    long: ["bike-easy20", "bike-easy30", "bike-twohills"],
-  },
-  climb: {
-    mid: ["climb-find", "climb-easy12", "climb-mini-5"],
-    long: ["climb-easy12", "climb-find", "climb-steady"],
-  },
-};
-export const HARDER: Readonly<Partial<Record<Machine, string[]>>> = {
-  bike: ["bike-twohills", "bike-rolling", "bike-steady30"],
-  climb: ["climb-floors", "climb-steady"],
-};
-export const PLAN_OF: Readonly<Partial<Record<Machine, string>>> = {
-  bike: "bike-1",
-  climb: "climb-16",
-};

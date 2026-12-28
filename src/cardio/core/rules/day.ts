@@ -1,5 +1,6 @@
 /** Where a workout fits in the week, and what the one timer did. */
-import type { DayPlace, Placement, Session, TimerWork } from "../types";
+import { ROUNDS_ONLY } from "../sessions";
+import type { DayPlace, Placement, Session, TimerPattern, TimerWork } from "../types";
 import { PLACE } from "../words";
 import { isHard } from "./effort";
 
@@ -26,12 +27,27 @@ export function canPlace(s: Session, day: DayPlace = {}): Placement {
   return { ok: true };
 }
 
+/** What an exercise of the timer may run as. Rope and the like only in rounds. */
+export function timerRounds(
+  ex?: string,
+  { first, easy }: { first?: boolean; easy?: boolean } = {},
+): { minutes: boolean; patterns: TimerPattern[] } {
+  if (ROUNDS_ONLY.test(ex || ""))
+    return { minutes: false, patterns: first || easy ? ["20/40"] : ["30/30", "60/60"] };
+  return { minutes: true, patterns: ex === "walking" ? [] : ["30/30", "60/60"] };
+}
+
 /** What was done `t` seconds into the timer. Only work counts. */
 export function timerEntry(ses: Session, t: number): TimerWork {
   let left = t;
   let sec = 0;
+  let sum = 0;
   for (const s of ses.steps) {
-    if (s.kind === "work") sec += Math.max(0, Math.min(s.sec, left));
+    if (s.kind === "work") {
+      const did = Math.max(0, Math.min(s.sec, left));
+      sec += did;
+      sum += did * s.effort;
+    }
     left -= s.sec;
   }
   const total = ses.steps.reduce((a, s) => a + s.sec, 0);
@@ -39,7 +55,7 @@ export function timerEntry(ses: Session, t: number): TimerWork {
     kind: "timer",
     ex: ses.ex,
     sec: Math.round(sec),
-    effort: ses.effort,
+    effort: sec ? Math.round(sum / sec) : ses.effort,
     done: Math.round(Math.min(t, total)),
   };
 }

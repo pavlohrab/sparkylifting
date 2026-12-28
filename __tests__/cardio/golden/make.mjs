@@ -127,6 +127,8 @@ function run(api, [, fn, ...axes]) {
   return out;
 }
 
+export const answers = (api, c) => canonical(run(api, c));
+
 /** The hash of each case, by its name. */
 export const hashes = (api, cases) =>
   Object.fromEntries(cases.map((c) => [c[0], short(canonical(run(api, c)))]));
@@ -139,6 +141,7 @@ const MES = [
   { levels: 20, S: 2, ramp: true, bikeS: 2, rpm: 90, watts: 120, stairS: 28, E: null },
   { bikeS: 18, bikeLevels: 20, rpm: 55, recumbent: true, stairS: 70, stairSlow: 30 },
   { knob: true, stairLevels: true, stairS: 6 },
+  { showSteps: true },
 ];
 const BY_AREA = [
   "shoulder",
@@ -250,24 +253,17 @@ const BODIES = [
   { ill: true },
   { E: 188 },
   { E: 150 },
-  { health: { open: true, max: 3, why: "" } },
-  { health: { open: false, max: 3, why: "closed" } },
 ];
 const GAPS = [2, 12, 22, 30, 60];
 
-function healthAnswers() {
-  const keys = ["signs", "treated", "disease", "active", "pregnant", "birth", "doctor"];
-  return Array.from({ length: 2 ** keys.length }, (_, n) =>
-    Object.fromEntries(keys.map((k, i) => [k, !!(n & (1 << i))])),
-  ).flatMap((a) => [a, { ...a, day: 90 }, { ...a, day: 50 }]);
-}
+/* free workouts of a machine, from the start and at a length */
+const tracksOf = (machine) => [machine, { machine, t: 20 }, { machine, t: 30 }];
 
 export function makeCases(api) {
-  const { sessions, programs, starts } = api.CD;
+  const { sessions, programs } = api.CD;
   const cases = [];
   const add = (name, fn, ...axes) => cases.push([name, fn, ...axes]);
   for (const key of ["sessions", "programs"]) add(`ids ${key}`, "ids", [key]);
-  for (const key of ["starts", "shown", "harder", "planOf"]) add(`data ${key}`, "data", [key]);
   for (const id of Object.keys(programs)) add(`plan ${id}`, "data", ["programs"], [id]);
 
   for (const id of Object.keys(sessions)) {
@@ -353,7 +349,6 @@ export function makeCases(api) {
       "CR.met",
       [{ $call: ["data", "programs", id] }],
       [[], { $log: { from: ["bike-easy30"], n: 1 } }],
-      [undefined, "long"],
     );
   }
 
@@ -366,18 +361,7 @@ export function makeCases(api) {
     run: ["run-first", "run-ones", "run-5k-w1-a"],
   };
   for (const [machine, ids] of Object.entries(free)) {
-    const tracks = [
-      machine,
-      ...starts[machine].map(({ key }) => {
-        const s = api.CR.start(machine, key);
-        return {
-          machine: s.machine,
-          answer: key,
-          ...(s.t ? { t: s.t } : {}),
-          ...(s.then ? { then: s.then } : {}),
-        };
-      }),
-    ];
+    const tracks = tracksOf(machine);
     const logs = ids.flatMap((id) =>
       [0, 1, 2, 4, 9, 16].flatMap((n) =>
         LASTS.slice(0, 9).map((last) => ({ $log: { from: [id], n, last } })),
@@ -407,7 +391,7 @@ export function makeCases(api) {
     add(
       `ladder ${machine}`,
       "nextAfter",
-      tracks.filter((t) => t.answer === "short"),
+      tracks,
       Array.from({ length: 20 }, (_, n) => ({
         $log: {
           from: [
@@ -440,35 +424,12 @@ export function makeCases(api) {
         ),
       ],
     );
-    add(
-      `start ${machine}`,
-      "CR.start",
-      [machine],
-      [...starts[machine].map((x) => x.key), "km1", "slow", "min30", "what"],
-      [{}, { km1: 300 }],
-    );
   }
 
   const seeds = [1, 7, 11, 23, 42, 99, 123, 555];
   for (const id of Object.keys(programs)) add(`history ${id}`, "history", [id], seeds);
   for (const machine of Object.keys(free))
-    add(
-      `history of free ${machine}`,
-      "history",
-      [
-        machine,
-        ...starts[machine].map(({ key }) => {
-          const s = api.CR.start(machine, key);
-          return {
-            machine: s.machine,
-            answer: key,
-            ...(s.t ? { t: s.t } : {}),
-            ...(s.then ? { then: s.then } : {}),
-          };
-        }),
-      ],
-      seeds,
-    );
+    add(`history of free ${machine}`, "history", tracksOf(machine), seeds);
 
   add(
     "met workouts",
@@ -491,7 +452,6 @@ export function makeCases(api) {
         "climb-steady",
       ].map((id) => ({ $log: { from: [id], n: 6 } })),
     ],
-    [undefined, "short", "mid", "long"],
   );
   add(
     "offerTest",
@@ -516,8 +476,33 @@ export function makeCases(api) {
     [false, true],
   );
   add("area", "CR.area", BY_AREA);
+  add("jumps", "CR.jumps", [...TIMER_EX, "rope", "jump", "floor", "skater", "hop-squat", null]);
+  add(
+    "timerRounds",
+    "CR.timerRounds",
+    [...TIMER_EX, "battle-rope-slam"],
+    [{}, { first: true }, { easy: true }],
+  );
+  for (const id of Object.keys(sessions)) {
+    add(`dropOne ${id}`, "CR.dropOne", [{ $s: id }]);
+    add(`noStand ${id}`, "CR.noStand", [{ $s: id }]);
+  }
+  add(
+    "timer short rounds",
+    "CD.timer",
+    ["minutes", "20/40"],
+    [{ ex: "jump-rope" }, { ex: "burpee", easier: true, minutes: 20 }, {}],
+  );
+  add(
+    "timer easy",
+    "CR.easyVersion",
+    [
+      { $call: ["CD.timer", "30/30", { ex: "jump-rope", hard: true }] },
+      { $call: ["CD.timer", "60/60", { ex: "ski-erg" }] },
+    ],
+    [{}, { walk: true }],
+  );
   add("timerColumn", "CR.timerColumn", TIMER_EX);
-  add("health", "CR.health", [...healthAnswers(), null], [100, undefined]);
 
   const timers = ["minutes", "30/30", "60/60"].flatMap((pattern) =>
     [

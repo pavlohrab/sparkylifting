@@ -3,7 +3,7 @@
  * research gives as "2 to 3" is stored as the lower number.
  */
 import type { Session, SessionExtra, SessionMachine, Speed, Step, StepKind, Who } from "../types";
-import { STEP, type Title } from "../words";
+import { KIND_OF, STEP, type Title } from "../words";
 
 type More = Omit<Step, "sec" | "effort" | "name" | "kind">;
 
@@ -29,7 +29,8 @@ export function session(
   extra?: SessionExtra,
 ): Session {
   const min = Math.round(steps.reduce((a, s) => a + s.sec, 0) / 0.6) / 100;
-  return { id, machine, name, line, min, who, ...extra, steps };
+  const full = name === "Easy" || name === "Steady" ? `${name} ${KIND_OF[machine]}` : name;
+  return { id, machine, name: full, line, min, who, ...extra, steps };
 }
 
 /* Speeds of the treadmill and of running, as a share of the person's own. */
