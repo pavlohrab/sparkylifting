@@ -30,7 +30,7 @@ export function ChooseExercise({
   route,
   navigation,
 }: NativeStackScreenProps<LiftingStackParamList, "ChooseExercise">) {
-  const { returnTo, one = false } = route.params;
+  const { returnTo, one = false, has } = route.params;
   const { exercises } = useServices();
   const cramped = useCramped();
   const field = useRef<ComponentRef<typeof TextInput>>(null);
@@ -80,6 +80,7 @@ export function ChooseExercise({
   );
   const rows = useMemo(() => own && own.map(asCatalog), [own]);
   const ids = useMemo(() => new Set(marked.map(({ id }) => id)), [marked]);
+  const inRoutine = useMemo(() => new Set(has), [has]);
   return (
     <Screen>
       <ExerciseFinder
@@ -96,6 +97,7 @@ export function ChooseExercise({
         onPress={press}
         onHowTo={howTo}
         marked={one ? undefined : ids}
+        has={inRoutine}
         keepsFree
       />
       <Foot>

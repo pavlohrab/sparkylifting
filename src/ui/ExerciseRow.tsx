@@ -17,6 +17,8 @@ type ExerciseRowProps = {
   right?: ReactNode;
   /** Whether it is chosen. Leave it out for a row that can't be marked. */
   marked?: boolean | undefined;
+  /** Says that it is in the routine already. */
+  inRoutine?: boolean | undefined;
   /** For a button of its own that opens the page. */
   onHowTo?: ((exercise: CatalogExercise) => void) | undefined;
 };
@@ -30,9 +32,10 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
   const muscles = musclesOf(p.exercise);
   const equipment = equipmentOf(p.exercise);
   const border = { borderColor: colors.line };
+  const note = p.inRoutine ? "In your routine" : "";
   const row = (
     <Press
-      label={[name, muscles, equipment].filter(Boolean).join(", ")}
+      label={[name, muscles, equipment, note].filter(Boolean).join(", ")}
       role={marked === undefined ? "button" : "checkbox"}
       state={marked === undefined ? undefined : { checked: marked }}
       onPress={() => p.onPress(p.exercise)}
@@ -67,6 +70,7 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
         <Text style={[styles.sub, { color: colors.ink2 }]}>
           {[muscles, equipment].filter(Boolean).join(" · ")}
         </Text>
+        {note !== "" && <Text style={[styles.sub, { color: colors.action }]}>{note}</Text>}
       </View>
       {p.right}
       {marked !== undefined && (

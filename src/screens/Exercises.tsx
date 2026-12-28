@@ -56,6 +56,8 @@ type RowActions = {
   onHowTo?: (exercise: CatalogExercise) => void;
   /** The ids of the marked rows. Leave it out when nothing can be marked. */
   marked?: ReadonlySet<string> | undefined;
+  /** The ids of the exercises that are in the routine already. */
+  has?: ReadonlySet<string>;
 };
 
 const NOTHING = "Nothing found.";
@@ -312,7 +314,7 @@ type ResultsProps = RowActions & {
 };
 
 const Results = memo(function Results(p: ResultsProps) {
-  const { found, typed, onPress, onHowTo, marked } = p;
+  const { found, typed, onPress, onHowTo, marked, has } = p;
   const { colors } = useTheme();
   const keyboard = useKeyboard();
   const list = useRef<FlatList<CatalogExercise>>(null);
@@ -327,9 +329,10 @@ const Results = memo(function Results(p: ResultsProps) {
         onPress={onPress}
         onHowTo={onHowTo}
         marked={marked?.has(item.id)}
+        inRoutine={has?.has(item.id)}
       />
     ),
-    [marked, onHowTo, onPress, typed],
+    [has, marked, onHowTo, onPress, typed],
   );
   return (
     <FlatList
