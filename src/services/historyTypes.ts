@@ -1,5 +1,6 @@
 import type { LastSet } from "../core/planGuide";
 import type { ExerciseMuscles } from "../core/routineTypes";
+import type { WorkoutRecord } from "../core/workoutTypes";
 
 /** One exercise of a workout. `sets` leaves out the warm-ups. */
 export type RecentSets = {
@@ -10,6 +11,8 @@ export type RecentSets = {
 };
 
 export interface HistoryServices {
+  /** `null` when there is none, or when its row can't be read. */
+  workout(id: string): Promise<WorkoutRecord | null>;
   /** Of the last `days` days, with `today` as the last one. */
   recentSets(days: number, today: string): Promise<RecentSets[]>;
   /** For each catalog exercise of the last 60 days with `today`. */

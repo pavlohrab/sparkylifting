@@ -12,6 +12,10 @@ import type { PoolPart, PoolPartId } from "./poolTypes";
 
 /** `opened`: what the stage of the comeback allows this injury again. A pain has nothing there. */
 export type Affected = {
+  /** Of the injury. A pain and the area of a comeback without one have none. */
+  id?: string | undefined;
+  /** Of a pain: the marks that it comes from. A new mark is a new pain. */
+  marks?: string[] | undefined;
   area: InjuryArea;
   side: Side | null;
   hurt: boolean;
@@ -21,7 +25,8 @@ export type Affected = {
 
 /** Each open injury, and each area that hurts. A pain in the area of an injury is an entry of its own. */
 export function affected(body: Body, comeback: StageNow | null): Affected[] {
-  const injury = (area: InjuryArea, side: Side | null, opened: Load[]): Affected => ({
+  const injury = (area: InjuryArea, side: Side | null, opened: Load[], id?: string): Affected => ({
+    ...(id !== undefined && { id }),
     area,
     side,
     hurt: false,
@@ -30,19 +35,20 @@ export function affected(body: Body, comeback: StageNow | null): Affected[] {
   });
   const all = body.injuries.map((entry) => {
     const own = comeback && covers(comeback, entry);
-    return injury(entry.area, entry.side, own ? openedLoads(comeback) : []);
+    return injury(entry.area, entry.side, own ? openedLoads(comeback) : [], entry.id);
   });
   if (comeback?.area && !body.injuries.some((entry) => covers(comeback, entry))) {
     all.unshift(injury(comeback.area, comeback.side, openedLoads(comeback)));
   }
-  const hurting = new Map<InjuryArea, Muscle[]>();
-  for (const { kind, muscle } of body.marks) {
+  const hurting = new Map<InjuryArea, { muscles: Muscle[]; marks: string[] }>();
+  for (const { id, kind, muscle } of body.marks) {
     if (kind !== "hurt") continue;
     const area = AREA_OF[muscle];
-    hurting.set(area, [...(hurting.get(area) ?? []), muscle]);
+    const { muscles, marks } = hurting.get(area) ?? { muscles: [], marks: [] };
+    hurting.set(area, { muscles: [...muscles, muscle], marks: [...marks, id] });
   }
-  for (const [area, muscles] of hurting) {
-    all.push({ area, side: null, hurt: true, muscles, opened: [] });
+  for (const [area, pain] of hurting) {
+    all.push({ area, side: null, hurt: true, ...pain, opened: [] });
   }
   return all;
 }

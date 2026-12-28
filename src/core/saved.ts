@@ -2,12 +2,13 @@
  * What the screen after a save shows of a workout, and its picture. Nothing about a pain is in it,
  * and nothing that wasn't done.
  */
-import { byId, type CatalogExercise } from "../catalog/types";
+import { byId, type Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
 import { gearOf, type GearKind } from "./gear";
 import { PARTS } from "./poolParts";
 import type { PoolPartId, Sport } from "./poolTypes";
-import { kgLifted } from "./volume";
+import type { ExerciseMuscles } from "./routineTypes";
+import { setsPerMuscle, workoutKg } from "./volume";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
 
 export type SavedSummary = {
@@ -28,25 +29,7 @@ const MONTHS =
     " ",
   );
 
-/** Exercises with one dumbbell, or with one that isn't lifted by each hand. */
-const ONE_DUMBBELL =
-  /goblet|pullover|overhead-triceps|squat-to|plie|sumo|glute-bridge|hip-thrust|waiter|leg-raise|leg-curl/;
-
-/** Two dumbbells, so the weight of a set counts twice. */
-const isPair = (exercise: CatalogExercise | undefined): boolean =>
-  !!exercise &&
-  exercise.laterality === "bilateral" &&
-  gearOf(exercise) === "dumbbell" &&
-  !ONE_DUMBBELL.test(exercise.id);
-
 const working = ({ sets }: DoneExercise) => sets.filter(({ warmup }) => !warmup);
-
-const liftedBy = (done: DoneExercise) => {
-  const sets = working(done).map(({ kg, reps }) => ({
-    ...{ kg, reps: reps ?? 0, warmup: false, done: true },
-  }));
-  return kgLifted(sets, isPair(byId(done.key)), done.key);
-};
 
 /** "3 × 40 kg" when the sets were the same, and else the most of them. */
 function setsSaid(key: string, sets: DoneSet[]): string {
@@ -97,8 +80,7 @@ export function summaryOf(record: WorkoutRecord, next: string): SavedSummary {
   }
 
   const sets = done.reduce((sum, exercise) => sum + working(exercise).length, 0);
-  // In hundredths, as in `kgLifted`
-  const kg = Math.round(done.reduce((sum, exercise) => sum + liftedBy(exercise) * 100, 0)) / 100;
+  const kg = workoutKg(done);
   if (kg > 0) {
     summary.big = { value: kg, unit: "kg lifted" };
     summary.facts.push({ label: "Sets", value: `${sets}` });
@@ -117,4 +99,32 @@ export function summaryOf(record: WorkoutRecord, next: string): SavedSummary {
   });
   summary.equipment = [...new Set(gear)];
   return summary;
+}
+
+export type Worked = Partial<Record<Muscle, "main" | "helping">>;
+
+/** A muscle with half as many sets as the most trained one, or more, is a main one. */
+export function worked(exercises: { muscles: ExerciseMuscles | null; sets: number }[]): Worked {
+  const total = Object.entries(setsPerMuscle(exercises));
+  const top = Math.max(...total.map(([, sets]) => sets));
+  return Object.fromEntries(
+    total.map(([muscle, sets]) => [muscle, sets >= top / 2 ? "main" : "helping"]),
+  );
+}
+
+/** Of the working sets of a saved workout. */
+export async function workedIn(
+  { exercises }: WorkoutRecord,
+  muscles: (key: string) => Promise<ExerciseMuscles | null>,
+): Promise<Worked> {
+  return worked(
+    await Promise.all(
+      exercises
+        .filter((done) => working(done).length > 0)
+        .map(async (done) => ({
+          muscles: await muscles(done.key),
+          sets: working(done).length,
+        })),
+    ),
+  );
 }

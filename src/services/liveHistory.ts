@@ -24,6 +24,12 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
   }
 
   return {
+    workout: async (id) => {
+      const value = await store.get<unknown>("workout", id);
+      if (value === null || isWorkout(value)) return value;
+      addLog(`[Lifting] Could not read workout ${id}`, "ERROR");
+      return null;
+    },
     lastSets: async (today) =>
       lastSetsOf((await workoutsSince(dayBefore(today, 59))).filter(({ date }) => date <= today)),
     recentSets: async (days, today) => {

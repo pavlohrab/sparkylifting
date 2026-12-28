@@ -16,15 +16,11 @@ import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { Change, Link, LinkChange, LocalStore, Row } from "../services/store/storeTypes";
 import { bringExercises, exerciseIds } from "./exercises";
+import { daysDescribed, inOrder, isOurs, OUR_NAME } from "./keepPlan";
 import { fromPreset, routineIdIn } from "./routineBody";
 import type { WorkoutPlanTemplate, WorkoutPreset } from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
 
-/** The name that `toPlanBody` gives our plan. It makes no folder. */
-const OUR_NAME = "SparkyLifting";
-const DAYS_A_WEEK = /SparkyLifting, ([1-7]) days? a week/;
-
-type Assignment = NonNullable<WorkoutPlanTemplate["assignments"]>[number];
 type LiftRoutine = Extract<Routine, { sport: "lift" }>;
 
 /** The phone as it was before the first request, so that a later edit on it makes a write fail. */
@@ -119,15 +115,6 @@ const linkTo = (serverId: number, sentChange: number, original: unknown): Link =
   original,
 });
 
-/** In the order of the sessions, and for days of a week from Monday. */
-const inOrder = (assignments: Assignment[]) =>
-  [...assignments].sort(
-    (a, b) =>
-      (a.session_index ?? 0) - (b.session_index ?? 0) ||
-      (((a.day_of_week ?? 0) + 6) % 7) - (((b.day_of_week ?? 0) + 6) % 7) ||
-      (a.sort_order ?? 0) - (b.sort_order ?? 0),
-  );
-
 /** The routine of each preset of the plan that we don't have a link for. */
 function routineIdsFor(presets: WorkoutPreset[], all: WorkoutPreset[], phone: Phone) {
   const byAge = [...all].sort((a, b) => a.id - b.id);
@@ -205,12 +192,16 @@ async function pullActivePlan(
   // A routine has one day in a fixed plan, so one that comes twice in a week goes in order
   const isRepeated = isWeekly && new Set(order).size < order.length;
   const isFixed = isWeekly && !isRepeated;
-  const said = isRepeated ? undefined : DAYS_A_WEEK.exec(template.description ?? "")?.[1];
+  // Our own plan never says days for a week in order
+  const said =
+    isRepeated && isOurs(template)
+      ? undefined
+      : daysDescribed(template.description ?? "", isRepeated);
   const days = isFixed ? sessions.flatMap(({ id, day }) => (day === null ? [] : [[id, day]])) : [];
   const value: Plan = {
     start: template.start_date.slice(0, 10),
     order,
-    daysPerWeek: said ? Number(said) : Math.min(order.length, 7),
+    daysPerWeek: said ?? Math.min(order.length, 7),
     mode: isFixed ? "fixed" : "in-order",
     weekday: Object.fromEntries(days),
   };

@@ -1,22 +1,36 @@
 /** The real server, with `request` mocked. Every answer here is made up. */
 import { createExercise } from "../src/sync/createExercise";
-import { ApiError, request } from "../src/sync/http";
+import { ApiError, NoAnswerError } from "../src/sync/http";
 import { realServer } from "../src/sync/server";
+import { secrets } from "./helpers/secureStore";
 
 jest.mock("expo-secure-store", () => require("./helpers/secureStore").secureStore);
 jest.mock("../src/sync/http", () => ({
   ...jest.requireActual("../src/sync/http"),
-  request: jest.fn(),
+  // The server of a request is kept apart, so the calls show only what was asked
+  request: (path: string, { server, ...options }: { server?: unknown } = {}) => {
+    mockServers.push(server);
+    return Object.keys(options).length ? mockSend(path, options) : mockSend(path);
+  },
 }));
 jest.mock("../src/sync/createExercise", () => ({ createExercise: jest.fn() }));
 
-const send = jest.mocked(request) as unknown as jest.Mock<Promise<unknown>, [string, unknown?]>;
+const mockSend = jest.fn<Promise<unknown>, [string, unknown?]>();
+const mockServers: unknown[] = [];
+const send = mockSend;
 const answer = (...bodies: unknown[]) => bodies.forEach((body) => send.mockResolvedValueOnce(body));
 const fail = (error: Error) => send.mockRejectedValueOnce(error);
 const paths = () => send.mock.calls.map(([path]) => path);
+const HOME = { address: "https://fitness.example", key: "made-up-key" };
+const save = (saved: object) => secrets.set("sparkylifting.server", JSON.stringify(saved));
+save(HOME);
 const server = realServer("me");
 
-beforeEach(() => send.mockReset());
+beforeEach(() => {
+  send.mockReset();
+  mockServers.length = 0;
+  save(HOME);
+});
 
 const exercise = (n: number) => ({
   id: `exercise-${n}`,
@@ -305,5 +319,36 @@ test("a page of the history, and one that doesn't fit", async () => {
 test("an exercise is created by `createExercise`", async () => {
   const payload = { source_id: "lift-1", name: "Lift 1", category: "strength", description: null };
   await server.createExercise(payload, "file:///lift.webp");
-  expect(createExercise).toHaveBeenCalledWith(payload, "file:///lift.webp");
+  expect(createExercise).toHaveBeenCalledWith(payload, "file:///lift.webp", HOME);
+});
+
+test.each([
+  ["another address", () => save({ ...HOME, address: "https://other.example" })],
+  ["another key", () => save({ ...HOME, key: "other-key" })],
+  ["no server", () => secrets.clear()],
+])("with %s saved between two pages, the list fails", async (_, change) => {
+  const one = realServer("me");
+  send.mockImplementationOnce(async () => {
+    change();
+    return exercisePage(0, 100, true);
+  });
+  const error = await one.exercises().catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(NoAnswerError);
+  expect(String(error)).not.toMatch(/fitness|other|made-up|key/);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(mockServers).toEqual([HOME]);
+});
+
+test("a server object stays with the server that was saved when it was made", async () => {
+  const one = realServer("me");
+  await one.removePlan("4");
+  save({ ...HOME, address: "https://other.example" });
+  await expect(one.removePlan("4")).rejects.toBeInstanceOf(NoAnswerError);
+  secrets.clear();
+  const none = realServer("me");
+  // It has read by then that none is saved
+  await new Promise(setImmediate);
+  save(HOME);
+  await expect(none.removePlan("4")).rejects.toBeInstanceOf(NoAnswerError);
+  expect(send).toHaveBeenCalledTimes(1);
 });

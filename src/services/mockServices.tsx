@@ -8,6 +8,7 @@ import { mockPlan } from "./mockPlan";
 import { mockReminders } from "./mockReminders";
 import { mockSettings } from "./mockSettings";
 import { mockSwims } from "./mockSwims";
+import { mockSync } from "./mockSync";
 import { mockWorkout } from "./mockWorkout";
 import { mockStore } from "./store/mockStore";
 import type { LiftingServices } from "./types";
@@ -31,6 +32,7 @@ export function mockServices(overrides: Partial<LiftingServices> = {}): LiftingS
     routines: liveRoutines(store),
     settings: mockSettings(),
     swims: mockSwims({}, store, body, workout),
+    sync: mockSync(),
     workout,
     ...overrides,
   };

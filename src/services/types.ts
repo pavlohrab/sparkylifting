@@ -9,6 +9,7 @@ import type { ReminderServices } from "./remindersTypes";
 import type { RoutineServices } from "./routinesTypes";
 import type { SettingsServices } from "./settingsTypes";
 import type { SwimServices } from "./swimsTypes";
+import type { SyncServices } from "./syncTypes";
 import type { WorkoutServices } from "./workoutTypes";
 
 /** All that the screens can ask for, one key for each domain. */
@@ -23,6 +24,7 @@ export interface LiftingServices {
   routines: RoutineServices;
   settings: SettingsServices;
   swims: SwimServices;
+  sync: SyncServices;
   workout: WorkoutServices;
 }
 

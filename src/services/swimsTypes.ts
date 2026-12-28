@@ -53,4 +53,6 @@ export interface SwimServices {
    * yes to `ask`. A stage is never set aside, and a row without either stays as it is.
    */
   keep(index: number): Promise<{ undo(): Promise<void> }>;
+  /** Takes the yes to `ask` of this card back, also long after the tap. */
+  takeBack(index: number): Promise<void>;
 }

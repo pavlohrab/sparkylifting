@@ -1,7 +1,7 @@
 import { byId } from "../src/catalog/types";
 import { platesPerSide } from "../src/core/plates";
 import { routineExercise } from "../src/core/routineTypes";
-import { kgLifted, setsPerMuscle } from "../src/core/volume";
+import { kgLifted, setsPerMuscle, workoutKg } from "../src/core/volume";
 
 const bench = routineExercise(byId("barbell-bench-press")!);
 const set = (kg: number, reps: number, more: { warmup?: boolean; done?: boolean } = {}) => ({
@@ -53,6 +53,24 @@ describe("platesPerSide", () => {
 
   it("gives null below the weight of the bar", () => {
     expect(platesPerSide(15)).toBeNull();
+  });
+});
+
+describe("workoutKg", () => {
+  const done = (key: string, kg: number, warmup = false) => ({
+    key,
+    sets: [{ kg, reps: 10, warmup }],
+  });
+
+  it("counts two dumbbells twice, one dumbbell once, and no help or warm-up", () => {
+    const workout = [
+      done("dumbbell-bench-press", 20),
+      done("dumbbell-hip-thrust", 30),
+      done("assisted-pull-up", 30),
+      done("barbell-bench-press", 40, true),
+      done("my-own-exercise", 2.5),
+    ];
+    expect(workoutKg(workout)).toBe(725);
   });
 });
 

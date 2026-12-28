@@ -7,7 +7,7 @@ import {
 } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useKeepAwake } from "expo-keep-awake";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { momentOf } from "../core/body";
@@ -149,8 +149,13 @@ export function Workout() {
       }
     }, [navigation, workout]),
   );
+  // The notification link opens this screen, and a swim has its own
+  const isSwim = !!running?.pool;
+  useEffect(() => {
+    if (isSwim) navigation.dispatch(StackActions.replace("Swim"));
+  }, [isSwim, navigation]);
 
-  if (!running) {
+  if (!running || running.pool) {
     return (
       <Screen>
         <BackBar icon="chevron-down" onBack={navigation.goBack} />

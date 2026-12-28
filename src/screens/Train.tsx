@@ -127,9 +127,8 @@ export function Train() {
     isPool(routine)
       ? navigation.navigate("PoolRoutine", { routineId: routine.id, sport: routine.sport })
       : navigation.navigate("Builder", { routineId: routine.id });
-  /** A swim can't be started yet. */
   const starter = ({ isSaved, routine }: Entry) =>
-    !running && isSaved && !isPool(routine) && routine.exercises.length
+    !running && isSaved && (isPool(routine) ? routine.parts : routine.exercises).length
       ? () => void start(routine)
       : undefined;
   const remove = async ({ routine, isSaved }: Entry) => {
@@ -252,8 +251,10 @@ export function Train() {
         {menu && starter(menu) && (
           <Action
             icon="timer"
-            label="I have less time"
-            onPress={fromMenu(({ routine }) => !isPool(routine) && setShort(routine))}
+            label={isPool(menu.routine) ? "Easy parts only" : "I have less time"}
+            onPress={fromMenu(({ routine }) =>
+              isPool(routine) ? void start(routine, { easy: true }) : setShort(routine),
+            )}
           />
         )}
         <Action

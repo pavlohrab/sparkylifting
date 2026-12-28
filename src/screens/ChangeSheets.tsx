@@ -82,7 +82,7 @@ async function sayHurts(
  * button that the person hasn't read. After a pain it would also lower the weights once more.
  * `wait` notes a tap or a new sheet.
  */
-function useTaps() {
+export function useTaps() {
   const at = useRef(0);
   const wait = useCallback(() => {
     at.current = Date.now();
