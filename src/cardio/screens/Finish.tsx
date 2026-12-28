@@ -1,6 +1,6 @@
 /** The end of a cardio workout: the minutes, the two questions and Save. */
-import { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { BackHandler, StyleSheet, Text, View } from "react-native";
 import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
 import { DiscardMenu } from "../../screens/DiscardMenu";
@@ -30,16 +30,30 @@ export function FinishCardio(p: {
   const [answer, setAnswer] = useState<Answer>({ no: false, chosen: {} });
   const saving = useRef(false);
 
+  const read = useEffectEvent((view: RunView | null) => (view ? setRun(view) : p.onGone()));
   useEffect(() => {
     wait();
+    const failed = (error: unknown) => addLog(`[Cardio] Could not read: ${error}`, "ERROR");
     // The clock stands while the questions are open
     void cardio
       .pause()
+      .catch(failed)
       .then(() => cardio.running())
-      .then(setRun);
+      .then(read, failed);
   }, [cardio, wait]);
 
-  if (!run) return null;
+  // The Back button of the phone does what the arrow does
+  const onBack = useEffectEvent(() => {
+    if (run && !run.over) p.onBack();
+    else p.onGone();
+    return true;
+  });
+  useEffect(() => {
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => onBack());
+    return () => listener.remove();
+  }, []);
+
+  if (!run) return <BackBar onBack={p.onBack} />;
   const { running, done } = run;
   const { name, steps } = running.session;
   /* What was said in Pause stands and is not asked again */
@@ -73,8 +87,13 @@ export function FinishCardio(p: {
     }
   };
   const discard = async () => {
-    await cardio.discard();
-    p.onGone();
+    try {
+      await cardio.discard();
+      p.onGone();
+    } catch (error) {
+      addLog(`[Cardio] Could not discard: ${error}`, "ERROR");
+      show("The workout couldn’t be discarded. Try again.");
+    }
   };
   return (
     <>

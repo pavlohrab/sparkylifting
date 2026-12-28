@@ -1,6 +1,7 @@
 /** The programs of a machine, and one of them with its week and one button. */
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
+import { useTaps } from "../../screens/ChangeSheets";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
 import { type Machine, planOpen, PROGRAMS, programById, sessionById } from "../core";
@@ -69,6 +70,7 @@ export function ProgramPage(p: {
   onUsed: () => void;
 }) {
   const cardio = useCardio();
+  const { isTooSoon, wait } = useTaps();
   const [plan, setPlan] = useState<PlanView | null | undefined>(undefined);
   const [open, setOpen] = useState(true);
   const program = programById(p.id);
@@ -96,7 +98,13 @@ export function ProgramPage(p: {
       ? Object.values(PROGRAMS).find((one) => one.weeks.some((w) => w.s.includes(plan.next!)))
       : undefined;
   const rows = plan?.workouts ?? program.weeks[0]!.s.map((id) => ({ id, done: false }));
-  const follow = (id: string) => void cardio.follow(id).then(p.onUsed);
+  /** The button changes under the finger, so the second of two taps would take it back. */
+  const tap = (work: () => Promise<unknown>, then: () => unknown) => {
+    if (isTooSoon()) return;
+    wait();
+    void work().then(then);
+  };
+  const follow = (id: string) => tap(() => cardio.follow(id), p.onUsed);
   const needs =
     program.needs?.text ??
     sessionById(program.weeks[0]!.s[0]!).needs?.text ??
@@ -115,7 +123,7 @@ export function ProgramPage(p: {
             <Button
               kind="soft"
               label="Stop this plan"
-              onPress={() => void cardio.stopPlan().then(read)}
+              onPress={() => tap(() => cardio.stopPlan(), read)}
             />
           ) : (
             <>

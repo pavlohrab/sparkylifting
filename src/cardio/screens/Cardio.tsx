@@ -49,12 +49,15 @@ export function Cardio() {
     wait();
     setViews(next);
   };
-  const open = (next: View) => go([...(views ?? []), next]);
+  const open = (next: View) => {
+    if (!isTooSoon()) go([...(views ?? []), next]);
+  };
   const back = () => {
     // A running workout goes on when its screen is left
     if (!views || views.length === 1 || view?.at === "running" || view?.at === "finish")
       return navigation.goBack();
-    go(views.slice(0, -1));
+    // The second of two taps would go back twice
+    if (!isTooSoon()) go(views.slice(0, -1));
   };
   const onBack = useEffectEvent(() => {
     if (!views || views.length === 1) return false;

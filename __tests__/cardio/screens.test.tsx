@@ -1,9 +1,11 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { BackHandler } from "react-native";
+import { BackHandler, Linking } from "react-native";
 import { Cardio } from "../../src/cardio/screens/Cardio";
 import { CardioContext } from "../../src/cardio/screens/context";
 import { mockCardio } from "../../src/cardio/services/mock";
 import type { CardioServices } from "../../src/cardio/services/types";
+import { planOpen, PROGRAMS, SESSIONS, sessionById } from "../../src/cardio/core";
+import { useKeepAwake } from "expo-keep-awake";
 import { Saved } from "../../src/screens/Saved";
 import { drawScreen } from "../helpers/drawScreen";
 
@@ -223,4 +225,292 @@ test("Saved shows the minutes of the cardio workout", async () => {
   await wait();
   expect(screen.getByRole("image", { name: /2 minutes/ })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Done" })).toBeOnTheScreen();
+});
+
+/** The Back button of the phone: the last listener first, until one takes it. */
+const phoneBack = async (listen: jest.SpyInstance) => {
+  await act(
+    async () => void [...listen.mock.calls].reverse().some(([, call]) => (call as () => boolean)()),
+  );
+  await wait();
+};
+const toPaused = async (ms = 0) => {
+  await toRunning();
+  if (ms) await wait(ms);
+  await press("Pause");
+};
+const isThere = (name: string) => screen.queryByRole("button", { name }) !== null;
+
+test("the six machines, and the machine page shows the suggested workout", async () => {
+  await draw();
+  for (const name of ["Treadmill", "Bike", "Elliptical", "Rower", "Run", "Stair climber"])
+    expect(isThere(name)).toBe(true);
+  await press("Treadmill");
+  expect(screen.getByText(/, 10 min$/)).toBeOnTheScreen();
+});
+
+test("All workouts leaves the locked ones out and Start takes the chosen one", async () => {
+  await draw();
+  await press("Treadmill");
+  await press("All workouts");
+  const ids = Object.values(SESSIONS)
+    .filter((s) => s.machine === "tread")
+    .map((s) => s.id);
+  const locked = await cardio.locked("2026-12-28", ids);
+  const label = (id: string) => `${sessionById(id).name}, ${sessionById(id).min} min`;
+  const open = ids.filter((id) => !/(-w\d+(-?[a-z])?|-\d+[a-z])$|-mini/.test(id));
+  const shut = open.filter((id) => locked.includes(id));
+  expect(shut.length).toBeGreaterThan(0);
+  for (const id of shut)
+    if (!open.some((o) => !locked.includes(o) && label(o) === label(id)))
+      expect(isThere(label(id))).toBe(false);
+  const last = open.filter((id) => !locked.includes(id)).at(-1)!;
+  await press(label(last));
+  await press("Start");
+  expect((await cardio.running())?.running.session.id).toBe(last);
+});
+
+test("Do as planned and A doctor said yes reach cardio", async () => {
+  const planned = jest.spyOn(cardio, "doAsPlanned");
+  const session = sessionById("tread-walk-10m");
+  const offer = { state: "offer" as const, session, min: 10, line: "Easy today" };
+  jest.spyOn(cardio, "today").mockResolvedValueOnce({ ...offer, eased: true, can: true });
+  await draw();
+  await press("Treadmill");
+  await press("Do as planned");
+  expect(planned).toHaveBeenCalledWith("tread-walk-10m", "2026-12-28");
+  await press("Back");
+  await cardio.chestPain();
+  await press("Treadmill");
+  expect(isThere("Start")).toBe(false);
+  await press("A doctor said yes");
+  expect(isThere("Start")).toBe(true);
+});
+
+test("a second tap on a row opens nothing more", async () => {
+  await draw();
+  fireEvent.press(screen.getByRole("button", { name: "Treadmill" }));
+  await wait(50);
+  fireEvent.press(screen.getByRole("button", { name: "Programs" }));
+  await wait();
+  expect(isThere("10 min")).toBe(true);
+});
+
+test("a second tap on Back goes back once", async () => {
+  await draw();
+  await press("Treadmill");
+  await press("Programs");
+  fireEvent.press(screen.getByRole("button", { name: "Back" }));
+  await wait(50);
+  fireEvent.press(screen.getByRole("button", { name: "Back" }));
+  await wait();
+  expect(isThere("10 min")).toBe(true);
+});
+
+test("a second tap on Start starts once", async () => {
+  const start = jest.spyOn(cardio, "start");
+  await draw();
+  await press("Treadmill");
+  fireEvent.press(screen.getByRole("button", { name: "Start" }));
+  fireEvent.press(screen.getByRole("button", { name: "Start" }));
+  await wait();
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
+test("a second tap on the plan button does not take it back", async () => {
+  await draw();
+  await press("Elliptical");
+  await press("Programs");
+  await press(`${PROGRAMS["ellip-1"]!.name}, ${PROGRAMS["ellip-1"]!.weeks.length} weeks`);
+  await press("Use this plan");
+  await press("Programs");
+  await press(`${PROGRAMS["ellip-1"]!.name}, Your plan`);
+  fireEvent.press(screen.getByRole("button", { name: "Stop this plan" }));
+  await wait(50);
+  fireEvent.press(screen.getByRole("button", { name: "Use this plan" }));
+  await wait();
+  expect((await cardio.you()).plan).toBeNull();
+});
+
+test("a finished program offers the next one and takes it only on the tap", async () => {
+  const first = PROGRAMS["ellip-1"]!;
+  const mine = first.weeks.flatMap((w) => w.s);
+  const next = Object.values(PROGRAMS)
+    .flatMap((p) => p.weeks[0]!.s)
+    .find((id) => !mine.includes(id))!;
+  const after = Object.values(PROGRAMS).find((p) => p.weeks.some((w) => w.s.includes(next)))!;
+  await cardio.follow("ellip-1");
+  jest.spyOn(cardio, "plan").mockResolvedValue({
+    id: "ellip-1",
+    name: first.name,
+    week: first.weeks.length,
+    weeks: first.weeks.length,
+    workouts: [],
+    next,
+  });
+  await draw();
+  await press("Elliptical");
+  await press("Programs");
+  await press(`${first.name}, Your plan`);
+  expect((await cardio.you()).plan?.id).toBe("ellip-1");
+  await press("Use this plan");
+  expect((await cardio.you()).plan?.id).toBe(after.id);
+});
+
+test("a program that is not open can't be used", async () => {
+  const use = jest.spyOn(cardio, "follow");
+  await draw();
+  const you = await cardio.you();
+  const opening = { log: [], today: 0, me: you.me, opened: [], plan: null };
+  const shut = Object.values(PROGRAMS).find((p) => !planOpen(p.id, opening))!;
+  const names = { tread: "Treadmill", bike: "Bike", ellip: "Elliptical", row: "Rower" };
+  await press({ ...names, run: "Run", climb: "Stair climber" }[shut.machine]);
+  await press("Programs");
+  await press(`${shut.name}, Not open yet`);
+  expect(screen.getByRole("button", { name: "Use this plan" })).toBeDisabled();
+  await press("Use this plan");
+  expect(use).not.toHaveBeenCalled();
+});
+
+test("the screen stays on, shows what comes next and has one button", async () => {
+  await toRunning();
+  expect(useKeepAwake).toHaveBeenCalled();
+  expect(screen.getByText(/^(Next: |Then you are done)/)).toBeOnTheScreen();
+  expect(isThere("Pause")).toBe(true);
+  for (const name of ["Finish", "It hurts", "Easier", "Go on"]) expect(isThere(name)).toBe(false);
+});
+
+test("a paused workout is not drawn again as the time passes", async () => {
+  await toPaused(5000);
+  const drawn = jest.mocked(useKeepAwake).mock.calls.length;
+  // One step at a time, so that React can't draw them all at once
+  for (let i = 0; i < 20; i++) await wait(500);
+  expect(jest.mocked(useKeepAwake).mock.calls.length - drawn).toBeLessThanOrEqual(1);
+});
+
+test("a workout that ended while the screen was off opens its Finish", async () => {
+  await toRunning();
+  jest.setSystemTime(Date.now() + 3_600_000);
+  await wait(1000);
+  expect(isThere("Save workout")).toBe(true);
+});
+
+test("Harder and the number button change the workout", async () => {
+  await toRunning();
+  await wait(5000);
+  await press("Pause");
+  await press("Harder");
+  expect((await cardio.running())?.running.notch).toBe(1);
+  await cardio.discard();
+  screen.unmount();
+  await draw();
+  await press("Bike");
+  await press("Start");
+  await wait();
+  await press("Pause");
+  await press("My bike shows levels");
+  expect((await cardio.you()).me.knob).toBe(false);
+});
+
+test("Call 112 opens the dialer", async () => {
+  const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  await toPaused();
+  await press("It hurts");
+  await press("Chest pain or pressure");
+  await press("Call 112");
+  expect(open).toHaveBeenCalledWith("tel:112");
+});
+
+test("the stop card stays and says so when the chest pain can't be written", async () => {
+  jest.spyOn(cardio, "chestPain").mockRejectedValue(new Error("full"));
+  await toPaused();
+  await press("It hurts");
+  await press("Chest pain or pressure");
+  expect(screen.getByText("Stop. Call emergency services now.")).toBeOnTheScreen();
+  expect(screen.getByText("That couldn’t be saved. Try again.")).toBeOnTheScreen();
+});
+
+test("under a minute after chest pain, Close throws it away and the discard says it stays", async () => {
+  await toPaused();
+  await press("It hurts");
+  await press("Chest pain or pressure");
+  await press("Close");
+  await press("Workout menu");
+  await press("Discard workout");
+  expect(screen.getByText(/The chest pain stays noted/)).toBeOnTheScreen();
+  await press("Keep going");
+  await press("Close");
+  expect(await cardio.running()).toBeNull();
+  expect((await cardio.you()).warning).not.toBeNull();
+});
+
+test("the clock stands on Finish, and both Back buttons go to the paused workout", async () => {
+  const listen = jest.spyOn(BackHandler, "addEventListener");
+  await toRunning();
+  await press("Pause");
+  await press("Finish");
+  await press("Back to " + (await cardio.running())!.running.session.name);
+  expect(isThere("Go on")).toBe(true);
+  await press("Go on");
+  jest.setSystemTime(Date.now() + 90_000);
+  await press("Pause");
+  await press("Finish");
+  const done = (await cardio.running())!.done;
+  await wait(60_000);
+  expect((await cardio.running())!.done).toBe(done);
+  await phoneBack(listen);
+  expect(isThere("Go on")).toBe(true);
+});
+
+test("how it felt and where it hurt are saved", async () => {
+  await toPaused(90_000);
+  await press("Finish");
+  await press("Too hard");
+  await press("Something else");
+  await press("Knee");
+  await press("Save workout");
+  const saved = (await cardio.list())[0]!;
+  expect(saved.feel).toBe("hard");
+  expect(saved.hurt).toBe("knee");
+});
+
+test("a save that fails says so and can be tried again", async () => {
+  const finish = jest.spyOn(cardio, "finish").mockRejectedValueOnce(new Error("full"));
+  await toPaused(90_000);
+  await press("Finish");
+  await press("Save workout");
+  expect(screen.getByText("The workout couldn’t be saved. Try again.")).toBeOnTheScreen();
+  await press("Save workout");
+  expect(finish).toHaveBeenCalledTimes(2);
+  expect(await cardio.list()).toHaveLength(1);
+});
+
+test("a start that fails says so", async () => {
+  jest.spyOn(cardio, "start").mockRejectedValue(new Error("full"));
+  await draw();
+  await press("Treadmill");
+  await press("Start");
+  expect(screen.getByText("The workout couldn’t be started. Try again.")).toBeOnTheScreen();
+});
+
+test("a running workout that can't be read still has a way back", async () => {
+  await toRunning();
+  screen.unmount();
+  const run = (await cardio.running())!;
+  jest
+    .spyOn(cardio, "running")
+    .mockResolvedValueOnce(run)
+    .mockReturnValue(new Promise(() => {}));
+  await draw();
+  expect(isThere("Back")).toBe(true);
+});
+
+test("Finish opens when the clock can't be stopped, and a failed Close says so", async () => {
+  await toRunning();
+  jest.spyOn(cardio, "pause").mockRejectedValue(new Error("full"));
+  jest.spyOn(cardio, "discard").mockRejectedValue(new Error("full"));
+  await cardio.chestPain();
+  await wait(1000);
+  await press("Close");
+  expect(screen.getByText("The workout couldn’t be discarded. Try again.")).toBeOnTheScreen();
 });

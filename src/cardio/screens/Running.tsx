@@ -19,6 +19,9 @@ import { useCardio } from "./context";
 import { Shape } from "./parts";
 import { clockText } from "./words";
 
+/** What of the workout is on the screen. It changes with the time once a second, and not paused. */
+const drawn = (v: RunView | null) => v && JSON.stringify([v.running, v.over, Math.ceil(v.left)]);
+
 const NUMBERS = {
   bike: { label: "My bike shows levels", levels: { knob: false } },
   climb: { label: "Show steps a minute", levels: { showSteps: true } },
@@ -36,20 +39,22 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
   const [sheet, setSheet] = useState<"where" | "chest" | null>(null);
   const [place, setPlace] = useState<string | null>(null);
 
-  const read = useCallback(async () => {
-    const view = await cardio.running();
-    setRun(view);
-    return view;
-  }, [cardio]);
+  const keep = useCallback(
+    (view: RunView | null) => setRun((old) => (drawn(old) === drawn(view) ? old : view)),
+    [],
+  );
   // Read from the saved times, so the clock is right after a lock or a killed app
   const tick = useEffectEvent((view: RunView | null) => {
-    setRun(view);
+    keep(view);
     if (!view) return p.onGone();
     if (view.over && sheet !== "chest") p.onFinish();
   });
   useEffect(() => {
     wait();
-    const look = () => void cardio.running().then(tick);
+    const look = () =>
+      void cardio
+        .running()
+        .then(tick, (error: unknown) => addLog(`[Cardio] Could not read: ${error}`, "ERROR"));
     look();
     const timer = setInterval(look, 500);
     return () => clearInterval(timer);
@@ -61,14 +66,26 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
     wait();
     try {
       await work();
-      await read();
+      keep(await cardio.running());
     } catch (error) {
       addLog(`[Cardio] Could not change the workout: ${error}`, "ERROR");
       show("That couldn’t be saved. Try again.");
     }
   };
 
-  if (!run) return null;
+  /** The stop card shows at once, also when the pain can't be written. */
+  const tapChest = async () => {
+    try {
+      await cardio.chestPain();
+      keep(await cardio.running());
+    } catch (error) {
+      addLog(`[Cardio] Could not note the chest pain: ${error}`, "ERROR");
+      show("That couldn’t be saved. Try again.");
+    }
+  };
+
+  // Never a screen without a way out
+  if (!run) return <BackBar icon="chevron-down" onBack={p.onLeave} />;
   const { running, step, paused } = run;
   const { session, steps, me } = running;
   const values = stepValues(step, session, me);
@@ -235,7 +252,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
                 if (isTooSoon()) return;
                 wait();
                 setSheet("chest");
-                void cardio.chestPain().then(read);
+                void tapChest();
               }}
             />
           </View>

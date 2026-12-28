@@ -1,4 +1,5 @@
 import { momentOf } from "../../core/body";
+import { clock } from "../../screens/words";
 import type { Machine } from "../core";
 
 export const MACHINES: [Machine, string][] = [
@@ -11,8 +12,5 @@ export const MACHINES: [Machine, string][] = [
 ];
 export const machineName = (machine: Machine) => MACHINES.find(([m]) => m === machine)![1];
 
-export const clockText = (sec: number) => {
-  const s = Math.ceil(sec);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};
+export const clockText = (sec: number) => clock(Math.ceil(sec));
 export const today = () => momentOf(new Date()).day;
