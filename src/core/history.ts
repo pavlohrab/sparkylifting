@@ -12,9 +12,9 @@ import type {
 } from "../sparkyfitness/types";
 import { daysBetween } from "./body";
 import type { BodyState } from "./bodyState";
-import { LONG_BREAK_DAYS } from "./capped";
-import { liftDays, wasLess } from "./painCap";
-import type { LiftDay } from "./painCap";
+import { LONG_BREAK_DAYS, wasHeld } from "./capped";
+import { allDone, liftDays, wasLess } from "./painCap";
+import type { Capped, LiftDay } from "./painCap";
 import type { ProgramDone } from "./programs";
 import type { Hold } from "./targets";
 import type { LoggedSet, TargetSet } from "./targetTypes";
@@ -136,6 +136,24 @@ export function waiting(history: LiftDay[]): Waiting | null {
   return { days, reason, sets: fullOf(from) };
 }
 
+/**
+ * The sets of the last day again, when that day kept the weight and wasn't finished, or when it was
+ * too hard on a sore muscle. Otherwise the target that waited since then would be more. `null` when
+ * nothing stands against that.
+ */
+export function heldAgain(history: LiftDay[], e: Capped): Hold | null {
+  const last = history.findLast(({ sets }) => sets.length > 0);
+  if (!last?.asked || last.pain !== null) return null;
+  const { state } = last;
+  const isHeld = (state === "sore" || state === "tired") && wasHeld(history, e, last.at, state);
+  const sets = isHeld ? last.asked : fullOf(last);
+  const isMissing = isHeld && last.sets.length < last.planned;
+  if (isMissing || whyKept(history, last) === "unfinished") return { sets, reason: "unfinished" };
+  const wasSoreAndHard = state === "sore" && last.hard && !wasLess(last) && allDone(last);
+  const isLeft = isHeld && (!allDone(last) || (state === "sore" && last.hard));
+  return wasSoreAndHard || isLeft ? { sets, reason: "day" } : null;
+}
+
 /** The first time there is no weight to keep, so it is the one that the person chose. */
 function fullOf({ full, sets, planned }: LiftDay): TargetSet[] {
   const isFirstKg = !full?.some(({ kg }) => kg > 0) && sets.some(({ kg }) => kg > 0);
@@ -167,7 +185,9 @@ const missingSets = ({ asked, sets }: LiftDay): ProgramDone[] =>
 
 function wasHardAgain(history: LiftDay[], day: LiftDay): boolean {
   const before = history.findLast(({ date }) => date < day.date);
-  return wasTooHard(day) && before !== undefined && wasTooHard(before);
+  if (!before || !wasTooHard(day)) return false;
+  // A day that only repeated the weight for a tired muscle was too hard as well
+  return wasTooHard(before) || (before.hard && before.pain === null && before.state === "tired");
 }
 
 /** Too hard because of the weight and not of the body. */
@@ -193,14 +213,14 @@ type Answer = {
 };
 
 /**
- * How the exercise went in the last 28 days, or `null` when it wasn't done. `wasHeld` tells by the
- * start of a workout if it only repeated the weight, because then "too hard" is about that weight.
+ * How the exercise went in the last 28 days, or `null` when it wasn't done. `wasHeldTired` tells by
+ * the start of a workout if it only repeated the weight, because then "too hard" is about that weight.
  */
 export function signal(
   all: WorkoutRecord[],
   key: string,
   today: string,
-  wasHeld: (at: string) => boolean = () => false,
+  wasHeldTired: (at: string) => boolean = () => false,
 ): ExerciseCoachingSignal | null {
   // A date after today comes from a phone that went back over a time zone. It counts as today.
   const recent = sessionsOf(all, key)
@@ -214,7 +234,9 @@ export function signal(
   if (lastDate === undefined) return null;
 
   const sessionsOn = (date: string) => recent.filter(({ workout }) => workout.date === date);
-  const answers = days.slice(0, STREAK_DAYS).map((date) => answerOfDay(sessionsOn(date), wasHeld));
+  const answers = days
+    .slice(0, STREAK_DAYS)
+    .map((date) => answerOfDay(sessionsOn(date), wasHeldTired));
   const lastSets = sessionsOn(lastDate)
     .flatMap(({ done }) => done.sets)
     .filter(({ warmup }) => !warmup);
@@ -237,10 +259,10 @@ export function signal(
 }
 
 /** One answer for all workouts of a day: the newest `feel` that counts, and pain in any of them. */
-function answerOfDay(sessions: Session[], wasHeld: (at: string) => boolean): Answer {
+function answerOfDay(sessions: Session[], wasHeldTired: (at: string) => boolean): Answer {
   const feel = sessions
     .map(({ workout, done }) => {
-      const isHard = workout.feel === "hard" && wasHeld(workout.startedAt);
+      const isHard = workout.feel === "hard" && wasHeldTired(workout.startedAt);
       return saysNothing(done) && !isHard ? null : workout.feel;
     })
     .find((given) => given !== null);

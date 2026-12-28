@@ -73,16 +73,21 @@ export function capped(
 }
 
 /**
- * If the workout that started at `at` kept the weight only because a muscle wasn't rested. A pain or
- * a long break can make such a day lighter too, and then its sets are those of `capped`.
+ * If the workout that started at `at` kept the weight only because a muscle was in this state. A pain
+ * or a long break can make such a day lighter too, and then its sets are those of `capped`.
  */
-export function wasHeldTired(history: LiftDay[], e: Capped, at: string): boolean {
+export function wasHeld(
+  history: LiftDay[],
+  e: Capped,
+  at: string,
+  state: "tired" | "sore" = "tired",
+): boolean {
   const before = history.slice(
     0,
     history.findIndex((day) => day.at === at),
   );
   return history.some((day) => {
-    if (day.at !== at || day.state !== "tired" || day.pain !== null || !wasLess(day)) return false;
+    if (day.at !== at || day.state !== state || day.pain !== null || !wasLess(day)) return false;
     const full = day.full ?? [];
     const target: TargetView = { sets: full, full, why: "", from: "rule", pains: 0 };
     const { sets } = capped(target, e, before, null, day.date, false);
@@ -92,11 +97,12 @@ export function wasHeldTired(history: LiftDay[], e: Capped, at: string): boolean
 
 /**
  * If a muscle that isn't rested keeps the weight no longer: the last time was held for that, every
- * set was done, it wasn't too hard and nothing hurt.
+ * set was done, it wasn't too hard and nothing hurt. It was before today, so that the weight never
+ * goes up twice in one day.
  */
-export function mayGoUpTired(history: LiftDay[], e: Capped): boolean {
+export function mayGoUpTired(history: LiftDay[], e: Capped, today: string): boolean {
   const last = history.findLast(({ sets, pain }) => sets.length > 0 || pain !== null);
-  if (!last || !wasHeldTired(history, e, last.at)) return false;
+  if (!last || last.date >= today || !wasHeld(history, e, last.at)) return false;
   return history.filter(({ at }) => at === last.at).every((day) => day.good && allDone(day));
 }
 

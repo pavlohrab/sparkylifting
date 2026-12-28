@@ -137,10 +137,14 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
    */
   let goal: number | null = null;
   let goodDays = 0;
-  /** The start of the last good workout. An exercise can come twice in one, and that is one step. */
+  /** The day of the last good workout. Two on one day are one step, from the next day on. */
   let lastGood: string | null = null;
 
-  for (const day of daysUntil(history, today)) {
+  const days = daysUntil(history, today);
+  const wasGoodDay = (date: string) =>
+    days.filter((day) => day.date === date).every((day) => day.good && allDone(day));
+
+  for (const day of days) {
     if (day.pain) {
       const sets = setsThatHurt(day, e, cap);
       const next = capAfterPain(sets, day.program, e, cap);
@@ -154,9 +158,9 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
 
     if (!cap) continue;
     goal = harder(e, cap.unit, goal, hardest(e, cap.unit, day.full ?? []));
-    if (!day.good || !allDone(day) || !reachesCap(day, e, cap)) continue;
-    if (day.at === lastGood) continue;
-    lastGood = day.at;
+    if (!wasGoodDay(day.date) || !reachesCap(day, e, cap)) continue;
+    if (day.date === lastGood || day.date >= today) continue;
+    lastGood = day.date;
 
     // The first good workout keeps the cap, and each one after it adds a step
     goodDays += 1;

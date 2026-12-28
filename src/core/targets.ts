@@ -217,13 +217,17 @@ export function nextTarget(
 ): TargetView {
   const full = fullTarget(base, hold);
   const pains = 0;
+  const again = (key: string, set: TargetSet, i: number) =>
+    noHarder(key, set, base.last[i] ?? base.last.at(-1) ?? set);
   if (dayItem?.kind === "light") {
-    return { sets: dayItem.sets ?? full, full, why: dayItem.why, from: "day", pains };
+    // Without a lighter weight, such as for an empty bar, the reps don't go up either
+    const sets = (dayItem.sets ?? full).map((set, i) =>
+      set.kg === full[i]?.kg ? again(dayItem.key, set, i) : set,
+    );
+    return { sets, full, why: dayItem.why, from: "day", pains };
   }
   if (dayItem?.kind === "hold") {
-    const sets = full.map((set, i) =>
-      noHarder(dayItem.key, set, base.last[i] ?? base.last.at(-1) ?? set),
-    );
+    const sets = full.map((set, i) => again(dayItem.key, set, i));
     return { sets, full, why: dayItem.why, from: "day", pains };
   }
   return { sets: full, full, why: base.why, from: hold ? "hold" : base.from, pains };
