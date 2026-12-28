@@ -293,6 +293,19 @@ describe("a deleted swim", () => {
     expect(ladder(throwOn(back, 14))).toEqual([2, 0]);
   });
 
+  it("takes a step back that has only one good day left", () => {
+    const up = throwOn(at(4, { throwStep: 1 }), 10, 11);
+    const back = uncount(up, "t10", []);
+    expect(ladder(back)).toEqual([1, 1]);
+    expect(ladder(uncount(back, "t11", []))).toEqual([1, 0]);
+    expect(ladder(throwOn(back, 12))).toEqual([2, 0]);
+    expect(ladder(uncount(throwOn(up, 12, 13), "t10", []))).toEqual([1, 1]);
+    // Step 4 can have more than two good days before stage 5
+    const shots = throwOn(at(4, { throwStep: 4 }), 10, 11, 12, 13, 14);
+    expect(ladder(shots)).toEqual([5, 0]);
+    expect(ladder(uncount(shots, "t10", []))).toEqual([5, 0]);
+  });
+
   it("never gives a step after a pain", () => {
     const up = throwOn(at(5, { throwStep: 2 }), 10, 11);
     const hurt = afterSwim(up, swim("p", HURT), day(12));
@@ -333,10 +346,20 @@ describe("another injury", () => {
     expect(ladder(throwOn(c, 10, 11))).toEqual([0, 0]);
     for (const stage of STAGES) {
       const parts = swum(shown({ ...c, stage }));
-      expect(parts.some(isThrow)).toBe(stage === 5);
+      if (stage < 4) expect(parts.some(isThrow)).toBe(false);
       expect(parts.some(isContact)).toBe(stage === 5);
+      expect(parts.some(({ part }) => part === "shoot")).toBe(stage === 5);
       expect(parts.some(({ step }) => step)).toBe(false);
     }
+  });
+
+  it("has easy throws from stage 4 on, unless it loads the injury", () => {
+    const inStage4 = (area: InjuryArea) => thrown(at(4, { area, side: null }));
+    for (const area of ["knee", "hip", "ankle"] as const) {
+      expect(inStage4(area)).toEqual([[3, 10, "easythrow"]]);
+    }
+    // The back opens the trunk in stage 5, and a head opens the throws there
+    for (const area of ["back", "head", "other"] as const) expect(inStage4(area)).toEqual([]);
   });
 
   it("closes the throws of the comeback", () => {

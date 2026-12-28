@@ -162,7 +162,7 @@ export const THROW_STEPS = [
 ];
 
 /** Good days in a step before the next one, and in the last step before everything is open. */
-const DAYS_PER_STEP = 2;
+export const DAYS_PER_STEP = 2;
 
 /** Days with a good swim and no throw, after the rows are over, before `SWUM` is open. */
 const SWUM_DAYS = 2;
