@@ -49,7 +49,9 @@ export const hadPain = ({ pain, exercises }: WorkoutRecord): boolean =>
 
 /** The days with this exercise, the oldest first. */
 export function liftDays(all: WorkoutRecord[], key: string): LiftDay[] {
-  return [...all].sort(oldestFirst).flatMap((workout) => {
+  // The few with the exercise first, because sorting all of them is slow and this runs often
+  const withIt = all.filter(({ exercises }) => exercises.some((done) => done.key === key));
+  return withIt.sort(oldestFirst).flatMap((workout) => {
     const hurt = hadPain(workout);
     const hard = workout.feel === "hard";
     return workout.exercises

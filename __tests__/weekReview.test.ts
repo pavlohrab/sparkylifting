@@ -204,6 +204,15 @@ describe("the review of one exercise", () => {
     expect(await read()).toBeNull();
   });
 
+  it("asks what the body does only about an exercise with a finding", async () => {
+    await save([routineOf("pull", lift(ROW), lift(BENCH))], still([ROW]));
+    const { workouts, review } = services();
+    const asked = jest.spyOn(workouts, "prepare");
+    expect(keys(await review.read(TODAY))).toEqual([ROW]);
+    expect(asked.mock.calls[0]![0]).toMatchObject({ exercises: [{ catalogId: ROW }] });
+    expect(asked.mock.calls[0]![0]).toHaveProperty("exercises.length", 1);
+  });
+
   it("gives nothing for a muscle that is due", async () => {
     await save([pull], still([ROW]));
     due = [...routineExercise(byId(ROW)!).muscles!.main];
@@ -643,6 +652,133 @@ describe("a lighter workout", () => {
     expect(await review.lighter()).toBeNull();
     await services().routines.remove("pull");
     expect(await review.lighter()).toBeNull();
+  });
+});
+
+describe("a workout with fewer sets", () => {
+  const AT = `${TODAY}T12:00:00.000Z`;
+  const clock = (at: string) => jest.setSystemTime(new Date(at));
+
+  beforeEach(() => {
+    jest.useFakeTimers({ advanceTimers: true });
+    clock(`${TODAY}T13:00:00.000Z`);
+  });
+  afterEach(() => jest.useRealTimers());
+
+  async function made() {
+    await save(THREE, downs);
+    await nextIs("pull");
+    const { review, workouts } = services();
+    const found = await review.read(TODAY);
+    if (found?.kind !== "lighter") throw new Error("not lighter");
+    const taken = await review.makeLighter(found);
+    return { review, workouts, taken };
+  }
+
+  type Workouts = ReturnType<typeof services>["workouts"];
+  const setsOf = (workouts: Workouts) =>
+    workouts.running()!.session.exercises.map(({ sets }) => sets.length);
+
+  async function tickAll(workouts: Workouts) {
+    await workouts.change((r) => ({
+      ...r,
+      session: {
+        ...r.session,
+        exercises: r.session.exercises.map((e) => ({
+          ...e,
+          sets: e.sets.map((set) => ({ ...set, completedAt: new Date().toISOString() })),
+        })),
+      },
+    }));
+  }
+
+  async function finish(workouts: Workouts, feel: WorkoutRecord["feel"] = "ok") {
+    await tickAll(workouts);
+    await workouts.finish({ feel, hurt: null, repeat: [] }, TODAY);
+  }
+
+  const targetOf = async (workouts: Workouts, key: string) =>
+    (await workouts.prepare(pullDay, TODAY, [])).targets[key]!.sets;
+
+  it("leaves the other routines as they are", async () => {
+    const { workouts } = await made();
+    await workouts.start(push, TODAY, []);
+    expect(setsOf(workouts)).toEqual([3]);
+  });
+
+  it("starts with 4 x 2, once, and keeps the planned sets and the targets", async () => {
+    const { review, workouts } = await made();
+    const before = await targetOf(workouts, PULLDOWN);
+    await workouts.start(pullDay, TODAY, []);
+    expect(setsOf(workouts)).toEqual([2, 2, 2, 2]);
+    expect(workouts.running()!.planned[PULLDOWN]).toBe(3);
+    expect(workouts.running()!.day.targets[PULLDOWN]!.sets).toEqual(before.slice(0, 2));
+    clock(`${TODAY}T14:00:00.000Z`);
+    await finish(workouts);
+    expect(await review.lighter()).toBeNull();
+    expect(await targetOf(workouts, PULLDOWN)).toEqual(before);
+    await workouts.start(pullDay, TODAY, []);
+    expect(setsOf(workouts)).toEqual([3, 3, 3, 3]);
+  });
+
+  it("is not used up by one that is thrown away", async () => {
+    const { review, workouts } = await made();
+    await workouts.start(pullDay, TODAY, []);
+    await workouts.discard();
+    expect(await review.lighter()).not.toBeNull();
+    await workouts.start(pullDay, TODAY, []);
+    expect(setsOf(workouts)).toEqual([2, 2, 2, 2]);
+  });
+
+  it("has all its sets after Undo", async () => {
+    const { workouts, taken } = await made();
+    await taken.undo();
+    await workouts.start(pullDay, TODAY, []);
+    expect(setsOf(workouts)).toEqual([3, 3, 3, 3]);
+  });
+
+  it("still leaves out what the body does", async () => {
+    const { workouts } = await made();
+    await services().body.mark(["rear-delts"], "hurt", { day: TODAY, at: AT });
+    await workouts.start(pullDay, TODAY, []);
+    expect(setsOf(workouts)).toEqual([2, 2, 2]);
+  });
+
+  it("is not used up by one that already ran with all its sets", async () => {
+    await save(THREE, downs);
+    await nextIs("pull");
+    clock(`${TODAY}T11:00:00.000Z`);
+    const { review, workouts } = services();
+    await workouts.start(pullDay, TODAY, []);
+    const found = await review.read(TODAY);
+    if (found?.kind !== "lighter") throw new Error("not lighter");
+    await review.makeLighter(found);
+    clock(`${TODAY}T13:00:00.000Z`);
+    await finish(workouts);
+    expect(await review.lighter()).not.toBeNull();
+    await workouts.start(pullDay, TODAY, []);
+    expect(setsOf(workouts)).toEqual([2, 2, 2, 2]);
+  });
+
+  it("never asks for more weight after one that was hard", async () => {
+    const { workouts } = await made();
+    const before = await targetOf(workouts, PULLDOWN);
+    await workouts.start(pullDay, TODAY, []);
+    clock(`${TODAY}T14:00:00.000Z`);
+    await finish(workouts, "hard");
+    const after = await targetOf(workouts, PULLDOWN);
+    expect(after).toHaveLength(3);
+    after.forEach(({ kg }, i) => expect(kg).toBeLessThanOrEqual(before[i]!.kg));
+  });
+
+  it("starts with all its sets and a line in the log when the review can't be read", async () => {
+    const { workouts } = await made();
+    const get = store.get.bind(store);
+    store.get = ((kind: string, id: string) =>
+      id === "review" ? Promise.reject(new Error("broken")) : get(kind as never, id)) as never;
+    await workouts.start(pullDay, TODAY, []);
+    expect(setsOf(workouts)).toEqual([3, 3, 3, 3]);
+    expect(addLog).toHaveBeenCalledWith(expect.stringContaining("review"), "ERROR");
   });
 });
 
