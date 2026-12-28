@@ -110,7 +110,7 @@ describe("the colors", () => {
       .sort();
 
   test.each<[Muscle, string[]]>([
-    ["serratus", ["front obliques"]],
+    ["serratus", []],
     ["adductors", ["front adductors"]],
     ["abductors", ["back abductors"]],
     ["quads", ["front quads"]],
@@ -177,6 +177,12 @@ describe("a screen reader", () => {
     expect(screen.getByRole("image", { name: sentence })).toBeOnTheScreen();
     expect(screen.queryAllByRole("button")).toEqual([]);
     expect(screen.queryByTestId("body-tap")).toBeNull();
+  });
+
+  test("a button says only the level of its own muscle", () => {
+    pick({ "side-delts": "main" });
+    const button = screen.getByRole("button", { name: "Front Delts" });
+    expect(button.props.accessibilityValue?.text).toBeUndefined();
   });
 
   test("gets a button for each muscle, and its press needs no place", () => {

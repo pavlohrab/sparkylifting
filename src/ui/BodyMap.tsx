@@ -24,7 +24,6 @@ const PAINT = { main: "redInk", helping: "bodyHelping", ok: "red", low: "bodyLow
 
 /** Muscles without a region of their own color the region they lie in. */
 const SHARES: Partial<Record<Muscle, `${Side} ${Muscle}`[]>> = {
-  serratus: ["front obliques"],
   "side-delts": ["front front-delts", "back rear-delts"],
   "rotator-cuff": ["back rear-delts"],
 };
@@ -160,7 +159,7 @@ function Buttons({
       />
       {shapes().map((shape) => {
         const { side, muscle, box } = shape;
-        const level = levelOf(shape, levels);
+        const level = levels[muscle];
         const twice = BODY.front.muscles[muscle] && BODY.back.muscles[muscle];
         const size = {
           width: Math.max(SIZE.touch, box.width * scale),
