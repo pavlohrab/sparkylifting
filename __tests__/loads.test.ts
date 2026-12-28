@@ -12,6 +12,7 @@ const bench = exerciseOf("barbell-bench-press");
 const dumbbells = exerciseOf("dumbbell-bench-press");
 const snatch = exerciseOf("kettlebell-single-arm-snatch");
 const legPress = exerciseOf("leg-press");
+const carry = exerciseOf("dumbbell-farmers-walk");
 const own = routineExercise({
   id: "own-1",
   name: "Sled pull",
@@ -35,6 +36,7 @@ describe("lighterKg", () => {
     [snatch, 16, 12],
     [snatch, 4, 4],
     [legPress, 100, 90],
+    [carry, 20, 18],
     [own, 20, 17.5],
     [assisted, 30, 35],
     [pushUp, 0, 0],
@@ -50,6 +52,7 @@ describe("heavierKg", () => {
     [dumbbells, 18, 20],
     [snatch, 12, 16],
     [legPress, 90, 95],
+    [carry, 20, 22],
     [own, 17.5, 20],
     [assisted, 30, 25],
     [assisted, 5, 5],
