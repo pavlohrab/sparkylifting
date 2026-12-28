@@ -218,6 +218,25 @@ export function isEasierAfter(a: LiftDay, b: LiftDay, e: Capped, today: string):
   return easierCap(e, other, one) === one;
 }
 
+/**
+ * The reps or seconds for an exercise without a weight that loads what hurts since `since`: one
+ * step under what was done before that, and at least one. It doesn't go down again with each
+ * workout. `null` when there is no number to lower.
+ */
+export function easedMost(
+  history: LiftDay[],
+  e: Capped,
+  since: string,
+  full: TargetSet[],
+): number | null {
+  const start = Date.parse(since);
+  const before = history.findLast(({ at, sets }) => sets.length > 0 && Date.parse(at) < start);
+  // Never done before it: what was asked for first after it, so that it stays the same
+  const first = history.find((day) => Date.parse(day.at) >= start && day.full?.length);
+  const amount = leastAmount(before?.sets ?? first?.full ?? full, e);
+  return amount === null ? null : Math.max(1, Math.min(lessAmount(amount), amount - 1));
+}
+
 // ---- Down after a pain
 
 function capAfterPain(

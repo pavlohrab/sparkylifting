@@ -335,11 +335,8 @@ describe("the body", () => {
   it("has no question when the chest hurts", async () => {
     await store.write([{ kind: "mark", id: chest.id, value: chest }]);
     const lifting = await started(lift(PLANK));
-    expect(await lifting.add(lift(BENCH), TODAY, false)).toMatchObject({
-      state: "left-out",
-      item: { key: BENCH, ask: null },
-    });
-    expect(keysOf(lifting)).toEqual([PLANK]);
+    expect(await lifting.add(lift(BENCH), TODAY, false)).toEqual(ADDED);
+    expect(keysOf(lifting)).toEqual([PLANK, BENCH]);
   });
 });
 

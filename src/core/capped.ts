@@ -7,7 +7,16 @@ import { isHelp } from "./assisted";
 import { daysBetween } from "./body";
 import { lightWhy } from "./dayPlan";
 import { easier, lighterKg, nearEmptyBar, partKg, samePart } from "./loads";
-import { allDone, daysUntil, hardest, painCap, painsInRow, wasLess, workoutsOf } from "./painCap";
+import {
+  allDone,
+  daysUntil,
+  easedMost,
+  hardest,
+  painCap,
+  painsInRow,
+  wasLess,
+  workoutsOf,
+} from "./painCap";
 import type { Cap, Capped, LiftDay } from "./painCap";
 import type { DayItem, TargetSet, TargetView } from "./targetTypes";
 import { LONG_BREAK_DAYS, wayBack } from "./wayBack";
@@ -23,8 +32,11 @@ type Again = { kind: "again"; hard: boolean };
 /** The part that one step under the full target is, before it is rounded down. */
 const ONE_STEP_PART = 0.9;
 
-/** What today can make a set lighter: the cap after a pain, and a lighter day. */
-type Limits = { cap: Cap | null; light: LightAgain | null };
+/**
+ * What today can make a set lighter: the cap after a pain, a lighter day, and the most reps or
+ * seconds for an exercise without a weight that loads what hurts.
+ */
+type Limits = { cap: Cap | null; light: LightAgain | null; most?: number | null };
 
 /** From the third time in a row that an exercise hurt, or `null` before that. */
 export function seeWhy(pains: number): string | null {
@@ -50,13 +62,15 @@ export function capped(
   const hasWeight = e.stepKg > 0 && hardest(e, "kg", t.full) !== null;
   const light = asPlanned || !hasWeight ? null : lightAgain(history, today);
 
-  const limits: Limits = { cap, light };
+  const since = !asPlanned && e.stepKg === 0 ? item?.hurtSince : undefined;
+  const most = since ? easedMost(history, e, since, t.full) : null;
+  const limits: Limits = { cap, light, most };
   const before = setsToLower(t, e, item, limits);
   const lowered = lower(before, t.full, e, limits);
   const isLower = !lowered.every((set, index) => isSame(set, before[index]));
 
   // When the cap alone gives the same sets or the same heaviest weight, the pain is the reason
-  const withCapOnly = lower(before, t.full, e, { cap, light: null });
+  const withCapOnly = lower(before, t.full, e, { cap, light: null, most });
   const isFromPain =
     lowered.every((set, index) => isSame(set, withCapOnly[index])) ||
     (hasOtherKg(before, withCapOnly) &&
@@ -186,7 +200,8 @@ function setsToLower(
 function lower(sets: TargetSet[], full: TargetSet[], e: Capped, limits: Limits): TargetSet[] {
   const { cap } = limits;
   const kgs = e.program ? programKgs(sets, full, e, limits) : eachKg(sets, full, e, limits);
-  const mostReps = cap?.unit === "kg" ? cap.reps : (cap?.most ?? null);
+  const capReps = cap?.unit === "kg" ? cap.reps : (cap?.most ?? null);
+  const mostReps = atMost(limits.most ?? null, capReps) ?? limits.most ?? capReps;
   return sets.map((set, index) => ({
     ...set,
     kg: kgs[index] ?? set.kg,

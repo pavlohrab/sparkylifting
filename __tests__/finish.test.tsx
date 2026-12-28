@@ -226,14 +226,14 @@ describe("Did something hurt?", () => {
     expect(lost[0]!.exercises.map((e) => e.key)).toEqual([BENCH]);
   });
 
-  it("leaves out the overhead press at once, and the next Finish asks anew", async () => {
+  it("makes the overhead press lighter at once, and the next Finish asks anew", async () => {
     await draw();
     await openPain();
     await tap(bench);
     await tap("Shoulder");
     await tap("Save workout");
     const next = await workout.prepare(routine, today(), []);
-    expect(next.items[1]!.kind).toBe("out");
+    expect(next.items[1]!.kind).toBe("light");
 
     await tap("Saved is open");
     await act(async () => void (await workout.start(routine, today(), [PRESS])));

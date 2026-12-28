@@ -28,6 +28,8 @@ export type DayItem = {
   why: string;
   /** The start of `why` for a lighter day, such as "This also works your left shoulder". */
   because: string | null;
+  /** Without a weight: when what it loads began to hurt. Its reps or seconds go down from then. */
+  hurtSince?: string;
   /** What to do today, only for a lighter weight. */
   sets: TargetSet[] | null;
   /** The question before Do as planned, only for something left out because of an injury. */

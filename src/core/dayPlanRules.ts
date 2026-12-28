@@ -27,8 +27,11 @@ const FOREARMS: Muscle[] = ["forearms"];
 const BACK: Muscle[] = ["lower-back", "upper-back", "traps"];
 
 export type Bad = { state: "injury" | "hurt"; muscle: Muscle };
-/** `care`: a light shoulder exercise that stays. */
-export type Decision = Bad & { kind: "out" | "light"; care?: true };
+/**
+ * `care`: a light shoulder exercise that stays. `eased`: a pain alone would leave it out, and a
+ * pain only makes things lighter.
+ */
+export type Decision = Bad & { kind: "out" | "light"; care?: true; eased?: true };
 
 const isInjured = (muscle: Muscle, body: Body): boolean =>
   body.injuries.some(({ area }) => musclesOf(area).includes(muscle));
@@ -43,8 +46,16 @@ export function badOf(muscles: Muscle[], body: Body): Bad | null {
   return hurting ? { state: "hurt", muscle: hurting } : null;
 }
 
-/** The rules, from strong to weak. The first one that fits decides. `null`: as planned. */
-export function decide({ catalogId, muscles }: Lift, body: Body): Decision | null {
+/** Only an injury leaves an exercise out. `null`: as planned. */
+export function decide(lift: Lift, body: Body): Decision | null {
+  const injured = byRules(lift, { ...body, marks: [] });
+  if (injured?.kind === "out") return injured;
+  const all = byRules(lift, body);
+  return all?.kind === "out" ? { ...all, kind: "light", eased: true } : all;
+}
+
+/** The rules, from strong to weak. The first one that fits decides. */
+function byRules({ catalogId, muscles }: Lift, body: Body): Decision | null {
   if (!muscles) return null;
   const { main, helping } = muscles;
   // An own exercise has no pattern and no equipment here, so only its muscles count
