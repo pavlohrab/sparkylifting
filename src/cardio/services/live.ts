@@ -544,6 +544,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           return { changes, result: undefined };
         }),
       ),
+    say: (said) => changeRunning((r) => ({ ...r, atFinish: said })),
     finish: (uid, said = {}) =>
       again(() =>
         onBody<Finished>(async () => {

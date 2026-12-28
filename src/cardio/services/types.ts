@@ -1,5 +1,6 @@
 /** What the screens of cardio ask for, and what they get. */
 import type { Mark } from "../../core/body";
+import type { SaidAtFinish } from "../../services/workoutTypes";
 import type {
   CardioEntry,
   CoachLevel,
@@ -136,7 +137,11 @@ export type Running = {
   hurt: string | null;
   over: boolean;
   marked?: Marked;
+  /** What was answered on Finish so far, so that leaving or a stopped app loses nothing. */
+  atFinish?: Said;
 };
+
+export type Said = { feel: Feel | null; answer: SaidAtFinish["answer"] };
 
 export type RunView = {
   running: Running;
@@ -224,6 +229,8 @@ export interface CardioServices {
   /** Marked on the body at once. "stop": not even an easy version, so only finishing is left. */
   hurt(area: string, how: "little" | "worse"): Promise<"eased" | "stop">;
   chestPain(): Promise<void>;
+  /** Keeps what was answered on Finish with the running workout. */
+  say(said: Said): Promise<void>;
   finish(uid: string, said?: { feel?: Feel | null; hurt?: string | null }): Promise<Finished>;
   discard(): Promise<void>;
 

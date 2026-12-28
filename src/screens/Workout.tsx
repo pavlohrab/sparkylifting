@@ -8,7 +8,7 @@ import {
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { momentOf } from "../core/body";
 import { seeWhy } from "../core/capped";
@@ -30,22 +30,23 @@ import { newUuid } from "../newUuid";
 import { useServices } from "../services/types";
 import { asFew } from "../services/lighterStart";
 import type { DayView, Running, WorkoutServices } from "../services/workoutTypes";
-import { FONT, SIZE, useTheme } from "../theme";
+import { SIZE } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Burst } from "../ui/Burst";
 import { Button } from "../ui/Button";
 import { RestBar } from "../ui/RestBar";
 import { Screen } from "../ui/Screen";
+import { Stat } from "../ui/Stat";
 import { useToast } from "../ui/Toast";
 import { ChangedToday } from "./ChangedToday";
 import { ChangeSheets } from "./ChangeSheets";
 import { DiscardMenu } from "./DiscardMenu";
 import { lighterToday } from "./painWords";
 import { useMine } from "./useMine";
-import { useRunning, useSecondsSince } from "./useRunning";
+import { useRunning } from "./useRunning";
 import { useSetPad } from "./useSetPad";
 import { openSetHint, type Why, WhySheet } from "./WhySheet";
-import { clock } from "./words";
+import { Time } from "./Time";
 import { WorkoutExercise } from "./WorkoutExercise";
 
 const keyOf = (e: RoutineExercise) => e.catalogId ?? e.ownId ?? "";
@@ -330,27 +331,9 @@ export function Workout() {
   );
 }
 
-/** On its own, so that a new second doesn't redraw the list. */
-function Time({ startedAt }: { startedAt: string }) {
-  return <Stat name="Time" value={clock(useSecondsSince(startedAt))} />;
-}
-
-function Stat({ name, value }: { name: string; value: string }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.stat}>
-      <Text style={[styles.note, { color: colors.ink2 }]}>{name}</Text>
-      <Text style={[styles.number, { color: colors.ink }]}>{value}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   body: { flex: 1 },
   right: { flexDirection: "row", alignItems: "center", gap: 4 },
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
   stats: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
-  stat: { flex: 1 },
-  note: { fontFamily: FONT.medium, fontSize: SIZE.small },
-  number: { fontFamily: FONT.bold, fontSize: 24, fontVariant: ["tabular-nums"] },
 });

@@ -130,7 +130,7 @@ test("a swim starts from Train with the parts and meters of its row", async () =
     expect(tickOf(name)).toBeOnTheScreen();
   }
   expect(has("4 × 50 m")).toBe(true);
-  expect(has("400 m")).toBe(true);
+  expect(has("0 of 400 m")).toBe(true);
   expect(has("4 planned")).toBe(true);
   expect(has("4 of 4")).toBe(false);
 });
@@ -252,14 +252,17 @@ test("discarding asks first", async () => {
   await draw();
   await press("Start Evening");
   await tick("Easy freestyle");
-  await press("Discard swim");
+  expect(button("Discard swim")).toBe(false);
+  await press("Workout menu");
+  await press("Discard workout");
   expect(has("You ticked 1 part. It won’t be saved.")).toBe(true);
   later();
   await press("Keep going");
   expect(workout.running()).not.toBeNull();
-  await press("Discard swim");
+  await press("Workout menu");
+  await press("Discard workout");
   later();
-  await press("Discard swim");
+  await press("Discard workout");
   expect(workout.running()).toBeNull();
   expect(button("Start Evening")).toBe(true);
 });
@@ -290,15 +293,6 @@ test("the second of two quick taps answers no question", async () => {
   expect(workout.running()!.pool!.accepted).toEqual({});
 });
 
-test("the second of two quick taps on Discard swim keeps the swim", async () => {
-  await draw();
-  await press("Start Evening");
-  await tick("Easy freestyle");
-  await press("Discard swim");
-  await press("Discard swim");
-  expect(done()[0]!.repeats).toBe(2);
-});
-
 test("a yes can be taken back after leaving the swim", async () => {
   await draw(swimOf([part("egg")]));
   await press("Start Evening");
@@ -321,7 +315,7 @@ test("a part that is closed now doesn't count as planned", async () => {
   const cards = (await swims.running(now().day))!;
   const open = cards.filter((card) => !card.closed);
   const meters = open.reduce((sum, card) => sum + card.of * (card.now?.meters ?? 0), 0);
-  expect(has(`${meters} m`)).toBe(true);
+  expect(has(new RegExp(`of ${meters} m$`))).toBe(true);
   await press("Back");
   expect(has(`${open.filter((card) => card.of > 0).length} parts planned`)).toBe(false);
   expect(has(`${open.filter((card) => card.of > 0).length} planned`)).toBe(true);

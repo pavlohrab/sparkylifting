@@ -50,7 +50,7 @@ function CardioBar({ view, onHeight }: { view: RunView; onHeight: (height: numbe
       screen="CardioRun"
       text={`part ${view.part} of ${view.parts}`}
     >
-      {`${restClock(Math.ceil(total - view.position))} left`}
+      {view.paused ? "Paused" : `${restClock(Math.ceil(total - view.position))} left`}
     </Bar>
   );
 }

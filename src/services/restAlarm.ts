@@ -62,7 +62,7 @@ async function replaceParts(name: string, dates: number[]): Promise<void> {
     if (date <= Date.now()) continue;
     await Notifications.scheduleNotificationAsync({
       identifier: `${PART}${i}`,
-      content: { title: name },
+      content: { title: name, data: { url: "sparkylifting://cardio" } },
       trigger: { type: SchedulableTriggerInputTypes.DATE, date, channelId: REST },
     });
   }

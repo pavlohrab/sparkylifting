@@ -499,7 +499,7 @@ test("a save that fails says so and can be tried again", async () => {
   await toPaused(90_000);
   await press("Finish");
   await press("Save workout");
-  expect(screen.getByText("The workout couldn’t be saved. Try again.")).toBeOnTheScreen();
+  expect(screen.getByText("Your workout wasn’t saved. Try again.")).toBeOnTheScreen();
   await press("Save workout");
   expect(finish).toHaveBeenCalledTimes(2);
   expect(await cardio.list()).toHaveLength(1);
@@ -534,4 +534,55 @@ test("Finish opens when the clock can't be stopped, and a failed Close says so",
   await wait(1000);
   await press("Close");
   expect(screen.getByText("The workout couldn’t be discarded. Try again.")).toBeOnTheScreen();
+});
+
+test("Finish has the menu only when there is no running screen to go back to", async () => {
+  await toRunning();
+  await wait(120_000);
+  await press("Pause");
+  await press("Finish");
+  expect(screen.queryByRole("button", { name: "Workout menu" })).toBeNull();
+  await press("Back");
+  await wait(3_600_000);
+  expect(screen.getByRole("button", { name: "Workout menu" })).toBeOnTheScreen();
+});
+
+test("Back does not leave Finish while the workout is being saved", async () => {
+  await toRunning();
+  await wait(120_000);
+  await press("Pause");
+  await press("Finish");
+  jest.spyOn(cardio, "finish").mockReturnValue(new Promise(() => {}));
+  await press("Save workout");
+  expect(screen.getByRole("button", { name: "Save workout" })).toBeDisabled();
+  await press("Back");
+  expect(screen.getByRole("button", { name: "Save workout" })).toBeOnTheScreen();
+});
+
+test("what was said on Finish is still there after the app was stopped", async () => {
+  await toRunning();
+  await wait(120_000);
+  await press("Pause");
+  await press("Finish");
+  await press("Too hard");
+  await press("Did something hurt?");
+  await press("Something else");
+  screen.unmount();
+  first = "CardioRun";
+  await draw();
+  await press("Finish");
+  expect(screen.getByRole("button", { name: "Too hard" })).toBeSelected();
+  expect(screen.getByRole("button", { name: "Something else" })).toBeSelected();
+  await press("Save workout");
+  expect((await cardio.list())[0]).toMatchObject({ feel: "hard", hurt: "other" });
+});
+
+test("a workout under a minute can be discarded from its Finish", async () => {
+  await toRunning();
+  await press("Pause");
+  await press("Finish");
+  await press("Workout menu");
+  await press("Discard workout");
+  await press("Discard workout");
+  expect(await cardio.running()).toBeNull();
 });
