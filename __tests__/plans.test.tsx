@@ -3,6 +3,7 @@ import { Text } from "react-native";
 import { MUSCLE_NAME } from "../src/catalog/labels";
 import type { Muscle } from "../src/catalog/types";
 import type { Body } from "../src/core/body";
+import { READY, readyRoutine } from "../src/core/poolReady";
 import { Plans } from "../src/screens/Plans";
 import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
@@ -168,4 +169,24 @@ test("Your plan names two hard days in a row", async () => {
     ),
   ).toBeTruthy();
   expect(screen.getByText("This is a rule of thumb, so how you feel counts more.")).toBeTruthy();
+});
+
+test("with swimming off, two days in a row leaves the pool routines out", async () => {
+  await draw(undefined, "full_body_3");
+  const { order: lifts } = (await plan.read())!;
+  const ready = READY.find(({ name }) => name === "Water polo fitness")!;
+  const ids = ["polo-1", "polo-2"];
+  for (const id of ids) await routines.save(readyRoutine(ready, 400, id, ""));
+  const weekday = { "polo-1": 1, "polo-2": 2, [lifts[0]!]: 4 };
+  await plan.write({
+    start: "2026-12-01",
+    order: [...ids, lifts[0]!],
+    daysPerWeek: 2,
+    mode: "fixed",
+    weekday,
+  });
+  await moment();
+  await go(/^Your plan/);
+  expect(screen.getByRole("header", { name: "Sets a week" })).toBeTruthy();
+  expect(screen.queryByRole("header", { name: "Two days in a row" })).toBeNull();
 });

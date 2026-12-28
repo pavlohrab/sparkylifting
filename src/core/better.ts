@@ -79,7 +79,7 @@ function poolClash(routine: PoolRoutine, swimmer: Swimmer, today: string): Clash
   return {
     bad: unique([
       ...[...waits, ...closed].flatMap(({ muscles }) => muscles),
-      ...need.filter((muscle) => stateOf(muscle, body, today) === "hurt"),
+      ...need.filter((muscle) => stateOf(muscle, { ...body, injuries: [] }, today) === "hurt"),
     ]),
     tired: isShortAndEasy(parts, pace) ? [] : tiredOf(need, body),
     canStart: isLeft && parts.length > 0 && waits.length === 0,
