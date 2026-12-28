@@ -1,4 +1,4 @@
-import type { SessionMachine } from "../cardio/core";
+import type { Machine, SessionMachine } from "../cardio/core";
 
 /** The name of each machine, and the exercise of the catalog that shows it. */
 export const MACHINES: Record<SessionMachine, { name: string; catalogId: string }> = {
@@ -10,3 +10,8 @@ export const MACHINES: Record<SessionMachine, { name: string; catalogId: string 
   climb: { name: "Stair climber", catalogId: "stair-climber" },
   timer: { name: "Timer", catalogId: "jump-rope" },
 };
+
+/** The machines in the order of the lists. The timer has no screen yet, so it has no row. */
+export const MACHINE_LIST = (Object.keys(MACHINES) as SessionMachine[]).filter(
+  (one): one is Machine => one !== "timer",
+);

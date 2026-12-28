@@ -138,6 +138,36 @@ test("from Train to a running workout, back to Train, and again by the bar to Fi
   expect(bar()).toBeNull();
 });
 
+test("what was said at Finish stands after Back to the workout", async () => {
+  const { cardio } = await draw();
+  await toRunning();
+  await wait(90_000);
+  await press("Pause");
+  await press("Finish");
+  await press("Too hard");
+  await press("Something else");
+  await press("Back");
+  await press("Finish");
+  await press("Save workout");
+  await wait();
+  expect(await cardio.list()).toEqual([expect.objectContaining({ feel: "hard", hurt: "other" })]);
+});
+
+test("Do as planned that can't be saved says so", async () => {
+  const { cardio } = await draw();
+  jest.spyOn(cardio, "doAsPlanned").mockRejectedValue(new Error("full"));
+  const real = cardio.today;
+  jest.spyOn(cardio, "today").mockImplementation(async (...given) => {
+    const offer = await real(...given);
+    return offer.state === "offer" ? { ...offer, line: "Easier today", can: true } : offer;
+  });
+  await press("Something else today");
+  await press("Cardio");
+  await press("Treadmill");
+  await press("Do as planned");
+  expect(screen.getByText("That couldn’t be changed. Try again.")).toBeOnTheScreen();
+});
+
 test("a running lift gives the sheet of the app, and no toast", async () => {
   const { cardio, workout } = await draw();
   await act(async () => void (await workout.start(push, "2026-12-28", [])));

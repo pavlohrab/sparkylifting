@@ -16,7 +16,13 @@ import type { Feel } from "../core";
 import type { Record_, RunView } from "../services/types";
 import { Note, Page, Shape } from "./parts";
 
+/** What was answered so far. The parent keeps it, so that Back and Finish again lose nothing. */
+export type Said = { feel: Feel | null; answer: Answer };
+export const NOTHING_SAID: Said = { feel: null, answer: { no: false, chosen: {} } };
+
 export function FinishCardio(p: {
+  said: Said;
+  onSaid: (said: Said) => void;
   onBack: () => void;
   onGone: () => void;
   onSaved: (entry: Record_) => void;
@@ -26,8 +32,7 @@ export function FinishCardio(p: {
   const { show } = useToast();
   const { isTooSoon, wait } = useTaps();
   const [run, setRun] = useState<RunView | null>(null);
-  const [feel, setFeel] = useState<Feel | null>(null);
-  const [answer, setAnswer] = useState<Answer>({ no: false, chosen: {} });
+  const { feel, answer } = p.said;
   const saving = useRef(false);
 
   const read = useEffectEvent((view: RunView | null) => (view ? setRun(view) : p.onGone()));
@@ -136,11 +141,11 @@ export function FinishCardio(p: {
         {!short && !chest && (
           <FinishQuestions
             feel={feel}
-            onFeel={setFeel}
+            onFeel={(next) => p.onSaid({ feel: next, answer })}
             names={names}
             said={said}
             answer={answer}
-            onAnswer={setAnswer}
+            onAnswer={(next) => p.onSaid({ feel, answer: next })}
           />
         )}
       </Page>

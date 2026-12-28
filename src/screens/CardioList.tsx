@@ -3,11 +3,11 @@ import { StyleSheet, Text } from "react-native";
 import type { SessionMachine } from "../cardio/core";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "../ui/Press";
-import { MACHINES } from "./cardioNames";
+import { MACHINE_LIST, MACHINES } from "./cardioNames";
 
 export function CardioList(p: { onChoose: (machine: SessionMachine) => void }) {
   const { colors } = useTheme();
-  return (Object.keys(MACHINES) as SessionMachine[]).map((machine) => (
+  return MACHINE_LIST.map((machine) => (
     <Press
       key={machine}
       label={MACHINES[machine].name}

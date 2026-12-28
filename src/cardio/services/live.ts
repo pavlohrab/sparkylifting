@@ -414,7 +414,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     today: async (today, machine) => {
       const a = await around(today);
       if (a.warned) return { state: "closed", line: CHECK.warning };
-      if (a.log.some((e) => e.date === today)) return { state: "done" };
+      // A machine that is asked for has its workout also after one today
+      if (!machine && a.log.some((e) => e.date === today)) return { state: "done" };
       const m = machine ?? usual(a.you, a.log);
       if (!m) return { state: "never" };
       const n = upcoming(a, m);

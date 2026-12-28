@@ -5,13 +5,14 @@ import { useRef, useState } from "react";
 import type { LiftingStackParamList } from "../../navigation";
 import { Screen } from "../../ui/Screen";
 import type { Record_ } from "../services/types";
-import { FinishCardio } from "./Finish";
+import { FinishCardio, NOTHING_SAID } from "./Finish";
 import { Running } from "./Running";
 import { machineName } from "./words";
 
 export function CardioRun() {
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const [isFinishing, setFinishing] = useState(false);
+  const [said, setSaid] = useState(NOTHING_SAID);
   const left = useRef(false);
   /** Once: the menu and the clock both see that the workout is gone. */
   const leave = () => {
@@ -37,7 +38,13 @@ export function CardioRun() {
   return (
     <Screen>
       {isFinishing ? (
-        <FinishCardio onBack={() => setFinishing(false)} onGone={leave} onSaved={saved} />
+        <FinishCardio
+          said={said}
+          onSaid={setSaid}
+          onBack={() => setFinishing(false)}
+          onGone={leave}
+          onSaved={saved}
+        />
       ) : (
         // A workout goes on when its screen is left
         <Running

@@ -1,12 +1,15 @@
 /** The six machines, the page of one, and all its workouts. */
 import { useCallback, useEffect, useState } from "react";
+import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
+import { MACHINE_LIST } from "../../screens/cardioNames";
 import { useServices } from "../../services/types";
 import { View } from "react-native";
 import { BackBar } from "../../ui/BackBar";
 import { Sheet } from "../../ui/Sheet";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
+import { useToast } from "../../ui/Toast";
 import {
   easyId,
   LENGTHS,
@@ -19,7 +22,7 @@ import {
 import { WHY } from "../core/words";
 import type { Offer, PlanView, StartWhat } from "../services/types";
 import { Note, Page, Row, Shape } from "./parts";
-import { MACHINES, machineName, today } from "./words";
+import { machineName, today } from "./words";
 
 export function Machines(p: { onBack: () => void; onMachine: (machine: Machine) => void }) {
   return (
@@ -27,8 +30,8 @@ export function Machines(p: { onBack: () => void; onMachine: (machine: Machine) 
       <BackBar title="Cardio" onBack={p.onBack} />
       <Page>
         <View>
-          {MACHINES.map(([machine, name]) => (
-            <Row key={machine} label={name} onPress={() => p.onMachine(machine)} />
+          {MACHINE_LIST.map((machine) => (
+            <Row key={machine} label={machineName(machine)} onPress={() => p.onMachine(machine)} />
           ))}
         </View>
       </Page>
@@ -59,6 +62,7 @@ export function MachinePage(p: {
   const { machine } = p;
   const [shown, setShown] = useState<Shown | null>(null);
   const [asking, setAsking] = useState(false);
+  const { show } = useToast();
   const { isTooSoon, wait } = useTaps();
   const load = useCallback(async (): Promise<Shown> => {
     const [offer, plan] = await Promise.all([cardio.today(today(), machine), cardio.plan(today())]);
@@ -91,7 +95,14 @@ export function MachinePage(p: {
     wait();
     work();
   };
-  const asPlanned = () => void cardio.doAsPlanned(session!.id, today()).then(read);
+  const asPlanned = () =>
+    void cardio
+      .doAsPlanned(session!.id, today())
+      .then(read)
+      .catch((error: unknown) => {
+        addLog(`[Cardio] Could not go back to the plan: ${error}`, "ERROR");
+        show("That couldn’t be changed. Try again.");
+      });
   return (
     <>
       <BackBar title={p.id ? SESSIONS[p.id]!.name : machineName(machine)} onBack={p.onBack} />
