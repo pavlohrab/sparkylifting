@@ -164,9 +164,31 @@ describe("New routine", () => {
       "Upper body",
     ],
     [["Quads", "Chest", "Lats", "Biceps", "Calves", "Abs"], "Fewest sets", "Gym", "Whole body"],
+    [
+      ["Quads", "Glutes", "Hamstrings", "Calves", "Abs", "Lower Back"],
+      "Fewest sets",
+      "Gym",
+      "Lower body",
+    ],
+    [
+      ["Chest", "Lats", "Biceps", "Triceps", "Abs", "Lower Back"],
+      "Fewest sets",
+      "Gym",
+      "Upper body",
+    ],
+    [["Abs", "Obliques", "Lower Back"], "Fewest sets", "Gym", "Core"],
   ])("%s in %s with %s is called %s", async (muscles, time, kit, name) => {
     await open("Choose muscles and time");
-    muscles.forEach(pick);
+    fireEvent(screen.getByTestId("body"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 380, height: 330 } },
+    });
+    // Some muscles have no chip, so each one is chosen on the body.
+    // One that is on the front and on the back says which side it is.
+    muscles.forEach((muscle) =>
+      fireEvent.press(
+        screen.getAllByRole("button", { name: new RegExp(`^${muscle}(, front)?$`) })[0]!,
+      ),
+    );
     pick(time);
     pick(kit);
     await go("Make the routine");

@@ -44,6 +44,8 @@ const LOWER_BODY: Muscle[] = [
   "calves",
   "shins",
 ];
+/** They count for neither the upper nor the lower body. */
+const CORE: Muscle[] = ["abs", "obliques", "lower-back"];
 /** From this text size on, "Dumbbells" is wider than a third of a small screen. */
 const LARGE_TEXT = 1.15;
 
@@ -60,10 +62,12 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** After the muscles that got an exercise. */
 function nameFor(muscles: Muscle[]): string {
+  const limbs = muscles.filter((muscle) => !CORE.includes(muscle));
+  if (!limbs.length && muscles.length === CORE.length) return "Core";
   if (muscles.length <= FEW_MUSCLES) return capital(listed(muscles.slice(0, NAMED_MUSCLES)));
-  const lower = muscles.filter((muscle) => LOWER_BODY.includes(muscle)).length;
+  const lower = limbs.filter((muscle) => LOWER_BODY.includes(muscle)).length;
   if (!lower) return "Upper body";
-  return lower === muscles.length ? "Lower body" : "Whole body";
+  return lower === limbs.length ? "Lower body" : "Whole body";
 }
 
 const made = (name: string, exercises: RoutineExercise[]): Routine => ({
