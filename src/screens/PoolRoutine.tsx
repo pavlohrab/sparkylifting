@@ -15,6 +15,7 @@ import { newUuid } from "../newUuid";
 import { useServices } from "../services/types";
 import { FONT, SIZE, SPORT_COLOR, useTheme } from "../theme";
 import { Button } from "../ui/Button";
+import { Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 import { AddParts } from "./AddParts";
 import { BuilderFrame, type Opened, Opening, Problem, useEditor } from "./BuilderFrame";
@@ -41,14 +42,16 @@ export function PoolRoutine(props: Props) {
     parts: [],
   });
   return (
-    <Opening
-      first={routineId === undefined ? {} : { routineId }}
-      isOne={isPool}
-      empty={empty}
-      onClose={props.navigation.goBack}
-    >
-      {(opened) => <Editor {...props} opened={opened} />}
-    </Opening>
+    <Screen>
+      <Opening
+        first={routineId === undefined ? {} : { routineId }}
+        isOne={isPool}
+        empty={empty}
+        onClose={props.navigation.goBack}
+      >
+        {(opened) => <Editor {...props} opened={opened} />}
+      </Opening>
+    </Screen>
   );
 }
 

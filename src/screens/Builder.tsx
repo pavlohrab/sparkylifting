@@ -23,6 +23,7 @@ import { newUuid } from "../newUuid";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Press } from "../ui/Press";
+import { Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 import { BuilderFrame, type Opened, Opening, useEditor } from "./BuilderFrame";
 import { BuilderRow, Still } from "./BuilderRow";
@@ -65,14 +66,16 @@ const empty = (): LiftRoutine => ({
 
 export function Builder(props: Props) {
   return (
-    <Opening
-      first={props.route.params ?? {}}
-      isOne={isLift}
-      empty={empty}
-      onClose={props.navigation.goBack}
-    >
-      {(opened) => <Editor {...props} opened={opened} />}
-    </Opening>
+    <Screen>
+      <Opening
+        first={props.route.params ?? {}}
+        isOne={isLift}
+        empty={empty}
+        onClose={props.navigation.goBack}
+      >
+        {(opened) => <Editor {...props} opened={opened} />}
+      </Opening>
+    </Screen>
   );
 }
 

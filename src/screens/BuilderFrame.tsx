@@ -33,7 +33,6 @@ import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
-import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { SheetInput } from "../ui/SheetInput";
 import { useToast } from "../ui/Toast";
@@ -114,7 +113,7 @@ export function Opening<R extends Routine>(p: {
   }, [first, isOne, empty, routines, tries]);
   if (opened && opened !== "failed") return p.children(opened);
   return (
-    <Screen>
+    <>
       <Bar title="" onClose={p.onClose} />
       {opened && (
         <View style={styles.failed}>
@@ -129,7 +128,7 @@ export function Opening<R extends Routine>(p: {
           />
         </View>
       )}
-    </Screen>
+    </>
   );
 }
 
@@ -297,7 +296,7 @@ export function BuilderFrame<R extends Routine>(p: {
   const { bottom } = useSafeAreaInsets();
   const keyboard = useKeyboard();
   return (
-    <Screen>
+    <>
       <Bar title={p.title} onClose={close}>
         <Press
           label="Save"
@@ -385,7 +384,7 @@ export function BuilderFrame<R extends Routine>(p: {
       >
         <FolderField folder={routine.folder} onChange={setFolder} />
       </Sheet>
-    </Screen>
+    </>
   );
 }
 
