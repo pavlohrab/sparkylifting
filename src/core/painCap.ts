@@ -169,7 +169,10 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
 
   const days = daysUntil(history, today);
   const wasGoodDay = (date: string) =>
-    days.filter((day) => day.date === date).every((day) => day.good && allDone(day));
+    days
+      .filter((day) => day.date === date)
+      // Fewer sets than the routine don't show that more weight is fine
+      .every((day) => day.good && allDone(day) && !isShort(day));
 
   for (const day of days) {
     if (day.pain) {
