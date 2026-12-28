@@ -254,6 +254,21 @@ test.each([
   );
 });
 
+test("days that were changed come back for a week with a routine twice", async () => {
+  const server = week(day(0, 4, 1), day(1, 3, 2), day(2, 1, 1));
+  await pull(server);
+  const got = (await plan())!;
+  await store.write([{ kind: "plan", id: "current", value: { ...got, daysPerWeek: 5 } }]);
+  await pushPlan(store, server, ACCOUNT, TODAY);
+  expect(server.data.plans[0]!.schedule_type).toBe("weekly");
+
+  db.close();
+  db = createRawTestDb();
+  store = await openStore(db);
+  await pull(server);
+  expect(await plan()).toMatchObject({ mode: "in-order", daysPerWeek: 5 });
+});
+
 test("a plan without a preset of ours is passed over for the next one", async () => {
   const server = ppl();
   server.data.plans = [template("Empty", [], { id: 6 }), ...server.data.plans];

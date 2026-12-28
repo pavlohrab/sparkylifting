@@ -584,4 +584,243 @@ describe("pushPlan", () => {
       expect(await planLink()).toBeNull();
     },
   );
+
+  describe("a plan from the web", () => {
+    /** A session of an exercise alone, which never comes to the phone. */
+    const alone = (id: number, index: number) => ({
+      id,
+      day_of_week: null,
+      session_index: index,
+      session_name: "Run",
+      sort_order: index - 1,
+      workout_preset_id: null,
+      exercise_id: "exercise-1",
+      sets: [{ set_number: 1, set_type: "working", reps: 5, weight: 40 }],
+    });
+    /** Push, the exercise, Pull, a preset that didn't come in, Legs. */
+    const web = (): WorkoutPlanTemplate => {
+      const theirs = onServer(5, [11, 14, 12, 14, 13], {
+        description: "Mine",
+        end_date: "2027-03-01",
+        entry_mode: "prompt",
+      });
+      theirs.assignments![1] = alone(501, 2);
+      theirs.assignments![0]!.sets = [{ set_number: 1, set_type: "working", reps: 8 }];
+      return theirs;
+    };
+    /** The phone as it is after the plan came in. */
+    async function pulled(theirs: WorkoutPlanTemplate, value: Plan = plan()) {
+      await addRoutines();
+      await store.write(
+        [{ kind: "plan", id: "current", value }],
+        [
+          {
+            account: ACCOUNT,
+            kind: "plan",
+            id: "current",
+            link: { ...linkOf(String(theirs.id), "linked"), original: theirs },
+          },
+        ],
+      );
+      return fakeServer({ plans: [theirs] });
+    }
+    const edit = async (server: SyncServer, part: Partial<Plan>) => {
+      await writePlan(plan(part));
+      await run(server);
+    };
+    const rows = (server: ReturnType<typeof fakeServer>) =>
+      server.data.plans[0]!.assignments!.map((a) => [
+        a.id,
+        a.workout_preset_id ?? a.exercise_id,
+        a.day_of_week,
+      ]);
+    const fields = (server: ReturnType<typeof fakeServer>) => {
+      const { id, is_active, plan_name, description, end_date, entry_mode, start_date } =
+        server.data.plans[0]!;
+      return { id, is_active, plan_name, description, end_date, entry_mode, start_date };
+    };
+
+    it("keeps its name, text, end and what the phone never got, also after a second edit", async () => {
+      const server = await pulled(web());
+      await edit(server, { order: ["legs", "push", "pull"] });
+      const after = () => [
+        [504, 13, null],
+        [500, 11, null],
+        [501, "exercise-1", null],
+        [502, 12, null],
+        [503, 14, null],
+      ];
+      expect(rows(server)).toEqual(after());
+      expect(fields(server)).toEqual({
+        id: 5,
+        is_active: true,
+        plan_name: "Web plan",
+        description: "Mine",
+        end_date: "2027-03-01",
+        entry_mode: "prompt",
+        start_date: "2026-12-01",
+      });
+      const [, push, run_] = server.data.plans[0]!.assignments!;
+      expect(push).toMatchObject({ session_name: "Day 1", sets: [{ set_number: 1, reps: 8 }] });
+      expect(run_).toMatchObject({ session_name: "Run", sets: [{ weight: 40 }] });
+      expect(server.data.plans[0]!.assignments!.map((a) => a.session_index)).toEqual([
+        1, 2, 3, 4, 5,
+      ]);
+      // A new store that reads the same file
+      store = await openStore(db);
+      await edit(server, { order: ["legs", "push", "pull"], start: "2026-12-02" });
+      expect(rows(server)).toEqual(after());
+      expect(fields(server)).toMatchObject({ plan_name: "Web plan", start_date: "2026-12-02" });
+    });
+
+    it("keeps what was added on the web after the plan came in", async () => {
+      const server = await pulled(web());
+      server.data.plans[0]!.assignments!.push({ ...alone(600, 6), workout_preset_id: 11 });
+      await edit(server, { order: ["push", "pull", "legs"], daysPerWeek: 3 });
+      await edit(server, { order: ["pull", "legs", "push"] });
+      expect(rows(server).map(([id]) => id)).toContain(600);
+    });
+
+    it("doesn't put a removed routine back, and adds a new one", async () => {
+      const server = await pulled(web(), plan({ order: ["push", "pull"] }));
+      // The phone had Legs from the plan and removes it
+      await edit(server, { order: ["push"] });
+      expect(rows(server).map(([, what]) => what)).toEqual([11, "exercise-1", 14]);
+      await edit(server, { order: ["legs", "push"] });
+      expect(rows(server).map(([, what]) => what)).toEqual([13, 11, "exercise-1", 14]);
+    });
+
+    it("keeps an end only while it isn't before the new start", async () => {
+      const server = await pulled(web());
+      await edit(server, { start: "2027-04-01" });
+      expect(fields(server).end_date).toBeNull();
+    });
+
+    it("gives what it keeps a day when the phone changes to fixed days", async () => {
+      const server = await pulled(web());
+      await edit(server, { mode: "fixed", weekday: { push: 1, pull: 3, legs: 5 } });
+      expect(server.data.plans[0]!.schedule_type).toBe("weekly");
+      expect(rows(server).map(([, what, on]) => [what, on])).toEqual([
+        [11, 1],
+        ["exercise-1", 1],
+        [12, 3],
+        [14, 3],
+        [13, 5],
+      ]);
+    });
+
+    it.each([
+      ["Mine", 5, "Mine\nSparkyLifting, 5 days a week"],
+      ["SparkyLifting, 4 days a week. Easy", 3, "SparkyLifting, 3 days a week. Easy"],
+      ["Mine", 3, "Mine"],
+    ])("writes the days into %j only when they differ (%i)", async (description, days, want) => {
+      const server = await pulled({ ...web(), description });
+      await edit(server, { daysPerWeek: days, order: ["legs", "push", "pull"] });
+      expect(fields(server).description).toBe(want);
+    });
+
+    /** Push on Monday and Thursday. */
+    const twice = (): WorkoutPlanTemplate => {
+      const theirs = onServer(5, [11, 12, 11], {
+        schedule_type: "weekly",
+        entry_mode: "prefill",
+      });
+      theirs.assignments!.forEach((a, i) => {
+        a.day_of_week = [1, 3, 4][i]!;
+        a.session_index = null;
+      });
+      return theirs;
+    };
+    const asPulled = plan({ order: ["push", "pull", "push"] });
+
+    it("keeps the days of a routine that comes twice a week while the order stays", async () => {
+      const server = await pulled(twice(), asPulled);
+      await edit(server, { ...asPulled, daysPerWeek: 2 });
+      await edit(server, { ...asPulled, start: "2026-12-02" });
+      expect(server.data.plans[0]).toMatchObject({
+        schedule_type: "weekly",
+        entry_mode: "prefill",
+        start_date: "2026-12-02",
+      });
+      expect(rows(server)).toEqual([
+        [500, 11, 1],
+        [501, 12, 3],
+        [502, 11, 4],
+      ]);
+    });
+
+    it("sends it in order when the order was changed", async () => {
+      const server = await pulled(twice(), asPulled);
+      await edit(server, { order: ["pull", "push", "push"] });
+      expect(server.data.plans[0]!.schedule_type).toBe("sequential");
+      expect(rows(server)).toEqual([
+        [501, 12, null],
+        [500, 11, null],
+        [502, 11, null],
+      ]);
+    });
+
+    it("stays the only active plan", async () => {
+      const server = await pulled(web());
+      server.data.plans.push(onServer(6, [13], { is_active: false }));
+      await edit(server, { daysPerWeek: 5 });
+      expect(server.data.plans.map((p) => [p.id, p.is_active])).toEqual([
+        [5, true],
+        [6, false],
+      ]);
+    });
+
+    it("sends nothing the second and third time", async () => {
+      const server = await pulled(web());
+      await edit(server, { order: ["legs", "push", "pull"] });
+      const requests = server.requests.length;
+      await run(server);
+      await run(server);
+      expect(server.requests).toHaveLength(requests);
+    });
+
+    it("doesn't put a routine back that was added and removed around a lost answer", async () => {
+      const server = await pulled(web(), plan({ order: ["push", "pull"] }));
+      server.data.plans[0]!.assignments!.pop();
+      server.loseNext("savePlan");
+      await expect(edit(server, {})).rejects.toThrow("No answer");
+      await edit(server, { order: ["push", "pull"] });
+      expect(rows(server).map(([, what]) => what)).toEqual([11, "exercise-1", 12, 14]);
+    });
+
+    it.each(["before", "after"] as const)("ends right when stopped %s each step", async (when) => {
+      for (let nth = 1; ; nth++) {
+        db.close();
+        db = createRawTestDb();
+        store = await openStore(db);
+        const theirs = web();
+        theirs.assignments!.pop();
+        const server = await pulled(theirs, plan({ order: ["push", "pull"] }));
+        await writePlan(plan({ order: ["legs", "push"] }));
+        let steps = 0;
+        const step =
+          <A extends unknown[], T>(work: (...args: A) => Promise<T>) =>
+          async (...args: A): Promise<T> => {
+            const stops = ++steps === nth;
+            if (stops && when === "before") throw new Error("Stopped");
+            const answer = await work(...args);
+            if (stops) throw new Error("Stopped");
+            return answer;
+          };
+        const stopped = await pushPlan(
+          { ...store, write: step(store.write) },
+          { ...server, plans: step(server.plans), savePlan: step(server.savePlan) },
+          ACCOUNT,
+          TODAY,
+        ).then(
+          () => false,
+          () => true,
+        );
+        await run(server);
+        expect(rows(server).map(([, what]) => what)).toEqual([13, 11, "exercise-1", 14]);
+        expect(activeNames(server)).toEqual(["Web plan"]);
+        if (!stopped) break;
+      }
+    });
+  });
 });

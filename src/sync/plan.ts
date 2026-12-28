@@ -2,15 +2,13 @@
 import type { Plan } from "../core/week";
 import type { Link, LocalStore, Waiting } from "../services/store/storeTypes";
 import { ApiError } from "./http";
-import { presetSetFields } from "./serverTypes";
+import { asRequest, isOurs, keepTheirs, type Known, OUR_NAME } from "./keepPlan";
 import type { SaveWorkoutPlanPayload, WorkoutPlanTemplate } from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
 
 const KIND = "plan";
 const ID = "current";
-const NAME = "SparkyLifting";
 
-type Assignment = SaveWorkoutPlanPayload["assignments"][number];
 type Content = {
   schedule_type: SaveWorkoutPlanPayload["schedule_type"];
   assignments?:
@@ -41,8 +39,8 @@ export function toPlanBody(
   const onDays = p.mode === "fixed" ? sent.filter(({ id }) => p.weekday[id] !== undefined) : [];
   const isFixed = onDays.length > 0;
   return {
-    plan_name: NAME,
-    description: `${NAME}, ${p.daysPerWeek} ${p.daysPerWeek === 1 ? "day" : "days"} a week`,
+    plan_name: OUR_NAME,
+    description: `${OUR_NAME}, ${p.daysPerWeek} ${p.daysPerWeek === 1 ? "day" : "days"} a week`,
     start_date: p.start,
     end_date: null,
     is_active: true,
@@ -104,22 +102,7 @@ function switchedOff(p: WorkoutPlanTemplate): SaveWorkoutPlanPayload {
     is_active: false,
     schedule_type: p.schedule_type,
     entry_mode: p.entry_mode ?? "prompt",
-    assignments: (p.assignments ?? []).map((a) => ({
-      id: a.id,
-      day_of_week: a.day_of_week,
-      session_index: a.session_index ?? null,
-      session_name: a.session_name ?? null,
-      sort_order: a.sort_order ?? 0,
-      ...(a.workout_preset_id != null && { workout_preset_id: a.workout_preset_id }),
-      ...(a.exercise_id != null && { exercise_id: a.exercise_id }),
-      // The request takes no other fields, such as the id of a set
-      sets: a.sets.map(
-        (set) =>
-          Object.fromEntries(
-            Object.entries(set).filter(([key]) => Object.hasOwn(presetSetFields, key)),
-          ) as Assignment["sets"][number],
-      ),
-    })),
+    assignments: (p.assignments ?? []).map(asRequest),
   };
 }
 
@@ -131,12 +114,15 @@ async function removeAt(server: SyncServer, serverId: string): Promise<void> {
   }
 }
 
-/** Null while a routine has to be sent first, and when no routine is left. */
+/**
+ * Our body of the plan, and the routine of each preset. Null while a routine has to be sent first,
+ * and when no routine is left.
+ */
 async function bodyOf(
   store: LocalStore,
   account: string,
   plan: Plan,
-): Promise<SaveWorkoutPlanPayload | null> {
+): Promise<{ body: SaveWorkoutPlanPayload; routineOf: Map<string, string> } | null> {
   const links = new Map(
     (await store.links())
       .filter((l) => l.account === account && l.kind === "routine")
@@ -153,7 +139,10 @@ async function bodyOf(
     presets.set(id, link.serverId);
   }
   if (!presets.size) return null;
-  return toPlanBody(plan, names, (id) => presets.get(id) ?? null);
+  const routineOf = new Map(
+    [...links].flatMap(([id, link]) => (link?.serverId == null ? [] : [[link.serverId, id]])),
+  );
+  return { body: toPlanBody(plan, names, (id) => presets.get(id) ?? null), routineOf };
 }
 
 /**
@@ -199,19 +188,37 @@ export async function pushPlan(
   const row = await store.row(KIND, ID);
   if (!row || row.deleted) return;
   const { change } = row;
-  const body = await bodyOf(store, account, row.value as Plan);
-  if (!body) return;
+  const plan = row.value as Plan;
+  const ours = await bodyOf(store, account, plan);
+  if (!ours) return;
+  const { body, routineOf } = ours;
 
   if (link?.state === "linked" && link.serverId !== null) {
     if (change <= link.sentChange) return;
     const { serverId } = link;
     const plans = await server.plans();
-    const ours = plans.find((p) => String(p.id) === serverId);
-    // The person changed to another plan there, or ended ours. Ours would be a second active one.
-    const isReplaced = ours && !isActive(ours, today) && plans.some((p) => isActive(p, today));
+    const there = plans.find((p) => String(p.id) === serverId);
+    // The person changed to another plan there, or ended theirs. It would be a second active one.
+    const isReplaced = there && !isActive(there, today) && plans.some((p) => isActive(p, today));
+    const known = link.original as Known;
+    const theirs =
+      there && !(isOurs(known) && isOurs(there))
+        ? keepTheirs(body, plan, there, known, routineOf)
+        : null;
+    const sent = { ...(theirs?.body ?? body), is_active: !isReplaced };
+    // A new session has an id only in the answer. Should that be lost, this says that we have it.
+    if (there && theirs?.body.assignments.some((a) => a.id === undefined)) {
+      const sending = [
+        ...(known.sending ?? []),
+        ...body.assignments.map((a) => String(a.workout_preset_id)),
+      ];
+      const original: Known = { ...there, phoneLacks: theirs.lacks, sending };
+      await write({ ...link, original });
+    }
     try {
-      const saved = await server.savePlan(serverId, { ...body, is_active: !isReplaced }, today);
-      await write(linkAs("linked", serverId, change, saved));
+      const saved = await server.savePlan(serverId, sent, today);
+      const original = theirs ? { ...saved, phoneLacks: theirs.lacks } : saved;
+      await write(linkAs("linked", serverId, change, original));
     } catch (error) {
       if (!(error instanceof ApiError && error.statusCode === 404)) throw error;
       await write({ ...link, state: "kept" });
