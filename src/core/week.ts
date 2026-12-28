@@ -89,16 +89,16 @@ function nextInOrder(order: string[], workouts: Workout[]): string | undefined {
 /**
  * The routine to train next, or `null` when the plan has none. A choice for today comes first,
  * until it is done. `weekday` is the day of the workout, and `null` when the plan goes in order.
- * With `routines`, the ones that are not in it are left out of the plan.
+ * The ones that are not in `routines` are left out of the plan.
  */
 export function nextRoutine(
   plan: Plan,
   history: Workout[],
   today: string,
   choice: TodayChoice | null,
-  routines?: { id: string }[],
+  routines: { id: string }[],
 ): { routineId: string; weekday: number | null } | null {
-  const exists = (id: string) => !routines || routines.some((routine) => routine.id === id);
+  const exists = (id: string) => routines.some((routine) => routine.id === id);
   const order = plan.order.filter(exists);
   if (order.length === 0) return null;
 

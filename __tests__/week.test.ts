@@ -32,6 +32,8 @@ const fixed = (more: Partial<Plan> = {}): Plan =>
 
 const done = (date: string, routineId: string | null): Done => ({ date, routineId });
 const inOrder = (routineId: string) => ({ routineId, weekday: null });
+/** Every routine that a plan here names, so none counts as deleted. */
+const ALL = "push pull legs swim arms a b c d e 0 1 2 3 4 5 6".split(" ").map((id) => ({ id }));
 
 describe("plannedWeek", () => {
   it("counts two routines twice at 4 days a week", () => {
@@ -75,6 +77,10 @@ describe("plannedWeek", () => {
     expect(plannedWeek(fixed({ daysPerWeek: 6 }), [push]).chest).toBe(3);
   });
 
+  it("counts a routine with a fixed day once, also when the order has it twice", () => {
+    expect(plannedWeek(fixed({ order: ["push", "push"] }), [push]).chest).toBe(3);
+  });
+
   it("counts nothing without routines", () => {
     expect(plannedWeek(plan({ order: [] }), [push])).toEqual({});
     expect(plannedWeek(plan(), [])).toEqual({});
@@ -98,7 +104,7 @@ describe("missingMuscles", () => {
 
 describe("nextRoutine in order", () => {
   const next = (history: Done[], today = "2026-06-10", choice: TodayChoice | null = null) =>
-    nextRoutine(plan(), history, today, choice);
+    nextRoutine(plan(), history, today, choice, ALL);
   const all = [done("2026-06-01", "push"), done("2026-06-03", "pull"), done("2026-06-05", "legs")];
 
   it("starts with the first and comes back to it after the last", () => {
@@ -149,18 +155,24 @@ describe("nextRoutine in order", () => {
   it("follows an order that has a routine twice", () => {
     const twice = plan({ order: ["push", "pull", "push", "legs"] });
     const history = [...all.slice(0, 2), done("2026-06-05", "push")];
-    expect(nextRoutine(twice, history, "2026-06-06", null)).toEqual(inOrder("legs"));
+    expect(nextRoutine(twice, history, "2026-06-06", null, ALL)).toEqual(inOrder("legs"));
   });
 
   it("goes on over the end of a year and 29 February", () => {
     const from = plan({ start: "2027-12-30" });
     const history = [done("2028-02-29", "pull"), done("2027-12-31", "push")];
-    expect(nextRoutine(from, history, "2028-03-01", null)).toEqual(inOrder("legs"));
+    expect(nextRoutine(from, history, "2028-03-01", null, ALL)).toEqual(inOrder("legs"));
   });
 
   it("gives null for an empty order", () => {
-    expect(nextRoutine(plan({ order: [] }), all, "2026-06-10", null)).toBeNull();
-    expect(nextRoutine(fixed({ order: [] }), all, "2026-06-10", null)).toBeNull();
+    expect(nextRoutine(plan({ order: [] }), all, "2026-06-10", null, ALL)).toBeNull();
+    expect(nextRoutine(fixed({ order: [] }), all, "2026-06-10", null, ALL)).toBeNull();
+  });
+
+  it("needs the routines, so a deleted one never comes next", () => {
+    // @ts-expect-error routines is required
+    expect(() => nextRoutine(plan(), [], START, null)).toThrow();
+    expect(nextRoutine(plan(), [], START, null, [{ id: "pull" }])).toEqual(inOrder("pull"));
   });
 
   it("leaves out a routine that is gone", () => {
@@ -175,7 +187,7 @@ describe("nextRoutine in order", () => {
 
 describe("nextRoutine on fixed days", () => {
   const next = (today: string, history: Done[] = [], choice: TodayChoice | null = null) =>
-    nextRoutine(fixed(), history, today, choice);
+    nextRoutine(fixed(), history, today, choice, ALL);
 
   it("gives the routine of today, or the next one after today", () => {
     expect(next("2026-06-01")).toEqual({ routineId: "push", weekday: 1 });
@@ -196,7 +208,7 @@ describe("nextRoutine on fixed days", () => {
   it("comes back in a week when there is only one", () => {
     const one = fixed({ order: ["push"] });
     const history = [done("2026-06-01", "push")];
-    expect(nextRoutine(one, history, "2026-06-01", null)).toEqual({
+    expect(nextRoutine(one, history, "2026-06-01", null, ALL)).toEqual({
       routineId: "push",
       weekday: 1,
     });
@@ -205,7 +217,7 @@ describe("nextRoutine on fixed days", () => {
   it("gives two routines on one day one after the other", () => {
     const both = fixed({ order: ["push", "swim", "pull"], weekday: { push: 1, swim: 1, pull: 3 } });
     const history = [done("2026-06-01", "push")];
-    expect(nextRoutine(both, history, "2026-06-01", null)?.routineId).toBe("swim");
+    expect(nextRoutine(both, history, "2026-06-01", null, ALL)?.routineId).toBe("swim");
   });
 
   it("takes a choice for today and ignores one from yesterday", () => {
@@ -217,7 +229,19 @@ describe("nextRoutine on fixed days", () => {
 
   it("waits for the start of the plan", () => {
     const later = fixed({ start: "2026-06-04" });
-    expect(nextRoutine(later, [], "2026-06-01", null)).toEqual({ routineId: "legs", weekday: 5 });
+    expect(nextRoutine(later, [], "2026-06-01", null, ALL)).toEqual({
+      routineId: "legs",
+      weekday: 5,
+    });
+  });
+
+  it("doesn't take a workout of today for one on the day the plan starts", () => {
+    const later = fixed({ start: "2026-06-05" });
+    const history = [done("2026-06-04", "legs")];
+    expect(nextRoutine(later, history, "2026-06-04", null, ALL)).toEqual({
+      routineId: "legs",
+      weekday: 5,
+    });
   });
 
   it.each([
@@ -234,12 +258,12 @@ describe("nextRoutine on fixed days", () => {
       order: ["0", "1", "2", "3", "4", "5", "6"],
       weekday: { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6 },
     });
-    expect(nextRoutine(daily, [], today, null)).toEqual({ routineId: `${weekday}`, weekday });
+    expect(nextRoutine(daily, [], today, null, ALL)).toEqual({ routineId: `${weekday}`, weekday });
   });
 
   it("goes in order while no routine has a day", () => {
     const history = [done("2026-06-01", "push")];
-    expect(nextRoutine(fixed({ weekday: {} }), history, "2026-06-01", null)).toEqual(
+    expect(nextRoutine(fixed({ weekday: {} }), history, "2026-06-01", null, ALL)).toEqual(
       inOrder("pull"),
     );
   });
@@ -315,9 +339,9 @@ describe("random weeks", () => {
         ? { date: chance(0.7) ? today : dayAfter(today, -1), routineId: pick(ROUTINES) }
         : null;
       const ask = (chosen: TodayChoice | null) => {
-        const first = nextRoutine(now, history, today, chosen);
-        expect(nextRoutine(now, history, today, chosen)).toEqual(first);
-        expect(nextRoutine(now, shuffled(history), today, chosen)).toEqual(first);
+        const first = nextRoutine(now, history, today, chosen, ALL);
+        expect(nextRoutine(now, history, today, chosen, ALL)).toEqual(first);
+        expect(nextRoutine(now, shuffled(history), today, chosen, ALL)).toEqual(first);
         return first;
       };
       const before = ask(null)!.routineId;
