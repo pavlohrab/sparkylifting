@@ -120,7 +120,9 @@ const AREAS: Record<TodayArea, { movements: Pattern[]; small: Muscle[] }> = {
   },
 };
 
-/** With small exercises too, no big lift starts after this part of the time. */
+/** An area that has these gets them before any small exercise. */
+const FIRST_MOVEMENTS: Pattern[] = ["squat", "horizontal-push", "horizontal-pull", "hinge"];
+/** With small exercises too, no other big lift starts after this part of the time. */
 const BIG_LIFT_SHARE = 0.6;
 
 /**
@@ -140,11 +142,14 @@ export function today(area: TodayArea, minutes: number, onlyCompound: boolean): 
   };
 
   const bigLiftMinutes = onlyCompound ? minutes : minutes * BIG_LIFT_SHARE;
+  const isMissing = (movement: Pattern): boolean =>
+    FIRST_MOVEMENTS.includes(movement) && !picked.some(({ pattern }) => pattern === movement);
+
   for (const movement of movements) {
-    if (minutesOf(picked) >= bigLiftMinutes) break;
+    if (!isMissing(movement) && minutesOf(picked) >= bigLiftMinutes) break;
     add(({ pattern, mechanic }) => pattern === movement && mechanic === "compound");
   }
-  if (!onlyCompound) {
+  if (!onlyCompound && !movements.some(isMissing)) {
     for (const muscle of small) {
       add((each) => each.mechanic === "isolation" && trains(each, muscle));
     }

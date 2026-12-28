@@ -117,6 +117,13 @@ describe("today", () => {
     ]);
   });
 
+  test("squat, push, pull and hinge come before any small exercise", () => {
+    const first = ["squat", "horizontal-push", "horizontal-pull"];
+    expect(patterns(today("whole", 30, false))).toEqual(first);
+    expect(patterns(today("whole", 45, false)).slice(0, 4)).toEqual([...first, "hinge"]);
+    expect(patterns(today("whole", 35, false))).toEqual(first);
+  });
+
   test("an area has only its own movements", () => {
     expect(new Set(patterns(today("push", 90, true)))).toEqual(
       new Set(["horizontal-push", "vertical-push"]),
@@ -182,6 +189,8 @@ describe("suggest", () => {
       "barbell-romanian-deadlift",
       "dumbbell-shoulder-press",
     ]);
+    // The pulldown trains neither the chest nor the triceps
+    expect(ids(suggest(["lat-pulldown"], WATCHED, 1))).toEqual(["barbell-bench-press"]);
   });
 
   test("keeps the rules together with the routine", () => {
@@ -224,6 +233,11 @@ describe("fewest", () => {
     expect(sets).toBe(4);
     expect(noExercise).toEqual([]);
     expect(exercises).toHaveLength(2);
+  });
+
+  test("a second set of an exercise comes before another exercise that helps as much", () => {
+    const { exercises } = fewest(["abs", "obliques", "hip-flexors"], "gym");
+    expect(exercises).toEqual([{ id: "dead-bug", sets: 4 }]);
   });
 
   test("no exercise can go, and no set, without a muscle getting too little", () => {
