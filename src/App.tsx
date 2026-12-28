@@ -22,6 +22,7 @@ import { liveSettings } from "./services/liveSettings";
 import { LiveServices } from "./services/LiveServices";
 import { openFile } from "./services/store/openFile";
 import type { LocalStore } from "./services/store/storeTypes";
+import { useServices } from "./services/types";
 import { StoreGate } from "./StoreGate";
 import { FONT, useTheme } from "./theme";
 import { Icon } from "./ui/Icon";
@@ -61,14 +62,32 @@ export function App() {
   );
 }
 
+/** A store that answers later than this doesn't keep the app empty. */
+const LONGEST_WAIT = 5000;
+
+/** `otherwise` when it fails or takes too long. */
+function inTime<T>(answer: Promise<T>, otherwise: T): Promise<T> {
+  return new Promise((resolve) => {
+    const late = setTimeout(() => resolve(otherwise), LONGEST_WAIT);
+    void answer
+      .catch(() => otherwise)
+      .then((value) => {
+        clearTimeout(late);
+        resolve(value);
+      });
+  });
+}
+
 function Screens({ store }: { store: LocalStore }) {
   const { dark, colors } = useTheme();
+  const { workout } = useServices();
   const [started, setStarted] = useState<boolean | null>(null);
   useEffect(() => {
-    liveSettings(store)
-      .started()
-      .then(setStarted, () => setStarted(false));
-  }, [store]);
+    void Promise.all([
+      inTime(liveSettings(store).started(), false),
+      inTime(workout.resume(), "none"),
+    ]).then(([hasStarted]) => setStarted(hasStarted));
+  }, [store, workout]);
   useEffect(() => void liveConnection(store).onStart(), [store]);
   if (started === null) return null;
   const theme = {

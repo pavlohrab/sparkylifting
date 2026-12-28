@@ -63,6 +63,33 @@ test("the splash screen goes once, after the answer of started()", async () => {
   expect(get).toHaveBeenCalledTimes(1);
 });
 
+test("the splash screen waits for the running workout, but not forever", async () => {
+  jest.useFakeTimers();
+  const store = await openStore(createRawTestDb());
+  jest.spyOn(store, "row").mockReturnValue(new Promise(() => {}));
+  jest.mocked(openFile).mockResolvedValue(store);
+  render(<App />);
+  await act(async () => {});
+  await act(async () => jest.advanceTimersByTime(1000));
+  expect(screen.queryByText("SparkyLifting")).toBeNull();
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+
+  await act(async () => jest.advanceTimersByTime(10_000));
+  await act(async () => {});
+  expect(screen.getByText("SparkyLifting")).toBeTruthy();
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+  jest.useRealTimers();
+});
+
+test("the app opens when the running workout can't be read", async () => {
+  const store = await openStore(createRawTestDb());
+  jest.spyOn(store, "row").mockRejectedValue(new Error("disk I/O error"));
+  jest.mocked(openFile).mockResolvedValue(store);
+  render(<App />);
+  await screen.findByText("SparkyLifting");
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+});
+
 test("the splash screen stays until the navigation has its start address", async () => {
   jest.useFakeTimers();
   let address: (url: null) => void = () => {};

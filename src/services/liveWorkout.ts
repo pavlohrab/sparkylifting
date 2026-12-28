@@ -4,7 +4,7 @@ import { isWarmupOrDropSetType, pastSets } from "../core/history";
 import { liftDays } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
-import { removeExercise } from "../core/running";
+import { removeExercise, restLeft, stopRest } from "../core/running";
 import type { LiveExercise, LiveSession } from "../core/running";
 import { nextTarget } from "../core/targets";
 import type { Change, DayItem, LoggedSet, TargetSet, TargetView } from "../core/targetTypes";
@@ -23,7 +23,10 @@ const keyOf = ({ catalogId, ownId }: RoutineExercise): string => catalogId ?? ow
 
 const RUNNING = { kind: "running", id: "current" } as const;
 
-/** The last start or discard of each store. Two services on one share their turns. */
+/** The value of the row and its `change`, as this service last read or wrote them. */
+type Saved = { value: Running; change: number };
+
+/** The last start, change or discard of each store. Two services on one share their turns. */
 const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
 
 export function liveWorkout(
@@ -32,6 +35,8 @@ export function liveWorkout(
   alarm: RestAlarm = restAlarm(),
 ): WorkoutServices {
   let current: Running | null = null;
+  let inRow: Saved | null = null;
+  const listeners = new Set<{ tell: () => void }>();
 
   /** One after another, so two quick taps on Start make one workout. */
   function inTurn<T>(work: () => Promise<T>): Promise<T> {
@@ -43,10 +48,54 @@ export function liveWorkout(
     return run;
   }
 
-  /** `null` deletes. An old row that can't be read is copied first. */
-  async function writeRunning(value: Running | null): Promise<void> {
-    const changes = await replacing(store, value);
+  /** Gives the new `change`. `null` deletes. An old row that can't be read is copied first. */
+  async function writeRunning(value: Running | null): Promise<number> {
+    const { change, changes } = await replacing(store, value);
     if (!(await written(store, changes))) throw new Error("The running workout has changed");
+    return change + 1;
+  }
+
+  /** A screen that fails doesn't stop the write. */
+  function tellAll(): void {
+    for (const { tell } of [...listeners]) {
+      try {
+        tell();
+      } catch (error) {
+        addLog(`[Lifting] Could not show the running workout: ${error}`, "ERROR");
+      }
+    }
+  }
+
+  /** What the row has becomes the running workout. A rest that is over is gone. */
+  async function takeSaved(): Promise<void> {
+    const before = current;
+    const row = await savedRunning(store);
+    const session = row?.value.session;
+    const goesOn = session && restLeft(session, new Date().toISOString()) > 0;
+    inRow = row;
+    current = row && (goesOn ? row.value : { ...row.value, session: stopRest(row.value.session) });
+    const rest = current?.session.rest;
+    if (rest || before?.session.rest) void alarm.set(rest?.endsAt ?? null);
+    if (current !== before) tellAll();
+  }
+
+  /** Writes the newest value. A change that was saved with a later one finds nothing to do. */
+  async function save(): Promise<void> {
+    const value = current;
+    if (!value || value === inRow?.value) return;
+    const change = inRow?.change ?? 0;
+    if (await written(store, [{ ...RUNNING, value, ifChange: change }])) {
+      inRow = { value, change: change + 1 };
+      return;
+    }
+    const row = await store.row(RUNNING.kind, RUNNING.id);
+    const isOther = isRunning(row?.value) && row.value.session.id !== value.session.id;
+    if (row?.deleted || isOther) {
+      addLog("[Lifting] The running workout has ended somewhere else", "WARNING");
+      await takeSaved();
+      return;
+    }
+    inRow = { value, change: await writeRunning(value) };
   }
 
   /** One that can't be read is left out and logged, and doesn't hide the others. */
@@ -92,7 +141,7 @@ export function liveWorkout(
       const [routine, asPlanned] = structuredClone([r, asPlannedKeys] as const);
       return inTurn(async () => {
         // The one in the row is from before the app was stopped
-        current ??= await savedRunning(store);
+        if (!current) await takeSaved();
         if (current) return { state: "running", name: current.session.name };
 
         const day = await services.prepare(routine, today, asPlanned);
@@ -123,8 +172,9 @@ export function liveWorkout(
           ),
           hurt: [],
         };
-        await writeRunning(running);
+        inRow = { value: running, change: await writeRunning(running) };
         current = running;
+        tellAll();
         return { state: "started" };
       });
     },
@@ -133,9 +183,43 @@ export function liveWorkout(
       inTurn(async () => {
         await writeRunning(null);
         current = null;
+        inRow = null;
         // Not awaited, because it can wait for an answer about the permission
         void alarm.set(null);
+        tellAll();
       }),
+    change: async (f) => {
+      if (!current) return;
+      const before = current;
+      current = f(before);
+      // In the queue before anyone hears of it, so a discard comes after it
+      const saving = inTurn(save);
+      const endsAt = current.session.rest?.endsAt ?? null;
+      if (endsAt !== (before.session.rest?.endsAt ?? null)) void alarm.set(endsAt);
+      if (current !== before) tellAll();
+      try {
+        await saving;
+      } catch (error) {
+        // It stays in memory, and the next change writes it too
+        addLog(`[Lifting] Could not save the running workout: ${error}`, "ERROR");
+      }
+    },
+    onChange: (tell) => {
+      const listener = { tell };
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    resume: async () => {
+      try {
+        return await inTurn(async () => {
+          if (!current) await takeSaved();
+          return current ? "resumed" : "none";
+        });
+      } catch (error) {
+        addLog(`[Lifting] Could not bring back the running workout: ${error}`, "ERROR");
+        return "none";
+      }
+    },
   };
   return services;
 }
@@ -150,13 +234,33 @@ function isRunning(value: unknown): value is Running {
   );
 }
 
-async function savedRunning(store: LocalStore): Promise<Running | null> {
-  const value = await store.get<unknown>(RUNNING.kind, RUNNING.id);
-  return isRunning(value) ? value : null;
+/** Also a workout that was deleted afterwards, and one that can't be read. */
+async function isFinished(store: LocalStore, sessionId: string): Promise<boolean> {
+  if (await store.row("workout", sessionId)) return true;
+  const lost = await store.unreadable(["workout"]);
+  return lost.some(({ id, link }) => id === sessionId && !link);
 }
 
-/** The change of the row `running`, with a copy of an old one that can't be read. */
-async function replacing(store: LocalStore, value: Running | null): Promise<RowChange[]> {
+/** `null` for a workout that is finished. Its row is deleted then. */
+async function savedRunning(store: LocalStore): Promise<Saved | null> {
+  const row = await store.row(RUNNING.kind, RUNNING.id);
+  if (!row || !isRunning(row.value)) return null;
+  const { value, change } = row;
+  if (!(await isFinished(store, value.session.id))) return { value, change };
+  try {
+    await store.write([{ ...RUNNING, value: null, ifChange: change }]);
+  } catch (error) {
+    // The next start of the app finds it finished again
+    addLog(`[Lifting] Could not delete the row of a finished workout: ${error}`, "ERROR");
+  }
+  return null;
+}
+
+/** What writes the row `running`, with a copy of an old one that can't be read. */
+async function replacing(
+  store: LocalStore,
+  value: Running | null,
+): Promise<{ change: number; changes: RowChange[] }> {
   const row = await store.row(RUNNING.kind, RUNNING.id);
   const lost = row
     ? !row.deleted && !isRunning(row.value) && row
@@ -168,7 +272,7 @@ async function replacing(store: LocalStore, value: Running | null): Promise<RowC
   if (lost) {
     changes.push({ kind: "snapshot", id: `unreadable-running-current-${change}`, value: lost });
   }
-  return changes;
+  return { change, changes };
 }
 
 /** Without what is left out today. The partner of one that is out is in no superset then. */

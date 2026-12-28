@@ -53,4 +53,14 @@ export interface WorkoutServices {
   running(): Running | null;
   /** Throws when the row can't be deleted, and the workout goes on then. */
   discard(): Promise<void>;
+  /**
+   * Every change of the running workout. `f` gives a new object. `running()` has it at once, and the
+   * answer comes when it is saved. A write that fails is logged, and the next change writes it too.
+   * Without a running workout nothing happens.
+   */
+  change(f: (r: Running) => Running): Promise<void>;
+  /** After a start, a return, a change and an end. The answer stops it. */
+  onChange(f: () => void): () => void;
+  /** Once at the start of the app. Never throws. A row that can't be read stays in the file. */
+  resume(): Promise<"resumed" | "none">;
 }
