@@ -41,9 +41,7 @@ export function ChooseExercise({
       const added = chosen.map((exercise) =>
         routineExercise(mine.own.find(({ id }) => id === exercise.id) ?? exercise),
       );
-      if (returnTo === "Tabs") return navigation.popTo("Tabs", { added }, { merge: true });
-      // Workout doesn't have `added` in its type yet.
-      navigation.popTo(returnTo as "Builder", { added }, { merge: true });
+      navigation.popTo(returnTo, { added }, { merge: true });
     },
     [mine.own, navigation, returnTo],
   );

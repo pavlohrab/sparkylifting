@@ -139,12 +139,13 @@ export function liveWorkout(
    * One that fails is logged. The value stays in memory, and the next change writes it too. That can
    * be minutes away, so it is `retried` once after a few seconds.
    */
-  async function saveOrRetry(retried = true): Promise<void> {
+  async function saveOrRetry(retried = true, afterRetry?: () => void): Promise<void> {
     try {
       await save();
     } catch (error) {
       addLog(`[Lifting] Could not save the running workout: ${error}`, "ERROR");
-      if (retried) setTimeout(() => void inTurn(() => saveOrRetry(false)), RETRY_AFTER);
+      if (!retried) return;
+      setTimeout(() => void inTurn(() => saveOrRetry(false)).then(afterRetry), RETRY_AFTER);
     }
   }
 
@@ -180,14 +181,18 @@ export function liveWorkout(
     inTurn(() => inBodyTurn(store, work));
 
   /** `next` with its marks becomes the running workout, and all of it is saved in one write. */
-  async function take(next: Running, marks: [string, Mark | null][]): Promise<void> {
+  async function take(
+    next: Running,
+    marks: [string, Mark | null][],
+    afterRetry?: () => void,
+  ): Promise<void> {
     current = next;
     for (const [id, mark] of marks) marksToSave.set(id, mark);
     tellAll();
-    await saveOrRetry();
+    await saveOrRetry(true, afterRetry);
   }
 
-  async function say(given: string, area: InjuryArea, today: string) {
+  async function say(given: string, area: InjuryArea, today: string, stillUnsaved?: () => void) {
     if (!current) throw new Error("No workout is running");
     const all = await finished();
     const open = await openMarks(today);
@@ -198,11 +203,18 @@ export function liveWorkout(
     const now = { day: today, at: new Date().toISOString() };
     const marks = withMark(open, musclesOf(area), "hurt", now);
     const rows = markChanges(marks).map(({ value }) => value as Mark);
+    const isIt = ({ id }: SaidNow) => id === said.now.id;
+    const isSaved = () => !!inRow?.value.hurt.some(isIt);
     await take(
       next,
       rows.map((mark) => [mark.id, mark]),
+      () => {
+        // Not one that was taken back, or thrown away with its workout, which keeps it
+        if (current?.hurt.some(isIt) && !isSaved()) stillUnsaved?.();
+      },
     );
-    return { undo: () => inBothTurns(() => unsay(before, next, said.now, marks)) };
+    const saved = isSaved();
+    return { saved, undo: () => inBothTurns(() => unsay(before, next, said.now, marks)) };
   }
 
   /** `next` is what `said` made of `before`. What was changed since then stays. */
@@ -417,7 +429,8 @@ export function liveWorkout(
       if (current !== before) tellAll();
       await saving;
     },
-    hurts: (key, area, today) => inBothTurns(() => say(key, area, today)),
+    hurts: (key, area, today, stillUnsaved) =>
+      inBothTurns(() => say(key, area, today, stillUnsaved)),
     swap: (key, to, today, asPlanned) => bringIn(to, today, asPlanned, key),
     add: (e, today, asPlanned) => bringIn(e, today, asPlanned, null),
     onChange: (tell) => {

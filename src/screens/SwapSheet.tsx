@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { byId, type CatalogExercise } from "../catalog/types";
+import { fitsBody } from "../core/liftRules";
 import type { OwnExercise, RoutineExercise } from "../core/routineTypes";
 import { asCatalog, search, searchOwn } from "../core/search";
 import { similar } from "../core/similar";
@@ -24,6 +25,9 @@ export function SwapSheet(p: {
   has: string[];
   onClose: () => void;
   onChoose: (exercise: CatalogExercise | OwnExercise) => void;
+  /** Other movements, on top while nothing is typed. */
+  first?: CatalogExercise[];
+  footer?: ReactNode;
 }) {
   const { colors } = useTheme();
   const { exercises } = useServices();
@@ -57,25 +61,40 @@ export function SwapSheet(p: {
     // Without a word, one that nothing is like gets those for its muscles
     const muscles = typed.trim() ? [] : (old.muscles?.main ?? []);
     const filters = { ...NO_FILTERS, q: typed, muscles };
-    return [...searchOwn(own.map(asCatalog), filters), ...search(filters)]
-      .filter(free)
-      .slice(0, MOST);
+    return (
+      [...searchOwn(own.map(asCatalog), filters), ...search(filters)]
+        .filter(free)
+        // What we offer by ourselves asks the body. A word that is typed finds everything
+        .filter((exercise) => typed.trim() !== "" || fitsBody(exercise, body))
+        .slice(0, MOST)
+    );
   }, [body, has, old, own, typed]);
+  const first = typed.trim() ? [] : (p.first ?? []);
+  const rest = found?.filter(({ id }) => !first.some((one) => one.id === id));
+  const row = (exercise: CatalogExercise) => (
+    <ExerciseRow
+      key={exercise.id}
+      exercise={exercise}
+      typed={typed}
+      onPress={({ id }) => {
+        const chosen = own.find((each) => each.id === id) ?? byId(id);
+        if (chosen) p.onChoose(chosen);
+      }}
+    />
+  );
+  const head = (text: string) => (
+    <Text accessibilityRole="header" style={[styles.head, { color: colors.ink }]}>
+      {text}
+    </Text>
+  );
   return (
-    <Sheet title={`Swap ${old?.name ?? ""}`} open={open} onClose={p.onClose}>
+    <Sheet title={`Swap ${old?.name ?? ""}`} open={open} onClose={p.onClose} footer={p.footer}>
       <SheetInput label="Search exercises" value={typed} onChangeText={setTyped} />
       <View style={styles.list}>
-        {found?.map((exercise) => (
-          <ExerciseRow
-            key={exercise.id}
-            exercise={exercise}
-            typed={typed}
-            onPress={({ id }) => {
-              const chosen = own.find((each) => each.id === id) ?? byId(id);
-              if (chosen) p.onChoose(chosen);
-            }}
-          />
-        ))}
+        {first.length > 0 && head("Swap for another movement")}
+        {first.map(row)}
+        {first.length > 0 && head("Swap for something similar")}
+        {rest?.map(row)}
         {found?.length === 0 && (
           <Text style={[styles.nothing, { color: colors.ink }]}>Nothing found.</Text>
         )}
@@ -86,5 +105,6 @@ export function SwapSheet(p: {
 
 const styles = StyleSheet.create({
   list: { marginTop: 8 },
+  head: { fontFamily: FONT.bold, fontSize: SIZE.h3, marginTop: 12 },
   nothing: { fontFamily: FONT.bold, fontSize: SIZE.text },
 });
