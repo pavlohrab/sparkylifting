@@ -1,10 +1,15 @@
-import { liveSwims } from "./liveSwims";
+import { liveSwims, swimmerFrom } from "./liveSwims";
+import { mockBody } from "./mockBody";
 import { mockStore } from "./store/mockStore";
 import type { SwimServices, SwimSettings } from "./swimsTypes";
 
 /** The settings are in memory, and the routines are those of `store`. */
-export function mockSwims(start: Partial<SwimSettings> = {}, store = mockStore()): SwimServices {
-  const live = liveSwims(store);
+export function mockSwims(
+  start: Partial<SwimSettings> = {},
+  store = mockStore(),
+  body = mockBody(),
+): SwimServices {
+  const live = liveSwims(store, body);
   let value: SwimSettings = {
     on: false,
     level: null,
@@ -14,9 +19,11 @@ export function mockSwims(start: Partial<SwimSettings> = {}, store = mockStore()
     atTeamOn: null,
     ...start,
   };
+  const settings = async () => ({ ...value });
   return {
     ...live,
-    settings: async () => ({ ...value }),
+    ...swimmerFrom(settings, body),
+    settings,
     set: async (next) => {
       value = { ...value, ...next };
     },

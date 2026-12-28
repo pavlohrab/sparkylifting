@@ -114,7 +114,6 @@ export function liveRoutines(store: LocalStore): RoutineServices {
       return routines.flat().sort((a, b) => a.name.localeCompare(b.name));
     },
     save: async (routine) => {
-      if (routine.sport !== "lift") throw new Error(`Could not save a ${routine.sport} routine`);
       // As it is now, because the caller may go on changing it
       const value = structuredClone(routine);
       await inTurn(() =>

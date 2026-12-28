@@ -1,7 +1,10 @@
-import { fitToLevel } from "../core/poolParts";
-import type { Routine } from "../core/routineTypes";
-import type { Draft } from "./liveRoutines";
-import type { LocalStore } from "./store/storeTypes";
+import { rowsNow } from "../core/allowed";
+import { fitToLevel, type SwimLevel } from "../core/poolParts";
+import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
+import { swimNow } from "../core/swimNow";
+import type { BodyServices } from "./bodyTypes";
+import { type Draft, liveRoutines } from "./liveRoutines";
+import type { Change, LocalStore } from "./store/storeTypes";
 import type { SwimServices, SwimSettings } from "./swimsTypes";
 
 const START: SwimSettings = {
@@ -13,12 +16,31 @@ const START: SwimSettings = {
   atTeamOn: null,
 };
 
-type PoolRoutine = Extract<Routine, { sport: "swim" | "polo" }>;
+/** Without a level nobody has said yet how far they swim. */
+const SHORTEST: SwimLevel = 25;
 
-const isPool = (routine: Routine | undefined): routine is PoolRoutine =>
-  routine?.sport === "swim" || routine?.sport === "polo";
+/** What the settings and the body say on a day. */
+export function swimmerFrom(
+  settings: () => Promise<SwimSettings>,
+  bodies: Pick<BodyServices, "read">,
+): Pick<SwimServices, "swimmer" | "show"> {
+  const swimmer: SwimServices["swimmer"] = async (today) => {
+    const [body, { level, pace, poolMeters }] = await Promise.all([bodies.read(today), settings()]);
+    const comeback = null;
+    const rows = rowsNow(comeback, [], body);
+    return { body, comeback, rows, level: level ?? SHORTEST, pace, poolMeters };
+  };
+  return {
+    swimmer,
+    show: async (plan, today) => {
+      const [state, { noBallOn }] = await Promise.all([swimmer(today), settings()]);
+      return swimNow({ ...plan, noBall: noBallOn === today, easy: false, done: {} }, state);
+    },
+  };
+}
 
-export function liveSwims(store: LocalStore): SwimServices {
+export function liveSwims(store: LocalStore, bodies: Pick<BodyServices, "read">): SwimServices {
+  const routines = liveRoutines(store);
   /** One write after another, so that two changes don't undo each other. */
   let last: Promise<unknown> = Promise.resolve();
   const inTurn = (work: () => Promise<void>) => {
@@ -30,17 +52,13 @@ export function liveSwims(store: LocalStore): SwimServices {
     ...START,
     ...(await store.get<Partial<SwimSettings>>("setting", "swim")),
   });
-  /** The saved pool routines and the unsaved ones, so that saving one later doesn't undo this. */
   const pool = async () => {
-    const saved = await store.list<Routine>("routine");
-    const drafts = await store.list<Draft>("draft");
-    return {
-      saved: saved.filter(isPool),
-      drafts: drafts.flatMap(({ at, routine }) => (isPool(routine) ? [{ at, routine }] : [])),
-    };
+    const [saved, drafts] = await Promise.all([routines.list(), routines.drafts()]);
+    return { saved: saved.filter(isPool), drafts: drafts.filter(isPool) };
   };
   return {
     settings,
+    ...swimmerFrom(settings, bodies),
     set: (next) =>
       inTurn(async () => {
         const value = { ...(await settings()), ...next };
@@ -52,19 +70,31 @@ export function liveSwims(store: LocalStore): SwimServices {
     },
     shortenRoutines: (level) =>
       inTurn(async () => {
-        const { saved, drafts } = await pool();
         const fit = (routine: PoolRoutine) => ({
           ...routine,
           parts: routine.parts.map((part) => fitToLevel(part, level)),
         });
-        await store.write([
-          ...saved.map((each) => ({ kind: "routine" as const, id: each.id, value: fit(each) })),
-          ...drafts.map(({ at, routine }) => ({
-            kind: "draft" as const,
-            id: routine.id,
-            value: { at, routine: fit(routine) },
-          })),
-        ]);
+        const shorter = async (): Promise<Change[]> => {
+          const { saved, drafts } = await pool();
+          const changes = [
+            ...saved.map(async ({ id }): Promise<Change[]> => {
+              const row = await store.row("routine", id);
+              const routine = row?.value as Routine | null | undefined;
+              if (!row || !isPool(routine)) return [];
+              return [{ kind: "routine", id, value: fit(routine), ifChange: row.change }];
+            }),
+            ...drafts.map(async ({ id }): Promise<Change[]> => {
+              const row = await store.row("draft", id);
+              const draft = row?.value as Draft | null | undefined;
+              if (!row || !draft || !isPool(draft.routine)) return [];
+              const value = { ...draft, routine: fit(draft.routine) };
+              return [{ kind: "draft", id, value, ifChange: row.change }];
+            }),
+          ];
+          return (await Promise.all(changes)).flat();
+        };
+        // All in one write, so a kill loses no draft. Again when a routine has changed by then.
+        while (!(await store.write(await shorter())));
       }),
   };
 }

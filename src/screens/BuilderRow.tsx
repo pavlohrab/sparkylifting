@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { still } from "../catalog/media";
@@ -30,29 +30,61 @@ function schemeOf(exercise: RoutineExercise): { seen: string; said: string } {
 }
 
 export function BuilderRow(p: BuilderRowProps) {
-  const { colors } = useTheme();
   const { exercise, letter, open } = p;
   const { name } = exercise;
   const { seen, said } = schemeOf(exercise);
   const superset = letter && `Superset ${letter}`;
   return (
+    <RowShell
+      name={name}
+      seen={seen}
+      label={[name, said, superset].filter(Boolean).join(", ")}
+      badge={superset}
+      picture={<Still catalogId={exercise.catalogId} name={name} />}
+      // The page of an own exercise has no how to.
+      pictureLabel={exercise.catalogId === null ? `Open ${name}` : `How to do ${name}`}
+      onPicture={p.onShow}
+      open={open}
+      onToggle={p.onToggle}
+      onPlace={p.onPlace}
+    >
+      {open && <BuilderEdit {...p} />}
+    </RowShell>
+  );
+}
+
+/** A row of a builder, of any sport. A tap opens what is inside it. */
+export function RowShell(p: {
+  name: string;
+  /** The amount, once to see. `label` has everything to hear. */
+  seen: string;
+  label: string;
+  badge?: string | null;
+  /** What is different today. */
+  note?: string;
+  picture: ReactNode;
+  pictureLabel: string;
+  onPicture: () => void;
+  open: boolean;
+  onToggle: () => void;
+  onPlace?: (place: { y: number; height: number }) => void;
+  children: ReactNode;
+}) {
+  const { colors } = useTheme();
+  const { open } = p;
+  return (
     <Animated.View
       // The open one stands still when it moves, because the list scrolls along
       layout={open ? undefined : LinearTransition.duration(180)}
-      onLayout={(e) => p.onPlace(e.nativeEvent.layout)}
+      onLayout={(e) => p.onPlace?.(e.nativeEvent.layout)}
       style={[styles.row, { borderColor: colors.line, backgroundColor: colors.bg }]}
     >
       <View style={styles.head}>
-        <Press
-          // The page of an own exercise has no how to.
-          label={exercise.catalogId === null ? `Open ${name}` : `How to do ${name}`}
-          onPress={p.onShow}
-          style={styles.picture}
-        >
-          <Still catalogId={exercise.catalogId} name={name} />
+        <Press label={p.pictureLabel} onPress={p.onPicture} style={styles.picture}>
+          {p.picture}
         </Press>
         <Press
-          label={[name, said, superset].filter(Boolean).join(", ")}
+          label={p.label}
           state={{ expanded: open }}
           onPress={p.onToggle}
           scale={0.98}
@@ -60,21 +92,22 @@ export function BuilderRow(p: BuilderRowProps) {
         >
           <View style={styles.text}>
             <Text testID="name" style={[styles.name, { color: colors.ink }]}>
-              {name}
+              {p.name}
             </Text>
             <View style={styles.under}>
-              <Text style={[styles.sub, { color: colors.ink2 }]}>{seen}</Text>
-              {superset && (
+              <Text style={[styles.sub, { color: colors.ink2 }]}>{p.seen}</Text>
+              {p.badge && (
                 <Text style={[styles.badge, { color: colors.ink, backgroundColor: colors.soft2 }]}>
-                  {superset}
+                  {p.badge}
                 </Text>
               )}
             </View>
+            {p.note ? <Text style={[styles.sub, { color: colors.ink }]}>{p.note}</Text> : null}
           </View>
           <Icon name={open ? "chevron-up" : "chevron-down"} />
         </Press>
       </View>
-      {open && <BuilderEdit {...p} />}
+      {p.children}
     </Animated.View>
   );
 }

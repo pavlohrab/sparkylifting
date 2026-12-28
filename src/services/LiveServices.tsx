@@ -37,7 +37,7 @@ export function LiveServices(p: {
       reminders: liveReminders(store, history, body),
       routines: liveRoutines(store),
       settings: liveSettings(store),
-      swims: liveSwims(store),
+      swims: liveSwims(store, body),
       workout: liveWorkout(store, body),
     };
   }, [store, openAgain]);

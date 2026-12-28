@@ -7,6 +7,7 @@ import { Settings } from "../src/screens/Settings";
 import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { liveSwims } from "../src/services/liveSwims";
+import { mockBody } from "../src/services/mockBody";
 import { mockPlan } from "../src/services/mockPlan";
 import { mockSwims } from "../src/services/mockSwims";
 import { mockStore } from "../src/services/store/mockStore";
@@ -44,9 +45,9 @@ const times = async (t200: string, t400: string) => {
 
 test("No ball today is still on after opening the store again, and off the next day", async () => {
   const store = mockStore();
-  expect((await liveSwims(store).settings()).on).toBe(false);
-  await liveSwims(store).set({ noBallOn: "2026-12-28" });
-  const { noBallOn } = await liveSwims(store).settings();
+  expect((await liveSwims(store, mockBody()).settings()).on).toBe(false);
+  await liveSwims(store, mockBody()).set({ noBallOn: "2026-12-28" });
+  const { noBallOn } = await liveSwims(store, mockBody()).settings();
   expect(noBallOn === "2026-12-28").toBe(true);
   expect(noBallOn === "2026-12-29").toBe(false);
 });

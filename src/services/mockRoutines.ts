@@ -16,7 +16,6 @@ export function mockRoutines(
     list: async () =>
       structuredClone([...routines.values()]).sort((a, b) => a.name.localeCompare(b.name)),
     save: async (routine) => {
-      if (routine.sport !== "lift") throw new Error(`Could not save a ${routine.sport} routine`);
       routines.set(routine.id, structuredClone(routine));
       drafts = without(routine.id);
       changed();

@@ -13,7 +13,7 @@ import {
   THROW_STEPS,
 } from "./allowed";
 import { type Body, type InjuryArea, partOf } from "./body";
-import { EGG_HANDS_LOW, PARTS, type SwimLevel } from "./poolParts";
+import { EGG_HANDS_LOW, PARTS, partText, type SwimLevel } from "./poolParts";
 import { insteadOf, lacking, type Need, NEEDS, type Place, publicForm } from "./poolPlace";
 import {
   type Affected,
@@ -325,6 +325,21 @@ function shortEnough(
   return null;
 }
 
+/** The meters and the time of what is swum, with the rests. */
+export function swimSize(
+  rows: SwimRow[],
+  pace: number | null,
+): { meters: number; minutes: number } {
+  const parts = swum(rows);
+  // In the middle when nobody knows the pace
+  const steady = pace ?? UNKNOWN_PACE.reduce((sum, each) => sum + each, 0) / UNKNOWN_PACE.length;
+  const seconds = parts.map((part) => secondsOf(part, steady) + part.repeats * part.restSeconds);
+  return {
+    meters: parts.reduce((sum, { repeats, meters = 0 }) => sum + repeats * meters, 0),
+    minutes: Math.max(1, Math.round(seconds.reduce((sum, each) => sum + each, 0) / 60)),
+  };
+}
+
 /** What is swum, in order. */
 export function swum(rows: SwimRow[]): PoolPart[] {
   return rows.flatMap(({ now }) => (now ? [now] : []));
@@ -405,7 +420,7 @@ function describer(all: Affected[], limits: Limits, place: Place, state: Swimmer
   const known = new Map<PoolPartId, { name: string; how: string }>();
   const describe = (now: PoolPart): { name: string; how: string } => {
     const id = now.part;
-    const info = PARTS[id];
+    const info = partText(now);
     const form = place === "alone" ? publicForm(now, state.poolMeters, state.level) : info;
     const { name } = form;
     const { calm } = limits.soften(now);
@@ -427,15 +442,16 @@ function describer(all: Affected[], limits: Limits, place: Place, state: Swimmer
     return say(soft);
   };
   return (now: PoolPart) => {
-    // Only a throwing step has more than one text
-    const text = (!now.step && known.get(now.part)) || describe(now);
-    if (!now.step) known.set(now.part, text);
+    // Only a throwing step and the hard minutes have more than one text
+    const isOne = !now.step && now.part !== "four";
+    const text = (isOne && known.get(now.part)) || describe(now);
+    if (isOne) known.set(now.part, text);
     return text;
   };
 }
 
 /** Such as "your left shoulder and legs", "both shoulders" or "your back". */
-function placesOf(loads: Affected[]): string {
+export function placesOf(loads: Affected[]): string {
   const injured = loads.filter(({ hurt }) => !hurt);
   const nameOf = (area: InjuryArea): string => {
     const sides = new Set(
