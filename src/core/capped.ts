@@ -132,6 +132,12 @@ export function lightAgain(history: LiftDay[], today: string): LightAgain | null
   return { kind: "way", ...way };
 }
 
+/** Whether it is light on `day` because the lighter weight of the time before felt too hard. */
+export function isAgainTooHard(history: LiftDay[], day: string): boolean {
+  const light = lightAgain(history, day);
+  return light?.kind === "again" && light.hard;
+}
+
 /** If the next one is lighter after this workout. `wasAgain`: this one was, for the same reason. */
 function againAfter(workout: [LiftDay, ...LiftDay[]], wasAgain: boolean): Again | null {
   const { hard } = workout[0];
