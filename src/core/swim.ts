@@ -95,7 +95,8 @@ function grown(parts: PoolPart[], level: SwimLevel): NextPool {
   return {
     parts: next,
     kind: "same",
-    why: "This routine is as long as it gets. Choose a harder one, or do the pace test.",
+    // The pace test is 400 m without stopping
+    why: `This routine is as long as it gets. Choose a harder one${level < 400 ? "" : ", or do the pace test"}.`,
   };
 }
 
@@ -109,17 +110,20 @@ export function nextPool(parts: PoolPart[], done: DonePart[], result: SwimResult
 
   if (result.hurt) {
     const where = result.hurt.toLowerCase();
+    const shorter = parts.map((part) =>
+      PARTS[part.part].fixed
+        ? { ...part }
+        : { ...part, repeats: Math.min(part.repeats, Math.max(2, Math.floor(part.repeats * 0.7))) },
+    );
+    const hurt = `Your ${where === "something else" ? "body" : where} hurt`;
+    // A part of one or two repeats stays as it is, and then nothing got shorter.
+    if (shorter.every((part, i) => part.repeats === parts[i]!.repeats)) {
+      return same(`${hurt}, so we add nothing. Stop if it hurts again.`);
+    }
     return {
-      parts: parts.map((part) =>
-        PARTS[part.part].fixed
-          ? { ...part }
-          : {
-              ...part,
-              repeats: Math.min(part.repeats, Math.max(2, Math.floor(part.repeats * 0.7))),
-            },
-      ),
+      parts: shorter,
       kind: "less",
-      why: `Your ${where === "something else" ? "body" : where} hurt, so the hard parts are shorter next time. Stop if it hurts again.`,
+      why: `${hurt}, so the hard parts are shorter next time. Stop if it hurts again.`,
     };
   }
   if (done.some((part) => !part.ok || part.done < part.repeats)) {

@@ -63,10 +63,25 @@ test("pain makes the hard parts shorter", () => {
   expect(result.parts).toEqual([easy, steady(4, 100, 20)]);
 });
 
+test("pain does not say shorter when no part can get shorter", () => {
+  const result = next([easy, steady(2, 100, 20)], { hurt: "Knee" });
+  expect(result).toMatchObject({ kind: "same", parts: [easy, steady(2, 100, 20)] });
+  expect(result.why).toBe("Your knee hurt, so we add nothing. Stop if it hurts again.");
+});
+
 test("the medley stays 100 m", () => {
   const parts: PoolPart[] = [
     { part: "medley", repeats: 4, meters: 100, restSeconds: 25 },
     { part: "strokes", repeats: 7, meters: 25, restSeconds: 15 },
   ];
   expect(next(parts)).toMatchObject({ kind: "same", parts });
+});
+
+test("the pace test is only for someone who swims 400 m", () => {
+  const full: PoolPart[] = [{ part: "medley", repeats: 99, meters: 100, restSeconds: 10 }];
+  const why = (level: SwimResult["level"]) => next(full, { level }).why;
+  expect(why(100)).toBe("This routine is as long as it gets. Choose a harder one.");
+  expect(why(400)).toBe(
+    "This routine is as long as it gets. Choose a harder one, or do the pace test.",
+  );
 });
