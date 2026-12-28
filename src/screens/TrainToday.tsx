@@ -20,7 +20,7 @@ import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { aboutMinutes } from "./Builder";
 import { counted } from "./BuilderRow";
-import { MACHINES } from "./cardioNames";
+import { CardioList } from "./CardioList";
 import type { LiftRoutine } from "./TrainRow";
 import type { useStart } from "./TrainWorkout";
 import { Choice } from "./NewRoutine";
@@ -168,7 +168,7 @@ function TodaySheet(p: {
     >
       {tabs.length > 1 && <Choice names={tabs} chosen={tab} onChoose={setTab} />}
       {isCardio ? (
-        <CardioMachines
+        <CardioList
           onChoose={(machine) => {
             p.onClose();
             p.onCardio(machine);
@@ -223,20 +223,6 @@ function TodaySheet(p: {
       )}
     </Sheet>
   );
-}
-
-function CardioMachines(p: { onChoose: (machine: SessionMachine) => void }) {
-  const { colors } = useTheme();
-  return (Object.keys(MACHINES) as SessionMachine[]).map((machine) => (
-    <Press
-      key={machine}
-      label={MACHINES[machine].name}
-      onPress={() => p.onChoose(machine)}
-      style={{ ...styles.row, borderColor: colors.line }}
-    >
-      <Text style={[styles.name, { color: colors.ink }]}>{MACHINES[machine].name}</Text>
-    </Press>
-  ));
 }
 
 /** A shorter version of a routine, for today. */

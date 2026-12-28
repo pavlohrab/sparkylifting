@@ -2,6 +2,8 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { MUSCLE_NAME, musclesOf } from "../catalog/labels";
+import type { SessionMachine } from "../cardio/core";
+import { CARDIO } from "../cardio/switch";
 import { byId, type Muscle } from "../catalog/types";
 import { type Body } from "../core/body";
 import { buildRoutine, fewest, type Kit, today, type TodayArea } from "../core/build";
@@ -23,6 +25,8 @@ import { Sheet } from "../ui/Sheet";
 import { Tabs } from "../ui/Tabs";
 import { WATCHED } from "./Builder";
 import { Still } from "./BuilderRow";
+import { CardioList } from "./CardioList";
+import { MACHINES } from "./cardioNames";
 import { LevelGate } from "./LevelGate";
 import { Figure } from "./PoolPartRow";
 import { PoolPlanList, usePoolPlans } from "./PoolPlans";
@@ -158,8 +162,11 @@ export function NewRoutine(p: {
   onImport: () => void;
   /** Left out while swimming is off. */
   onPool?: ((sport: PoolRoutine["sport"], start?: PoolRoutine) => void) | undefined;
+  onCardio: (machine: SessionMachine) => void;
 }) {
-  const [step, setStep] = useState<"ways" | "muscles" | "compound" | PoolRoutine["sport"]>("ways");
+  const [step, setStep] = useState<
+    "ways" | "muscles" | "compound" | "cardio" | PoolRoutine["sport"]
+  >("ways");
   const close = () => {
     setStep("ways");
     p.onClose();
@@ -201,6 +208,13 @@ export function NewRoutine(p: {
                 onPress={() => setStep(sport)}
               />
             ))}
+          {CARDIO && (
+            <Way
+              picture={<Still catalogId={MACHINES.tread.catalogId} name="Cardio" />}
+              title="Cardio"
+              onPress={() => setStep("cardio")}
+            />
+          )}
           <Way
             icon="copy"
             title="Import a plan"
@@ -219,6 +233,14 @@ export function NewRoutine(p: {
         onBack={back}
         onStart={start}
       />
+      <Sheet title="Cardio" open={p.open && step === "cardio"} onClose={close} onBack={back}>
+        <CardioList
+          onChoose={(machine) => {
+            close();
+            p.onCardio(machine);
+          }}
+        />
+      </Sheet>
       {p.onPool &&
         (["swim", "polo"] as const).map((sport) => (
           <Sheet

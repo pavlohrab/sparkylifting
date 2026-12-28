@@ -4,11 +4,14 @@ import { CARDIO } from "../cardio/switch";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
 
-/** The running cardio workout, read again every second while its clock runs. */
-export function useCardioRun(): RunView | null {
+/**
+ * The running cardio workout. With `clock` it is read again every second while its clock runs, which
+ * draws the caller again each time. A large screen leaves it off.
+ */
+export function useCardioRun(clock = true): RunView | null {
   const { cardio } = useServices();
   const [view, setView] = useState<RunView | null>(null);
-  const ticks = view !== null && !view.paused && !view.over;
+  const ticks = clock && view !== null && !view.paused && !view.over;
   useEffect(() => {
     if (!CARDIO) return;
     let on = true;

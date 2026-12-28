@@ -94,7 +94,7 @@ export function Train() {
   const [making, setMaking] = useState(false);
   const [menu, setMenu] = useState<Entry | null>(null);
   const running = useRunning();
-  const cardioRun = useCardioRun();
+  const cardioRun = useCardioRun(false);
   const starting = useStart();
   const asPlanned = useKept();
   const start: typeof starting.start = async (routine, how) => {
@@ -267,6 +267,7 @@ export function Train() {
         onClose={() => setMaking(false)}
         onPlans={() => navigation.navigate("Plans", { readyOnly: true })}
         onImport={() => navigation.navigate("ImportPlan")}
+        onCardio={(machine) => navigation.navigate("Cardio", { machine })}
         onPool={
           swimming
             ? (sport, start) =>

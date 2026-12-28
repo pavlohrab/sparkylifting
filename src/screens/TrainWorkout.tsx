@@ -251,8 +251,8 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   const { colors } = useTheme();
   const navigation = useNavigation<Navigation>();
   const running = useRunning();
-  const cardio = useCardioRun();
   const { busy, close } = starting;
+  const cardio = useCardioRun(busy !== null);
   const { cards } = useSwim();
   const sets = running?.session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup) ?? [];
   const parts = cards?.filter((card) => card.of > 0) ?? [];
