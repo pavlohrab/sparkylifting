@@ -1,10 +1,13 @@
 import type { Muscle } from "../catalog/types";
 import type { Body, Injury, InjuryArea, Mark, Moment, Side } from "../core/body";
 import type { TrainingDay } from "../core/rested";
+import type { LocalStore } from "./store/storeTypes";
 
 type Done = { undo(): Promise<void> };
 
 export interface BodyServices {
+  /** The same service on another store, for a preview of what a write would do. */
+  on(store: LocalStore): BodyServices;
   /**
    * Without a soreness that is two days old. The workouts go back a few days, or to the oldest
    * pain or injury that is over.
