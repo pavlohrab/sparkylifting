@@ -36,11 +36,10 @@ import { Burst } from "../ui/Burst";
 import { Button } from "../ui/Button";
 import { RestBar } from "../ui/RestBar";
 import { Screen } from "../ui/Screen";
-import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
+import { ChangedToday } from "./ChangedToday";
 import { ChangeSheets } from "./ChangeSheets";
 import { DiscardMenu } from "./DiscardMenu";
-import { TodayList } from "./TodayList";
 import { useMine } from "./useMine";
 import { useRunning, useSecondsSince } from "./useRunning";
 import { useSetPad } from "./useSetPad";
@@ -122,7 +121,6 @@ async function doAsPlanned(
 }
 
 export function Workout() {
-  const { colors } = useTheme();
   const { workout } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList, "Workout">>();
@@ -314,12 +312,12 @@ export function Workout() {
         added={added}
         onAddedUsed={forgetAdded}
       />
-      <Sheet title="Changed for today" open={listing} onClose={() => setListing(false)}>
-        <Text style={[styles.note, { color: colors.ink2 }]}>
-          Only today. Your routine and your targets stay.
-        </Text>
-        <TodayList changes={day.changes} items={day.items} />
-      </Sheet>
+      <ChangedToday
+        open={listing}
+        onClose={() => setListing(false)}
+        changes={day.changes}
+        items={day.items}
+      />
     </Screen>
   );
 }

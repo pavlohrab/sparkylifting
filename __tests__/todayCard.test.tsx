@@ -1,0 +1,240 @@
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { Text } from "react-native";
+import { byId, type Muscle } from "../src/catalog/types";
+import { dayBefore, type Injury, type Mark, momentOf, musclesOf } from "../src/core/body";
+import { PARTS } from "../src/core/poolParts";
+import { type Routine, routineExercise } from "../src/core/routineTypes";
+import type { WorkoutRecord } from "../src/core/workoutTypes";
+import { Train } from "../src/screens/Train";
+import { upNext } from "../src/screens/upNext";
+import { planOf } from "../src/screens/poolWords";
+import type { RecentSets } from "../src/services/historyTypes";
+import { liveBody } from "../src/services/liveBody";
+import { liveRoutines } from "../src/services/liveRoutines";
+import { mockExercises } from "../src/services/mockExercises";
+import { mockHistory } from "../src/services/mockHistory";
+import { mockPlan } from "../src/services/mockPlan";
+import { mockReminders } from "../src/services/mockReminders";
+import { mockServices } from "../src/services/mockServices";
+import { mockSwims } from "../src/services/mockSwims";
+import { mockWorkout } from "../src/services/mockWorkout";
+import { TRACKED } from "../src/services/remindersTypes";
+import { mockStore } from "../src/services/store/mockStore";
+import type { LocalStore } from "../src/services/store/storeTypes";
+import type { LiftingServices } from "../src/services/types";
+import { drawScreen, moment } from "./helpers/drawScreen";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
+
+const BENCH = "barbell-bench-press";
+const INCLINE = "barbell-incline-bench-press";
+const TODAY = "2026-12-27";
+const now = () => momentOf(new Date(2026, 11, 27, 10));
+
+const lift = (name: string, ...ids: string[]): Routine => ({
+  ...{ id: name, name, folder: null, sport: "lift" },
+  exercises: ids.map((id) => routineExercise(byId(id)!)),
+});
+const PUSH = lift("Push", BENCH, INCLINE);
+const PULL = lift("Pull", "lat-pulldown", "cable-seated-row");
+
+const record = (date: string, routine: Routine): WorkoutRecord => {
+  if (routine.sport !== "lift") throw new Error("a lift");
+  const asked = [10, 10, 10, 10].map((reps) => ({ kg: 40, reps, seconds: null }));
+  return {
+    ...{ id: `${routine.id}-${date}`, date, name: routine.name, sport: "lift" },
+    ...{ routineId: routine.id, feel: "ok", pain: false },
+    ...{ startedAt: `${date}T10:00:00.000Z`, finishedAt: `${date}T11:00:00.000Z` },
+    exercises: routine.exercises.map((e) => ({
+      ...{ entryId: `${date}-${e.catalogId}`, key: e.catalogId!, name: e.name },
+      ...{ supersetGroup: null, state: null, program: false, planned: 4, pain: null },
+      ...{ asked, full: asked },
+      sets: asked.map((set) => ({
+        ...set,
+        ...{ meters: null, warmup: false, setType: null, restSeconds: null },
+        ...{ rir: null, rpe: null, startedAt: null, completedAt: `${date}T10:30:00.000Z` },
+      })),
+    })),
+  };
+};
+const did = (muscle: Muscle, sets: number): RecentSets => ({
+  key: muscle,
+  muscles: { main: [muscle], helping: [] },
+  date: dayBefore(TODAY, 2),
+  sets,
+});
+const ABS_DUE = TRACKED.filter((muscle) => muscle !== "abs").map((muscle) => did(muscle, 10));
+
+let store: LocalStore;
+let services: LiftingServices;
+
+beforeEach(() => {
+  jest.useFakeTimers({
+    now: new Date(2026, 11, 27, 10),
+    doNotFake: [
+      ...(["setTimeout", "clearTimeout", "setInterval", "clearInterval"] as const),
+      ...(["setImmediate", "clearImmediate", "nextTick", "queueMicrotask"] as const),
+      ...(["requestAnimationFrame", "cancelAnimationFrame", "performance"] as const),
+    ],
+  });
+});
+afterEach(() => jest.useRealTimers());
+
+type Given = {
+  routines?: Routine[];
+  workouts?: WorkoutRecord[];
+  marks?: (Mark | Injury)[];
+  history?: RecentSets[];
+};
+
+const save = (...values: (Mark | Injury)[]) =>
+  store.write(
+    values.map((value) => ({
+      kind: "area" in value ? ("injury" as const) : ("mark" as const),
+      id: value.id,
+      value,
+    })),
+  );
+
+async function draw({ routines = [PUSH, PULL], workouts = [], marks = [], history }: Given) {
+  store = mockStore();
+  await store.write(workouts.map((value) => ({ kind: "workout" as const, id: value.id, value })));
+  await save(...marks);
+  const saved = liveRoutines(store);
+  for (const routine of routines) await saved.save(routine);
+  const body = liveBody(store, mockExercises());
+  const workout = mockWorkout(store, body);
+  const plan = mockPlan(
+    {
+      plan: {
+        ...{ start: "2026-12-01", order: routines.map(({ id }) => id), daysPerWeek: 3 },
+        ...{ mode: "in-order", weekday: {} },
+      },
+    },
+    store,
+  );
+  services = mockServices({
+    ...{ routines: saved, body, workout, plan },
+    swims: mockSwims({ on: true }, store, body, workout),
+    reminders: mockReminders(mockHistory(history ?? []), body),
+  });
+  const others = { Workout: () => <Text>Workout is open</Text> };
+  drawScreen(Train, others, services);
+  await moment();
+}
+const later = () => jest.setSystemTime(Date.now() + 1000);
+const press = async (name: string | RegExp) => {
+  later();
+  fireEvent.press(screen.getAllByRole("button", { name })[0]!);
+  await moment();
+};
+const has = (text: string | RegExp) => screen.queryByText(text) !== null;
+const button = (name: string | RegExp) => screen.queryByRole("button", { name }) !== null;
+
+// A routine outside the plan, so that Push is still next
+const chestTired = [record(dayBefore(TODAY, 1), lift("Chest day", BENCH, INCLINE))];
+const injured: Injury = {
+  ...{ id: "i", area: "shoulder", side: "left", cleared: null, from: now(), to: null },
+};
+
+test("with a tired chest, Do Pull first makes Pull next and keeps the order of the plan", async () => {
+  await draw({ workouts: chestTired, history: ABS_DUE });
+  expect(has("Push works your chest, shoulders and arms. Pull fits better today.")).toBe(true);
+  // One suggestion at a time
+  expect(has(/more sets/)).toBe(false);
+  await press("Do Pull first");
+  expect(screen.getByRole("header", { name: /^Pull is/ })).toBeTruthy();
+  expect(button("Do Pull first")).toBe(false);
+  expect((await services.plan.read())!.order).toEqual(["Push", "Pull"]);
+  await store.write([
+    { kind: "workout", id: "today", value: { ...record(TODAY, PULL), id: "today" } },
+  ]);
+  expect((await upNext(services, TODAY))!.next!.routine.name).toBe("Push");
+});
+
+test("Undo after Do Pull first gives Push back", async () => {
+  await draw({ workouts: chestTired });
+  await press("Do Pull first");
+  await press("Undo");
+  expect(screen.getByRole("header", { name: "Push is next" })).toBeTruthy();
+  expect(button("Do Pull first")).toBe(true);
+});
+
+test("with nothing tired, the muscle that is due shows", async () => {
+  await draw({ history: ABS_DUE });
+  expect(screen.getByRole("header", { name: "Abs need more sets" })).toBeTruthy();
+});
+
+const PRESSES = lift("Press", "barbell-overhead-press", "dumbbell-shoulder-press");
+
+test("a reason that all rows share stands once, on top", async () => {
+  await draw({ routines: [PUSH], marks: [injured] });
+  await press("Lighter today");
+  expect(screen.getAllByText(/your left shoulder/i)).toHaveLength(1);
+  expect(screen.getAllByText("Lighter").length).toBeGreaterThanOrEqual(2);
+});
+
+test("Do as planned asks once more for an injury, and Start then does it", async () => {
+  await draw({ routines: [PRESSES], marks: [injured] });
+  await press("Lighter today");
+  expect(screen.getAllByRole("button", { name: "Do as planned" })).toHaveLength(2);
+  await press("Do as planned");
+  expect(has(/Do it anyway\?$/)).toBe(true);
+  await press("Not today");
+  await press("Do as planned");
+  await press("Do it anyway");
+  expect(has("As planned today.")).toBe(true);
+  await press("Close");
+  await press("Start Press");
+  const day = services.workout.running()!.day;
+  expect(day.items.map(({ kind }) => kind)).toEqual(["planned", "out"]);
+});
+
+test("Undo in the sheet leaves it out again", async () => {
+  await draw({ routines: [PRESSES], marks: [injured] });
+  await press("Lighter today");
+  await press("Do as planned");
+  await press("Do it anyway");
+  await press("Undo");
+  expect(screen.getAllByRole("button", { name: "Do as planned" })).toHaveLength(2);
+});
+
+test("a pain marked after Do as planned is not skipped", async () => {
+  await draw({ routines: [PRESSES], marks: [injured] });
+  await press("Lighter today");
+  await press("Do as planned");
+  await press("Do it anyway");
+  await save(
+    ...musclesOf("shoulder").map((muscle): Mark => ({
+      id: muscle,
+      muscle,
+      kind: "hurt",
+      from: now(),
+      to: null,
+    })),
+  );
+  await press("Close");
+  await press("Start Press");
+  expect(services.workout.running()).toBeNull();
+});
+
+test("a swim that an injury changes gives the reasons of the swim", async () => {
+  const swim = {
+    ...{ id: "Swim", name: "Swim", folder: null, sport: "swim" },
+    parts: [{ ...PARTS.fly.usual }, { ...PARTS.easy.usual }],
+  } satisfies Routine;
+  await draw({ routines: [swim], marks: [injured] });
+  const rows = await services.swims.show(planOf(swim.parts, "team"), TODAY);
+  const why = rows.find((row) => row.why)!.why;
+  await press("Lighter today");
+  await act(async () => {});
+  expect(has(why)).toBe(true);
+  expect(button("Do as planned")).toBe(false);
+});
+
+test("nothing changed and nothing due shows no card and no Lighter today", async () => {
+  await draw({});
+  expect(button("Lighter today")).toBe(false);
+  expect(button(/first$/)).toBe(false);
+});

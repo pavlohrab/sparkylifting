@@ -4,23 +4,26 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
-import { dayPlan } from "../core/dayPlan";
 import { waitText } from "../core/poolReady";
 import { isPool, type PoolRoutine, type Routine, type RoutineExercise } from "../core/routineTypes";
 import { doseText } from "../core/swim";
-import type { DayItem } from "../core/targetTypes";
+import type { Change, DayItem } from "../core/targetTypes";
 import type { Plan } from "../core/week";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { useServices } from "../services/types";
+import type { DayView } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
+import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { aboutMinutes } from "./BuilderVolume";
+import { ChangedToday } from "./ChangedToday";
+import { KeptButtons } from "./KeptButtons";
 import { needsBall, NoBall } from "./PoolPlans";
 import { placeOf, planOf, sizeText } from "./poolWords";
 import { upNext } from "./upNext";
-import { useBody } from "./useBody";
+import { keptKeys, stampOf, type useKept } from "./useKept";
 
 const TODAY_SAYS: Partial<Record<DayItem["kind"], string>> = { out: "Not today", light: "Lighter" };
 
@@ -32,9 +35,10 @@ export function setsText({ sets, repsMin, repsMax, timed }: RoutineExercise): st
 
 type Row = { name: string; text: string };
 type Lift = Extract<Routine, { sport: "lift" }>;
-/** A swim is read with today's rules at once. A lift is worked out from the body when drawn. */
+/** `planned` is today before Do as planned, and `view` with it. */
 type Next = { title: string } & (
-  { routine: Lift } | { routine: PoolRoutine; size: string; rows: Row[] }
+  | { routine: Lift; planned: DayView; view: DayView; stamp: string }
+  | { routine: PoolRoutine; size: string; rows: Row[]; changes: Change[] }
 );
 type Read = { line: string; next: Next | null };
 
@@ -46,16 +50,18 @@ function planLine(plan: Plan, routines: Routine[]): string {
 }
 
 /** `onDay` tells that today’s swim has changed. */
-export function YourPlan({ onDay }: { onDay: () => void }) {
+export function YourPlan(p: { onDay: () => void; asPlanned: ReturnType<typeof useKept> }) {
+  const { onDay } = p;
+  const { kept, keep } = p.asPlanned;
   const { colors } = useTheme();
   const services = useServices();
-  const { plan: plans, routines, swims } = services;
+  const { plan: plans, routines, swims, workout, body } = services;
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const focused = useIsFocused();
-  const body = useBody();
   const [read, setRead] = useState<Read | null>(null);
   const today = momentOf(new Date()).day;
   const [again, setAgain] = useState(0);
+  const [listing, setListing] = useState(false);
 
   useEffect(() => {
     if (!focused) return;
@@ -67,9 +73,21 @@ export function YourPlan({ onDay }: { onDay: () => void }) {
       let next: Next | null = null;
       if (found.next) {
         const { routine, title } = found.next;
-        next = isPool(routine) ? { title, routine, ...(await swim(routine)) } : { title, routine };
+        next = isPool(routine)
+          ? { title, routine, ...(await swim(routine)) }
+          : { title, routine, ...(await liftToday(routine)) };
       }
       return { line: planLine(plan, saved), next };
+    };
+    const liftToday = async (routine: Lift) => {
+      const [planned, now] = await Promise.all([
+        workout.prepare(routine, today, []),
+        body.read(today),
+      ]);
+      const stamp = stampOf(now);
+      const keys = keptKeys(kept[routine.id], planned.changes, stamp);
+      const view = keys.length ? await workout.prepare(routine, today, keys) : planned;
+      return { planned, view, stamp };
     };
     const swim = async (routine: PoolRoutine) => {
       const [{ pace, body, comeback }, shown] = await Promise.all([
@@ -77,12 +95,17 @@ export function YourPlan({ onDay }: { onDay: () => void }) {
         swims.show(planOf(routine.parts, placeOf(routine)), today),
       ]);
       const wait = waitText(routine, body, comeback);
-      if (wait) return { size: wait, rows: [] };
+      if (wait) return { size: wait, rows: [], changes: [] };
       // A part that is swum together with an earlier one has no line of its own
       const rows = shown
         .filter(({ now, joined }) => now || joined === null)
         .map(({ name, now }) => ({ name, text: now ? doseText(now) : "Not today" }));
-      return { size: sizeText(shown, pace), rows };
+      const changes = shown.flatMap((row, i): Change[] => {
+        if (!row.why) return [];
+        const kind = !row.now && row.joined === null ? "out" : "light";
+        return [{ key: String(i), name: row.name, kind, why: row.why }];
+      });
+      return { size: sizeText(shown, pace), rows, changes };
     };
     const update = () => {
       const now = ++last;
@@ -99,11 +122,15 @@ export function YourPlan({ onDay }: { onDay: () => void }) {
       last = -1;
       stops.forEach((stop) => stop());
     };
-  }, [focused, services, plans, routines, swims, today, again]);
+  }, [focused, services, plans, routines, swims, workout, body, today, again, kept]);
 
   // Without a plan, the way to the ready-made ones is in New routine
   if (!read?.line) return null;
   const { line, next } = read;
+  const lift = next && "view" in next ? next : null;
+  const changes = next && ("view" in next ? next.planned.changes : next.changes);
+  const isKept = (change: Change) =>
+    !!lift && keptKeys(kept[lift.routine.id], [change], lift.stamp).length > 0;
   return (
     <View style={styles.all}>
       {next && "rows" in next && (
@@ -127,14 +154,41 @@ export function YourPlan({ onDay }: { onDay: () => void }) {
           }}
         />
       )}
-      {next && !("rows" in next) && body && (
+      {lift && (
         <NextWorkout
-          title={next.title}
-          size={aboutMinutes(next.routine.exercises)}
-          rows={liftRows(next.routine, dayPlan(next.routine, body, today, {}, []).items)}
-          onPress={() => navigation.navigate("Builder", { routineId: next.routine.id })}
+          title={lift.title}
+          size={aboutMinutes(lift.routine.exercises)}
+          rows={liftRows(lift.routine, lift.view.items)}
+          onPress={() => navigation.navigate("Builder", { routineId: lift.routine.id })}
         />
       )}
+      {!!changes?.length && (
+        <Button
+          kind="soft"
+          label={lift && !lift.view.changes.length ? "As planned today" : "Lighter today"}
+          onPress={() => setListing(true)}
+        />
+      )}
+      <ChangedToday
+        open={listing && !!changes?.length}
+        onClose={() => setListing(false)}
+        changes={changes ?? []}
+        items={lift?.planned.items ?? []}
+        {...(lift && {
+          line: (change: Change) => {
+            if (!isKept(change)) return undefined;
+            const still = lift.view.changes.find(({ key }) => key === change.key);
+            return still?.why ?? "As planned today.";
+          },
+          under: (change: Change) => (
+            <KeptButtons
+              isKept={isKept(change)}
+              ask={lift.planned.items.find(({ key }) => key === change.key)?.ask ?? null}
+              onKeep={(on) => keep(lift.routine.id, change, lift.stamp, on)}
+            />
+          ),
+        })}
+      />
       <Press
         label={`Your plan, ${line}`}
         onPress={() => navigation.navigate("Plans")}
