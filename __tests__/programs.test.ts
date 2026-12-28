@@ -117,6 +117,28 @@ describe("the heavy lift of GZCLP", () => {
     );
   });
 
+  test("starts again at 90% of the missed weight", () => {
+    const last = (kg: number) => at(kg, { stage: 2 });
+    expect(next(HEAVY, last(100), oneMissed(HEAVY, last(100)), LOWER)).toEqual(at(90));
+    expect(next(HEAVY, last(150), oneMissed(HEAVY, last(150)), LOWER)).toEqual(at(135));
+  });
+
+  test("a missed rep counts when the sets after it are lighter", () => {
+    const done = [set(90, 3), set(90, 1), ...times(3, 80, 3)];
+    expect(advance(HEAVY, at(90), done, LOWER)).toEqual({
+      state: at(90, { stage: 1 }),
+      why: "You missed a rep. Keep 90 kg and do 6 sets of 2.",
+    });
+  });
+
+  test("the first five sets at the weight count, and extra ones after them don't", () => {
+    const five = times(5, 85, 3);
+    expect(next(HEAVY, at(85), [...five, set(85, 1)], LOWER)).toEqual(at(90));
+    expect(next(HEAVY, at(85), [...five, set(100, 1)], LOWER)).toEqual(at(90));
+    const missed = [...times(4, 85, 3), set(85, 2), set(85, 3)];
+    expect(next(HEAVY, at(85), missed, LOWER)).toEqual(at(85, { stage: 1 }));
+  });
+
   test("never goes below the empty bar", () => {
     expect(startState(HEAVY, 15)).toEqual(at(20));
     expect(next(HEAVY, at(20, { stage: 2 }), times(10, 20, 0), UPPER)).toEqual(at(20));
@@ -138,9 +160,9 @@ describe("the medium lift of GZCLP", () => {
   });
 
   test.each([
-    ["legs", LOWER, 70],
-    ["upper body", UPPER, 65],
-  ])("after 3 x 8 and 3 x 6 starts again above the last 3 x 10, %s", (_, lower, restart) => {
+    ["legs", LOWER, 65],
+    ["upper body", UPPER, 62.5],
+  ])("after 3 x 8 and 3 x 6 starts again, not above the missed weight, %s", (_, lower, restart) => {
     const eights = next(MEDIUM, at(60), oneMissed(MEDIUM, at(60)), lower);
     expect(eights).toEqual(at(60, { stage: 1, firstKg: 60 }));
     expect(shape(MEDIUM, eights)).toBe("3 x 8 at 60");
@@ -152,6 +174,14 @@ describe("the medium lift of GZCLP", () => {
       state: at(restart),
       why: `Go back to 3 sets of 10, now with ${restart} kg.`,
     });
+  });
+
+  test("starts again 7.5 kg up for the legs and 5 kg up for the upper body", () => {
+    const sixes = at(80, { stage: 2, firstKg: 60 });
+    expect(next(MEDIUM, sixes, oneMissed(MEDIUM, sixes), LOWER)).toEqual(at(67.5));
+    expect(next(MEDIUM, sixes, oneMissed(MEDIUM, sixes), UPPER)).toEqual(at(65));
+    const same = at(60, { stage: 2, firstKg: 60 });
+    expect(next(MEDIUM, same, oneMissed(MEDIUM, same), LOWER)).toEqual(at(60));
   });
 
   test("an unfinished lift and a lighter day change nothing", () => {
@@ -185,6 +215,25 @@ describe("the small lift of GZCLP", () => {
       why: "The weight goes up when you reach 25 on the last set.",
     });
     expect(next(SMALL, at(30), [set(30, 25), set(30, 15), set(30, 15)], LOWER)).toEqual(at(30));
+  });
+
+  test("extra sets don't count, before or after the three at the weight", () => {
+    const three = [set(30, 15), set(30, 15), set(30, 25)];
+    expect(next(SMALL, at(30), [...times(3, 30, 15), set(10, 20)], UPPER)).toEqual(at(30));
+    expect(next(SMALL, at(30), [...times(3, 30, 15), set(40, 5)], UPPER)).toEqual(at(30));
+    expect(next(SMALL, at(30), [...times(3, 30, 15), set(30, 25)], UPPER)).toEqual(at(30));
+    expect(next(SMALL, at(30), [...three, set(10, 20)], UPPER)).toEqual(at(32.5));
+    expect(next(SMALL, at(30), [set(10, 20), ...three], UPPER)).toEqual(at(32.5));
+    expect(next(SMALL, at(30), [...times(3, 25, 15), set(10, 20)], UPPER)).toEqual(at(25));
+  });
+
+  test("sets without a weight change nothing, also with 25 reps", () => {
+    expect(advance(SMALL, at(30), times(3, 0, 15), UPPER)).toEqual({
+      state: at(30),
+      why: "The last set has no weight, so this stays the same.",
+    });
+    expect(next(SMALL, at(30), times(3, 0, 25), UPPER)).toEqual(at(30));
+    expect(next(SMALL, at(0), times(3, 0, 25), UPPER)).toEqual(at(0));
   });
 
   test("an unfinished lift changes nothing, but gives the first weight", () => {
@@ -262,6 +311,72 @@ describe("5/3/1", () => {
       why: "Next is week 2.",
     });
     expect(next(FSL, at(100), [set(65, 5), set(75, 5), set(85, 3)], LOWER).week).toBe(1);
+  });
+
+  describe("a round with missed weeks", () => {
+    /** One round, with one rep too few in the heaviest set of the given weeks. */
+    const round = (lift: ProgramLift, kg: number, missedWeeks: number[]): LoggedSet[][] =>
+      (lift.back === "bbb" ? [0, 1, 2, 3] : [0, 1, 2]).map((week) =>
+        asPlanned(lift, at(kg, { week })).map((each, i) =>
+          i === 2 && missedWeeks.includes(week) ? { ...each, reps: (each.reps ?? 0) - 1 } : each,
+        ),
+      );
+    /** The last step of the round, with its sentence. */
+    const end = (lift: ProgramLift, kg: number, missedWeeks: number[], lower: boolean) => {
+      const weeks = round(lift, kg, missedWeeks);
+      const before = replay(lift, at(kg), weeks.slice(0, -1), lower);
+      return advance(lift, before, weeks.at(-1) ?? [], lower);
+    };
+
+    test.each([[[0]], [[1]], [[2]], [[0, 2]]])("keeps the training weight, weeks %j", (missed) => {
+      const stays = { state: at(100), why: "You missed a week, so the weight stays." };
+      expect(end(FSL, 100, missed, LOWER)).toEqual(stays);
+      expect(end(BBB, 100, missed, UPPER)).toEqual(stays);
+    });
+
+    test("takes three steps off when all three weeks were missed", () => {
+      expect(end(FSL, 95, [0, 1, 2], UPPER)).toEqual({
+        state: at(87.5),
+        why: "Start again a little lighter, at 87.5 kg.",
+      });
+      expect(end(FSL, 100, [0, 1, 2], LOWER).state).toEqual(at(85));
+      expect(end(BBB, 100, [0, 1, 2], LOWER).state).toEqual(at(85));
+    });
+
+    test("never goes below the empty bar", () => {
+      expect(end(FSL, 25, [0, 1, 2], LOWER).state).toEqual(at(20));
+      const weeks = [0, 1, 2].map(() => times(3, 20, 0));
+      const before = replay(FSL, at(20), weeks.slice(0, 2), LOWER);
+      expect(advance(FSL, before, weeks[2] ?? [], LOWER)).toEqual({
+        state: at(20),
+        why: "Start again at 20 kg.",
+      });
+    });
+
+    test("the next round starts without the old misses", () => {
+      const rounds = [...round(FSL, 100, [0, 1]), ...round(FSL, 100, [])];
+      expect(replay(FSL, at(100), rounds, LOWER)).toEqual(at(105));
+    });
+
+    test("the lighter fourth week can't be missed", () => {
+      expect(end(BBB, 100, [3], UPPER).state).toEqual(at(102.5));
+      expect(end(BBB, 100, [0, 1, 3], UPPER).state).toEqual(at(100));
+    });
+
+    test("only the last main set counts", () => {
+      const weeks = round(FSL, 100, []).map((sets) =>
+        sets.map((each, i) => (i === 2 ? each : { ...each, reps: 1 })),
+      );
+      expect(replay(FSL, at(100), weeks, UPPER)).toEqual(at(102.5));
+    });
+
+    test("a heavier extra set and a lighter day are no miss", () => {
+      const weeks = round(FSL, 100, []);
+      const extra = weeks.map((sets) => [...sets, set(100, 1)]);
+      expect(replay(FSL, at(100), extra, UPPER)).toEqual(at(102.5));
+      const light = [set(57.5, 5), set(67.5, 5), set(75, 2)];
+      expect(replay(FSL, at(100), [light, ...weeks], UPPER)).toEqual(at(102.5));
+    });
   });
 
   test("a lighter day stays in the same week", () => {

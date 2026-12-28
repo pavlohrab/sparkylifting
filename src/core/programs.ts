@@ -11,7 +11,8 @@ export type ProgramSet = { kg: number; reps: number; orMore: boolean };
 export type ProgramState = {
   /** The weight of the sets. In 5/3/1 it is the training weight, which the sets are a part of. */
   kg: number;
-  /** GZCLP: 0 is the first row of `stages`, and each missed workout goes one down. */
+  /** GZCLP: 0 is the first row of `stages`, and each missed workout goes one down.
+   * 5/3/1: how many weeks of this round were missed. */
   stage: number;
   /** 5/3/1: 0 is week 1. */
   week: number;
@@ -55,11 +56,13 @@ const RULES = {
       { sets: 3, reps: 8 },
       { sets: 3, reps: 6 },
     ],
-    restartStepKg: { lower: 10, upper: 5 },
+    restartStepKg: { lower: 7.5, upper: 5 },
   },
   t3: { sets: 3, reps: 15, repsToGoUp: 25, stepKg: 2.5 },
   w531: {
     startPercentOfMax: 90,
+    /** After three missed weeks the training weight goes down by this many steps. */
+    stepsDown: 3,
     /** Percent of the training weight, and reps. */
     weeks: [
       {
@@ -198,7 +201,8 @@ function afterMissed(kind: "t1" | "t2", s: ProgramState, body: Body): Advance {
       why: `Start again at ${kg} kg with ${first.sets} sets of ${first.reps}.`,
     };
   }
-  const kg = (s.firstKg ?? s.kg) + RULES.t2.restartStepKg[body];
+  // Never above the weight that was just missed for fewer reps
+  const kg = Math.min(s.kg, (s.firstKg ?? s.kg) + RULES.t2.restartStepKg[body]);
   return {
     state: { ...s, kg, stage: 0, firstKg: null },
     why: `Go back to ${first.sets} sets of ${first.reps}, now with ${kg} kg.`,
@@ -209,8 +213,9 @@ function advanceStages(kind: "t1" | "t2", s: ProgramState, done: LoggedSet[], bo
   const { sets, reps } = rowOf(RULES[kind].stages, s.stage);
   if (done.length < sets) return same(s, `You did ${done.length} of ${sets} sets`);
   const heavyEnough = done.filter(({ kg }) => kg >= s.kg).slice(0, sets);
-  if (heavyEnough.length < sets) return same(s, `You used less than ${s.kg} kg today`);
+  // First, because people often take a lighter weight after a missed rep
   if (heavyEnough.some((set) => (set.reps ?? 0) < reps)) return afterMissed(kind, s, body);
+  if (heavyEnough.length < sets) return same(s, `You used less than ${s.kg} kg today`);
   const kg = s.kg + RULES.stepKg[body];
   return { state: { ...s, kg }, why: `You got every rep, so next time it is ${kg} kg.` };
 }
@@ -218,11 +223,17 @@ function advanceStages(kind: "t1" | "t2", s: ProgramState, done: LoggedSet[], bo
 /** This lift has no lighter stage, so it follows the weight that the person used. */
 function advanceSmall(s: ProgramState, done: LoggedSet[]): Advance {
   const { sets, repsToGoUp, stepKg } = RULES.t3;
-  const isUnfinished = done.length < sets;
-  if (isUnfinished && s.kg > 0) return same(s, `You did ${done.length} of ${sets} sets`);
-  const last = done.at(-1);
-  const usedKg = last?.kg ?? s.kg;
-  const reps = last?.reps ?? 0;
+  // Extra light sets don't count, unless the whole day was lighter
+  const heavyEnough = done.filter(({ kg }) => kg >= s.kg);
+  const counted = (heavyEnough.length < sets ? done : heavyEnough).slice(0, sets);
+  const isUnfinished = counted.length < sets;
+  const last = counted.at(-1);
+  if (!last || (isUnfinished && s.kg > 0)) {
+    return same(s, `You did ${done.length} of ${sets} sets`);
+  }
+  const usedKg = last.kg;
+  if (usedKg === 0) return same(s, "The last set has no weight");
+  const reps = last.reps ?? 0;
   if (!isUnfinished && reps >= repsToGoUp) {
     const kg = usedKg + stepKg;
     return {
@@ -236,10 +247,11 @@ function advanceSmall(s: ProgramState, done: LoggedSet[]): Advance {
   };
 }
 
-/** Missed reps change nothing here. The week goes on when the main weights were lifted. */
+/** The week goes on when the main weights were lifted. Missed reps count at the end of the round. */
 function advanceWeek(l: ProgramLift, s: ProgramState, done: LoggedSet[], body: Body): Advance {
   const heaviestFirst = (sets: { kg: number }[]) => sets.map(({ kg }) => kg).sort((a, b) => b - a);
-  const planned = heaviestFirst(mainSets(l, s));
+  const main = mainSets(l, s);
+  const planned = heaviestFirst(main);
   if (done.length < planned.length) {
     return same(s, `You did ${done.length} of the ${planned.length} main sets`);
   }
@@ -248,15 +260,29 @@ function advanceWeek(l: ProgramLift, s: ProgramState, done: LoggedSet[], body: B
   if (planned.some((kg, i) => (used[i] ?? 0) < kg)) {
     return same(s, "You used less than planned today");
   }
+  const top = rowOf(main, main.length - 1);
+  const isMissed = !done.some(({ kg, reps }) => kg >= top.kg && (reps ?? 0) >= top.reps);
+  const isLighterWeek = rowOf(weeksOf(l), s.week).lighter;
+  const stage = s.stage + (isMissed && !isLighterWeek ? 1 : 0);
   const week = s.week + 1;
   const next = weeksOf(l)[week];
   if (next) {
     const why = `Next is week ${week + 1}${next.lighter ? ", a lighter one" : ""}.`;
-    return { state: { ...s, week }, why };
+    return { state: { ...s, stage, week }, why };
   }
   const step = RULES.stepKg[body];
+  const newRound = (kg: number): ProgramState => ({ ...s, kg, stage: 0, week: 0 });
+  if (stage === RULES.w531.weeks.length) {
+    const kg = toBar(s.kg - RULES.w531.stepsDown * step);
+    // With the empty bar there is nothing to take off
+    const lighter = kg < s.kg ? " a little lighter," : "";
+    return { state: newRound(kg), why: `Start again${lighter} at ${kg} kg.` };
+  }
+  if (stage > 0) {
+    return { state: newRound(s.kg), why: "You missed a week, so the weight stays." };
+  }
   return {
-    state: { ...s, kg: s.kg + step, week: 0 },
+    state: newRound(s.kg + step),
     why: `A new round starts, with ${step} kg more on your training weight.`,
   };
 }
