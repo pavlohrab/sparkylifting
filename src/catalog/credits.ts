@@ -14,6 +14,6 @@ export const CREDITS: readonly Credit[] = [
     license: "CC BY 4.0",
     url: "https://github.com/laurentwu/open-exercises-dataset",
     licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
-    changes: "We resized the animations and made a still from each.",
+    changes: "We changed some of the exercise data and made smaller animations and stills.",
   },
 ];

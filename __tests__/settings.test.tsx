@@ -75,7 +75,7 @@ test("About names the dataset, its author, its license and our changes, and noth
       NAME,
       "Laurent Wu",
       LICENSE,
-      "We resized the animations and made a still from each.",
+      "We changed some of the exercise data and made smaller animations and stills.",
       "Train",
       "Settings",
     ].join("\n"),
