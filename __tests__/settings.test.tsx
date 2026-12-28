@@ -113,6 +113,7 @@ test("About names what comes from others, with authors, licenses and our changes
       "Dark theme",
       "Save a copy",
       "Bring a copy back",
+      "Import from Hevy",
       "About",
       NAME,
       "Laurent Wu",

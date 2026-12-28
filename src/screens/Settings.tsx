@@ -4,6 +4,7 @@ import { CREDITS } from "../catalog/credits";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { FONT, SIZE, useTheme } from "../theme";
+import { Button } from "../ui/Button";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
@@ -40,6 +41,7 @@ export function Settings() {
         <HealthRow />
         <SwimRows />
         <CopyButtons />
+        <Button kind="soft" label="Import from Hevy" onPress={() => navigate("ImportHevy")} />
         <View>
           <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
             About

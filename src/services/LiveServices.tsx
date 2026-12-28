@@ -10,6 +10,7 @@ import { livePlan } from "./livePlan";
 import { livePrograms } from "./livePrograms";
 import { liveReminders } from "./liveReminders";
 import { liveReview } from "./liveReview";
+import { liveHevy } from "./liveHevy";
 import { liveRoutines } from "./liveRoutines";
 import { liveSettings } from "./liveSettings";
 import { liveSwims } from "./liveSwims";
@@ -47,6 +48,7 @@ export function LiveServices(p: {
     const routines = liveRoutines(store);
     return {
       backup: liveBackup(store, openAgain),
+      hevy: liveHevy(store, routines, sync.readHistory),
       body,
       connection: sync.connection,
       exercises,

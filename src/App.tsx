@@ -29,6 +29,7 @@ import { Connect } from "./screens/Connect";
 import { Exercise } from "./screens/Exercise";
 import { Exercises } from "./screens/Exercises";
 import { Finish } from "./screens/Finish";
+import { ImportHevy } from "./screens/ImportHevy";
 import { ImportPlan } from "./screens/ImportPlan";
 import { License } from "./screens/License";
 import { Plans } from "./screens/Plans";
@@ -207,6 +208,7 @@ function Screens({ store, linking }: { store: LocalStore; linking: typeof LINKIN
             <Stack.Screen name="PoolRoutine" component={PoolRoutine} />
             <Stack.Screen name="Plans" component={Plans} />
             <Stack.Screen name="ImportPlan" component={ImportPlan} />
+            <Stack.Screen name="ImportHevy" component={ImportHevy} />
             <Stack.Screen name="YourBody" component={YourBody} />
           </Stack.Navigator>
         </BehindSheet>

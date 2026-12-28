@@ -7,6 +7,7 @@ import { AppState } from "react-native";
 import { momentOf } from "../core/body";
 import { addLog } from "../log";
 import { connectionChanged, realServer } from "../sync/server";
+import { pullWorkouts } from "../sync/pullWorkouts";
 import { syncOnce } from "../sync/syncOnce";
 import type { SyncServer } from "../sync/syncTypes";
 import type { ConnectionServices } from "./connectionTypes";
@@ -32,6 +33,8 @@ function statusOf(error: unknown): number | null {
 let lastRun: Promise<unknown> = Promise.resolve();
 
 export interface LiveSync extends SyncServices {
+  /** Reads the whole history of the server now. True without an account. */
+  readHistory(): Promise<boolean>;
   /** For the other services: a write of something that the server gets starts a run. */
   store: LocalStore;
   /** For the other services: a connect starts a run and a disconnect ends them. */
@@ -251,6 +254,24 @@ export function liveSync(
   /** The start, the front and a connection that returns don't wait for the end of a pause. */
   const wake = () => void start("app");
 
+  /** Reads every page anew, because a quick pass can miss an older workout that was added. */
+  async function readAll(): Promise<void> {
+    const account = await connection.account();
+    if (account === null) return;
+    const isStale = staleness();
+    const own = forRun(isStale);
+    const id = `pull:${account}`;
+    const state = await own.get<{ complete: boolean; later: string[] }>("setting", id);
+    const value = { ...(state ?? { complete: false, later: [] }), day: undefined };
+    await own.write([{ kind: "setting", id, value }]);
+    const today = momentOf(new Date()).day;
+    for (let run = 0; run < MOST_IN_A_ROW; run += 1) {
+      const { more } = await pullWorkouts(own, serverFor(account, isStale), account, today);
+      if (!more) return;
+    }
+    throw new Error("The history has no end");
+  }
+
   async function written(changes: Change[]): Promise<void> {
     const isSent = changes.some((c) => SENT.includes(c.kind));
     const isEnd = changes.some((c) => c.kind === "running" && c.value === null);
@@ -275,6 +296,18 @@ export function liveSync(
 
   return {
     now: () => start("person"),
+    readHistory: () => {
+      // After the run that is going, and no run of its own beside it
+      const turn = lastRun.then(readAll);
+      lastRun = turn.catch(() => {});
+      return turn.then(
+        () => true,
+        (error: unknown) => {
+          log(error);
+          return false;
+        },
+      );
+    },
     status: () => status,
     onChange: (tell) => {
       const listener = { tell };
