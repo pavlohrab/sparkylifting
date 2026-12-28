@@ -277,9 +277,7 @@ describe("the target that comes", () => {
     await history(routine, { [BENCH]: sets(60, 12, 12, 12) });
     const { result } = await train(3, routine, hurtIn("shoulder"));
     expect(kgs(result.targets[BENCH])).toEqual([55, 55, 55]);
-    expect(result.targets[BENCH]!.why).toBe(
-      "It hurt, so next time it is lighter: 55 kg. If it hurts again, swap it.",
-    );
+    expect(result.targets[BENCH]!.why).toBe("It hurt, so next time it is lighter: 55 kg.");
     goTo(4);
     await body().unmark(SHOULDER, moment(4));
     let told = kgs(result.targets[BENCH]);

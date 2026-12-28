@@ -249,7 +249,7 @@ describe("Did something hurt?", () => {
     await tap("Shoulder");
     await tap("Back");
     await tap("Finish");
-    await openPain();
+    // What will be saved is on the screen
     expect([isOn(bench), isOn("Shoulder")]).toEqual([true, true]);
   });
 

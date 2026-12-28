@@ -25,11 +25,10 @@ export function TodayList({
   const { colors } = useTheme();
   // A lift that is lighter says only that. A swim has no items, and keeps its reasons.
   const isLighter = ({ kind }: Change) => items.length > 0 && kind === "light";
-  const [first] = changes;
+  const others = changes.filter((one) => !isLighter(one));
+  const [first] = others;
   const shared =
-    changes.length > 1 && changes.every((one) => !isLighter(one) && one.why === first!.why)
-      ? first!.why
-      : null;
+    others.length > 1 && others.every((one) => one.why === first!.why) ? first!.why : null;
   return (
     <View>
       {shared && <Text style={[styles.shared, { color: colors.ink }]}>{shared}</Text>}

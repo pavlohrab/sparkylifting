@@ -8,7 +8,12 @@ import { removeExercise } from "../src/core/running";
 import type { LiveSet } from "../src/core/running";
 import type { DayItem, TargetSet, TargetView } from "../src/core/targetTypes";
 import type { DoneExercise, FinishAnswers, WorkoutRecord } from "../src/core/workoutTypes";
-import { finishWorkout, needsPainAnswer } from "../src/services/finishRecord";
+import {
+  chosenHurt,
+  finishWorkout,
+  needsPainAnswer,
+  saidAtFinish,
+} from "../src/services/finishRecord";
 import type { Finished } from "../src/services/finishRecord";
 import { liveBody, markChanges } from "../src/services/liveBody";
 import { liveWorkout, toLive } from "../src/services/liveWorkout";
@@ -115,6 +120,12 @@ describe("whether Finish needs an answer about pain", () => {
     expect(needsPainAnswer(NO_BODY, false)).toBe(false);
     expect(needsPainAnswer({ ...NO_BODY, marks: [markOf("chest", "sore")] }, false)).toBe(false);
   });
+});
+
+it("keeps a pain that an older version saved before its place was said", () => {
+  const atFinish = { feel: null, answer: { no: false, chosen: { [BENCH]: null } }, repeat: [] };
+  const { answer } = saidAtFinish({ atFinish } as unknown as Partial<Running>);
+  expect(chosenHurt(answer.chosen)).toEqual([{ key: BENCH, area: "other" }]);
 });
 
 describe("the record", () => {

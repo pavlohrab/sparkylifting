@@ -43,7 +43,7 @@ const stronger = (a: BodyState, b: BodyState): BodyState =>
 /** The key of what hurt and is no exercise. */
 export const OTHER = "";
 
-/** The pains chosen at Finish. One without its place isn't said yet. */
+/** The pains chosen at Finish. */
 export function chosenHurt(chosen: SaidAtFinish["answer"]["chosen"]) {
   return Object.entries(chosen).flatMap(([key, area]) =>
     area ? [{ key: key === OTHER ? null : key, area }] : [],
@@ -58,8 +58,8 @@ export function saidAtFinish({ atFinish }: Partial<Running>): SaidAtFinish {
     feel: feel === "easy" || feel === "ok" || feel === "hard" ? feel : null,
     answer: {
       no: answer?.no === true,
-      // A place that can't be read is asked for again
-      chosen: Object.fromEntries(chosen.map(([key, area]) => [key, isArea(area) ? area : null])),
+      // Without a place that can be read it is still a pain, also one from an older version
+      chosen: Object.fromEntries(chosen.map(([key, area]) => [key, isArea(area) ? area : "other"])),
     },
     repeat: Array.isArray(repeat) ? repeat.filter((key) => typeof key === "string") : [],
   };

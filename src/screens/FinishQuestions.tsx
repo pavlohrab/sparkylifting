@@ -30,7 +30,9 @@ type Props = {
 export function FinishQuestions(p: Props) {
   const { colors } = useTheme();
   const { answer, said } = p;
-  const [open, setOpen] = useState(false);
+  const [tapped, setOpen] = useState(false);
+  // What was chosen here is saved, so it is on the screen also after Back or a stop of the app
+  const open = tapped || Object.keys(answer.chosen).length > 0;
   const all = [...p.names, { key: OTHER, name: "Something else" }];
   const tap = (key: string): Answer => {
     if (!p.water || key === OTHER) return tapExercise(answer, key);

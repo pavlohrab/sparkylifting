@@ -230,6 +230,14 @@ test("pain from a lift that day is on the body when the swim is saved without pa
   expect(await openMarks()).toHaveLength(1);
 });
 
+test("Something else without a place is a pain, and the line calls it your body", async () => {
+  await swim(plain);
+  const result = await app.swims.finish({ ...OK, hurt: [{ key: null, area: "other" }] }, dayOf(0));
+
+  expect((await log())[0]!.pain).toBe(true);
+  expect(result.why).toMatch(/^Your body hurt/);
+});
+
 test("two taps make one swim", async () => {
   await swim(plain);
   const [first, second] = await Promise.all([
