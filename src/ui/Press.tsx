@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { type AccessibilityState, Pressable, type ViewStyle } from "react-native";
+import { type AccessibilityState, type Insets, Pressable, type ViewStyle } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -22,6 +22,8 @@ export function Press(p: {
   state?: AccessibilityState | undefined;
   style: ViewStyle;
   scale?: number;
+  /** Room around it that takes touches too. */
+  hitSlop?: Insets;
   children: ReactNode;
 }) {
   const reduced = useReducedMotion();
@@ -34,6 +36,7 @@ export function Press(p: {
       accessibilityLabel={p.label}
       accessibilityState={p.state}
       disabled={p.disabled}
+      hitSlop={p.hitSlop}
       onPress={() => {
         takeTyped();
         p.onPress();

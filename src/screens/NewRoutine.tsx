@@ -31,9 +31,19 @@ const AREAS = {
   Push: "push",
   Pull: "pull",
 } as const satisfies Record<string, TodayArea>;
-/** A routine for more muscles than this is for the whole body. */
+/** A routine for more muscles than this is named after a part of the body. */
 const FEW_MUSCLES = 5;
 const NAMED_MUSCLES = 3;
+const LOWER_BODY: Muscle[] = [
+  "hip-flexors",
+  "glutes",
+  "abductors",
+  "adductors",
+  "quads",
+  "hamstrings",
+  "calves",
+  "shins",
+];
 /** From this text size on, "Dumbbells" is wider than a third of a small screen. */
 const LARGE_TEXT = 1.15;
 
@@ -48,6 +58,14 @@ function listed(muscles: Muscle[]): string {
 }
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** After the muscles that got an exercise. */
+function nameFor(muscles: Muscle[]): string {
+  if (muscles.length <= FEW_MUSCLES) return capital(listed(muscles.slice(0, NAMED_MUSCLES)));
+  const lower = muscles.filter((muscle) => LOWER_BODY.includes(muscle)).length;
+  if (!lower) return "Upper body";
+  return lower === muscles.length ? "Lower body" : "Whole body";
+}
+
 const made = (name: string, exercises: RoutineExercise[]): Routine => ({
   id: newUuid(),
   name,
@@ -56,7 +74,7 @@ const made = (name: string, exercises: RoutineExercise[]): Routine => ({
   exercises,
 });
 
-/** The exercises, and a sentence for the muscles that got none. */
+/** The exercises, the muscles that they are for, and a sentence for those that got none. */
 function build(muscles: Muscle[], minutes: Minutes | null, kit: Kit) {
   // An injury has to leave out exercises here, and in Compound lifts below.
   const { exercises, noTime, noExercise } =
@@ -66,7 +84,11 @@ function build(muscles: Muscle[], minutes: Minutes | null, kit: Kit) {
     noTime.length && `${capital(listed(noTime))} didn’t fit in ${minutes} minutes.`,
     noExercise.length && `We found no exercise for ${listed(noExercise)} ${kitWords}.`,
   ];
-  return { exercises, note: note.filter(Boolean).join(" ") };
+  return {
+    exercises,
+    trained: muscles.filter((muscle) => ![...noTime, ...noExercise].includes(muscle)),
+    note: note.filter(Boolean).join(" "),
+  };
 }
 function inMinutes(muscles: Muscle[], minutes: Minutes, kit: Kit) {
   const { exercises, ...none } = buildRoutine(muscles, minutes, kit);
@@ -152,17 +174,13 @@ function Muscles({ open, onClose, onStart }: QuestionProps) {
     );
   };
   const make = () => {
-    const { exercises, note } = build(muscles, TIMES[time], KITS[kit]);
+    const { exercises, trained, note } = build(muscles, TIMES[time], KITS[kit]);
     if (!exercises.length) {
       setProblem(note);
       AccessibilityInfo.announceForAccessibility(note);
       return;
     }
-    const name =
-      muscles.length > FEW_MUSCLES
-        ? "Whole body"
-        : capital(listed(muscles.slice(0, NAMED_MUSCLES)));
-    onStart(made(name, exercises), note);
+    onStart(made(nameFor(trained), exercises), note);
   };
   return (
     <Sheet

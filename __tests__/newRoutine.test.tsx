@@ -140,6 +140,24 @@ describe("New routine", () => {
     expect(draft!.exercises.map(({ sets }) => sets)).toEqual([2, 2]);
   });
 
+  test.each([
+    [["Chest", "Lats", "Biceps"], "45 min", "No equipment", "Chest"],
+    [
+      ["Biceps", "Triceps", "Chest", "Lats", "Upper Back", "Front Delts"],
+      "60 min",
+      "Gym",
+      "Upper body",
+    ],
+    [["Quads", "Chest", "Lats", "Biceps", "Calves", "Abs"], "Fewest sets", "Gym", "Whole body"],
+  ])("%s in %s with %s is called %s", async (muscles, time, kit, name) => {
+    await open("Choose muscles and time");
+    muscles.forEach(pick);
+    pick(time);
+    pick(kit);
+    await go("Make the routine");
+    expect(nameField()).toBe(name);
+  });
+
   test("needs a muscle, from the body or by its name", async () => {
     await open("Choose muscles and time");
     expect(button("Choose a muscle first")).toBeDisabled();
@@ -286,6 +304,30 @@ describe("Train", () => {
     expect(button(/^Push, /)).toBeTruthy();
   });
 
+  test("reads nothing while the builder is in front", async () => {
+    await start({ routines: [lifting("p", "Push")] });
+    await go(/^Push, /);
+    const list = jest.spyOn(routines, "list");
+    fireEvent.changeText(screen.getByLabelText("Routine name"), "Pushes");
+    await moment();
+    expect(await routines.drafts()).toHaveLength(1);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  test("a slow old answer doesn't come over a newer one", async () => {
+    await start();
+    const { list } = routines;
+    let answer: (old: Routine[]) => void = () => {};
+    routines.list = () => new Promise((done) => (answer = done));
+    await act(() => routines.keepDraft(lifting("a", "Arms")));
+    routines.list = list;
+    await act(() => routines.save(lifting("a", "Arms")));
+    await moment();
+    await act(async () => answer([]));
+    await moment();
+    expect(button(/^Arms, 2 exercises/)).toBeTruthy();
+  });
+
   test("reads the routines again after it couldn't", async () => {
     routines = mockRoutines({ routines: [lifting("p", "Push")] });
     const { list } = routines;
@@ -335,6 +377,20 @@ describe.each([USUAL, BIG])("the buttons on a screen of $width with text $fontSc
     await go("Close");
     await go("New routine");
     expect(tooSmall(/muscles|Compound|empty/)).toEqual([]);
+  });
+
+  test("take touches on 48 in the questions too", async () => {
+    window(size);
+    await start();
+    await go("New routine");
+    await go("Choose muscles and time");
+    const all = [...screen.getAllByRole("button"), ...screen.queryAllByRole("tab")];
+    const small = all.filter(({ props }) => {
+      const { minHeight = 0 } = StyleSheet.flatten(props.style);
+      const { top = 0, bottom = 0 } = props.hitSlop ?? {};
+      return props.accessibilityLabel !== "Close" && minHeight + top + bottom < 48;
+    });
+    expect(small.map(({ props }) => props.accessibilityLabel)).toEqual([]);
   });
 
   test("have room for their words", async () => {

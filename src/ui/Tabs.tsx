@@ -5,7 +5,7 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
-import { FONT, SHEET_SPRING, SIZE, useTheme } from "../theme";
+import { FONT, SHEET_SPRING, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Press } from "./Press";
 
 const PAD = 4;
@@ -41,6 +41,7 @@ export function Tabs<Name extends string>({
           role="tab"
           label={name}
           state={{ selected: name === open }}
+          hitSlop={TOUCH_SLOP}
           onPress={() => {
             at.set(reduced ? i : withSpring(i, SHEET_SPRING));
             onOpen(name);
