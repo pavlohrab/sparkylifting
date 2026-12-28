@@ -433,6 +433,29 @@ test("one from elsewhere that takes no edit counts as sent until it is edited he
   expect(sync.status()).toEqual({ state: "done", sent: 0, total: 1 });
 });
 
+test("counting reads no workout by itself", async () => {
+  const { sync, store } = await setup();
+  await store.write(
+    [1, 2, 3].map((n) => ({ kind: "workout" as const, id: record(n).id, value: record(n) })),
+    [1, 2, 3].map((n) => ({
+      account: "ann",
+      kind: "workout" as const,
+      id: record(n).id,
+      link: {
+        serverId: record(n).id,
+        state: "kept" as const,
+        sentChange: 1,
+        revision: null,
+        original: { source: "garmin" },
+      },
+    })),
+  );
+  const oneRow = jest.spyOn(store, "row");
+  await sync.now();
+  expect(sync.status()).toEqual({ state: "done", sent: 3, total: 3 });
+  expect(oneRow).not.toHaveBeenCalled();
+});
+
 test("more runs again at once, and stops after 50 runs", async () => {
   const { sync, start } = await setup();
   jest.mocked(syncOnce).mockImplementation(async () => ({ more: true }));

@@ -16,8 +16,8 @@ export type Answer = { status: number; body: unknown };
 
 /** What a connection needs from the phone. */
 export interface Phone {
-  /** With a body it's a POST. Null when no answer came. */
-  ask(server: Server, path: string, body?: unknown): Promise<Answer | null>;
+  /** With a body it's a POST. Null when no answer came, `late` when the time limit is over. */
+  ask(server: Server, path: string, body?: unknown): Promise<Answer | "late" | null>;
   isOffline(): Promise<boolean>;
   savedServer(): Promise<Server | null>;
   saveServer(server: Server | null): Promise<void>;
@@ -50,8 +50,7 @@ const phone: Phone = {
       return { status: 200, body: await request<unknown>(path, { method, body, server }) };
     } catch (error) {
       if (error instanceof ApiError) return { status: error.statusCode, body: parsed(error.body) };
-      // As a server says it that was too slow
-      if (error instanceof NoAnswerError && error.isLate) return { status: 408, body: undefined };
+      if (error instanceof NoAnswerError && error.isLate) return "late";
       return error instanceof SyntaxError ? { status: 200, body: undefined } : null;
     }
   },
@@ -99,10 +98,11 @@ type Checked = { ok: true; version: string; server: Server; account: string };
 /** Asks the server and saves nothing. */
 async function check(on: Phone, typed: string, apiKey: string): Promise<Checked | Failure> {
   const failed = (reason: Failure["reason"]): Failure => ({ ok: false, reason });
-  const noAnswer = async () => failed((await on.isOffline()) ? "offline" : "address");
-  const isBusy = (status: number) => status === 408 || status === 429 || status >= 500;
+  // Too late, and we can't know if the server is slow or the address is wrong.
+  const noAnswer = async (late: "late" | null) =>
+    failed((await on.isOffline()) ? "offline" : late ? "silent" : "address");
   const refused = ({ status, body }: Answer) => {
-    if (isBusy(status)) return failed("busy");
+    if (status === 429 || status >= 500) return failed("busy");
     if (status === 401) return failed("key");
     if (status !== 403) return failed("address");
     // Any other 403 is a key that is switched off.
@@ -124,8 +124,8 @@ async function check(on: Phone, typed: string, apiKey: string): Promise<Checked 
   let numbers: RegExpExecArray | null = null;
   while (!numbers) {
     const answer = await on.ask({ address, key: "" }, "/api/version/current");
-    if (!answer) return noAnswer();
-    if (isBusy(answer.status)) return refused(answer);
+    if (!answer || answer === "late") return noAnswer(answer);
+    if (answer.status === 429 || answer.status >= 500) return refused(answer);
     version = answer.status === 200 ? field(answer.body, "version") : null;
     numbers = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version ?? "");
     if (numbers) break;
@@ -137,11 +137,11 @@ async function check(on: Phone, typed: string, apiKey: string): Promise<Checked 
   const server = { address, key };
   // Creates nothing: a key that can write gets a 400 for the empty preset.
   const write = await on.ask(server, "/api/workout-presets", {});
-  if (!write) return noAnswer();
+  if (!write || write === "late") return noAnswer(write);
   if (write.status !== 400) return refused(write);
 
   const user = await on.ask(server, "/api/identity/user");
-  if (!user) return noAnswer();
+  if (!user || user === "late") return noAnswer(user);
   const account = user.status === 200 ? field(user.body, "authenticatedUserId") : null;
   return account ? { ok: true, version: version!, server, account } : refused(user);
 }

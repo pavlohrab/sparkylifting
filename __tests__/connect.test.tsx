@@ -188,6 +188,15 @@ describe("the line about what is on the phone", () => {
   });
 });
 
+test("a server that doesn’t answer in time says what to check", async () => {
+  jest.spyOn(connection, "connect").mockResolvedValue({ ok: false, reason: "silent" });
+  await fromWelcome();
+  type(ADDRESS, KEY);
+  await press("Connect");
+  expect(screen.getByText("Your server doesn’t answer")).toBeTruthy();
+  expect(screen.getByText("Check the address, or try again in a minute.")).toBeTruthy();
+});
+
 test("from Welcome it opens Train, starts a sync, and Welcome stays away", async () => {
   const fake = fakeSync();
   // Nobody waits for the sync.

@@ -6,8 +6,9 @@ export type ConnectResult =
   | {
       ok: false;
       /**
-       * https: the address is an http:// one. busy: try again later. phone: the phone couldn't save it. stopped: a later connect or
-       * disconnect took its place.
+       * https: the address is an http:// one. busy: try again later. silent: no answer within the
+       * time limit. phone: the phone couldn't save it. stopped: a later connect or disconnect took
+       * its place.
        */
       reason:
         | "address"
@@ -17,6 +18,7 @@ export type ConnectResult =
         | "offline"
         | "phone"
         | "readOnly"
+        | "silent"
         | "stopped"
         | "version";
     };

@@ -148,7 +148,7 @@ test.each(["http://fitness.example", " HTTP://fitness.example/api "])(
 );
 
 test.each([VERSION, PRESETS, USER])(
-  "no answer to %s within 30 seconds gives busy",
+  "no answer to %s within 30 seconds says that the server doesn’t answer",
   async (slow) => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask", "setImmediate"] });
     let isAsked = false;
@@ -162,7 +162,7 @@ test.each([VERSION, PRESETS, USER])(
     const result = connection.connect(ADDRESS, KEY);
     while (!isAsked) await new Promise(setImmediate);
     await jest.advanceTimersByTimeAsync(30_000);
-    expect(await result).toEqual({ ok: false, reason: "busy" });
+    expect(await result).toEqual({ ok: false, reason: "silent" });
     jest.useRealTimers();
     await expectNothingSaved();
   },

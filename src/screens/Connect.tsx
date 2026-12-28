@@ -41,6 +41,7 @@ const PROBLEM: Record<Reason, [title: string, help?: string]> = {
   ],
   version: [`This needs SparkyFitness ${OLDEST_VERSION} or newer. Update your server first.`],
   busy: ["Your server is busy", "Wait a minute and try again."],
+  silent: ["Your server doesn’t answer", "Check the address, or try again in a minute."],
   phone: ["Your phone couldn’t save the connection", "Try again, or restart your phone."],
 };
 
