@@ -1,0 +1,24 @@
+export type ConnectResult =
+  | { ok: true; version: string }
+  | {
+      ok: false;
+      /**
+       * busy: try again later. phone: the phone couldn't save it. stopped: a later connect or
+       * disconnect took its place.
+       */
+      reason: "address" | "busy" | "key" | "offline" | "phone" | "readOnly" | "stopped" | "version";
+    };
+
+export interface ConnectionServices {
+  /** Saves the server only with `ok: true`. */
+  connect(address: string, apiKey: string): Promise<ConnectResult>;
+  /**
+   * Removes the address and the key, and nothing else. Throws when the phone can't delete the key,
+   * and the person is then still connected.
+   */
+  disconnect(): Promise<void>;
+  /** The user's id on the server, null when not connected. */
+  account(): Promise<string | null>;
+  /** Sends the time zone when connected, and otherwise does nothing. Never fails. */
+  onStart(): Promise<void>;
+}

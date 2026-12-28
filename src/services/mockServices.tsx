@@ -1,5 +1,6 @@
 import { liveRoutines } from "./liveRoutines";
 import { mockBody } from "./mockBody";
+import { mockConnection } from "./mockConnection";
 import { mockExercises } from "./mockExercises";
 import { mockPlan } from "./mockPlan";
 import { mockSettings } from "./mockSettings";
@@ -14,6 +15,7 @@ export function mockServices(overrides: Partial<LiftingServices> = {}): LiftingS
   const store = mockStore();
   return {
     body: mockBody(),
+    connection: mockConnection(),
     exercises: mockExercises(),
     plan: mockPlan({}, store),
     routines: liveRoutines(store),
