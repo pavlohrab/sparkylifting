@@ -17,8 +17,10 @@ export function withCardio(tired: Body["tired"], stored: unknown[], today: strin
   const all = { ...tired };
   // A record of another version may lack the steps
   const log = (stored as Record_[]).map((one) => ({ ...{ steps: [] }, ...one }));
-  for (const entry of log.filter(isHard)) {
+  for (const entry of log) {
     const ago = Math.max(0, dayNumber(today) - entry.day);
+    // No workout needs more than 3 days, and the body is read too often to work out every one
+    if (!(ago < 3) || !isHard(entry)) continue;
     const need = notRested(entry, log, cardioMuscles);
     for (const muscle of LEGS) {
       const left = Math.min(3, (need[muscle as keyof typeof need] ?? 0) - ago);
