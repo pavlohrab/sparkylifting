@@ -101,7 +101,7 @@ describe("New routine", () => {
     await go(way);
   };
 
-  test("has four ways to start, and says nothing of SparkyFitness", async () => {
+  test("has five ways to start, and says nothing of SparkyFitness", async () => {
     await start();
     await go("New routine");
     const ways = within(screen.getByTestId("ways")).getAllByRole("button");
@@ -109,6 +109,7 @@ describe("New routine", () => {
       "Use a ready-made plan",
       "Choose muscles and time",
       "Compound lifts, You need a gym for these.",
+      "Import a plan",
       "Start with an empty routine",
     ]);
     expect(words().join("\n")).not.toMatch(/SparkyFitness/);

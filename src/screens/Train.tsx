@@ -182,6 +182,7 @@ export function Train() {
         open={making}
         onClose={() => setMaking(false)}
         onPlans={() => navigation.navigate("Plans", { readyOnly: true })}
+        onImport={() => navigation.navigate("ImportPlan")}
         onStart={(start, note) =>
           navigation.navigate("Builder", start && { start, ...(note && { note }) })
         }

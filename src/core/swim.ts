@@ -52,7 +52,9 @@ function amount({ part, meters, seconds, reps }: PoolPart): string {
   return `${meters} m`;
 }
 
-const times = (part: PoolPart) => (part.repeats > 1 ? `${part.repeats} × ` : "") + amount(part);
+/** How much of a part there is, such as `4 × 25 m`. */
+export const doseText = (part: PoolPart) =>
+  (part.repeats > 1 ? `${part.repeats} × ` : "") + amount(part);
 
 const name = (part: PoolPart) => PARTS[part.part].name.toLowerCase();
 
@@ -66,7 +68,7 @@ function grown(parts: PoolPart[], level: SwimLevel): NextPool {
     // At most 1.6 times the usual repeats.
     if (part.repeats < Math.ceil(PARTS[part.part].usual.repeats * 1.6)) {
       part.repeats++;
-      return up(`You finished everything, so ${name(part)} gets one more: ${times(part)}.`);
+      return up(`You finished everything, so ${name(part)} gets one more: ${doseText(part)}.`);
     }
   }
   for (const part of hard) {
@@ -88,7 +90,7 @@ function grown(parts: PoolPart[], level: SwimLevel): NextPool {
       part.meters = meters * 2;
       part.restSeconds = 30;
       return up(
-        `You need little rest now, so ${name(part)} gets longer repeats: ${times(part)}, with 30 seconds of rest again.`,
+        `You need little rest now, so ${name(part)} gets longer repeats: ${doseText(part)}, with 30 seconds of rest again.`,
       );
     }
   }

@@ -146,6 +146,7 @@ export function NewRoutine(p: {
   onClose: () => void;
   onStart: OnStart;
   onPlans: () => void;
+  onImport: () => void;
 }) {
   const [step, setStep] = useState<"ways" | "muscles" | "compound">("ways");
   const close = () => {
@@ -179,6 +180,14 @@ export function NewRoutine(p: {
             title="Compound lifts"
             text="You need a gym for these."
             onPress={() => setStep("compound")}
+          />
+          <Way
+            icon="copy"
+            title="Import a plan"
+            onPress={() => {
+              close();
+              p.onImport();
+            }}
           />
           <Way icon="plus" title="Start with an empty routine" onPress={() => start()} />
         </View>

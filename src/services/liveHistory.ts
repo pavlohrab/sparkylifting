@@ -1,4 +1,5 @@
 import { dayBefore } from "../core/body";
+import { lastSetsOf } from "../core/planGuide";
 import type { ExerciseMuscles } from "../core/routineTypes";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
@@ -23,6 +24,8 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
   }
 
   return {
+    lastSets: async (today) =>
+      lastSetsOf((await workoutsSince(dayBefore(today, 59))).filter(({ date }) => date <= today)),
     recentSets: async (days, today) => {
       const workouts = await workoutsSince(dayBefore(today, days - 1));
       const done = workouts
