@@ -24,12 +24,16 @@ export function putExerciseBack(
 ): LiveSession {
   const place = before.exercises.findIndex((e) => e.entryId === entryId);
   const old = before.exercises[place];
-  // The same exercise can have been added again since then
+  if (!old || now.exercises.some((e) => e.entryId === entryId)) return now;
+  // Added again since then: that one stays, and gets the sets that were done
   const known = new Set(before.exercises.map((e) => e.entryId));
-  const isThere = now.exercises.some(
-    (e) => e.entryId === entryId || (e.key === old?.key && !known.has(e.entryId)),
-  );
-  if (!old || isThere) return now;
+  const again = now.exercises.find((e) => e.key === old.key && !known.has(e.entryId));
+  if (again) {
+    const has = new Set(again.sets.map((set) => set.id));
+    const done = old.sets.filter((set) => set.completedAt !== null && !has.has(set.id));
+    const live = { ...again, sets: [...done, ...again.sets] };
+    return { ...now, exercises: now.exercises.map((e) => (e === again ? live : e)) };
+  }
   const group = old.supersetGroup;
   const partners = new Set(
     before.exercises.flatMap((e) => (group !== null && e.supersetGroup === group ? e.entryId : [])),

@@ -297,6 +297,20 @@ describe("an exercise that was taken out", () => {
     expect(setsOf(w)).toHaveLength(3);
   });
 
+  it("gives its ticked sets back when it was added again before Undo", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    const [first] = setsOf(w);
+    await tickSet(w, first!.id);
+    const taken = takeExerciseOut(w, liveOf(w).entryId)!;
+    await w.add(lift(BENCH), dateOf(3), false);
+    const added = setsOf(w).length;
+    taken.undo();
+    taken.undo();
+    expect(setsOf(w)).toHaveLength(added + 1);
+    expect(setsOf(w)[0]).toMatchObject({ id: first!.id, completedAt: expect.anything() });
+  });
+
   it("does not put its Undo into another workout", async () => {
     await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
     const w = await startOn(3, routine);
