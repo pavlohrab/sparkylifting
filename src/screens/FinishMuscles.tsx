@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Text } from "react-native";
-import type { Muscle } from "../catalog/types";
-import { setsPerMuscle } from "../core/volume";
+import { worked } from "../core/saved";
 import { addLog } from "../log";
 import type { ExerciseServices } from "../services/exercisesTypes";
 import { useServices } from "../services/types";
@@ -10,15 +9,12 @@ import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 
 type Done = { key: string; sets: number };
 
-/** A muscle with at least half as many sets as the one with the most is a main one. */
+/** Which muscle is a main one is `worked`, as on Saved. */
 async function levelsOf(exercises: ExerciseServices, done: Done[]): Promise<BodyLevels> {
-  const items = await Promise.all(
-    done.map(async ({ key, sets }) => ({ muscles: await exercises.muscles(key), sets })),
-  );
-  const total = Object.entries(setsPerMuscle(items)) as [Muscle, number][];
-  const most = Math.max(0, ...total.map(([, sets]) => sets));
-  return Object.fromEntries(
-    total.map(([muscle, sets]) => [muscle, sets >= most / 2 ? "main" : "helping"]),
+  return worked(
+    await Promise.all(
+      done.map(async ({ key, sets }) => ({ muscles: await exercises.muscles(key), sets })),
+    ),
   );
 }
 

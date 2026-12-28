@@ -3,6 +3,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
+import { keyOf } from "../core/dayPlan";
 import type { Feel, FinishAnswers } from "../core/workoutTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -14,7 +15,7 @@ import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { DiscardMenu } from "./DiscardMenu";
-import { type Answer, hurtOf, isWhole, NO_ANSWER } from "./finishHurt";
+import { type Answer, hurtOf, isWhole, NO_ANSWER, OTHER } from "./finishHurt";
 import { canRepeat, doneSets, FinishNext } from "./FinishNext";
 import { FinishMuscles } from "./FinishMuscles";
 import { FinishTop } from "./FinishTop";
@@ -39,12 +40,20 @@ async function save(workout: WorkoutServices, answers: FinishAnswers): Promise<b
   }
 }
 
-/** The exercises that have something to save or to ask about, also one that hurt and was removed. */
-function exercisesOf({ session, hurt }: Running) {
+/**
+ * The exercises that have something to save or to ask about, also one that was removed after it hurt
+ * or was chosen here. Without it here its place couldn't be said, and Save would wait for ever.
+ */
+function exercisesOf({ session, hurt, day }: Running, chosen: string[]) {
   const live = session.exercises.map((e) => ({ key: e.key, name: e.name, live: e }));
-  const gone = hurt
-    .filter(({ key }) => !live.some((e) => e.key === key))
-    .map(({ key, name }) => ({ key, name, live: undefined }));
+  const routine = day.routine.sport === "lift" ? day.routine.exercises : [];
+  const gone = [...new Set([...hurt.map(({ key }) => key), ...chosen])]
+    .filter((key) => key !== OTHER && !live.some((e) => e.key === key))
+    .map((key) => {
+      const planned = routine.find((one) => keyOf(one) === key);
+      const name = hurt.find((one) => one.key === key)?.name ?? planned?.name ?? key;
+      return { key, name, live: undefined };
+    });
   return [...live, ...gone];
 }
 
@@ -94,7 +103,7 @@ export function Finish() {
     );
   }
   const { session } = running;
-  const all = exercisesOf(running);
+  const all = exercisesOf(running, Object.keys(answer.chosen));
   const said = [...new Set(running.hurt.map(({ key }) => key))];
   const done = session.exercises.filter((e) => doneSets(e).length > 0);
   const rows = all.filter(

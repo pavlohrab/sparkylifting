@@ -214,6 +214,23 @@ describe("Did something hurt?", () => {
     expect([isOn(bench), isOn("Shoulder")]).toEqual([true, true]);
   });
 
+  it("keeps a chosen exercise that was then swapped out, so its place can be said", async () => {
+    await draw();
+    await tap(bench);
+    await tap("Back");
+    await act(() =>
+      workout.change((r) => ({
+        ...r,
+        session: { ...r.session, exercises: r.session.exercises.filter((e) => e.key !== BENCH) },
+      })),
+    );
+    await tickAll(PRESS);
+    await tap("Finish");
+    await tap("Shoulder");
+    await tap("Save workout");
+    expect(finish.mock.calls[0]![0].hurt).toEqual([{ key: BENCH, area: "shoulder" }]);
+  });
+
   it("saves a pain that was no exercise", async () => {
     await draw();
     await tap("Something else");

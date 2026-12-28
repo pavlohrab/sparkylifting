@@ -998,8 +998,23 @@ function startOf(
   const again = heldAgain(history, e);
   if (again) return { base, hold: { ...again, sets: sameSets(again.sets, e.sets) } };
   if (!wait) return { base, hold: null };
-  const sets = wait.sets ? sameSets(wait.sets, e.sets) : base.sets;
+  const sets = wait.sets ? sameSets(wait.sets, e.sets) : noMoreThanHurt(base.sets, wait.days);
   return { base, hold: { sets, reason: wait.reason } };
+}
+
+/**
+ * The base counts from the day that hurt, and after a repeat it would ask for more reps than that
+ * day did.
+ */
+function noMoreThanHurt(sets: TargetSet[], days: LiftDay[]): TargetSet[] {
+  const full = days.find((day) => day.pain !== null && day.full?.length)?.full;
+  if (!full) return sets;
+  const least = (a: number | null, b: number | null) =>
+    a === null || b === null ? a : Math.min(a, b);
+  return sets.map((set, index) => {
+    const most = (full[index] ?? full.at(-1))!;
+    return { ...set, reps: least(set.reps, most.reps), seconds: least(set.seconds, most.seconds) };
+  });
 }
 
 /** The last time with a working set, as `timedTarget` wants it. */
