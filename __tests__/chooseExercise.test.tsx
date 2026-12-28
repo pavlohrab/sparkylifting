@@ -229,10 +229,25 @@ describe("choosing some", () => {
     expect(button("Add 1 exercise")).toBeTruthy();
   });
 
-  test("leaving asks nothing and brings nothing", async () => {
+  test("leaving with none marked asks nothing", async () => {
+    press("Back");
+    await wait();
+    expect(screen.getByText("Builder")).toBeTruthy();
+    expect(got).not.toHaveBeenCalled();
+  });
+
+  test("leaving with some marked asks, and Keep choosing loses none", async () => {
     type("bench press");
     mark("Barbell Bench Press");
     press("Back");
+    await wait();
+    expect(screen.getByText("Leave without adding?")).toBeTruthy();
+    press("Keep choosing");
+    await wait();
+    expect(row("Barbell Bench Press")).toBeChecked();
+    press("Back");
+    await wait();
+    press("Leave");
     await wait();
     expect(screen.getByText("Builder")).toBeTruthy();
     expect(got).not.toHaveBeenCalled();
