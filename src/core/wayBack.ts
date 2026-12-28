@@ -28,7 +28,7 @@ type Way = {
   tooHard: boolean;
 };
 
-const LONG_BREAK_DAYS = 21;
+export const LONG_BREAK_DAYS = 21;
 /** Under this one good day is enough. */
 const SHORT_BREAK_DAYS = 28;
 const MOST_WEEKS = 12;
@@ -47,9 +47,16 @@ export function wayBack(history: LiftDay[], today: string): WayBack | null {
   let last: string | null = null;
   let way: Way | null = null;
 
-  for (const workout of workoutsOf(daysUntil(history, today))) {
-    way = afterWorkout(wayOn(workout[0].date, last, way), workout);
-    last = workout[0].date;
+  const tried = daysUntil(history, today).filter(
+    ({ sets, pain }) => sets.length > 0 || pain !== null,
+  );
+  for (const workout of workoutsOf(tried)) {
+    const { date } = workout[0];
+    const hasSets = workout.some(({ sets }) => sets.length > 0);
+    // A pain before the first set is no time back after a break
+    if (!hasSets && last !== null && daysBetween(last, date) >= LONG_BREAK_DAYS) continue;
+    way = afterWorkout(wayOn(date, last, way), workout);
+    if (hasSets) last = date;
   }
 
   const now = wayOn(today, last, way);

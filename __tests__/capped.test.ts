@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { byId } from "../src/catalog/types";
 import { capped, lightAgain } from "../src/core/capped";
-import { easier, lighterKg } from "../src/core/loads";
+import type { LightAgain } from "../src/core/capped";
+import { easier, lighterKg, partKg } from "../src/core/loads";
 import { liftDays, painCap } from "../src/core/painCap";
 import { routineExercise } from "../src/core/routineTypes";
 import type { ProgramLift, RoutineExercise } from "../src/core/routineTypes";
@@ -290,16 +291,18 @@ describe("a light item", () => {
   });
 
   it("isn't lighter twice after a break or a pain", () => {
-    for (const day of [
-      { date: "2026-11-22", full: at62 },
-      { date: on(20), full: at62, hurt: 1 },
-    ]) {
-      expect(next(bench, at62, [day], { item, sets: at55, from: "day" })).toMatchObject({
-        sets: at55,
-        why: "This also works your left shoulder, so do 55 kg today. Stop if it hurts.",
-        from: "day",
-      });
-    }
+    const options: Options = { item, sets: at55, from: "day" };
+    // 70 % of 62.5 kg after 5 weeks, and not of the 55 kg of this day
+    expect(next(bench, at62, [{ date: "2026-11-22", full: at62 }], options)).toMatchObject({
+      sets: three(reps(42.5, 6)),
+      why: "This also works your left shoulder, so do 42.5 kg today. Stop if it hurts.",
+      from: "light",
+    });
+    expect(next(bench, at62, [{ date: on(20), full: at62, hurt: 1 }], options)).toMatchObject({
+      sets: at55,
+      why: "This also works your left shoulder, so do 55 kg today. Stop if it hurts.",
+      from: "day",
+    });
   });
 
   it("gives way after three pains", () => {
@@ -335,9 +338,11 @@ describe("a hold day", () => {
 
 describe("after a long break", () => {
   const FIVE = "Lighter, because your last time was 5 weeks ago.";
-  const HARD = "It was too hard last time, so it is lighter today.";
+  const HARD = "It was too hard last time, so the weight stays the same today.";
+  const WAY = "On the way back after your break.";
+  const at27 = three(reps(27.5, 10));
   const NOV: Day = { date: "2026-11-22", full: at40 };
-  const back: Day = { date: TODAY, full: at40, asked: at35 };
+  const back: Day = { date: TODAY, full: at40, asked: at27 };
   const later = { today: "2026-12-30" };
 
   it.each<[string, Day[], Options, TargetSet[], TargetView["from"], string]>([
@@ -346,29 +351,22 @@ describe("after a long break", () => {
       "21 days",
       [{ date: on(6), full: at40 }],
       {},
-      at35,
+      three(reps(30, 10)),
       "light",
       "Lighter, because your last time was 3 weeks ago.",
     ],
-    ["35 days", [NOV], {}, at35, "light", FIVE],
+    ["35 days", [NOV], {}, at27, "light", FIVE],
     ["35 days as planned", [NOV], { asPlanned: true }, at40, "rule", WHY],
-    ["then a good one", [NOV, back], later, at40, "rule", WHY],
-    [
-      "then one set missing",
-      [NOV, { ...back, did: at35.slice(1) }],
-      later,
-      at35,
-      "light",
-      "Still lighter after your break.",
-    ],
-    ["then too hard", [NOV, { ...back, hard: true }], later, at35, "light", HARD],
+    ["then a good one", [NOV, back], later, at27, "light", WAY],
+    ["then one set missing", [NOV, { ...back, did: at27.slice(1) }], later, at27, "light", WAY],
+    ["then too hard", [NOV, { ...back, hard: true }], later, at27, "light", HARD],
     [
       "then too hard and then a good one",
       [NOV, { ...back, hard: true }, { ...back, date: "2026-12-30" }],
       { today: "2027-01-02" },
-      at40,
-      "rule",
-      WHY,
+      at27,
+      "light",
+      WAY,
     ],
     [
       "then one from outside the app",
@@ -385,12 +383,12 @@ describe("after a long break", () => {
   const nov = (full: TargetSet[]): Day[] => [{ date: "2026-11-22", full }];
 
   it.each<[string, RoutineExercise, TargetSet[], TargetSet[], TargetView["from"], string]>([
-    ["GZCLP", gzclp, open(three(reps(85, 3))), three(reps(75, 3)), "light", FIVE],
+    ["GZCLP", gzclp, open(three(reps(85, 3))), three(reps(57.5, 3)), "light", FIVE],
     [
       "assisted pull-up",
       assisted,
       at30Help,
-      three(reps(35, 8)),
+      three(reps(45, 8)),
       "light",
       "More help, because your last time was 5 weeks ago.",
     ],
@@ -398,12 +396,12 @@ describe("after a long break", () => {
     ["plank", plank, three(seconds(0, 60)), three(seconds(0, 60)), "rule", WHY],
     ["bench press without a weight yet", bench, three(reps(0, 8)), three(reps(0, 8)), "rule", WHY],
     ["the empty bar", bench, three(reps(20, 8)), three(reps(20, 8)), "rule", WHY],
-    ["a carry", carry, three(seconds(20, 40)), three(seconds(18, 40)), "light", FIVE],
+    ["a carry", carry, three(seconds(20, 40)), three(seconds(14, 40)), "light", FIVE],
     [
       "each set on its own without a program",
       bench,
       [reps(60, 6), reps(50, 6), reps(40, 6)],
-      [reps(52.5, 6), reps(45, 6), reps(35, 6)],
+      [reps(40, 6), reps(35, 6), reps(27.5, 6)],
       "light",
       FIVE,
     ],
@@ -412,30 +410,33 @@ describe("after a long break", () => {
   });
 
   it("says more help on an assisted machine while it stays", () => {
-    const more = three(reps(35, 8));
+    const more = three(reps(45, 8));
     const days = [...nov(at30Help), { date: TODAY, full: at30Help, asked: more, did: [more[0]!] }];
     expect(next(assisted, at30Help, days, later)).toMatchObject({
       sets: more,
-      why: "Still more help after your break.",
+      why: WAY,
     });
   });
 
   it("goes down once with a pain on top", () => {
     const view = next(bench, at62, [{ date: "2026-11-22", full: at62, hurt: 1 }]);
-    expect(view).toMatchObject({ sets: three(reps(55, 6)), from: "pain", why: HURT });
+    expect(view).toMatchObject({
+      ...{ sets: three(reps(42.5, 6)), from: "light" },
+      why: "It hurt last time, and that was 5 weeks ago, so it is lighter today.",
+    });
   });
 
   it("gives the reason of the one that made it lighter", () => {
-    // The pain was at 50 kg by hand, so its cap is 45, and the break gives 35
+    // The pain was at 50 kg by hand, so its cap is 45, and the break gives 27.5
     const did = three(reps(50, 10));
     const view = next(bench, at40, [{ date: "2026-11-22", full: at40, did, hurt: 1 }]);
     expect(view).toMatchObject({
-      ...{ sets: at35, from: "light", pains: 1 },
+      ...{ sets: at27, from: "light", pains: 1 },
       why: "It hurt last time, and that was 5 weeks ago, so it is lighter today.",
     });
     const help = [{ date: "2026-11-22", full: at30Help, did: three(reps(20, 8)), hurt: 1 }];
     expect(next(assisted, at30Help, help)).toMatchObject({
-      ...{ sets: three(reps(35, 8)), from: "light", pains: 1 },
+      ...{ sets: three(reps(45, 8)), from: "light", pains: 1 },
       why: "It hurt last time, and that was 5 weeks ago, so you get more help today.",
     });
   });
@@ -444,56 +445,58 @@ describe("after a long break", () => {
     const did = three(reps(50, 10));
     const pain = (date: string): Day => ({ date, full: at40, asked: did, did: [], hurt: 0 });
     expect(next(bench, at40, [NOV, pain("2026-11-29")])).toMatchObject({
-      ...{ sets: at35, from: "light", pains: 1 },
+      ...{ sets: at27, from: "light", pains: 1 },
       why: "It hurt last time, and that was 4 weeks ago, so it is lighter today.",
     });
     expect(next(bench, at40, [NOV, pain(on(20))])).toMatchObject({
-      ...{ sets: at35, from: "light", why: HURT, pains: 1 },
+      ...{ sets: at27, from: "light", why: HURT, pains: 1 },
     });
   });
 
   it("names the pain when its cap gave the heaviest set", () => {
     const full = [reps(60, 6), reps(50, 6), reps(40, 6)];
-    const view = next(bench, full, [{ date: "2026-11-22", full, hurt: 2 }]);
+    const view = next(bench, full, [{ date: on(6), full, hurt: 2 }]);
     expect(view).toMatchObject({
-      ...{ sets: [reps(45, 6), reps(45, 6), reps(35, 6)], from: "pain", why: HURT },
+      ...{ sets: [reps(45, 6), reps(40, 6), reps(30, 6)], from: "pain", why: HURT },
     });
   });
 
   it("goes under the target of today and not under the last weight", () => {
-    expect(next(bench, three(reps(42.5, 8)), [NOV]).sets).toEqual(three(reps(37.5, 8)));
+    expect(next(bench, three(reps(42.5, 8)), [NOV]).sets).toEqual(three(reps(27.5, 8)));
   });
 
   it.each([
-    [21, { kind: "again", hard: false, afterBreak: true }],
+    [21, { kind: "way", part: 0.8, weeksAway: null, tooHard: false }],
     [20, null],
   ])("counts %i days between two workouts as it does up to today", (days, expected) => {
     const first: Day = { date: on(27 - days), full: at40 };
-    const history = historyOf(bench, [first, { ...back, did: at35.slice(1) }]);
+    const history = historyOf(bench, [first, { ...back, did: at27.slice(1) }]);
     expect(lightAgain(history, "2026-12-30")).toEqual(expected);
   });
 
   it("isn't over when the exercise came twice and one of them has a set missing", () => {
     const twice = workout(bench, back);
-    twice.exercises.push(...workout(bench, { ...back, did: at35.slice(1) }).exercises);
+    twice.exercises.push(...workout(bench, { ...back, did: at27.slice(1) }).exercises);
     for (const exercises of [twice.exercises, twice.exercises.toReversed()]) {
       const all = [workout(bench, NOV), { ...twice, exercises }];
       expect(lightAgain(liftDays(all, keyOf(bench)), "2026-12-30")).toEqual({
-        kind: "again",
-        hard: false,
-        afterBreak: true,
+        ...{ kind: "way", part: 0.7, weeksAway: null, tooHard: false },
       });
     }
   });
 
   it("doesn't count a workout after today, as after a flight to another time zone", () => {
     const days = historyOf(bench, [NOV, { ...back, date: "2026-12-28" }]);
-    expect(lightAgain(days, TODAY)).toEqual({ kind: "break", weeks: 5 });
+    expect(lightAgain(days, TODAY)).toEqual({
+      ...{ kind: "way", part: 0.7, weeksAway: 5, tooHard: false },
+    });
   });
 
-  it("ends with a pain, which has its own cap", () => {
+  it("goes on after a pain, which has its own cap", () => {
     const days = historyOf(bench, [NOV, { ...back, hurt: 1, hard: true, state: "hurt" }]);
-    expect(lightAgain(days, "2026-12-30")).toBeNull();
+    expect(lightAgain(days, "2026-12-30")).toEqual({
+      ...{ kind: "way", part: 0.7, weeksAway: null, tooHard: true },
+    });
   });
 });
 
@@ -501,16 +504,20 @@ describe("done as planned after a break", () => {
   const later = { today: "2026-12-30" };
   const planned = (more: Partial<Day>): Day => ({ date: TODAY, full: at40, ...more });
 
-  it.each(["2026-11-22", "2025-12-28"])("since %s", (date) => {
+  it.each([
+    ["2026-11-22", 27.5],
+    ["2025-12-28", 22.5],
+  ])("since %s", (date, kg) => {
+    const lighter = {
+      ...{ sets: three(reps(kg, 10)), from: "light" },
+      why: "On the way back after your break.",
+    };
     const long: Day = { date, full: at40 };
     const missing = planned({ did: at40.slice(1) });
-    expect(next(bench, at40, [long, missing], later)).toEqual(viewOf(at40));
+    expect(next(bench, at40, [long, missing], later)).toMatchObject(lighter);
     expect(next(bench, at40, [long, planned({})], later)).toEqual(viewOf(at40));
     const hard = next(bench, at40, [long, planned({ hard: true })], later);
-    expect(hard).toMatchObject({
-      ...{ sets: at35, from: "light" },
-      why: "It was too hard last time, so it is lighter today.",
-    });
+    expect(hard).toMatchObject(lighter);
   });
 });
 
@@ -549,13 +556,20 @@ describe("a lighter day", () => {
     ).toMatchObject({ sets: more, why: "Still more help, until you finish all sets." });
   });
 
-  it("still names the break when the first day after it was too hard", () => {
+  it("isn't still lighter after a day at the full weight without a break", () => {
+    const hard = day({ state: "back", hard: true });
+    const full = day({ date: on(23), asked: at40 });
+    expect(next(bench, at40, [hard, { ...full, did: at40.slice(1) }])).toEqual(viewOf(at40));
+    expect(next(bench, at40, [hard, { ...full, hard: true }]).why).toBe(HARD);
+  });
+
+  it("names the break when the first day after it was too hard", () => {
     const days = [
       day({ date: "2026-11-01", asked: at40 }),
       day({ hard: true }),
       day({ date: on(23), did: at35.slice(1) }),
     ];
-    expect(next(bench, at40, days).why).toBe("Still lighter after your break.");
+    expect(next(bench, at40, days).why).toBe("On the way back after your break.");
   });
 
   it("knows that more help is lighter", () => {
@@ -593,6 +607,8 @@ it("holds in 10,000 random histories", () => {
   const amountOf = (set: TargetSet): number => set.reps ?? set.seconds ?? 0;
   const lighterSets = (e: RoutineExercise, sets: TargetSet[]) =>
     sets.map(({ kg, reps, seconds }) => ({ kg: lighterKg(e, kg), reps, seconds }));
+  const lightOf = (e: RoutineExercise, kg: number, light: LightAgain): number =>
+    light.kind === "way" ? partKg(e, kg, light.part) : lighterKg(e, kg);
   const wrong: string[] = [];
   const seen = { pain: 0, light: 0, both: 0 };
 
@@ -627,12 +643,13 @@ it("holds in 10,000 random histories", () => {
         const most = cap && (cap.unit === "kg" ? cap.reps : cap.most);
         if (most !== null && amountOf(set) > most) say("more than the cap");
         if (isHeavier(set.kg, goal.kg)) say("heavier than full");
-        if (light && !e.program && isHeavier(set.kg, lighterKg(e, goal.kg))) say("not light");
+        if (light && !e.program && isHeavier(set.kg, lightOf(e, goal.kg, light))) say("not light");
         if (set.kg === 0 && goal.kg > 0 && !(e === dip && cap?.most === 0)) say("0 kg");
         if (amountOf(set) === 0) say("0 reps");
         if (set.orMore && (cap || light)) say("open at the top");
         // Down once: it is never under all of the weights that it may come from
-        const least = [before[index]!.kg, lighterKg(e, goal.kg), cap?.unit === "kg" && cap.most];
+        const lightKg = light ? lightOf(e, goal.kg, light) : goal.kg;
+        const least = [before[index]!.kg, lightKg, cap?.unit === "kg" && cap.most];
         const lowest = least.reduce<number>(
           (a, b) => (typeof b === "number" ? easier(e, a, b) : a),
           set.kg,
@@ -642,7 +659,8 @@ it("holds in 10,000 random histories", () => {
       if (light && e.program) {
         const top = (sets: TargetSet[]) =>
           sets.map(({ kg }) => kg).reduce((a, b) => (easier(e, a, b) === a ? b : a));
-        if (isHeavier(top(view.sets), lighterKg(e, top(full)))) say("a program that isn't light");
+        if (isHeavier(top(view.sets), lightOf(e, top(full), light)))
+          say("a program that isn't light");
       }
       const isChanged = JSON.stringify(view.sets) !== JSON.stringify(before);
       if (!cap && !light && !view.pains && isChanged) say("changed");
@@ -675,9 +693,9 @@ it("is the only place that knows the cap and the break", () => {
     .filter((file) => /\.tsx?$/.test(file));
   // An import from the file painCap.ts is fine, so its path doesn't count
   const naming = files.filter((file) =>
-    /\b(painCap|lightAgain)\b/.test(
+    /\b(painCap|lightAgain|wayBack)\b/.test(
       readFileSync(join(src, file), "utf8").replace(/["'][^"'\n]*\/painCap["']/g, ""),
     ),
   );
-  expect(naming.sort()).toEqual(["core/capped.ts", "core/painCap.ts"]);
+  expect(naming.sort()).toEqual(["core/capped.ts", "core/painCap.ts", "core/wayBack.ts"]);
 });

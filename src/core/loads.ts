@@ -81,6 +81,20 @@ export function samePart(e: Loaded, kg: number, topKg: number, mostKg: number): 
   return Math.min(kg, mostKg, Math.max((steps * step) / 100, lightestKg(e)));
 }
 
+/**
+ * A part of a weight, such as 0.6, rounded down. Help has no parts, so each 10% less is one step
+ * more of it.
+ */
+export function partKg(e: Loaded, kg: number, part: number): number {
+  if (hasNoWeight(e, kg)) return kg;
+  // Whole numbers, because 0.7 + 0.1 is a little under 0.8
+  if (isHelp(e.catalogId))
+    return plus(kg, Math.ceil(Math.round(1000 * (1 - part)) / 100) * e.stepKg);
+  const step = hundredths(e.stepKg);
+  const steps = Math.floor(Math.round(hundredths(kg) * part) / step);
+  return Math.min(kg, Math.max((steps * step) / 100, lightestKg(e)));
+}
+
 /** The easier one of two weights. */
 export function easier(e: Loaded, a: number, b: number): number {
   return isHelp(e.catalogId) ? Math.max(a, b) : Math.min(a, b);

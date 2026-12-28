@@ -93,11 +93,10 @@ export function allDone(d: LiftDay): boolean {
 export const daysUntil = (history: LiftDay[], today: string): LiftDay[] =>
   history.filter(({ pain, date }) => pain !== null || date <= today);
 
-/** The days that have a set. An exercise can come twice in one workout, and that is one time. */
+/** An exercise can come twice in one workout, and that is one time. */
 export function workoutsOf(history: LiftDay[]): [LiftDay, ...LiftDay[]][] {
   const workouts: [LiftDay, ...LiftDay[]][] = [];
   for (const day of history) {
-    if (day.sets.length === 0) continue;
     const last = workouts.at(-1);
     if (last?.[0].at === day.at) last.push(day);
     else workouts.push([day]);

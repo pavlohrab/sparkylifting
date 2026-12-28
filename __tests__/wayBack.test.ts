@@ -1,5 +1,12 @@
+import { byId } from "../src/catalog/types";
+import { capped } from "../src/core/capped";
+import { easier } from "../src/core/loads";
+import { painCap } from "../src/core/painCap";
 import type { LiftDay } from "../src/core/painCap";
-import type { TargetSet } from "../src/core/targetTypes";
+import { advance, setsFor, startState } from "../src/core/programs";
+import { routineExercise } from "../src/core/routineTypes";
+import type { ProgramLift, RoutineExercise } from "../src/core/routineTypes";
+import type { TargetSet, TargetView } from "../src/core/targetTypes";
 import { wayBack } from "../src/core/wayBack";
 
 const START = Date.UTC(2025, 0, 1);
@@ -100,6 +107,13 @@ it.each<[string, Partial<LiftDay>, boolean]>([
   expect(at(history, BACK + 35)).toMatchObject({ tooHard: false });
 });
 
+it("stays after a pain before the first set, which isn't a time back", () => {
+  const pain = { ...hurt, sets: [] };
+  const history = [before, back, on(BACK + 7), on(BACK + 14, pain)];
+  expect(partAt(history, BACK + 21)).toBeCloseTo(afterWeeks(2));
+  expect(at([before, on(BACK - 2, pain)], BACK)).toMatchObject({ part: 0.6, weeksAway: 14 });
+});
+
 it("stays when the exercise came twice and one of them wasn't good", () => {
   const twice = [on(BACK, missing), on(BACK)];
   for (const days of [twice, twice.toReversed()]) {
@@ -178,4 +192,185 @@ it("doesn't count a workout after today, as after a flight to another time zone"
   expect(at([before, on(BACK + 1)], BACK)).toMatchObject({ part: 0.6, weeksAway: 14 });
   // A pain counts already, and no week has gone by
   expect(at([before, on(BACK + 1, hurt)], BACK)).toMatchObject({ part: 0.6, weeksAway: null });
+});
+
+describe("the weights", () => {
+  const exerciseOf = (id: string, program: ProgramLift | null = null): RoutineExercise => {
+    const found = byId(id);
+    if (!found) throw new Error(`No exercise ${id}`);
+    return { ...routineExercise(found), program };
+  };
+  const bench = exerciseOf("barbell-bench-press");
+  const squat = exerciseOf("barbell-back-squat");
+  const gzclp = exerciseOf("barbell-back-squat", { kind: "t1" });
+  const w531 = exerciseOf("barbell-back-squat", { kind: "w531" });
+  const assisted = exerciseOf("assisted-pull-up");
+
+  const programSets = (e: RoutineExercise, kg: number): TargetSet[] => {
+    const state = { ...startState(e.program!, 100), kg };
+    return setsFor(e.program!, state).map(({ kg, reps, orMore }) => ({
+      ...{ kg, reps, seconds: null },
+      ...(orMore ? { orMore } : {}),
+    }));
+  };
+
+  const next = (
+    e: RoutineExercise,
+    full: TargetSet[],
+    history: LiftDay[],
+    day: number,
+    asPlanned = false,
+  ): TargetView => {
+    const view: TargetView = { sets: full, full, why: "The plan.", from: "rule", pains: 0 };
+    return capped(view, e, history, null, dateOf(day), asPlanned);
+  };
+  const dayOf = (
+    e: RoutineExercise,
+    full: TargetSet[],
+    day: number,
+    asked = full,
+    more: Partial<LiftDay> = {},
+  ): LiftDay =>
+    on(day, {
+      key: e.catalogId!,
+      planned: full.length,
+      program: !!e.program,
+      asked,
+      full,
+      ...more,
+    });
+  const kgs = ({ sets }: TargetView) => sets.map(({ kg }) => kg);
+
+  const at531 = (light: number, middle: number, top: number) => [
+    ...[light, middle, top],
+    ...Array.from({ length: 5 }, () => light),
+  ];
+  const five = (kg: number) => [kg, kg, kg, kg, kg];
+  const all3 = (kg: number) => [kg, kg, kg];
+
+  it.each<[string, RoutineExercise, TargetSet[], number[][]]>([
+    ["bench press 40 kg", bench, three(40), [30, 27.5, 22.5, 20].map(all3)],
+    ["squat 100 kg", squat, three(100), [80, 70, 60, 50].map(all3)],
+    ["GZCLP 85 kg", gzclp, programSets(gzclp, 85), [67.5, 57.5, 50, 42.5].map(five)],
+    [
+      "5/3/1 with 100 kg",
+      w531,
+      programSets(w531, 100),
+      [
+        ...[at531(50, 57.5, 67.5), at531(42.5, 50, 57.5)],
+        ...[at531(37.5, 42.5, 50), at531(32.5, 37.5, 42.5)],
+      ],
+    ],
+    ["assisted pull-up 30 kg", assisted, three(30), [40, 45, 50, 55].map(all3)],
+  ])("%s on the first day", (_name, e, full, expected) => {
+    const history = [dayOf(e, full, 0)];
+    const views = [21, 28, 84, 365].map((days) => next(e, full, history, days));
+    expect(views.map(kgs)).toEqual(expected);
+    const start = e === assisted ? "More help" : "Lighter";
+    expect(views.map(({ why }) => why)).toEqual(
+      [3, 4, 12, 52].map((weeks) => `${start}, because your last time was ${weeks} weeks ago.`),
+    );
+    expect(views.every(({ from }) => from === "light")).toBe(true);
+    expect(views.some(({ sets }) => sets.some(({ orMore }) => orMore))).toBe(false);
+    expect(next(e, full, history, 84, true).sets).toEqual(full);
+  });
+
+  /** Twice a week, on Monday and Thursday. */
+  const TWICE = [0, 3, 7, 10, 14, 17, 21, 24, 28, 31, 35, 38, 42, 45, 49].map((day) => BACK + day);
+
+  it.each<[string, RoutineExercise, number, number[]]>([
+    ["squat", squat, 100, [60, 65, 70, 75, 82.5, 87.5, 92.5, 100]],
+    ["bench press", bench, 40, [22.5, 25, 27.5, 30, 32.5, 35, 37.5, 40]],
+  ])("%s comes back in 7 weeks after 14", (_name, e, kg, perWeek) => {
+    const full = three(kg);
+    const history = [dayOf(e, full, 0)];
+    const views = TWICE.map((day) => {
+      const view = next(e, full, history, day);
+      history.push(dayOf(e, full, day, view.sets));
+      return view;
+    });
+    expect(views.map(({ sets }) => sets[0]?.kg)).toEqual(
+      perWeek.flatMap((each) => [each, each]).slice(0, -1),
+    );
+    expect(views.map(({ why }) => why)).toEqual([
+      "Lighter, because your last time was 14 weeks ago.",
+      ...Array.from({ length: 13 }, () => "On the way back after your break."),
+      "The plan.",
+    ]);
+  });
+
+  it("stays the same after a hard day", () => {
+    const full = three(100);
+    const lighter = next(squat, full, [dayOf(squat, full, 0)], BACK).sets;
+    const history = [dayOf(squat, full, 0), dayOf(squat, full, BACK, lighter, { hard: true })];
+    expect(next(squat, full, history, BACK + 14)).toMatchObject({
+      sets: lighter,
+      why: "It was too hard last time, so the weight stays the same today.",
+    });
+  });
+
+  it("keeps the cap after a pain on the way", () => {
+    const full = three(100);
+    const lighter = three(60);
+    const history = [dayOf(squat, full, 0), dayOf(squat, full, BACK, lighter, hurt)];
+    const view = next(squat, full, history, BACK + 3);
+    expect(view).toMatchObject({ from: "pain", pains: 1 });
+    expect(kgs(view)).toEqual([52.5, 52.5, 52.5]);
+  });
+
+  it("doesn't move the stage of GZCLP or the week of 5/3/1", () => {
+    for (const e of [gzclp, w531]) {
+      const program = e.program!;
+      const state = { ...startState(program, 100), kg: 100 };
+      const full = programSets(e, 100);
+      const { sets } = next(e, full, [dayOf(e, full, 0)], BACK);
+      const done = sets.map((set) => ({ ...set, warmup: false }));
+      expect(advance(program, state, done, true).state).toEqual(state);
+    }
+  });
+
+  it("holds in 5,000 random histories", () => {
+    // A linear congruential generator, so every run checks the same histories
+    let seed = 7;
+    const random = (): number => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const below = (count: number): number => Math.floor(random() * count);
+    const chance = (part: number): boolean => random() < part;
+    const wrong: string[] = [];
+    let onTheWay = 0;
+
+    for (let run = 0; run < 5000; run++) {
+      const e = [bench, squat, gzclp, w531, assisted][run % 5]!;
+      const kg = 20 + 2.5 * below(50);
+      const full = e.program ? programSets(e, kg) : three(e === assisted ? 5 + 5 * below(10) : kg);
+      const isHeavier = (a: number, b: number) => a !== b && easier(e, a, b) === b;
+      const history = [dayOf(e, full, 0)];
+      let day = 0;
+      let before: TargetSet[] | null = null;
+      for (let number = 0; number < 12; number++) {
+        const away = chance(0.2) ? 21 + below(400) : 1 + below(9);
+        day += away;
+        const asPlanned = chance(0.05);
+        const { sets, from, why } = next(e, full, history, day, asPlanned);
+        const cap = painCap(history, e, dateOf(day));
+        if (from === "light") onTheWay++;
+        sets.forEach((set, index) => {
+          const say = (what: string) => wrong.push(`${run}/${number} ${e.name}: ${what}, ${why}`);
+          if (isHeavier(set.kg, full[index]!.kg)) say("above the full target");
+          if (cap?.unit === "kg" && isHeavier(set.kg, cap.most)) say("above the cap");
+          if (set.kg <= 0) say("0 kg");
+          if (e !== assisted && set.kg < 20) say("under the empty bar");
+          const last = before?.[index]?.kg;
+          if (last !== undefined && away < 21 && isHeavier(last, set.kg))
+            say("lighter than before");
+        });
+        const isHurt = chance(0.05);
+        const isHard = chance(0.15);
+        // As planned is for one day. With a cap it isn't the full target, so the way goes on
+        before = isHurt || isHard || asPlanned ? null : sets;
+        history.push(dayOf(e, full, day, sets, { ...(isHurt ? hurt : {}), hard: isHard }));
+      }
+    }
+    expect(wrong.slice(0, 5)).toEqual([]);
+    expect(onTheWay).toBeGreaterThan(10_000);
+  });
 });
