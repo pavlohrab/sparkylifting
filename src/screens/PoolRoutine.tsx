@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
+import { waitText } from "../core/poolReady";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import { isPool, type PoolRoutine as Pool } from "../core/routineTypes";
@@ -85,8 +86,7 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
       <View style={styles.inside}>
         <LevelGate>
           <Parts
-            sport={sport}
-            parts={parts}
+            routine={routine}
             follow={follow}
             place={placeOf(routine)}
             onPlace={(place) => change({ place })}
@@ -160,15 +160,15 @@ function useToday(parts: PoolPart[], place: Place) {
 }
 
 function Parts(p: {
-  sport: Pool["sport"];
-  parts: PoolPart[];
+  routine: Pool;
   follow: ReturnType<typeof useFollow>;
   place: Place;
   onPlace: (place: Place) => void;
   /** Gets the parts as they are by then. */
   onParts: (next: (parts: PoolPart[]) => PoolPart[]) => void;
 }) {
-  const { sport, parts, place, onParts } = p;
+  const { routine, place, onParts } = p;
+  const { sport, parts, source } = routine;
   const { colors } = useTheme();
   const { show } = useToast();
   const { read, retry } = useToday(parts, place);
@@ -188,7 +188,8 @@ function Parts(p: {
   }
   const { swimmer, rows } = read;
   const { poolMeters, level, pace } = swimmer;
-  const changes = parts.length ? changeText(rows) : "";
+  const wait = waitText(routine, swimmer.body, swimmer.comeback);
+  const changes = parts.length && !wait ? changeText(rows) : "";
   const lowHands = hasLowHands(swimmer);
   const formed = (part: PoolPart) => formOf(part, place, poolMeters, level);
 
@@ -223,6 +224,7 @@ function Parts(p: {
       {parts.length > 0 && rows.length > 0 && (
         <Text style={[styles.size, { color: colors.ink }]}>{sizeText(rows, pace)}</Text>
       )}
+      {wait !== "" && <Text style={[styles.text, { color: colors.redInk }]}>{wait}</Text>}
       {changes !== "" && <Text style={[styles.text, { color: colors.ink }]}>{changes}</Text>}
       <Choice
         names={PLACE_NAMES}
@@ -231,6 +233,9 @@ function Parts(p: {
       />
       {swum(rows).length > 0 && parts.length > 0 && (
         <PoolVolume parts={swum(rows)} pace={steadyPace(pace)} />
+      )}
+      {source && parts.length > 0 && (
+        <Text style={[styles.source, { color: colors.ink2 }]}>{source}</Text>
       )}
       <View>
         {parts.map((part, index) => (
@@ -295,4 +300,5 @@ const styles = StyleSheet.create({
   inside: { gap: 12, marginTop: 12 },
   size: { fontFamily: FONT.semibold, fontSize: SIZE.text },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
+  source: { fontFamily: FONT.medium, fontSize: SIZE.small },
 });

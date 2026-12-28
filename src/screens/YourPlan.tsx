@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { dayPlan } from "../core/dayPlan";
+import { waitText } from "../core/poolReady";
 import { isPool, type PoolRoutine, type Routine, type RoutineExercise } from "../core/routineTypes";
 import { doseText } from "../core/swim";
 import type { DayItem } from "../core/targetTypes";
@@ -16,6 +17,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { aboutMinutes } from "./BuilderVolume";
+import { needsBall, NoBall } from "./PoolPlans";
 import { placeOf, planOf, sizeText } from "./poolWords";
 import { upNext } from "./upNext";
 import { useBody } from "./useBody";
@@ -43,7 +45,8 @@ function planLine(plan: Plan, routines: Routine[]): string {
   return `${names.join(", ")} ${plan.mode === "fixed" ? "on fixed days" : `in order, ${days}`}`;
 }
 
-export function YourPlan() {
+/** `onDay` tells that today’s swim has changed. */
+export function YourPlan({ onDay }: { onDay: () => void }) {
   const { colors } = useTheme();
   const services = useServices();
   const { plan: plans, routines, swims } = services;
@@ -52,6 +55,7 @@ export function YourPlan() {
   const body = useBody();
   const [read, setRead] = useState<Read | null>(null);
   const today = momentOf(new Date()).day;
+  const [again, setAgain] = useState(0);
 
   useEffect(() => {
     if (!focused) return;
@@ -68,10 +72,12 @@ export function YourPlan() {
       return { line: planLine(plan, saved), next };
     };
     const swim = async (routine: PoolRoutine) => {
-      const [{ pace }, shown] = await Promise.all([
+      const [{ pace, body, comeback }, shown] = await Promise.all([
         swims.swimmer(today),
         swims.show(planOf(routine.parts, placeOf(routine)), today),
       ]);
+      const wait = waitText(routine, body, comeback);
+      if (wait) return { size: wait, rows: [] };
       // A part that is swum together with an earlier one has no line of its own
       const rows = shown
         .filter(({ now, joined }) => now || joined === null)
@@ -93,7 +99,7 @@ export function YourPlan() {
       last = -1;
       stops.forEach((stop) => stop());
     };
-  }, [focused, services, plans, routines, swims, today]);
+  }, [focused, services, plans, routines, swims, today, again]);
 
   // Without a plan, the way to the ready-made ones is in New routine
   if (!read?.line) return null;
@@ -111,6 +117,14 @@ export function YourPlan() {
               sport: next.routine.sport,
             })
           }
+        />
+      )}
+      {next && "rows" in next && needsBall(next.routine) && (
+        <NoBall
+          changed={() => {
+            setAgain((n) => n + 1);
+            onDay();
+          }}
         />
       )}
       {next && !("rows" in next) && body && (

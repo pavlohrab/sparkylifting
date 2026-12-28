@@ -20,6 +20,8 @@ import { aboutMinutes } from "./Builder";
 import { counted } from "./BuilderRow";
 import type { LiftRoutine } from "./TrainRow";
 import type { useStart } from "./TrainWorkout";
+import { Choice } from "./NewRoutine";
+import { usePoolToday, useSwimming } from "./PoolToday";
 import { useBody } from "./useBody";
 
 type Start = ReturnType<typeof useStart>["start"];
@@ -32,6 +34,7 @@ const AREAS: Record<TodayArea, string> = {
   push: "Push",
   pull: "Pull",
 };
+const SPORTS = { Lift: null, Swim: "swim", "Water polo": "polo" } as const;
 const MINUTES = [30, 45, 60];
 const SHORT_MINUTES = [15, 20];
 const MOST_SETS = 5;
@@ -99,6 +102,12 @@ function TodaySheet(p: {
   const [area, setArea] = useState<TodayArea>("whole");
   const [minutes, setMinutes] = useState(45);
   const [only, setOnly] = useState(true);
+  const swimming = useSwimming(p.open);
+  const [tab, setTab] = useState<keyof typeof SPORTS>("Lift");
+  const pool = usePoolToday(p.open && swimming ? SPORTS[tab] : null, (routine) => {
+    p.onClose();
+    void p.start(routine);
+  });
   const list = p.open && body ? chosen(area, minutes, only, body) : [];
   // Without the body nothing is left out, so this is also what a routine gets
   const all = p.open && body ? chosen(area, minutes, only, NO_BODY) : [];
@@ -110,63 +119,85 @@ function TodaySheet(p: {
       open={p.open}
       onClose={p.onClose}
       footer={
-        <>
-          <Button
-            kind="soft"
-            label="Save as routine"
-            disabled={!all.length}
-            onPress={() => {
-              p.onClose();
-              p.onSave(liftsOf(AREAS[area], all));
-            }}
-          />
-          <Button
-            kind="main"
-            label="Start"
-            disabled={!list.length}
-            onPress={() => {
-              p.onClose();
-              void p.start(liftsOf(AREAS[area], list));
-            }}
-          />
-        </>
+        pool ? (
+          pool.footer
+        ) : (
+          <>
+            <Button
+              kind="soft"
+              label="Save as routine"
+              disabled={!all.length}
+              onPress={() => {
+                p.onClose();
+                p.onSave(liftsOf(AREAS[area], all));
+              }}
+            />
+            <Button
+              kind="main"
+              label="Start"
+              disabled={!list.length}
+              onPress={() => {
+                p.onClose();
+                void p.start(liftsOf(AREAS[area], list));
+              }}
+            />
+          </>
+        )
       }
     >
-      <View style={styles.chips}>
-        {(Object.keys(AREAS) as TodayArea[]).map((each) => (
-          <Chip key={each} label={AREAS[each]} on={area === each} onPress={() => setArea(each)} />
-        ))}
-      </View>
-      <View style={styles.chips}>
-        {MINUTES.map((each) => (
-          <Chip
-            key={each}
-            label={`${each} min`}
-            on={minutes === each}
-            onPress={() => setMinutes(each)}
-          />
-        ))}
-        <Chip label="Only compound lifts" on={only} onPress={() => setOnly(!only)} />
-      </View>
-      {list.map((each) => (
-        <View key={each.catalogId} style={[styles.row, { borderColor: colors.line }]}>
-          <Text style={[styles.name, { color: colors.ink }]}>{each.name}</Text>
-          <Text style={[styles.sub, { color: colors.ink2 }]}>
-            {`${counted(each.sets, "set")}, ${(each.muscles?.main ?? [])
-              .map((muscle) => MUSCLE_NAME[muscle].toLowerCase())
-              .join(", ")}`}
-          </Text>
-        </View>
-      ))}
-      {why && (
-        <Text style={[styles.note, { color: colors.ink2 }]}>
-          {list.length
-            ? `We left some out, because ${why}.`
-            : `No exercise is left for today, because ${why}. Choose another part of the body.`}
-        </Text>
+      {swimming && (
+        <Choice
+          names={Object.keys(SPORTS) as (keyof typeof SPORTS)[]}
+          chosen={tab}
+          onChoose={setTab}
+        />
       )}
-      {list.length > 0 && (
-        <Text style={[styles.note, { color: colors.ink2 }]}>{aboutMinutes(list)}</Text>
+      {pool ? (
+        pool.list
+      ) : (
+        <>
+          <View style={styles.chips}>
+            {(Object.keys(AREAS) as TodayArea[]).map((each) => (
+              <Chip
+                key={each}
+                label={AREAS[each]}
+                on={area === each}
+                onPress={() => setArea(each)}
+              />
+            ))}
+          </View>
+          <View style={styles.chips}>
+            {MINUTES.map((each) => (
+              <Chip
+                key={each}
+                label={`${each} min`}
+                on={minutes === each}
+                onPress={() => setMinutes(each)}
+              />
+            ))}
+            <Chip label="Only compound lifts" on={only} onPress={() => setOnly(!only)} />
+          </View>
+          {list.map((each) => (
+            <View key={each.catalogId} style={[styles.row, { borderColor: colors.line }]}>
+              <Text style={[styles.name, { color: colors.ink }]}>{each.name}</Text>
+              <Text style={[styles.sub, { color: colors.ink2 }]}>
+                {`${counted(each.sets, "set")}, ${(each.muscles?.main ?? [])
+                  .map((muscle) => MUSCLE_NAME[muscle].toLowerCase())
+                  .join(", ")}`}
+              </Text>
+            </View>
+          ))}
+          {why && (
+            <Text style={[styles.note, { color: colors.ink2 }]}>
+              {list.length
+                ? `We left some out, because ${why}.`
+                : `No exercise is left for today, because ${why}. Choose another part of the body.`}
+            </Text>
+          )}
+          {list.length > 0 && (
+            <Text style={[styles.note, { color: colors.ink2 }]}>{aboutMinutes(list)}</Text>
+          )}
+        </>
       )}
     </Sheet>
   );
