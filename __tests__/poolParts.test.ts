@@ -13,13 +13,13 @@ const EGGBEATER = words(`egg eggmove eggfwd egghands eggball eggwall lunge jump 
   pickup fake pass easythrow shoot driveshot counter press post oneone kside kcorner khands`);
 
 const SHOULDER = [
-  ...words(`four fast back breast fly kick pull catchup single scull side egghands eggball eggwall
+  ...words(`four fast back breast fly kick wallkick pull catchup single scull side egghands eggball eggwall
     scissor jump headup break sprint repeat turn stopgo backpolo roll zigzag dribble pickup kcorner
     khands medley medley2 strokes mednofly medfree mednobr mednoleg`),
   ...THROWS,
   ...CONTACT,
 ];
-const NOT_SHOULDER = words(`easy steady backkick wallkick egg eggmove eggfwd lunge kside flykick`);
+const NOT_SHOULDER = words(`easy steady backkick egg eggmove eggfwd lunge kside flykick`);
 const BACK = [
   ...words(`back fly lunge scissor jump headup break dribble kcorner medley medley2 strokes flykick
     mednofly mednobr mednoleg`),
@@ -80,6 +80,12 @@ describe("fitToLevel", () => {
   it.each(LEVELS)("keeps the medley at 100 m and one length of each stroke at %i", (level) => {
     expect(fitToLevel(usual("medley"), level).meters).toBe(100);
     expect(fitToLevel(usual("strokes"), level)).toMatchObject({ repeats: 4, meters: 25 });
+  });
+
+  it("gives the short medley to a person who can't swim 400 m", () => {
+    expect(fitToLevel(usual("medley2"), 25)).toMatchObject({ part: "medley", repeats: 1 });
+    expect(fitToLevel(usual("medley2"), 200)).toMatchObject({ part: "medley", meters: 100 });
+    expect(fitToLevel(usual("medley2"), 400)).toEqual(usual("medley2"));
   });
 
   it("shortens the repeats of steady freestyle", () => {

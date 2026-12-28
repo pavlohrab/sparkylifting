@@ -366,7 +366,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "stamina",
     main: ["quads", "glutes"],
     helping: ["hamstrings", "calves"],
-    loads: ["kick"],
+    loads: ["kick", "front"],
     usual: { part: "wallkick", repeats: 6, seconds: 20, restSeconds: 30 },
   },
   egghands: {
@@ -796,6 +796,8 @@ export function fitToLevel(part: PoolPart, level: SwimLevel): PoolPart {
     const long = level >= 200;
     return { ...part, repeats: long ? 2 : 1, meters: 100, restSeconds: long ? 45 : 60 };
   }
+  // Below 400 m the long medley becomes the short one, because 50 m of each stroke is too far.
+  if (part.part === "medley2" && level < 400) return fitToLevel({ ...part, part: "medley" }, level);
   if (["mednofly", "medfree", "mednobr", "mednoleg"].includes(part.part)) {
     return level < 100
       ? { ...part, repeats: 4, meters: 25, restSeconds: 45 }
