@@ -101,7 +101,9 @@ function startOf(
   // days before it are too old, and a weight that was too hard would come back
   const waitsAt = new Set(wait?.days.map(({ at }) => at));
   const known = all.filter(({ startedAt }) => !waitsAt.has(startedAt));
-  const answers = signal(known, key, wait?.days[0]?.date ?? today);
+  // A weight that was too hard still is after a break, so the answers don't get too old
+  const lastDay = liftDays(known, key).at(-1)?.date ?? today;
+  const answers = signal(known, key, lastDay);
 
   const base = e.timed ? timedTarget(e, lastSets(past), answers) : baseTarget(e, past, answers);
   if (repeat) return { base, hold: { ...repeat, sets: sameSets(repeat.sets, e.sets) } };
@@ -145,7 +147,8 @@ function whyOf(
   const done = hold && last ? last.sets : base.last.map((set) => ({ ...set, warmup: false }));
   return explain({
     ...{ last: done, next: sets, range: [e.repsMin, e.repsMax], hold },
-    planned: hold && last ? last.planned : e.sets,
+    // Only a target that waits can miss sets. Without it, the routine may just have more of them now
+    planned: hold && last ? last.planned : done.length,
     assisted: isHelp(e.catalogId) && e.stepKg > 0,
     tooHard: !hold && !!last && wasTooHard(last),
     weighted: e.stepKg > 0,

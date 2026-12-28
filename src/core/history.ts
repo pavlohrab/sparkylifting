@@ -126,7 +126,9 @@ export function waiting(history: LiftDay[]): Waiting | null {
     (day) => day.sets.length > 0 && whyKept(history, day) === null,
   );
   const days = history.slice(lastCounted + 1);
-  const last = days.findLast(({ sets }) => sets.length > 0);
+  // It can hurt before the first set. That day has no sets, and the target waits all the same
+  const last =
+    days.findLast(({ sets }) => sets.length > 0) ?? (lastCounted >= 0 ? days.at(-1) : undefined);
   const reason = last && whyKept(history, last);
   if (!last || !reason) return null;
   if (lastCounted >= 0) return { days, reason, sets: null };

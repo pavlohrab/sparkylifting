@@ -325,6 +325,31 @@ it("keeps what two hard days took off, through weeks with an injury", async () =
   expect((await next(45)).fullKg).toBe(37.5);
 });
 
+describe("after two days that were too hard", () => {
+  it("stays lighter when it hurt before the first set of the next one", async () => {
+    await full425();
+    await trainAll(3, 2, { feel: "hard" });
+    expect((await train(9, { hurt: true, sets: () => [] })).kg).toBe(37.5);
+    expect((await next(12)).fullKg).toBe(37.5);
+  });
+
+  it("stays lighter after a break", async () => {
+    await full425();
+    await trainAll(3, 2, { feel: "hard" });
+    for (const day of [27, 28, 60]) expect((await next(day)).fullKg).toBe(37.5);
+  });
+});
+
+it("doesn't call a set missing that is new in the routine", async () => {
+  await full40();
+  const routine = routineOf([lift(BENCH, { sets: 4 })]);
+  const target = (await service().prepare(routine, dateOf(3), [])).targets[BENCH];
+  expect(target?.sets).toEqual(at(40, 11, 11, 11, 8));
+  expect(target?.why).toBe(
+    "Last time you did 40 kg for 10, 10, 10 reps. Your target is 40 kg × 11.",
+  );
+});
+
 describe("Repeat today's sets", () => {
   it("asks for them once, and the other exercises go on", async () => {
     await full425();
