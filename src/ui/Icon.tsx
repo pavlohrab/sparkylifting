@@ -115,10 +115,12 @@ export function Icon({
   name,
   size = 22,
   color,
+  filled,
 }: {
   name: IconName;
   size?: number;
   color?: string;
+  filled?: boolean;
 }) {
   const { colors } = useTheme();
   return (
@@ -126,7 +128,7 @@ export function Icon({
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? (color ?? colors.ink) : "none"}
       stroke={color ?? colors.ink}
       strokeWidth={1.75}
       strokeLinecap="round"

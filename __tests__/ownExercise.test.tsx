@@ -1,0 +1,123 @@
+import { fireEvent, screen } from "@testing-library/react-native";
+import { FlatList, Text } from "react-native";
+import { ChooseExercise } from "../src/screens/ChooseExercise";
+import { Exercise } from "../src/screens/Exercise";
+import { Exercises } from "../src/screens/Exercises";
+import { mockExercises } from "../src/services/mockExercises";
+import { drawScreen, moment } from "./helpers/drawScreen";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+
+const NAME = "Qzvx Wobbler";
+const press = async (name: string | RegExp) => {
+  fireEvent.press(screen.getByRole("button", { name }));
+  await moment();
+};
+const type = async (text: string) => {
+  fireEvent.changeText(screen.getByLabelText("Search exercises"), text);
+  await moment();
+};
+const listed = (): { id: string; name: string }[] => screen.UNSAFE_getByType(FlatList).props.data;
+const rowOf = (name: string) => new RegExp(`^${name}, `);
+
+/** The two taps of the sheet, after the one that opens it. */
+async function create() {
+  await press(`Create “${NAME}”`);
+  expect(screen.getByLabelText("Name").props.value).toBe(NAME);
+  await press("Chest");
+  await press("Create the exercise");
+  // The sheet slides out.
+  await moment();
+}
+
+test("the heart on a page puts the exercise first, and a second tap takes it back", async () => {
+  drawScreen(Exercises, { Exercise }, { exercises: mockExercises() });
+  await moment();
+  const [first, , third] = listed();
+  await press(rowOf(third.name));
+  await press("Add to favorites");
+  await press("Back");
+  expect(listed()[0].id).toBe(third.id);
+  expect(screen.getByRole("button", { name: /, Favorite$/ })).toBeTruthy();
+  await press(rowOf(third.name));
+  await press("Remove from favorites");
+  await press("Back");
+  expect(listed()[0].id).toBe(first.id);
+});
+
+test("a search that finds nothing makes an own exercise, which opens without a picture", async () => {
+  const exercises = mockExercises();
+  drawScreen(Exercises, { Exercise }, { exercises });
+  await type(NAME);
+  await create();
+  expect(await exercises.own()).toEqual([
+    {
+      id: "own-1",
+      name: NAME,
+      muscles: { main: ["chest"], helping: [] },
+      equipment: ["barbell"],
+      metric: "weight",
+    },
+  ]);
+  expect(screen.getByRole("header", { name: NAME })).toBeTruthy();
+  expect(screen.getByText("Main: Chest")).toBeTruthy();
+  expect(screen.queryByTestId("movement")).toBeNull();
+  expect(screen.queryByRole("tab", { name: "How to" })).toBeNull();
+  expect(screen.queryByText("Similar")).toBeNull();
+  expect(screen.queryByText(/connect|server|offline/i)).toBeNull();
+  await press("Back");
+  expect(listed().map(({ name }) => name)).toEqual([NAME]);
+  await press(rowOf(NAME));
+  expect(screen.getByText("Main: Chest")).toBeTruthy();
+});
+
+test("a name that is there already opens that exercise", async () => {
+  const exercises = mockExercises();
+  drawScreen(Exercises, { Exercise }, { exercises });
+  await type(NAME);
+  await press(`Create “${NAME}”`);
+  fireEvent.changeText(screen.getByLabelText("Name"), " barbell BENCH press ");
+  await press("Chest");
+  await press("Create the exercise");
+  await moment();
+  expect(await exercises.own()).toEqual([]);
+  expect(screen.getByRole("header", { name: "Barbell Bench Press" })).toBeTruthy();
+});
+
+const got = jest.fn();
+function Before({ route, navigation }: any) {
+  if (route.params) got(route.params.added);
+  return (
+    <>
+      {[false, true].map((one) => (
+        <Text
+          key={String(one)}
+          accessibilityRole="button"
+          onPress={() => navigation.navigate("ChooseExercise", { returnTo: "Tabs", one })}
+        >
+          {one ? "One" : "Many"}
+        </Text>
+      ))}
+    </>
+  );
+}
+
+test.each([
+  ["Many", "Add 1 exercise"],
+  ["One", null],
+])("an own exercise made while choosing goes into the routine: %s", async (mode, add) => {
+  drawScreen(Before, { ChooseExercise, Exercise }, { exercises: mockExercises() });
+  await press(mode);
+  await type(NAME);
+  await create();
+  if (add) {
+    expect(screen.getByRole("checkbox", { name: rowOf(NAME) })).toBeChecked();
+    await press(`How to do ${NAME}`);
+    expect(screen.getByText("Main: Chest")).toBeTruthy();
+    await press("Back");
+    await press(add);
+  }
+  expect(got).toHaveBeenLastCalledWith([
+    expect.objectContaining({ ownId: "own-1", catalogId: null, name: NAME }),
+  ]);
+});

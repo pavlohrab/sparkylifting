@@ -1,22 +1,11 @@
 import { usePreventRemove } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import {
-  type ComponentRef,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ComponentRef, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { Keyboard, StyleSheet, type TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CatalogExercise } from "../catalog/types";
-import { type OwnExercise, routineExercise } from "../core/routineTypes";
-import { asCatalog } from "../core/search";
-import { addLog } from "../log";
+import { routineExercise } from "../core/routineTypes";
 import type { LiftingStackParamList } from "../navigation";
-import { useServices } from "../services/types";
 import { SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
@@ -26,6 +15,8 @@ import { useToastAbove } from "../ui/Toast";
 import { useKeyboard } from "../ui/useKeyboard";
 import { counted } from "./ExerciseFilters";
 import { ExerciseFinder, useCramped } from "./Exercises";
+import { type Made, madeAsRow } from "./NewExerciseSheet";
+import { useMine } from "./useMine";
 
 /** The list of the tab, where a tap marks an exercise, or with `one` chooses it. */
 export function ChooseExercise({
@@ -33,35 +24,27 @@ export function ChooseExercise({
   navigation,
 }: NativeStackScreenProps<LiftingStackParamList, "ChooseExercise">) {
   const { returnTo, one = false, has } = route.params;
-  const { exercises } = useServices();
   const cramped = useCramped();
   const field = useRef<ComponentRef<typeof TextInput>>(null);
-  const [own, setOwn] = useState<OwnExercise[] | null>(null);
+  const mine = useMine();
   /** In the order of the taps. */
   const [marked, setMarked] = useState<readonly CatalogExercise[]>([]);
   /** Goes back without them. Set while it asks. */
   const [leave, setLeave] = useState<(() => void) | null>(null);
   const adds = useRef(false);
-  useEffect(() => {
-    exercises.own().then(setOwn, (error: unknown) => {
-      addLog(`[Lifting] Own exercises can't be read: ${String(error)}`, "ERROR");
-      setOwn([]);
-    });
-  }, [exercises]);
-
   const bring = useCallback(
-    (chosen: readonly CatalogExercise[]) => {
+    (chosen: readonly Made[]) => {
       // A second quick tap would add them again.
       if (!navigation.isFocused()) return;
       Keyboard.dismiss();
       adds.current = true;
       const added = chosen.map((exercise) =>
-        routineExercise(own?.find(({ id }) => id === exercise.id) ?? exercise),
+        routineExercise(mine.own.find(({ id }) => id === exercise.id) ?? exercise),
       );
       // Workout doesn't have `added` in its type yet.
       navigation.popTo(returnTo as "Builder", { added }, { merge: true });
     },
-    [navigation, own, returnTo],
+    [mine.own, navigation, returnTo],
   );
   usePreventRemove(marked.length > 0, ({ data }) => {
     const go = () => navigation.dispatch(data.action);
@@ -81,6 +64,15 @@ export function ChooseExercise({
     },
     [bring, cramped, one],
   );
+  const made = useCallback(
+    (exercise: Made) => {
+      if (one) return bring([exercise]);
+      setMarked((old) =>
+        old.some(({ id }) => id === exercise.id) ? old : [...old, madeAsRow(exercise)],
+      );
+    },
+    [bring, one],
+  );
   const howTo = useCallback(
     ({ id }: CatalogExercise) => {
       // With `one` a tap on the row may have gone back already.
@@ -90,7 +82,6 @@ export function ChooseExercise({
     },
     [navigation],
   );
-  const rows = useMemo(() => own && own.map(asCatalog), [own]);
   const ids = useMemo(() => new Set(marked.map(({ id }) => id)), [marked]);
   const inRoutine = useMemo(() => new Set(has), [has]);
   return (
@@ -105,7 +96,8 @@ export function ChooseExercise({
         }
         above={0}
         field={field}
-        own={rows}
+        mine={mine}
+        onMade={made}
         onPress={press}
         onHowTo={howTo}
         marked={one ? undefined : ids}
