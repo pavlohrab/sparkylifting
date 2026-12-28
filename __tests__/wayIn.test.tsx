@@ -82,11 +82,15 @@ function backButton() {
 }
 
 describe("Welcome", () => {
-  test("has its name, one button and one line, in this order", async () => {
+  test("has its name and two buttons with a line each, in this order", async () => {
     render(<App />);
-    await startButton();
-    expect(screen.getAllByRole("button")).toHaveLength(1);
-    expect(words()).toBe(`SparkyLifting\nStart training\n${LINE}`);
+    const start = await startButton();
+    const connect = screen.getByRole("button", { name: "Connect SparkyFitness" });
+    expect(screen.getAllByRole("button")).toEqual([start, connect]);
+    expect(styleOf(connect)).toEqual(styleOf(start));
+    expect(words()).toBe(
+      `SparkyLifting\nStart training\n${LINE}\nConnect SparkyFitness\nYour workouts are saved on your server.`,
+    );
   });
 
   test("Start training opens Train, and the next start opens it at once", async () => {
@@ -257,11 +261,12 @@ describe("the first Train", () => {
   });
 });
 
-test("the first screens name no server and no connection", async () => {
-  const banned = /server|offline|upload/i;
+test("only the option Connect SparkyFitness names a server", async () => {
+  const banned = /server|offline|upload|SparkyFitness/i;
   render(<App />);
   const button = await startButton();
-  expect(words()).not.toMatch(banned);
+  const option = "Connect SparkyFitness\nYour workouts are saved on your server.";
+  expect(words().replace(option, "")).not.toMatch(banned);
   fireEvent.press(button);
   await train();
   expect(words()).not.toMatch(banned);

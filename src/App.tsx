@@ -17,6 +17,7 @@ import { addLog } from "./log";
 import { type LiftingStackParamList, type LiftingTabParamList, LINKING } from "./navigation";
 import { Builder } from "./screens/Builder";
 import { ChooseExercise } from "./screens/ChooseExercise";
+import { Connect } from "./screens/Connect";
 import { Exercise } from "./screens/Exercise";
 import { Exercises } from "./screens/Exercises";
 import { ImportPlan } from "./screens/ImportPlan";
@@ -177,6 +178,7 @@ function Screens({ store, linking }: { store: LocalStore; linking: typeof LINKIN
           >
             <Stack.Screen name="Tabs" component={Tabs} />
             <Stack.Screen name="Welcome" component={Welcome} />
+            <Stack.Screen name="Connect" component={Connect} />
             <Stack.Screen name="Workout" component={Workout} />
             <Stack.Screen name="Swim" component={Swim} />
             <Stack.Screen name="Finish" component={Placeholder} />
