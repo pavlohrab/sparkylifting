@@ -1,5 +1,7 @@
 /** Finished swims in Progress: what a person sees and corrects, and what the body makes of them. */
+import { useNavigation } from "@react-navigation/native";
 import { fireEvent, screen } from "@testing-library/react-native";
+import { Pressable, Text } from "react-native";
 import { dayBefore, momentOf } from "../src/core/body";
 import { PARTS } from "../src/core/poolParts";
 import type { PoolRoutine } from "../src/core/routineTypes";
@@ -141,6 +143,35 @@ const press = async (name: string | RegExp) => {
 test("the tab Swim shows only with swimming on", async () => {
   await draw(false);
   expect(screen.queryByRole("tab", { name: "Swim" })).toBeNull();
+});
+
+test("swimming switched off while the tab Swim is open takes its part away too", async () => {
+  const store = mockStore(rows(evening));
+  const body = liveBody(store, mockExercises());
+  const swims = mockSwims({ on: true }, store, body, mockWorkout(store, body));
+  const Settings = () => {
+    const { goBack } = useNavigation();
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => void swims.set({ on: false }).then(goBack)}
+      >
+        <Text>Switch off</Text>
+      </Pressable>
+    );
+  };
+  drawScreen(
+    Progress,
+    { YourBody: Settings },
+    { history: liveHistory(store, mockExercises()), body, swims },
+  );
+  await moment();
+  await press("Swim");
+  await press("Your body");
+  await press("Switch off");
+  expect(screen.queryByRole("tab", { name: "Swim" })).toBeNull();
+  expect(screen.queryByText("Meters each week")).toBeNull();
+  expect(screen.getByRole("tab", { name: "Muscles", selected: true })).toBeTruthy();
 });
 
 test("a day with a lift and a swim shows both", async () => {

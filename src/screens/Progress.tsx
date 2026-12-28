@@ -82,6 +82,8 @@ export function Progress() {
       );
   };
   const names = PARTS.filter((name) => name !== "Swim" || swimming);
+  // Swimming can be switched off while its part is open
+  const shown = names.includes(part) ? part : "Muscles";
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.inside}>
@@ -95,16 +97,17 @@ export function Progress() {
         <ToBody />
         {week && !week.first && (
           <View style={styles.tabs}>
-            <Tabs names={names} open={part} onOpen={openPart} />
+            {/* Drawn anew when a tab comes or goes, so that the light part is at its place */}
+            <Tabs key={names.length} names={names} open={shown} onOpen={openPart} />
           </View>
         )}
         {week?.first && <Nothing />}
-        {week && !week.first && part === "Muscles" && goal !== null && (
+        {week && !week.first && shown === "Muscles" && goal !== null && (
           <Muscles sets={week.sets} goal={goal} onGoal={change} />
         )}
-        {week && !week.first && part === "Strength" && <Strength />}
-        {week && !week.first && part === "Swim" && <SwimProgress />}
-        {week && !week.first && part === "Workouts" && <PastWorkouts />}
+        {week && !week.first && shown === "Strength" && <Strength />}
+        {week && !week.first && shown === "Swim" && <SwimProgress />}
+        {week && !week.first && shown === "Workouts" && <PastWorkouts />}
       </ScrollView>
     </Screen>
   );
