@@ -22,6 +22,7 @@ export type LiftingStackParamList = {
   /** `id`: one ready plan. `readyOnly`: without your plan. */
   Plans: { id?: string; readyOnly?: boolean } | undefined;
   ImportPlan: undefined;
+  YourBody: undefined;
 };
 
 export type LiftingTabParamList = {
