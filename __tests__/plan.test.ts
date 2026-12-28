@@ -466,6 +466,25 @@ describe.each(["live", "mock"])("the %s plan", (kind) => {
     expect(await names()).toEqual(["legs", "pull", "push"]);
   });
 
+  it("takes the draft of a routine that it takes out with it, and leaves the others", async () => {
+    await plan.write(old);
+    const draft = { ...routine("pull"), name: "Pull, longer" };
+    await routines.keepDraft(draft);
+    const { undo } = await plan.use(ready, today);
+    const [one, two] = (await plan.read())!.order;
+    const mine = routine(one!, "Mine");
+    await routines.save(mine);
+    await routines.keepDraft({ ...mine, name: "Mine, longer" });
+    await routines.keepDraft(routine(two!, "Two, longer"));
+    await undo();
+    expect(await plan.read()).toEqual(old);
+    expect(await names()).toEqual(["legs", "Mine", "pull", "push"]);
+    expect((await routines.drafts()).map(({ name }) => name).sort()).toEqual([
+      "Mine, longer",
+      "Pull, longer",
+    ]);
+  });
+
   it.each([[[0, 1, 2]], [[2, 1, 0]], [[1, 2, 0]]])(
     "gets three deleted routines back in the order %j",
     async (turns) => {

@@ -216,16 +216,24 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
     const isBack = now !== null && isSame(now.value, used);
     const kept = !isBack && isPlan(now?.value) ? now.value.order : [];
     const rows = await Promise.all(
-      added.map(async (value) => ({ value, row: await store.row("routine", value.id) })),
+      added.map(async (value) => ({
+        value,
+        row: await store.row("routine", value.id),
+        draft: await store.row("draft", value.id),
+      })),
     );
     return [
       ...(isBack ? [{ ...PLAN, value: old.value, ifChange: now.change }] : []),
       ...(isBack && choice ? await backTo(CHOICE, choice) : []),
-      ...rows.flatMap(({ value, row }): Change[] =>
-        row && isSame(row.value, value) && !kept.includes(row.id)
-          ? [{ kind: "routine", id: row.id, value: null, ifChange: row.change }]
-          : [],
-      ),
+      ...rows.flatMap(({ value, row, draft }): Change[] => {
+        if (!row || !isSame(row.value, value) || kept.includes(row.id)) return [];
+        const gone: Change[] = [{ kind: "routine", id: row.id, value: null, ifChange: row.change }];
+        // Without its routine it would be one that nobody made
+        if (draft && !draft.deleted) {
+          gone.push({ kind: "draft", id: row.id, value: null, ifChange: draft.change });
+        }
+        return gone;
+      }),
     ];
   }
 
