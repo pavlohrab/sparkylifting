@@ -6,7 +6,7 @@ import { liveHealth, writingHealth } from "../src/services/liveHealth";
 import { liveHistory } from "../src/services/liveHistory";
 import { liveWorkout } from "../src/services/liveWorkout";
 import { mockExercises } from "../src/services/mockExercises";
-import { writeBackup } from "../src/services/store/backup";
+import { type Backup, readBackup, replaceAll, writeBackup } from "../src/services/store/backup";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import { createRawTestDb } from "./helpers/testDb";
@@ -41,6 +41,7 @@ const mockDelete = jest.fn(async (type: string, _ids: string[], clientIds: strin
     (r) => r.recordType !== type || !clientIds.includes(r.metadata.clientRecordId),
   );
 });
+const plainDelete = mockDelete.getMockImplementation()!;
 const mockAsk = jest.fn(async (asked: typeof ALL) => {
   if (mockAllows) mockGranted = asked;
   return mockGranted;
@@ -78,7 +79,7 @@ beforeEach(async () => {
   mockStatus = 3;
   mockAllows = true;
   mockInsert.mockClear();
-  mockDelete.mockClear();
+  mockDelete.mockReset().mockImplementation(plainDelete);
   mockAsk.mockClear();
 });
 afterEach(async () => {
@@ -377,4 +378,120 @@ test("the row learns what Health Connect allows, also after it was turned on", a
   expect(await health.access()).toBe("refused");
   mockStatus = 1;
   expect(await health.access()).toBe("missing");
+});
+
+/** As Android says it may do: one id that isn't there fails the whole call. */
+function refusesUnknownIds() {
+  const real = mockDelete.getMockImplementation()!;
+  const strict = async (type: string, ids: string[], clientIds: string[]) => {
+    const isThere = (id: string) =>
+      mockKept.some((r) => r.recordType === type && r.metadata.clientRecordId === id);
+    if (!mockGranted.some((p) => p.accessType === "write" && p.recordType === type)) {
+      throw new Error("SecurityException");
+    }
+    if (!clientIds.every(isThere)) throw new Error("RemoteException");
+    await real(type, ids, clientIds);
+  };
+  mockDelete.mockImplementation(strict);
+}
+
+test("a day with an id that was never written is written and corrected again", async () => {
+  refusesUnknownIds();
+  const phone = app();
+  await phone.health.turnOn();
+  const first = await train(phone, "09:00", "10:00");
+  mockInsert.mockRejectedValueOnce(new Error("no"));
+  const second = await train(phone, "17:00", "18:00");
+  goTo("19:00");
+  await phone.health.writeDay(DAY);
+  expect(sessions()).toEqual([first, second].sort());
+  goTo("19:01");
+  await phone.workout.remove(first);
+  await settle();
+  expect(sessions()).toEqual([second]);
+});
+
+test("a record that can't be deleted gets no twin", async () => {
+  const phone = app();
+  await phone.health.turnOn();
+  const id = await train(phone, "09:00", "10:00");
+  const real = mockDelete.getMockImplementation()!;
+  mockDelete.mockRejectedValue(new Error("busy"));
+  goTo("11:00");
+  await expect(phone.health.writeDay(DAY)).rejects.toThrow();
+  expect(sessions()).toEqual([id]);
+  mockDelete.mockImplementation(real);
+  goTo("12:00");
+  await phone.health.writeDay(DAY);
+  expect(sessions()).toEqual([id]);
+});
+
+test("a swim is still written after the distance permission was taken away", async () => {
+  refusesUnknownIds();
+  await store.write([{ kind: "workout", id: "s", value: swim("s") }]);
+  const { health } = app();
+  await health.turnOn();
+  await health.writeDay(DAY);
+  mockGranted = ALL.filter((p) => p.recordType !== "Distance");
+  goTo("21:00");
+  await health.writeDay(DAY);
+  expect(sessions()).toEqual(["s"]);
+  mockGranted = ALL;
+  goTo("22:00");
+  await health.writeDay(DAY);
+  expect(mockKept.map((r) => r.recordType).sort()).toEqual(["Distance", "ExerciseSession"]);
+});
+
+test("without the permission to read, a corrected workout stays and a deleted one goes", async () => {
+  const phone = app();
+  await phone.health.turnOn();
+  const first = await train(phone, "09:00", "10:00");
+  const second = await train(phone, "17:00", "18:00");
+  mockGranted = ALL.filter((p) => p.accessType !== "read");
+  goTo("19:00");
+  await phone.health.writeDay(DAY);
+  expect(sessions()).toEqual([first, second].sort());
+  goTo("19:01");
+  await phone.workout.remove(first);
+  await settle();
+  expect(sessions()).toEqual([second]);
+});
+
+test("records whose ids the phone lost are replaced, as after a new install", async () => {
+  await store.write([{ kind: "workout", id: "s", value: swim("s") }]);
+  const { health } = app();
+  await health.turnOn();
+  await health.writeDay(DAY);
+  await store.write([{ kind: "setting", id: `health:${DAY}`, value: null }]);
+  goTo("21:00");
+  await health.writeDay(DAY);
+  expect(mockKept.map((r) => r.recordType).sort()).toEqual(["Distance", "ExerciseSession"]);
+});
+
+test("a call that never comes back doesn't hold up the next write", async () => {
+  await store.write([{ kind: "workout", id: "s", value: swim("s") }]);
+  const { health } = app();
+  await health.turnOn();
+  jest.useFakeTimers({ now: new Date(at("21:00")), doNotFake: ["nextTick", "setImmediate"] });
+  mockInsert.mockImplementationOnce(() => new Promise(() => {}));
+  const first = health.writeDay(DAY).catch(() => "gave up");
+  const second = health.writeDay(DAY);
+  await settle();
+  await jest.advanceTimersByTimeAsync(60_000);
+  await settle();
+  expect(await first).toBe("gave up");
+  await second;
+  expect(sessions()).toEqual(["s"]);
+}, 5000);
+
+test("a write that a copy overtook changes nothing in the file that was brought back", async () => {
+  const { written } = app();
+  await store.write([{ kind: "workout", id: "s", value: swim("s") }]);
+  const copy = readBackup(await writeBackup(store, null)) as Backup;
+  const late = written.write([
+    { kind: "workout", id: "s", value: { ...swim("s"), name: "Late" }, ifChange: 1 },
+  ]);
+  await replaceAll(db, copy);
+  expect(await late).toBe(false);
+  expect(await store.get<WorkoutRecord>("workout", "s")).toMatchObject({ name: "Swim" });
 });

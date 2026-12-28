@@ -6,6 +6,7 @@ import { byId } from "../catalog/types";
 import { matchServer, type ServerExercise } from "../core/match";
 import type { ProgramStart } from "../core/programs";
 import {
+  isPool,
   type OwnExercise,
   type Routine,
   type RoutineExercise,
@@ -17,11 +18,10 @@ import { newUuid } from "../newUuid";
 import type { Change, Link, LinkChange, LocalStore, Row } from "../services/store/storeTypes";
 import { bringExercises, exerciseIds } from "./exercises";
 import { daysDescribed, inOrder, isOurs, OUR_NAME } from "./keepPlan";
+import { fromPoolPreset } from "./poolPreset";
 import { fromPreset, routineIdIn } from "./routineBody";
 import type { WorkoutPlanTemplate, WorkoutPreset } from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
-
-type LiftRoutine = Extract<Routine, { sport: "lift" }>;
 
 /** The phone as it was before the first request, so that a later edit on it makes a write fail. */
 async function snapshot(store: LocalStore, account: string) {
@@ -51,10 +51,11 @@ async function snapshot(store: LocalStore, account: string) {
 type Phone = Awaited<ReturnType<typeof snapshot>>;
 
 /**
- * The exercise of a routine for each exercise of these presets. One that the routine has already
- * stays as it is there, such as its step. Null for a preset with one that the server doesn't list.
+ * The routine of each of these presets. An exercise that `old` has already stays as it is there,
+ * such as its step. Null for a preset with one that the server doesn't list, and for one that
+ * isn't of the same sport as `old`.
  */
-async function exercisesFor(
+async function routinesFor(
   store: LocalStore,
   server: SyncServer,
   account: string,
@@ -81,8 +82,13 @@ async function exercisesFor(
     return ids.keyOf(serverId) ?? (known && matchServer(known)?.id) ?? null;
   };
 
-  return (preset: WorkoutPreset, routine?: LiftRoutine) => {
-    const left = [...(routine?.exercises ?? [])];
+  return (preset: WorkoutPreset, id: string, old?: Routine) => {
+    const inPool = fromPoolPreset(preset, keyOf, id, isPool(old) ? old : undefined);
+    if (inPool) {
+      return !old || isPool(old) ? { routine: inPool, starts: {} } : null;
+    }
+    if (isPool(old)) return null;
+    const left = [...(old?.exercises ?? [])];
     const found = new Map<string, RoutineExercise[]>();
     for (const { exercise_id } of preset.exercises) {
       const key = keyOf(exercise_id);
@@ -97,7 +103,7 @@ async function exercisesFor(
       found.set(exercise_id, [...(found.get(exercise_id) ?? []), usual]);
     }
     // `fromPreset` asks in the order of the preset
-    return (serverId: string): RoutineExercise => found.get(serverId)!.shift()!;
+    return fromPreset(preset, (serverId) => found.get(serverId)!.shift()!, id);
   };
 }
 
@@ -155,7 +161,7 @@ async function pullActivePlan(
   const used = [...new Set(chosen.map((a) => byPreset.get(a.workout_preset_id!)!))];
   const routineIds = routineIdsFor(used, all, phone);
   const isNew = (preset: WorkoutPreset) => !phone.has("routine", routineIds.get(preset.id)!);
-  const exerciseOf = await exercisesFor(store, server, account, used.filter(isNew));
+  const routineOf = await routinesFor(store, server, account, used.filter(isNew));
 
   const name = template.plan_name === OUR_NAME ? null : template.plan_name;
   const changes: Change[] = [];
@@ -166,9 +172,9 @@ async function pullActivePlan(
   for (const preset of used) {
     const id = routineIds.get(preset.id)!;
     if (isNew(preset)) {
-      const exercises = exerciseOf(preset);
-      if (!exercises) continue;
-      const { routine, starts } = fromPreset(preset, exercises, id);
+      const made = routineOf(preset, id);
+      if (!made) continue;
+      const { routine, starts } = made;
       const value = { ...routine, folder: name };
       changes.push({ kind: "routine", id, value, ifChange: 0 });
       changes.push(...startChanges(phone, id, starts));
@@ -244,7 +250,7 @@ async function followPresets(
   }
   if (!changed.length) return;
 
-  const exerciseOf = await exercisesFor(
+  const routineOf = await routinesFor(
     store,
     server,
     account,
@@ -252,10 +258,9 @@ async function followPresets(
   );
   for (const { id, link, preset, row } of changed) {
     const old = row.value as Routine;
-    if (old.sport !== "lift") continue;
-    const exercises = exerciseOf(preset, old);
-    if (!exercises) continue;
-    const { routine, starts } = fromPreset(preset, exercises, id);
+    const made = routineOf(preset, id, old);
+    if (!made) continue;
+    const { routine, starts } = made;
     const value = { ...routine, folder: old.folder };
     const isSame = textOf(value) === textOf(old);
     // False when the person edited it meanwhile. Then theirs stays, and nothing of this is written

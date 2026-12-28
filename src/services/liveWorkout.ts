@@ -8,12 +8,15 @@ import { explain } from "../core/explain";
 import {
   heldAgain,
   isWarmupOrDropSetType,
+  pastSets,
   pastSetsBoth,
   sameSets,
   signal,
   waiting,
   wasTooHard,
 } from "../core/history";
+import { easier } from "../core/loads";
+import { newHere } from "../core/newHere";
 import { isEasierAfter, liftDays, painsInRow } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
 import { isRepeatOver } from "../core/repeatEnds";
@@ -27,7 +30,14 @@ import {
   stopRest,
 } from "../core/running";
 import type { LiveExercise, LiveSession, LiveSet } from "../core/running";
-import { baseTarget, fullTarget, lighterBase, nextTarget, timedTarget } from "../core/targets";
+import {
+  asLastTime,
+  baseTarget,
+  fullTarget,
+  lighterBase,
+  nextTarget,
+  timedTarget,
+} from "../core/targets";
 import type { BaseTarget, Hold } from "../core/targets";
 import type { Change, DayItem, LoggedSet, TargetSet, TargetView } from "../core/targetTypes";
 import type { FinishAnswers, WorkoutRecord } from "../core/workoutTypes";
@@ -48,9 +58,11 @@ import { lighterDay } from "./lighterStart";
 import { inBodyTurn, markChanges, saidHurts, withMark } from "./liveBody";
 import { written } from "./livePlan";
 import { livePrograms } from "./livePrograms";
+import { readTraining } from "./liveSettings";
 import { nextDay, nextTime } from "./nextTime";
 import type { ProgramServices } from "./programsTypes";
 import { restAlarm } from "./restAlarm";
+import { retarget } from "./retarget";
 import type { RestAlarm } from "./restAlarm";
 import { snapshotRow, takeBack } from "./takeBack";
 import type { Change as RowChange, LocalStore } from "./store/storeTypes";
@@ -528,11 +540,12 @@ export function liveWorkout(
   const services: WorkoutServices = {
     prepare: async (routine, today, asPlanned) => {
       if (routine.sport !== "lift") throw new Error("prepare is for lifts and not for a swim");
-      const [all, bodyNow, repeats, snapshots] = await Promise.all([
+      const [all, bodyNow, repeats, snapshots, { suggest }] = await Promise.all([
         known(),
         body.read(today),
         Promise.all(routine.exercises.map((e) => repeatOf(keyOf(e)))),
         store.list("snapshot"),
+        readTraining(store),
       ]);
 
       const full: Record<string, TargetSet[]> = {};
@@ -562,7 +575,9 @@ export function liveWorkout(
         const start = starts[index];
         if (!item || !start) throw new Error(`No plan for ${key}`);
         const history = liftDays(all, key);
-        const next = targetOf(e, item, start, history, today, asPlanned.includes(key));
+        const ruled = targetOf(e, item, start, history, today, asPlanned.includes(key));
+        const isKept = suggest || !!e.program;
+        const next = isKept ? ruled : asLastTime(key, ruled, start.base.last);
         const hurtsNow = isHurtOn(current, key, today) && next.from === "pain" && !item.because;
         const target = hurtsNow ? { ...next, why: nowWhy(e, next.full, next.sets) } : next;
         const shown = asShown(item, target);
@@ -655,6 +670,12 @@ export function liveWorkout(
         void alarm.set(null);
         tellAll();
       }),
+    suggestChanged: async (today) => {
+      const r = current ?? (await savedRunning(store))?.value;
+      if (!r || r.day.routine.sport !== "lift") return;
+      const day = await services.prepare(r.day.routine, today, r.asPlanned);
+      await services.change((now) => retarget(now, day));
+    },
     change: async (f) => {
       if (!current) return;
       const before = current;
@@ -1097,7 +1118,22 @@ function startOf(
   const base = isOver ? lighterBase(e, baseOf(past), baseOf(anywhere)) : baseOf(past);
   if (repeat) return { base, hold: { ...repeat, sets: sameSets(repeat.sets, e.sets) } };
   const again = heldAgain(history, e);
-  if (again) return { base, hold: { ...again, sets: sameSets(again.sets, e.sets) } };
+  if (again) {
+    let sets = sameSets(again.sets, e.sets);
+    // The last time can be of another routine with more weight. Without the pain this routine
+    // would ask for its own, and a pain must not bring the heavier one
+    if (history.findLast((day) => day.sets.length > 0)?.hurtAway) {
+      const past = pastSets(all, key, routineId, true);
+      const usual = e.timed
+        ? timedTarget(e, lastSets(past), answers)
+        : baseTarget(e, past, answers);
+      sets = sets.map((set, i) => {
+        const { kg } = usual.sets[i] ?? usual.sets.at(-1) ?? set;
+        return { ...set, kg: easier(e, set.kg, kg) };
+      });
+    }
+    return { base, hold: { ...again, sets } };
+  }
   if (!wait) return { base, hold: null };
   const sets = wait.sets ? sameSets(wait.sets, e.sets) : noMoreThanHurt(base.sets, wait.days);
   return { base, hold: { sets, reason: wait.reason } };
@@ -1140,7 +1176,8 @@ export function targetOf(
   const target = nextTarget(base, hold, isPlanned ? null : item);
   const hasWhy = target.from === "day" || target.from === "program";
   const why = hasWhy ? target.why : whyOf(e, target, from, history, today);
-  return capped({ ...target, why }, e, history, item, today, asPlanned);
+  const view = capped({ ...target, why }, e, history, item, today, asPlanned);
+  return newHere(view, item, e, history, today);
 }
 
 function whyOf(

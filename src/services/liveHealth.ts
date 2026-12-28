@@ -21,6 +21,7 @@ import { originalOf } from "../sync/reconcile";
 import { overlapFraction, toHealthRecords } from "./healthRecords";
 import type { HealthServices } from "./healthTypes";
 import type { Change, LinkChange, LocalStore } from "./store/storeTypes";
+import { replacements } from "./store/backup";
 import { isWorkout } from "./workoutRow";
 
 /** As in `app.config.ts`. */
@@ -39,19 +40,55 @@ const WRITE: Permission = { accessType: "write", recordType: "ExerciseSession" }
 const READ: Permission = { accessType: "read", recordType: "ExerciseSession" };
 const DISTANCE: Permission = { accessType: "write", recordType: "Distance" };
 
+class NoAnswer extends Error {}
+
+/** A native call that never comes back must not hold up every later write. */
+function soon<T>(call: Promise<T>): Promise<T> {
+  return new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new NoAnswer("Health Connect did not answer")), 30_000);
+    void call.then(done, fail).finally(() => clearTimeout(timer));
+  });
+}
+
+/**
+ * Deletes our records and gives the ids that stay. Health Connect can refuse a whole call for one id
+ * that isn't there, as after an insert that failed, or without the permission. Then one by one.
+ */
+async function remove(type: "ExerciseSession" | "Distance", ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  try {
+    await soon(deleteRecordsByUuids(type, [], ids));
+    return [];
+  } catch (error) {
+    if (error instanceof NoAnswer) throw error;
+    const left: string[] = [];
+    for (const id of ids) {
+      try {
+        await soon(deleteRecordsByUuids(type, [], [id]));
+      } catch (one) {
+        if (one instanceof NoAnswer) throw one;
+        left.push(id);
+      }
+    }
+    return left;
+  }
+}
+
 /** All sessions that began between the two times, of every app. */
 async function sessionsBetween(from: number, to: number) {
   const found = [];
   let pageToken: string | undefined;
   do {
-    const page = await readRecords("ExerciseSession", {
-      timeRangeFilter: {
-        operator: "between",
-        startTime: new Date(from).toISOString(),
-        endTime: new Date(to).toISOString(),
-      },
-      ...(pageToken && { pageToken }),
-    });
+    const page = await soon(
+      readRecords("ExerciseSession", {
+        timeRangeFilter: {
+          operator: "between",
+          startTime: new Date(from).toISOString(),
+          endTime: new Date(to).toISOString(),
+        },
+        ...(pageToken && { pageToken }),
+      }),
+    );
     found.push(...page.records);
     pageToken = page.pageToken;
   } while (pageToken);
@@ -74,34 +111,53 @@ async function ownWorkouts(store: LocalStore, date: string): Promise<WorkoutReco
     .filter((w) => w.date === date && !pulled.has(w.id));
 }
 
-/** Those that no other app has recorded. */
-async function notElsewhere(workouts: WorkoutRecord[]): Promise<WorkoutRecord[]> {
-  if (workouts.length === 0) return [];
+/** The clientRecordId of a workout's session begins so. */
+const sessionOf = (w: WorkoutRecord) => `sparky-exercise-${w.id}-session-`;
+
+/**
+ * The workouts that no other app has recorded, and the sessions of ours that are there for any of
+ * them. Those can be unknown to us, as after a new install.
+ */
+async function lookUp(workouts: WorkoutRecord[]) {
+  if (workouts.length === 0) return { free: [], there: [] };
   const starts = workouts.map((w) => Date.parse(w.startedAt));
   const ends = workouts.map((w) => Date.parse(w.finishedAt));
   // One that covers ours can have begun long before it
-  const others = await othersOf(Math.min(...starts) - DAY, Math.max(...ends));
-  return workouts.filter((w) => {
+  const found = await sessionsBetween(Math.min(...starts) - DAY, Math.max(...ends));
+  const others = found.filter((r) => r.metadata?.dataOrigin !== OWN_APP);
+  const there = found.flatMap((r) => {
+    const id = r.metadata?.dataOrigin === OWN_APP ? r.metadata.clientRecordId : undefined;
+    return id && workouts.some((w) => id.startsWith(sessionOf(w))) ? [id] : [];
+  });
+  const free = workouts.filter((w) => {
     const window = { start: new Date(w.startedAt), end: new Date(w.finishedAt) };
     return !others.some(
       (o) =>
         overlapFraction(window, { start: new Date(o.startTime), end: new Date(o.endTime) }) >= SAME,
     );
   });
+  return { free, there };
 }
 
 async function write(store: LocalStore, date: string): Promise<void> {
-  await initialize();
-  const granted = await getGrantedPermissions();
+  await soon(initialize());
+  const granted = await soon(getGrantedPermissions());
   if (!has(granted, WRITE)) return;
   const id = `health:${date}`;
   const before = (await store.get<Written>("setting", id)) ?? { session: [], distance: [] };
-  // Without reading we can't tell what another app has recorded, so nothing is written
-  const workouts = has(granted, READ) ? await notElsewhere(await ownWorkouts(store, date)) : [];
+  const own = await ownWorkouts(store, date);
+  // Without reading we can't tell what another app has recorded. So only the workouts that already
+  // have a record are written again, and no new one.
+  const { free, there } = has(granted, READ)
+    ? await lookUp(own)
+    : {
+        free: own.filter((w) => before.session.some((one) => one.startsWith(sessionOf(w)))),
+        there: [],
+      };
 
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const version = Date.now();
-  const records = workouts.map((w) => toHealthRecords(w, version, zone));
+  const records = free.map((w) => toHealthRecords(w, version, zone));
   const sessions = records.map((r) => r.session);
   const distances = has(granted, DISTANCE) ? records.flatMap((r) => r.distance ?? []) : [];
   const idsOf = (list: HealthConnectRecord[]) => list.map((r) => r.metadata!.clientRecordId!);
@@ -110,17 +166,35 @@ async function write(store: LocalStore, date: string): Promise<void> {
     const isEmpty = value.session.length + value.distance.length === 0;
     await store.write([{ kind: "setting", id, value: isEmpty ? null : value }]);
   };
+  const old: Written = {
+    session: [...new Set([...before.session, ...there])],
+    // A swim has a distance beside its session, under the same name
+    distance: [
+      ...new Set([
+        ...before.distance,
+        ...there
+          .filter((one) => own.some((w) => w.sport === "swim" && one.startsWith(sessionOf(w))))
+          .map((one) => one.replace("-session-", "-distance-")),
+      ]),
+    ],
+  };
 
   // The new ids are saved before they are written, so a stop halfway leaves nothing that we lost
   await keep({
-    session: [...before.session, ...now.session],
-    distance: [...before.distance, ...now.distance],
+    session: [...old.session, ...now.session],
+    distance: [...old.distance, ...now.distance],
   });
-  if (before.session.length) await deleteRecordsByUuids("ExerciseSession", [], before.session);
-  if (before.distance.length) await deleteRecordsByUuids("Distance", [], before.distance);
-  if (sessions.length) await insertRecords(sessions);
-  if (distances.length) await insertRecords(distances);
-  await keep(now);
+  const left = await remove("ExerciseSession", old.session);
+  // One that is there and stays would be there twice
+  if (left.some((one) => there.includes(one))) throw new Error("A record could not be deleted");
+  const distanceLeft = await remove("Distance", old.distance);
+  if (sessions.length) await soon(insertRecords(sessions));
+  if (distances.length) await soon(insertRecords(distances));
+  // Also those that were not deleted, for the next run
+  await keep({
+    session: [...left, ...now.session],
+    distance: [...distanceLeft, ...now.distance],
+  });
 }
 
 export function liveHealth(store: LocalStore): HealthServices {
@@ -201,12 +275,15 @@ export function writingHealth(
       let given = changes;
       let days: unknown[] = own.map((c) => dayOf(c.value));
       if (old.length) {
+        const file = replacements();
         given = structuredClone(changes);
         const rows = await Promise.all(
           old.map((c) => store.get("workout", c.id).catch(() => null)),
         );
         // The old day first, so that a stop between the two leaves no second record
         days = [...rows.map(dayOf), ...days];
+        // A copy replaced the file meanwhile, and this write was meant for the old one
+        if (replacements() !== file) return false;
       }
       // Also after a write that throws, which may still be saved
       let saved = true;

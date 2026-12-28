@@ -395,7 +395,7 @@ test("an exercise that nothing uses isn't sent", async () => {
 });
 
 test("a key that we know nothing about is left out", async () => {
-  await addWorkout("pool:easy", "gone:old press");
+  await addWorkout("pool:nothing", "gone:old press");
   const server = fakeServer();
   await push(server);
   expect(server.requests).toEqual([]);

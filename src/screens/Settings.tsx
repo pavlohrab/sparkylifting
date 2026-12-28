@@ -9,9 +9,9 @@ import { Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 import { CopyButtons } from "./CopyButtons";
 import { HealthRow } from "./HealthRow";
-import { ReminderSwitch } from "./ReminderSwitch";
 import { SparkyRows } from "./SparkyRows";
 import { SwimRows } from "./SwimRows";
+import { TrainingRows } from "./TrainingRows";
 
 /** The height of a line in our font, for a size of 1. */
 const LINE = 1.303;
@@ -36,7 +36,7 @@ export function Settings() {
           Settings
         </Text>
         <SparkyRows />
-        <ReminderSwitch />
+        <TrainingRows />
         <HealthRow />
         <SwimRows />
         <CopyButtons />

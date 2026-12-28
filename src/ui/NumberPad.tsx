@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, { SlideInDown, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -29,6 +30,8 @@ type Props = {
   onStep: (direction: 1 | -1) => void;
   onNext: () => void;
   onHide: () => void;
+  /** A question about the set, above the keys. */
+  above?: ReactNode;
 };
 
 type Cap = { label: string; key?: Key; step?: 1 | -1; icon?: IconName };
@@ -80,6 +83,7 @@ export function NumberPad(p: Props) {
           <Text style={[styles.hideText, { color: colors.ink }]}>Hide</Text>
         </Press>
       </View>
+      {p.above}
       {ROWS.map((row) => (
         <View key={row[0]!.label} style={styles.row}>
           {row.map(cap)}

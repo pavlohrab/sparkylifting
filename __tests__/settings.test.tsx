@@ -98,7 +98,19 @@ test("About names what comes from others, with authors, licenses and our changes
     [
       "Settings",
       "Connect SparkyFitness",
+      "Training",
+      "Suggest the next weight",
+      "We suggest weight and reps for each set. When this is off, we fill in your last sets.",
       "Remind me about missed muscles",
+      "We remind you when a muscle got fewer than 4 sets in the last 8 days.",
+      "Effort after a set",
+      "Reps you had left",
+      "Muscles to watch",
+      "13 of 13",
+      "Weekly goal for each muscle",
+      "10 sets",
+      "Appearance",
+      "Dark theme",
       "Save a copy",
       "Bring a copy back",
       "About",
@@ -131,11 +143,11 @@ test.each([1, 1.3, 2])("the lines have the same space above and below, text %s",
   render(
     <NavigationContainer>
       <ToastProvider>
-        <SheetHost>
-          <ServicesContext.Provider value={mockServices()}>
+        <ServicesContext.Provider value={mockServices()}>
+          <SheetHost>
             <Settings />
-          </ServicesContext.Provider>
-        </SheetHost>
+          </SheetHost>
+        </ServicesContext.Provider>
       </ToastProvider>
     </NavigationContainer>,
   );

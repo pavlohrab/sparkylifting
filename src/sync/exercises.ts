@@ -4,13 +4,15 @@ import { byId } from "../catalog/types";
 import type { CatalogExercise, Metric } from "../catalog/types";
 import { matchExercise, matchServer, OUR_SOURCE } from "../core/match";
 import type { ServerExercise } from "../core/match";
-import type { OwnExercise, Routine } from "../core/routineTypes";
+import { poolExercise, poolPartOf, type PoolExercise } from "../core/poolSession";
+import { isPool, type OwnExercise, type Routine } from "../core/routineTypes";
 import { toOwn, toServerMuscles } from "../core/serverMuscles";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { Link, LocalStore } from "../services/store/storeTypes";
 import { ApiError } from "./http";
+import { poolKeys } from "./poolPreset";
 import type { LiftingExercisePayload } from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
 
@@ -22,7 +24,16 @@ const KIND = "own-exercise";
  */
 const ALSO = "+";
 
-type Exercise = CatalogExercise | OwnExercise;
+/** A part of the pool. Its id is its `source_id`, one for a swim and one for water polo. */
+type InPool = PoolExercise & { id: string; equipment: string[] };
+type Exercise = CatalogExercise | OwnExercise | InPool;
+
+function inPool(key: string): InPool | undefined {
+  const part = poolPartOf(key);
+  if (!part) return undefined;
+  const sport = key.endsWith(":polo") ? "polo" : "swim";
+  return { ...poolExercise(part, sport), id: key, equipment: [] };
+}
 
 export type ExerciseIds = {
   /** Null when the server doesn't have it. */
@@ -54,7 +65,7 @@ async function usedKeys(store: LocalStore): Promise<Set<string>> {
   const routines = await store.list<Routine>("routine");
   const workouts = await store.list<WorkoutRecord>("workout");
   const inRoutines = routines.flatMap((r) =>
-    r.sport === "lift" ? r.exercises.map((e) => e.catalogId ?? e.ownId) : [],
+    isPool(r) ? poolKeys(r) : r.exercises.map((e) => e.catalogId ?? e.ownId),
   );
   const inWorkouts = workouts.flatMap((w) => w.exercises.map((e) => e.key));
   return new Set([...inRoutines, ...inWorkouts].filter((key) => key !== null));
@@ -77,6 +88,17 @@ function modalityOf({ metrics }: CatalogExercise) {
 function toPayload(exercise: Exercise): LiftingExercisePayload {
   const { id, name, equipment } = exercise;
   const same = { name, source_id: id, equipment: [...equipment], description: null };
+  // Without muscles, else SparkyFitness would count its sets like those of a gym exercise
+  if ("healthActivityType" in exercise) {
+    return {
+      ...same,
+      category: "cardio",
+      modality: "duration_distance",
+      health_activity_type: exercise.healthActivityType,
+      primary_muscles: [],
+      secondary_muscles: [],
+    };
+  }
   if ("metric" in exercise) {
     return {
       ...same,
@@ -98,7 +120,7 @@ function toPayload(exercise: Exercise): LiftingExercisePayload {
 
 /** Null for an own exercise, and when the file can't be read: the exercise matters more. */
 async function pictureOf(exercise: Exercise): Promise<string | null> {
-  if ("metric" in exercise) return null;
+  if ("metric" in exercise || "healthActivityType" in exercise) return null;
   try {
     return await animationUri(exercise.id);
   } catch {
@@ -151,10 +173,10 @@ export async function pushExercises(
     ...unreadable.map((u) => u.id),
   ]);
   const own = new Map((await store.list<OwnExercise>(KIND)).map((e) => [e.id, e]));
-  // Without an exercise there is nothing to send, as for `pool:` and one that the server deleted.
+  // Without an exercise there is nothing to send, as for one that the server deleted.
   const missing = [...(await usedKeys(store))]
     .filter((key) => !done.has(key))
-    .map((key) => byId(key) ?? own.get(key))
+    .map((key) => byId(key) ?? own.get(key) ?? inPool(key))
     .filter((e) => e !== undefined);
   if (!missing.length) return;
 
@@ -168,14 +190,21 @@ export async function pushExercises(
 
   for (const exercise of missing) {
     const { id } = exercise;
-    // One that we made for another own exercise is only for that one, whatever its name.
-    const free = there.filter(
-      (s) =>
-        !taken.has(s.id) &&
-        !(s.source === OUR_SOURCE && s.source_id !== id && own.has(s.source_id ?? "")),
-    );
-    const match = matchExercise(exercise, free);
-    let theirs = match.kind === "none" ? null : free.find((s) => s.id === match.serverId)!;
+    // One that we made for another own exercise or for the pool is only for that one, whatever
+    // its name. A part takes no other: one with muscles would make its sets count as gym sets.
+    const free = there.filter((s) => {
+      if (taken.has(s.id)) return false;
+      const madeFor = s.source === OUR_SOURCE ? (s.source_id ?? "") : null;
+      if ("healthActivityType" in exercise) return madeFor === id;
+      return madeFor === null || madeFor === id || !(own.has(madeFor) || inPool(madeFor));
+    });
+    const match = "healthActivityType" in exercise ? null : matchExercise(exercise, free);
+    let theirs =
+      match === null
+        ? (free[0] ?? null)
+        : match.kind === "none"
+          ? null
+          : free.find((s) => s.id === match.serverId)!;
     if (!theirs) {
       const payload = toPayload(exercise);
       await save(id, { serverId: null, state: "sending", original: payload });
@@ -194,7 +223,9 @@ export async function pushExercises(
 /** Which of ours it is: one that we made it for, one of the catalog, or an own one by its name. */
 function ourKey(s: ServerExercise, own: OwnExercise[], unreadable: Set<string>): string | null {
   const madeFor = s.source === OUR_SOURCE ? s.source_id : null;
-  if (madeFor !== null && (unreadable.has(madeFor) || own.some((e) => e.id === madeFor))) {
+  const isOurs = (key: string) =>
+    !!inPool(key) || unreadable.has(key) || own.some((e) => e.id === key);
+  if (madeFor !== null && isOurs(madeFor)) {
     return madeFor;
   }
   return matchServer(s)?.id ?? own.find((e) => matchExercise(e, [s]).kind !== "none")?.id ?? null;
