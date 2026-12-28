@@ -133,3 +133,18 @@ test("a week without a swim has the choice and no wave", async () => {
   expect(screen.queryByTestId("wave")).toBeNull();
   expect(screen.queryByText(WAVE)).toBeNull();
 });
+
+test("equal muscles keep their places for someone who only lifts", async () => {
+  // Forearms come first, and traps reach the same 4 sets
+  const rows = [
+    workout("lift", [
+      exercise("barbell-wrist-curl", sets(2, null, 8)),
+      exercise("barbell-shrug", sets(4, null, 8)),
+    ]),
+  ];
+  await draw(rows, false);
+  const names = screen
+    .getAllByLabelText(/^(Forearms|Traps), 4 of 10/)
+    .map((tile) => String(tile.props.accessibilityLabel).split(",")[0]);
+  expect(names).toEqual(["Forearms", "Traps"]);
+});

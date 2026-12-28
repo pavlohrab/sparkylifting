@@ -77,7 +77,10 @@ export function ProgressMuscles({
     [both, view, sports, got, goal],
   );
   const swum = (muscle: Muscle): Level => sports[muscle].pool;
-  const others = MUSCLES.filter((m) => (got[m] || swum(m)) && !TRACKED.includes(m));
+  // First in the order of the sets, so that equal ones keep their places for someone who only lifts
+  const others = [...new Set([...(Object.keys(got) as Muscle[]), ...MUSCLES])].filter(
+    (m) => (got[m] || swum(m)) && !TRACKED.includes(m),
+  );
   const rows = [...TRACKED, ...others]
     .map((muscle) => [muscle, got[muscle] ?? 0] as const)
     .sort(([, a], [, b]) => b - a);

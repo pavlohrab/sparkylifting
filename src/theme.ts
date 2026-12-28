@@ -100,10 +100,10 @@ const DARK: Theme = {
     bodyLine: "#0c1e2b",
     bodyLow: "#bf5650",
     bodyHelping: "#ffc08a",
-    // Each one brighter than the one before
-    level1: "#3f86b0",
-    level2: "#8cc6e6",
-    level3: "#d6ffe9",
+    // Those of our prototype. Each one is brighter than the one before.
+    level1: "#468db5",
+    level2: "#86c3e4",
+    level3: "#c2f7da",
     shade: "rgba(10,38,58,.55)",
     mus: "#5fd19a",
     goal: "#fbd13d",
