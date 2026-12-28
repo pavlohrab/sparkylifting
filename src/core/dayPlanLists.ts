@@ -134,6 +134,14 @@ export const SHOULDER_OUT: readonly string[] = [
   "plate-halo",
   "dumbbell-cuban-press",
   "overhead-triceps-stretch",
+  // Stretches that turn the arm out and push it back, against a door, a ball, the floor or a wall
+  "doorway-chest-stretch",
+  "stability-ball-chest-stretch",
+  "foam-roller-seated-chest-stretch",
+  "standing-chest-stretch",
+  "dynamic-chest-stretch",
+  "wall-biceps-stretch",
+  "band-shoulder-pass-through",
   // Flies and the pec deck: the arm is pulled back and turned out under load, which hurts people who
   // throw
   "cable-decline-fly",
@@ -450,6 +458,22 @@ export const BACK_LIGHT: readonly string[] = [
   "kettlebell-single-arm-overhead-press",
 ];
 
+/** An injured back is lighter here, as with the carries. Traps that hurt leave them out. */
+export const SHRUGS: readonly string[] = [
+  // Shrugs: the back holds a heavy weight up
+  "band-shrug",
+  "barbell-shrug",
+  "cable-shrug",
+  "dumbbell-decline-shrug",
+  "dumbbell-incline-shrug",
+  "dumbbell-shrug",
+  "machine-gripless-shrug",
+  "machine-shrug",
+  "smith-machine-behind-the-back-shrug",
+  "smith-machine-shrug",
+  "trap-bar-shrug",
+];
+
 /**
  * The hamstrings are a main muscle, but the knee hardly bends. They are lighter with an injured
  * knee and not left out. Back extensions aren't here, because there the hamstrings only help.
@@ -524,4 +548,69 @@ export const GRIP: readonly string[] = [
   "front-lever-raise",
   "human-flag",
   "skin-the-cat",
+];
+
+/**
+ * These bend or load the wrist, or hang a weight from the hands. They are lighter when the forearms
+ * are bad. Horizontal presses and push-ups aren't here, because their pattern does that.
+ */
+export const WRIST: readonly string[] = [
+  // Front squats: the weight rests on the shoulders and the wrist bends back to hold it there
+  "barbell-front-squat",
+  "barbell-front-box-squat",
+  "dumbbell-front-squat",
+  "kettlebell-front-squat",
+  "smith-machine-front-squat",
+  // Push-ups that the catalog doesn't count as horizontal presses: the body is on the hands
+  "handstand-push-up",
+  "pike-push-up",
+  "stability-ball-pike-push-up",
+  "clap-push-up",
+  "plyometric-push-up",
+  "kettlebell-plyometric-push-up",
+  "superman-push-up",
+  "scapular-push-up",
+  "incline-scapular-push-up",
+  // Planks on the hands, and moves that hold one: the wrist is bent far back under the body
+  "high-plank",
+  "bear-plank",
+  "bosu-ball-plank",
+  "plank-jack",
+  "plank-shoulder-tap",
+  "plank-rotation",
+  "plank-up-down",
+  "mountain-climber",
+  "cross-body-mountain-climber",
+  "bear-crawl",
+  "burpee",
+  "burpee-box-jump",
+  "burpee-broad-jump",
+  "dumbbell-burpee",
+  "squat-thrust",
+  "inchworm",
+  "stability-ball-knee-tuck",
+  "stability-ball-pike",
+  "suspension-knee-tuck",
+  "suspension-pike",
+  // Balancing on the hands, in front of the body or behind it: all the weight is on the wrists
+  "handstand",
+  "frog-stand",
+  "planche",
+  "planche-lean",
+  "straddle-planche",
+  "reverse-plank",
+  "reverse-plank-with-leg-lift",
+  // Lunges, split squats and step-ups with dumbbells or kettlebells: the hands hold the weight
+  "dumbbell-bulgarian-split-squat",
+  "dumbbell-contralateral-forward-lunge",
+  "dumbbell-cossack-squat",
+  "dumbbell-curtsy-lunge",
+  "dumbbell-forward-lunge",
+  "dumbbell-lateral-lunge",
+  "dumbbell-reverse-lunge",
+  "dumbbell-split-squat",
+  "dumbbell-step-up",
+  "dumbbell-walking-lunge",
+  "kettlebell-lunge-pass-through",
+  "kettlebell-reverse-lunge",
 ];

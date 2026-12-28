@@ -18,6 +18,8 @@ import {
   KNEE_LIGHT,
   SHOULDER_LIGHT,
   SHOULDER_OUT,
+  SHRUGS,
+  WRIST,
 } from "./dayPlanLists";
 import { EMPTY_BAR_KG, lighterKg, nearEmptyBar } from "./loads";
 import type { Routine, RoutineExercise } from "./routineTypes";
@@ -96,23 +98,24 @@ function decide({ catalogId, muscles }: Lift, body: Body): Decision | null {
     !!known && (BACK_OUT.includes(known.id) || (known.pattern === "hinge" && usesLowerBack));
   if (lowerBack && bendsBack) return { kind: "out", ...lowerBack };
 
-  // 4. A helping muscle, a knee that hardly bends, a shoulder that the data leaves out, a back that
-  // holds up the weight, or an elbow and a wrist that pull or hold it. An injury comes before a
-  // pain.
+  // 4. A helping muscle, a knee that hardly bends, any part of a shoulder that works or that the
+  // data leaves out, a back that holds up the weight, or an elbow and a wrist that pull, hold or
+  // carry it. An injury comes before a pain.
   const usesShoulder =
-    main.some((muscle) => SHOULDER.includes(muscle)) ||
+    [...main, ...helping].some((muscle) => SHOULDER.includes(muscle)) ||
     (!!known && SHOULDER_LIGHT.includes(known.id));
   const holdsWeight =
     known?.pattern === "carry" ||
     (known?.pattern === "squat" && known.equipment.includes("barbell")) ||
-    (!!known && BACK_LIGHT.includes(known.id));
+    (!!known && (BACK_LIGHT.includes(known.id) || SHRUGS.includes(known.id)));
   const usesForearms =
     main.includes("biceps") ||
     main.includes("triceps") ||
     known?.pattern === "horizontal-pull" ||
     known?.pattern === "vertical-pull" ||
     known?.pattern === "carry" ||
-    (!!known && GRIP.includes(known.id));
+    known?.pattern === "horizontal-push" ||
+    (!!known && (GRIP.includes(known.id) || WRIST.includes(known.id)));
   const helpers = [
     badOf([...helping, ...spared], body),
     usesShoulder ? shoulder : null,

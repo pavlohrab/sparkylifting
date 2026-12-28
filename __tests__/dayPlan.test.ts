@@ -15,7 +15,9 @@ import {
   lightWhy,
   SHOULDER_LIGHT,
   SHOULDER_OUT,
+  SHRUGS,
   stateToday,
+  WRIST,
 } from "../src/core/dayPlan";
 import { routineExercise } from "../src/core/routineTypes";
 import type { ExerciseMuscles, Routine, RoutineExercise } from "../src/core/routineTypes";
@@ -473,7 +475,7 @@ describe("lightWhy", () => {
 describe("the lists", () => {
   const lists = {
     ...{ CARE, BACK_OUT, BACK_LIGHT, SHOULDER_OUT, SHOULDER_LIGHT, BAR_ON_BACK },
-    ...{ KNEE_LIGHT, GRIP },
+    ...{ KNEE_LIGHT, GRIP, SHRUGS, WRIST },
   };
   it.each(Object.entries(lists))("%s has ids of the catalog, each one once", (_name, ids) => {
     expect(ids.filter((id) => !byId(id))).toEqual([]);
@@ -723,9 +725,8 @@ describe("forearms that hurt, for an elbow or a wrist", () => {
     expect(leftOut(lift("barbell-curl"), arm)).toBe(true);
   });
 
-  it.each(["leg-press", "barbell-bench-press", "barbell-hip-thrust", "crunch"])(
-    "leaves %s as planned",
-    (id) => expect(planOf(lift(id), FOREARMS).item.kind).toBe("planned"),
+  it.each(["leg-press", "barbell-hip-thrust", "crunch"])("leaves %s as planned", (id) =>
+    expect(planOf(lift(id), FOREARMS).item.kind).toBe("planned"),
   );
 });
 
@@ -747,6 +748,73 @@ describe("as many reps as you can", () => {
     expect(item?.sets?.at(-1)).toMatchObject({ reps: 5, seconds: null });
     // The target itself keeps it
     expect(target.at(-1)?.orMore).toBe(true);
+  });
+});
+
+describe("what a sore shoulder or wrist makes lighter", () => {
+  const FOREARMS = hurts("forearms");
+
+  it.each(["barbell-bench-press", "barbell-bent-over-row", "push-up"])(
+    "makes %s lighter when one shoulder muscle that only helps or isn't named hurts",
+    (id) => {
+      for (const muscle of musclesOf("shoulder"))
+        expect(planOf(lift(id), hurts(muscle)).item.kind).not.toBe("planned");
+    },
+  );
+
+  // These turn the arm out and push it back
+  it.each([
+    ...["doorway-chest-stretch", "stability-ball-chest-stretch", "standing-chest-stretch"],
+    ...["foam-roller-seated-chest-stretch", "dynamic-chest-stretch", "wall-biceps-stretch"],
+    "band-shoulder-pass-through",
+  ])("leaves out %s with a bad shoulder", (id) => {
+    for (const on of [LEFT, ...musclesOf("shoulder").map((muscle) => hurts(muscle))])
+      expect(leftOut(lift(id), on)).toBe(true);
+    expect(planOf(lift(id), LEFT).item.ask).toBe(ASK_LEFT);
+  });
+
+  it.each([
+    ...["barbell-front-squat", "kettlebell-front-squat", "dumbbell-front-squat"],
+    ...["barbell-bench-press", "dumbbell-incline-bench-press", "machine-chest-press"],
+    ...["push-up", "handstand-push-up", "scapular-push-up", "clap-push-up"],
+    ...["high-plank", "plank-shoulder-tap", "mountain-climber", "burpee"],
+    ...["dumbbell-walking-lunge", "dumbbell-split-squat", "dumbbell-step-up"],
+    "kettlebell-reverse-lunge",
+  ])("makes %s lighter when the forearms hurt", (id) => {
+    expect(planOf(lift(id), FOREARMS).item).toMatchObject({
+      kind: "light",
+      muscle: "forearms",
+      because: "This also works your arms",
+    });
+  });
+
+  it("makes every horizontal press and every listed one lighter, or leaves it out", () => {
+    const ids = CATALOG.filter(({ pattern }) => pattern === "horizontal-push").map(({ id }) => id);
+    expect(
+      [...ids, ...WRIST].filter((id) => planOf(lift(id), FOREARMS).item.kind === "planned"),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ...["plank", "weighted-plank", "side-plank", "walking-lunge", "step-up"],
+    ...["barbell-walking-lunge", "barbell-frankenstein-squat"],
+  ])("leaves %s as planned when the forearms hurt", (id) => {
+    expect(planOf(lift(id), FOREARMS).item.kind).toBe("planned");
+  });
+
+  it.each(["dumbbell-farmers-walk", "dumbbell-hammer-curl"])(
+    "still leaves out %s when the forearms hurt",
+    (id) => expect(leftOut(lift(id), FOREARMS)).toBe(true),
+  );
+
+  it("still leaves out the floor fly with a bad shoulder", () => {
+    expect(leftOut(lift("dumbbell-floor-fly"), LEFT)).toBe(true);
+  });
+
+  it("makes every shrug lighter with an injured back", () => {
+    const shrugs = CATALOG.filter(({ id }) => /shrug$/.test(id)).map(({ id }) => id);
+    expect(shrugs.filter((id) => planOf(lift(id), BACK).item.kind !== "light")).toEqual([]);
+    expect(SHRUGS).toEqual(expect.arrayContaining(shrugs));
   });
 });
 
