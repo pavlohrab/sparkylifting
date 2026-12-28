@@ -3,23 +3,45 @@ import {
   createNativeStackNavigator,
   type NativeStackScreenProps,
 } from "@react-navigation/native-stack";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { DeviceEventEmitter, Dimensions, FlatList, StyleSheet, Text } from "react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
+import {
+  DeviceEventEmitter,
+  Dimensions,
+  FlatList,
+  Keyboard,
+  StyleSheet,
+  Text,
+  useColorScheme,
+} from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as SafeArea from "react-native-safe-area-context";
 import * as Labels from "../src/catalog/labels";
 import { byId, CATALOG } from "../src/catalog/types";
 import { type OwnExercise, routineExercise } from "../src/core/routineTypes";
+import { addLog } from "../src/log";
 import type { LiftingStackParamList } from "../src/navigation";
 import { ChooseExercise } from "../src/screens/ChooseExercise";
 import { Exercise } from "../src/screens/Exercise";
 import { mockExercises } from "../src/services/mockExercises";
 import { mockServices } from "../src/services/mockServices";
 import { ServicesContext } from "../src/services/types";
+import { useTheme } from "../src/theme";
 import { BehindSheet, SheetHost } from "../src/ui/Sheet";
-import { ToastProvider } from "../src/ui/Toast";
+import { ToastProvider, useToast } from "../src/ui/Toast";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
 
 const Stack = createNativeStackNavigator<LiftingStackParamList>();
 const window = Dimensions.get("window");
@@ -38,10 +60,14 @@ const OWN: OwnExercise[] = [
 
 /** What the stand-in for the builder or the workout got, each time that it changed. */
 const got = jest.fn();
+let navigate: (to: LiftingStackParamList["ChooseExercise"]) => void;
+let say: ReturnType<typeof useToast>["show"];
 
 function Before({ route, navigation }: NativeStackScreenProps<LiftingStackParamList, "Builder">) {
   const { name, params } = route;
+  say = useToast().show;
   if (params) got(name, params);
+  navigate = (to) => navigation.navigate("ChooseExercise", to);
   const choose = (one: boolean) => () =>
     navigation.navigate("ChooseExercise", { returnTo: name as "Builder", one });
   return (
@@ -84,20 +110,23 @@ async function start({
   one = false,
   from = "Builder" as "Builder" | "Workout",
   exercises = mockExercises({ own: OWN }),
+  has = undefined as string[] | undefined,
 } = {}) {
   render(
     <GestureHandlerRootView>
       <ServicesContext.Provider value={mockServices({ exercises })}>
         <ToastProvider>
-          <NavigationContainer>
+          <NavigationContainer
+            initialState={{
+              routes: [
+                { name: from, params: from === "Builder" ? { routineId: "r1" } : undefined },
+              ],
+            }}
+          >
             <SheetHost>
               <BehindSheet>
                 <Stack.Navigator initialRouteName={from} screenOptions={{ headerShown: false }}>
-                  <Stack.Screen
-                    name="Builder"
-                    component={Before}
-                    initialParams={from === "Builder" ? { routineId: "r1" } : undefined}
-                  />
+                  <Stack.Screen name="Builder" component={Before} />
                   <Stack.Screen name="Workout" component={Before as never} />
                   <Stack.Screen name="ChooseExercise" component={ChooseExercise} />
                   <Stack.Screen name="Exercise" component={Exercise} />
@@ -109,7 +138,9 @@ async function start({
       </ServicesContext.Provider>
     </GestureHandlerRootView>,
   );
-  press(one ? "One" : "Many");
+  if (has) {
+    act(() => navigate({ returnTo: "Builder", one, has }));
+  } else press(one ? "One" : "Many");
   await wait();
   got.mockClear();
 }
@@ -210,10 +241,8 @@ describe("choosing some", () => {
     type("bench press");
     mark("Barbell Bench Press");
     const { onPress } = screen.UNSAFE_getByProps({ label: "Add 1 exercise", kind: "main" }).props;
-    act(() => {
-      onPress();
-      onPress();
-    });
+    act(() => onPress());
+    act(() => onPress());
     await wait();
     expect(got).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Builder")).toBeTruthy();
@@ -296,6 +325,7 @@ test("the catalog is there when your own can't be read", async () => {
   const exercises = { ...mockExercises(), own: () => Promise.reject(new Error("no")) };
   await start({ exercises });
   expect(screen.getByText(`${CATALOG.length} exercises`)).toBeTruthy();
+  expect(addLog).toHaveBeenCalledWith("[Lifting] Own exercises can't be read: Error: no", "ERROR");
 });
 
 describe("choosing one", () => {
@@ -324,6 +354,25 @@ describe("choosing one", () => {
     await wait();
     expect(got).toHaveBeenCalledTimes(1);
     expect(got.mock.lastCall![1].added[0].name).toBe("Dumbbell Bench Press");
+  });
+
+  test("a tap and a quick one on the info button open no page", async () => {
+    await start({ one: true });
+    const { onPress, onHowTo } = screen.UNSAFE_getAllByProps({ typed: "" })[0]!.props;
+    act(() => onPress(catalog("Dumbbell Bench Press")));
+    act(() => onHowTo(catalog("Dumbbell Bench Press")));
+    await wait();
+    expect(screen.queryByRole("header", { name: "Dumbbell Bench Press" })).toBeNull();
+    expect(screen.getByText("Builder")).toBeTruthy();
+  });
+
+  test("the info button and a quick tap on the row choose nothing", async () => {
+    await start({ one: true });
+    const { onPress, onHowTo } = screen.UNSAFE_getAllByProps({ typed: "" })[0]!.props;
+    act(() => onHowTo(catalog("Dumbbell Bench Press")));
+    act(() => onPress(catalog("Dumbbell Bench Press")));
+    await wait();
+    expect(got).not.toHaveBeenCalled();
   });
 
   test("the page of an exercise opens here too", async () => {
@@ -358,6 +407,11 @@ test.each([false, true])(
 test("a tap with the keyboard open counts", async () => {
   await start();
   await waitFor(() => expect(list().props.keyboardShouldPersistTaps).toBe("handled"));
+  const dismiss = jest.spyOn(Keyboard, "dismiss");
+  keyboard(284);
+  type("bench press");
+  mark("Barbell Bench Press");
+  expect(dismiss).not.toHaveBeenCalled();
 });
 
 test("on a small screen with large text the button leaves its place to the results while typing", async () => {
@@ -368,4 +422,82 @@ test("on a small screen with large text the button leaves its place to the resul
   expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
   keyboard(0);
   expect(button("Add")).toBeTruthy();
+});
+
+test("on a small screen with large text a mark closes the keyboard, and the button shows", async () => {
+  await start();
+  act(() => Dimensions.set({ window: small, screen: small }));
+  type("bench press");
+  keyboard(284);
+  const dismiss = jest.spyOn(Keyboard, "dismiss").mockImplementation(() => keyboard(0));
+  mark("Barbell Bench Press");
+  expect(dismiss).toHaveBeenCalledTimes(1);
+  expect(button("Add 1 exercise")).toBeEnabled();
+});
+
+/** WCAG 2, for colors like #abc or #aabbcc. */
+function contrast(one: string, two: string): number {
+  const light = (color: string) => {
+    const hex = color.length === 4 ? color.replace(/[0-9a-f]/gi, "$&$&") : color;
+    const [r, g, b] = [1, 3, 5].map((at) => {
+      const c = parseInt(hex.slice(at, at + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const [low, high] = [light(one), light(two)].sort((a, b) => a - b);
+  return (high! + 0.05) / (low! + 0.05);
+}
+
+test.each(["light", "dark"] as const)("the empty circle is seen in %s", async (scheme) => {
+  jest.mocked(useColorScheme).mockReturnValue(scheme);
+  await start();
+  type("bench press");
+  const circle = within(row("Barbell Bench Press")).getByTestId("mark", {
+    includeHiddenElements: true,
+  });
+  const { colors } = renderHook(useTheme).result.current;
+  expect(contrast(styleOf(circle).borderColor, colors.bg)).toBeGreaterThanOrEqual(3);
+  jest.mocked(useColorScheme).mockReset();
+});
+
+test.each([false, true])("what is in the routine says so, one: %s", async (one) => {
+  const squat = catalog("Barbell Back Squat");
+  await start({ one, has: [squat.id, "own-hold"] });
+  const said = (name: string) => {
+    type(name);
+    const found = within(list()).getAllByRole(one ? "button" : "checkbox", {
+      name: new RegExp(`^${name},`),
+    })[0]!;
+    const words = within(found).queryByText("In your routine");
+    expect(String(found.props.accessibilityLabel).endsWith(", In your routine")).toBe(!!words);
+    return !!words;
+  };
+  expect(said("Barbell Back Squat")).toBe(true);
+  expect(said("Wall Hold")).toBe(true);
+  expect(said("Barbell Bench Press")).toBe(false);
+});
+
+test("what is in the routine can be marked and added again", async () => {
+  await start({ has: ["own-hold"] });
+  mark("Wall Hold");
+  press("Add 1 exercise");
+  await wait();
+  expect(got.mock.lastCall![1].added).toEqual([routineExercise(OWN[1]!)]);
+});
+
+test("a toast stands above the button", async () => {
+  await start();
+  fireEvent(screen.getByTestId("foot"), "layout", { nativeEvent: { layout: { height: 90 } } });
+  act(() => say("Saved"));
+  expect(styleOf(screen.getByTestId("toast")).bottom).toBe(90 + 12);
+});
+
+test("the keyboard closes when the page of an exercise opens", async () => {
+  await start();
+  type("bench press");
+  const dismiss = jest.spyOn(Keyboard, "dismiss");
+  press("How to do Dumbbell Bench Press");
+  expect(dismiss).toHaveBeenCalledTimes(1);
+  await wait();
 });

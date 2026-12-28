@@ -71,6 +71,7 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
       {p.right}
       {marked !== undefined && (
         <View
+          testID="mark"
           style={[
             styles.mark,
             { borderColor: marked ? colors.action : colors.soft2 },
