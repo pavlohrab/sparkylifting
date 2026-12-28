@@ -125,6 +125,28 @@ describe("ticks", () => {
   });
 });
 
+describe("the last open set", () => {
+  const two = () => session(exercise("bench", [set("b1")]), exercise("row", [set("r1")]));
+
+  test("starts no rest, and the one that runs ends", () => {
+    const first = tick(two(), "r1", at(0));
+    expect(first.rest?.setId).toBe("r1");
+    expect(tick(first, "b1", at(10)).rest).toBeNull();
+  });
+
+  test("starts none when it is unticked and ticked again", () => {
+    const done = tick(tick(two(), "r1", at(0)), "b1", at(10));
+    const again = tick(untick(done, "b1"), "b1", at(20));
+    expect(setOf(again, "b1")?.completedAt).toBe(at(20));
+    expect(again.rest).toBeNull();
+  });
+
+  test("a set added afterwards starts no rest by itself", () => {
+    const done = tick(tick(two(), "r1", at(0)), "b1", at(10));
+    expect(addSet(done, "bench", "b2").rest).toBeNull();
+  });
+});
+
 describe("sets", () => {
   test("a new set copies kg and reps of the last one and is open", () => {
     const start = session(

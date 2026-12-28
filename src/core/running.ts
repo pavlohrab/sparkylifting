@@ -92,11 +92,15 @@ function restsAfter(s: LiveSession, setId: string): boolean {
   return s.exercises.filter((e) => e.supersetGroup === supersetGroup).at(-1) === exercise;
 }
 
-/** A set that is done already keeps its time. */
+const hasOpenSet = (s: LiveSession) =>
+  s.exercises.some((exercise) => exercise.sets.some((set) => set.completedAt === null));
+
+/** A set that is done already keeps its time. After the last open set there is no rest. */
 export function tick(s: LiveSession, setId: string, now: string): LiveSession {
   const set = findSet(s, setId);
   if (!set || set.completedAt !== null) return s;
   const ticked = withSet(s, setId, { completedAt: now });
+  if (!hasOpenSet(ticked)) return stopRest(ticked);
   return restsAfter(s, setId) ? startRest(ticked, setId, set.restSeconds ?? 0, now) : ticked;
 }
 
