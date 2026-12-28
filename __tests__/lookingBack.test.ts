@@ -54,6 +54,11 @@ describe("new bests this month", () => {
     expect(bests(later, first)).toEqual([]);
   });
 
+  it("takes nothing from a set whose weight nobody put in", () => {
+    const at = (key: string, date: string, kg: number) => workout(date, [done(key, [set(kg, 8)])]);
+    expect(bests(at(BENCH, "2026-03-02", 0), at(BENCH, "2026-03-09", 60))).toEqual([]);
+  });
+
   it("is less help for an assisted machine", () => {
     const helped = (date: string, kg: number) => workout(date, [done(HELPED, [set(kg, 8)])]);
     expect(bests(helped("2026-02-02", 30), helped("2026-03-02", 25))).toMatchObject([

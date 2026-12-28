@@ -20,6 +20,8 @@ export type LiveExercise = {
   /** The sets from last time. */
   last: LoggedSet[];
   sets: LiveSet[];
+  /** In a superset after a swap: the rounds that the old exercise did in this place. */
+  roundsBefore?: number;
 };
 
 /** `setId` is the set that started it. `seconds` is its whole length. */
@@ -91,8 +93,10 @@ const partnersOf = (s: LiveSession, exercise: LiveExercise): LiveExercise[] =>
     : s.exercises.filter((e) => e.supersetGroup === exercise.supersetGroup);
 
 /** The round of a superset in which a set is done. Warm-ups come before the first one. */
-const roundOf = ({ sets }: LiveExercise, set: LiveSet) =>
-  set.warmup ? sets.indexOf(set) - sets.length : sets.filter((one) => !one.warmup).indexOf(set);
+const roundOf = ({ sets, roundsBefore = 0 }: LiveExercise, set: LiveSet) =>
+  set.warmup
+    ? sets.indexOf(set) - sets.length
+    : roundsBefore + sets.filter((one) => !one.warmup).indexOf(set);
 
 /** In a superset the rest comes when no later partner has a set left in this round. */
 function restsAfter(s: LiveSession, setId: string): boolean {
