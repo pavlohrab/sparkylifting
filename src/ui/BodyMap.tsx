@@ -11,16 +11,21 @@ type Side = "front" | "back";
 type Half = "left" | "right";
 const HALVES: Half[] = ["left", "right"];
 /**
- * `low` and `ok` are for the sets of a week, and `main` is then the goal. The others say what the
- * body is like today, and never stand next to the sets.
+ * `low` and `ok` are for the sets of a week, and `main` is then the goal. `little`, `some` and `lot`
+ * are for a week of all sports. The others say what the body is like today, and never stand next to
+ * the sets.
  */
-type Level = "injury" | "hurt" | "back" | "sore" | "tired" | "main" | "helping" | "low" | "ok";
+type Today = "injury" | "hurt" | "back" | "sore" | "tired" | "main" | "helping";
+type Level = Today | "low" | "ok" | "little" | "some" | "lot";
 export type BodyLevels = Partial<Record<Muscle, Level>>;
 /** The levels of the left and of the right half. */
 export type SidedLevels = Record<Half, BodyLevels>;
 
 /** From strong to weak. The stronger one wins in a region that muscles share. */
-const LEVELS = ["injury", "hurt", "back", "sore", "tired", "main", "helping", "ok", "low"] as const;
+const LEVELS = [
+  ...(["injury", "hurt", "back", "sore", "tired", "main", "helping", "ok", "low"] as const),
+  ...(["lot", "some", "little"] as const),
+];
 const LEVEL_NAME: Record<Level, string> = {
   injury: "Injured",
   hurt: "Hurts",
@@ -31,6 +36,9 @@ const LEVEL_NAME: Record<Level, string> = {
   helping: "Helping",
   ok: "OK",
   low: "Low",
+  lot: "A lot",
+  some: "Some",
+  little: "A little",
 };
 /** They differ in brightness too, for eyes that don't tell red from orange. */
 const PAINT = {
@@ -43,6 +51,9 @@ const PAINT = {
   helping: "bodyHelping",
   ok: "red",
   low: "bodyLow",
+  lot: "level3",
+  some: "level2",
+  little: "level1",
 } as const;
 
 /** Muscles without a region of their own color the region they lie in. */
