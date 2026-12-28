@@ -28,6 +28,17 @@ WHERE r.kind = ? AND CASE
 END
 ORDER BY r.id`;
 
+// SQLite looks for the date, so the app doesn't have to load years of workouts.
+// Text that isn't JSON would make json_type throw, and CASE stops before it.
+const WORKOUTS_SINCE = `
+SELECT * FROM store_rows
+WHERE kind = 'workout' AND value IS NOT NULL AND CASE
+  WHEN NOT json_valid(value) THEN 1
+  WHEN json_type(value, '$.date') IS NOT 'text' THEN 1
+  ELSE json_extract(value, '$.date') >= ?
+END
+ORDER BY id`;
+
 type StoredRow = {
   kind: Kind;
   id: string;
@@ -309,6 +320,8 @@ export async function openStore(db: Db, steps: Steps = STEPS): Promise<LocalStor
       );
       return readable(stored, read).map(({ value }) => value as T);
     },
+    workoutsSince: async (day) =>
+      readable(await db.all<StoredRow>(WORKOUTS_SINCE, [day]), read).map(({ value }) => value),
     rows: async () =>
       readable(await db.all<StoredRow>("SELECT * FROM store_rows ORDER BY kind, id"), read),
     write: async (changes, links = []) => {
@@ -364,12 +377,15 @@ export async function openStore(db: Db, steps: Steps = STEPS): Promise<LocalStor
         return { id, change, deleted, link: one.state === null ? null : toLink(one) };
       });
     },
-    unreadable: async () => {
+    unreadable: async (kinds) => {
+      const of = kinds ? `kind IN (${kinds.map(() => "?").join(", ")})` : "1";
       const rows = await db.all<StoredRow>(
-        "SELECT * FROM store_rows WHERE value IS NOT NULL ORDER BY kind, id",
+        `SELECT * FROM store_rows WHERE value IS NOT NULL AND ${of} ORDER BY kind, id`,
+        kinds,
       );
       const links = await db.all<StoredLink>(
-        "SELECT * FROM store_links ORDER BY account, kind, id",
+        `SELECT * FROM store_links WHERE ${of} ORDER BY account, kind, id`,
+        kinds,
       );
       return [
         ...rows

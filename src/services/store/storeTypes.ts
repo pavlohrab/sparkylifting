@@ -104,6 +104,11 @@ export interface LocalStore {
   get<T>(kind: Kind, id: string): Promise<T | null>;
   /** Without deleted rows, in the order of the ids. Leaves out unreadable rows. */
   list<T>(kind: Kind): Promise<T[]>;
+  /**
+   * As `list`, but only the workouts with a `date` of this day or later. The others aren't loaded.
+   * One without a date comes too, so that the caller can log it.
+   */
+  workoutsSince(day: string): Promise<unknown[]>;
   /** Also a tombstone. Null for a missing or unreadable row. */
   row(kind: Kind, id: string): Promise<Row | null>;
   /** All kinds, with tombstones. Leaves out unreadable rows. */
@@ -138,6 +143,6 @@ export interface LocalStore {
    * without its link it would be created twice.
    */
   waiting(account: string, kind: Kind): Promise<Waiting[]>;
-  /** The rows and links that the other methods leave out. */
-  unreadable(): Promise<Unreadable[]>;
+  /** The rows and links that the other methods leave out, of all kinds without `kinds`. */
+  unreadable(kinds?: Kind[]): Promise<Unreadable[]>;
 }

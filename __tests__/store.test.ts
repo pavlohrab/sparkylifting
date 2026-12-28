@@ -335,4 +335,34 @@ describe("a row that can not be read", () => {
       change: 2,
     });
   });
+
+  it("is in unreadable() of its own kind only", async () => {
+    expect(await store.unreadable(["workout", "mark"])).toHaveLength(1);
+    expect(await store.unreadable(["injury", "mark"])).toEqual([]);
+    expect(await store.unreadable([])).toEqual([]);
+  });
+});
+
+describe("workoutsSince", () => {
+  it("gives the workouts of the day and later, in the order of the ids", async () => {
+    await put("c", { date: "2026-12-24" });
+    await put("a", { date: "2026-12-31" });
+    await put("b", { date: "2026-12-23" });
+    await put("d", { date: "2026-12-25" });
+    await put("d", null);
+    await store.write([{ kind: "routine", id: "e", value: { date: "2026-12-24" } }]);
+    expect(await store.workoutsSince("2026-12-24")).toEqual([
+      { date: "2026-12-31" },
+      { date: "2026-12-24" },
+    ]);
+  });
+
+  it("gives one without a date, and leaves out and logs one that can't be read", async () => {
+    await put("a", { date: 5 });
+    await put("b", { name: "Push" });
+    await put("c", { date: "2026-12-24" });
+    await damage("c");
+    expect(await store.workoutsSince("2026-12-24")).toEqual([{ date: 5 }, { name: "Push" }]);
+    expect(addLog).toHaveBeenCalledWith(expect.stringContaining("workout c"), "ERROR");
+  });
 });
