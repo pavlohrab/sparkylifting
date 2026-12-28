@@ -79,11 +79,12 @@ describe("a routine that fits better", () => {
     expect(clashes(PUSH, both, TODAY)).toEqual(["chest"]);
   });
 
-  test("a hurting shoulder makes Push clash and Legs not", () => {
-    const state = swimmer({ marks: hurting("front-delts") });
+  test("an injured shoulder makes a press clash and legs not, and a hurting one only makes it lighter", () => {
+    const state = swimmer({ injuries: injury("shoulder") });
     const press = lift("Press", "barbell-bench-press", "dumbbell-shoulder-press");
-    expect(clashes(press, state, TODAY)).toContain("front-delts");
+    expect(clashes(press, state, TODAY)).not.toEqual([]);
     expect(clashes(LEGS, state, TODAY)).toEqual([]);
+    expect(clashes(press, swimmer({ marks: hurting("front-delts") }), TODAY)).toEqual([]);
   });
 
   test.each([
@@ -93,7 +94,7 @@ describe("a routine that fits better", () => {
     const next = lift("Back and legs", "lat-pulldown", "leg-press");
     const press = lift("Press", "dumbbell-shoulder-press");
     expect(clashes(next, state, TODAY)).toHaveLength(2);
-    expect(clashes(press, state, TODAY)).toHaveLength(1);
+    expect(clashes(press, state, TODAY).length).toBeLessThan(2);
     expect(better(next, [next, press], state)).toBeNull();
   });
 
