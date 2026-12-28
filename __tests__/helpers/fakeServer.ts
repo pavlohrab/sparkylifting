@@ -88,6 +88,7 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
       id: e.id ?? uuid(),
       exercise_id: e.exercise_id,
       duration_minutes: e.duration_minutes ?? 0,
+      ...(e.entry_time == null ? {} : { entry_time: e.entry_time }),
       superset_group: e.superset_group ?? null,
       // SparkyFitness has these two in its answers as well.
       ...(e.notes === undefined ? {} : { notes: e.notes }),
@@ -219,6 +220,7 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
           status: body.finished_at ? "completed" : "in_progress",
           finished_at: body.finished_at ?? null,
           revision: 1,
+          ...(body.activity_details ? { activity_details: body.activity_details } : {}),
           created_at: createdAt(),
           total_duration_minutes: minutes(exercises),
           exercises,

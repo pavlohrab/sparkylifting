@@ -15,15 +15,24 @@ import {
   requestPermission,
   SdkAvailabilityStatus,
 } from "react-native-health-connect";
-import type { WorkoutRecord } from "../core/workoutTypes";
+import { entryOf } from "../cardio/services/record";
+import type { Record_ } from "../cardio/services/types";
+import { CARDIO } from "../cardio/switch";
 import { addLog } from "../log";
 import { originalOf } from "../sync/reconcile";
-import { overlapFraction, toHealthRecords } from "./healthRecords";
+import {
+  cardioAsWorkout,
+  type HealthWorkout,
+  overlapFraction,
+  toHealthRecords,
+} from "./healthRecords";
 import type { HealthServices } from "./healthTypes";
 import type { Change, LinkChange, LocalStore } from "./store/storeTypes";
 import { replacements } from "./store/backup";
 import { isWorkout } from "./workoutRow";
 
+/** What a write of goes on to Health Connect. */
+const isWritten = (kind: string) => kind === "workout" || (CARDIO && kind === "cardio");
 /** As in `app.config.ts`. */
 const OWN_APP = "app.sparkylifting";
 const SWITCH = { kind: "setting", id: "health" } as const;
@@ -99,26 +108,28 @@ const othersOf = async (from: number, to: number) =>
   (await sessionsBetween(from, to)).filter((r) => r.metadata?.dataOrigin !== OWN_APP);
 
 /** The finished workouts of the day that were made on this phone. */
-async function ownWorkouts(store: LocalStore, date: string): Promise<WorkoutRecord[]> {
+async function ownWorkouts(store: LocalStore, date: string): Promise<HealthWorkout[]> {
   const pulled = new Set(
     (await store.links()).flatMap(({ kind, id, link }) => {
       const original = link && originalOf(link);
-      return kind === "workout" && (original?.pulled || original?.entry) ? [id] : [];
+      return isWritten(kind) && (original?.pulled || original?.entry) ? [id] : [];
     }),
   );
-  return (await store.workoutsSince(date))
-    .filter(isWorkout)
-    .filter((w) => w.date === date && !pulled.has(w.id));
+  const cardio = CARDIO ? await store.list<Record_>("cardio") : [];
+  return [
+    ...(await store.workoutsSince(date)).filter(isWorkout),
+    ...cardio.map((e) => cardioAsWorkout(entryOf(e))),
+  ].filter((w) => w.date === date && !pulled.has(w.id));
 }
 
 /** The clientRecordId of a workout's session begins so. */
-const sessionOf = (w: WorkoutRecord) => `sparky-exercise-${w.id}-session-`;
+const sessionOf = (w: HealthWorkout) => `sparky-exercise-${w.id}-session-`;
 
 /**
  * The workouts that no other app has recorded, and the sessions of ours that are there for any of
  * them. Those can be unknown to us, as after a new install.
  */
-async function lookUp(workouts: WorkoutRecord[]) {
+async function lookUp(workouts: HealthWorkout[]) {
   if (workouts.length === 0) return { free: [], there: [] };
   const starts = workouts.map((w) => Date.parse(w.startedAt));
   const ends = workouts.map((w) => Date.parse(w.finishedAt));
@@ -246,7 +257,7 @@ const dayOf = (value: unknown) => (value as { date?: unknown } | null | undefine
 const isPulled = (id: string, links: LinkChange[] = []) =>
   links.some(({ kind, id: of, link }) => {
     const original = link && originalOf(link);
-    return kind === "workout" && of === id && !!(original?.pulled || original?.entry);
+    return isWritten(kind) && of === id && !!(original?.pulled || original?.entry);
   });
 
 /**
@@ -268,7 +279,7 @@ export function writingHealth(
   return {
     ...store,
     write: async (changes: Change[], links?: LinkChange[]) => {
-      const own = changes.filter((c) => c.kind === "workout" && !isPulled(c.id, links));
+      const own = changes.filter((c) => isWritten(c.kind) && !isPulled(c.id, links));
       // The day before the change, which a delete no longer says. A new workout has none, and its
       // write goes on at once, with the values as they are now.
       const old = own.filter((c) => c.ifChange !== 0);
@@ -277,9 +288,7 @@ export function writingHealth(
       if (old.length) {
         const file = replacements();
         given = structuredClone(changes);
-        const rows = await Promise.all(
-          old.map((c) => store.get("workout", c.id).catch(() => null)),
-        );
+        const rows = await Promise.all(old.map((c) => store.get(c.kind, c.id).catch(() => null)));
         // The old day first, so that a stop between the two leaves no second record
         days = [...rows.map(dayOf), ...days];
         // A copy replaced the file meanwhile, and this write was meant for the old one

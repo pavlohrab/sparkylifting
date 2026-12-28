@@ -1,6 +1,8 @@
 /** One sync run. The phone sends everything first and then reads. */
+import { CARDIO } from "../cardio/switch";
 import { addLog } from "../log";
 import type { LocalStore } from "../services/store/storeTypes";
+import { pushCardio } from "./cardio";
 import { pushExercises } from "./exercises";
 import { ApiError, NoAnswerError } from "./http";
 import { pushPlan } from "./plan";
@@ -47,6 +49,7 @@ export async function syncOnce(
   const routinesSent = await part("routines", () => pushRoutines(store, server, account));
   const planSent = await part("plan", () => pushPlan(store, server, account, today));
   await part("workouts", () => pushWorkouts(store, server, account));
+  if (CARDIO) await part("cardio", () => pushCardio(store, server, account));
   if (routinesSent && planSent) {
     // A plan that still waits is the old one on the server, with the presets that we would remove
     const isOld = (await store.waiting(account, "plan")).some((w) => w.link !== null);

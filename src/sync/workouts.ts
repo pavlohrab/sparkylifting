@@ -1,9 +1,9 @@
 /** Sends the finished workouts of this phone to SparkyFitness, and their edits and deletes. */
 import type { DoneExercise, DoneSet, Feel, WorkoutRecord } from "../core/workoutTypes";
-import { addLog } from "../log";
 import type { Link, LocalStore, Row } from "../services/store/storeTypes";
 import { exerciseIds, type ExerciseIds } from "./exercises";
 import { ApiError } from "./http";
+import { forgetGone, isExerciseGone, passRefusal, statusOf } from "./refusals";
 import { madeElsewhere, sameInstant, sameNumber, theirFeedback, withTheirs } from "./keepTheirs";
 import type { SentExercise } from "./keepTheirs";
 import { snapshotOf } from "./mergeWorkout";
@@ -205,12 +205,6 @@ const sameDetails = (server: PresetSessionResponse, sent: readonly SentExercise[
     );
   });
 
-const statusOf = (error: unknown) => (error instanceof ApiError ? error.statusCode : null);
-
-/** SparkyFitness says this with a 404 for a workout with an exercise that it no longer has. */
-const isExerciseGone = (error: unknown) =>
-  error instanceof ApiError && error.statusCode === 404 && /exercise not found/i.test(error.body);
-
 /** A single exercise of the server is deleted on another path than a workout. */
 async function deleteThere(server: SyncServer, link: Link): Promise<void> {
   try {
@@ -232,34 +226,6 @@ async function remove(
   await setLink(store, account, id, { ...link, state: "deleting" });
   await deleteThere(server, link);
   await setLink(store, account, id, null);
-}
-
-/**
- * Clears the links of the exercises of this workout that the server no longer lists, so that
- * `pushExercises` finds or makes them again.
- */
-async function forgetGone(
-  store: LocalStore,
-  server: SyncServer,
-  account: string,
-  w: WorkoutRecord,
-): Promise<void> {
-  const there = new Set((await server.exercises()).map((e) => e.id));
-  const keys = new Set(sentOf(w).map((e) => e.key));
-  const gone = (await store.links()).filter(
-    (l) =>
-      l.account === account &&
-      l.kind === "own-exercise" &&
-      l.link?.state === "linked" &&
-      l.link.serverId !== null &&
-      !there.has(l.link.serverId) &&
-      // A second exercise of the server for one key has the server's id after a `+`.
-      keys.has(l.id.split("+")[0]!),
-  );
-  await store.write(
-    [],
-    gone.map((l) => ({ ...l, link: null })),
-  );
 }
 
 /** A 404 with a preset means that the preset is gone. */
@@ -527,12 +493,9 @@ export async function pushWorkouts(
     try {
       await work();
     } catch (error) {
-      const status = statusOf(error);
-      // A 403 is of the key, which may only read
-      if (status === null || status === 401 || status === 403 || status === 429) throw error;
-      addLog(`[Lifting] The server answered ${status} for a workout`, "ERROR");
-      if (w && isExerciseGone(error)) {
-        await forgetGone(store, server, account, w);
+      passRefusal(error);
+      const keys = w ? sentOf(w).map((e) => e.key) : [];
+      if (await forgetGone(store, server, account, keys, error)) {
         ids = await exerciseIds(store, account);
       }
     }
