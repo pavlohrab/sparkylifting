@@ -51,6 +51,11 @@ describe("dueMuscles", () => {
     expect(due([got("chest", 3)], { minSets: 3 })).toEqual([]);
   });
 
+  it("doesn't remind of a muscle on the day you trained it", () => {
+    expect(due([got("chest", 2, TODAY)])).toEqual([]);
+    expect(due([got("chest", 2, "2026-12-26")])).toEqual([{ muscle: "chest", sets: 2 }]);
+  });
+
   it("leaves out sets from 9 days ago", () => {
     expect(due([got("chest", 4, "2026-12-18")])).toEqual([{ muscle: "chest", sets: 0 }]);
   });
@@ -87,7 +92,7 @@ describe("dueMuscles", () => {
     ).toEqual([]);
   });
 
-  it("leaves out what hurts or is back, and keeps what is sore", () => {
+  it("leaves out what hurts, is sore or is back", () => {
     const hurt = body({ marks: [mark("hurt", "chest", on(26))] });
     const sore = body({ marks: [mark("sore", "chest", on(27))] });
     const healed = body({ over: [mark("hurt", "chest", on(10), on(12))] });
@@ -95,7 +100,7 @@ describe("dueMuscles", () => {
 
     expect(due([other], { body: hurt })).toEqual([]);
     expect(due([other], { body: healed })).toEqual([]);
-    expect(due([other], { body: sore })).toHaveLength(1);
+    expect(due([other], { body: sore })).toEqual([]);
     expect(due([other], { body: trained })).toHaveLength(1);
   });
 });

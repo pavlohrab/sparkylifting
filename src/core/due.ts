@@ -22,8 +22,8 @@ function canTrain(state: BodyState): boolean {
     case "injury":
     case "hurt":
     case "back":
-      return false;
     case "sore":
+      return false;
     case "tired":
     case null:
       return true;
@@ -46,9 +46,13 @@ export function dueMuscles(
   if (snoozedUntil !== null && today < snoozedUntil) return [];
   if (!sets.some(({ date }) => daysBetween(date, today) < PAUSED_DAYS)) return [];
 
+  const trainedToday = new Set(
+    sets.filter(({ date }) => date === today).map((each) => each.muscle),
+  );
   const recent = sets.filter(({ date }) => daysBetween(date, today) < COUNTED_DAYS);
   return watched
-    .filter((muscle) => !planned.includes(muscle) && canTrain(stateOf(muscle, body, today)))
+    .filter((muscle) => !planned.includes(muscle) && !trainedToday.has(muscle))
+    .filter((muscle) => canTrain(stateOf(muscle, body, today)))
     .map((muscle) => ({
       muscle,
       sets: recent
