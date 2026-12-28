@@ -1,5 +1,7 @@
 import { isHelp } from "../core/assisted";
 import { capped, mayGoUpTired, wasHeld } from "../core/capped";
+import { momentOf, musclesOf } from "../core/body";
+import type { InjuryArea, Mark } from "../core/body";
 import { dayPlan, stateToday } from "../core/dayPlan";
 import { explain } from "../core/explain";
 import {
@@ -11,11 +13,18 @@ import {
   waiting,
   wasTooHard,
 } from "../core/history";
-import { liftDays } from "../core/painCap";
+import { isEasierAfter, liftDays, painsInRow } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
-import { addExercise, removeExercise, removeSet, restLeft, stopRest } from "../core/running";
-import type { LiveExercise, LiveSession } from "../core/running";
+import {
+  addExercise,
+  changeSet,
+  removeExercise,
+  removeSet,
+  restLeft,
+  stopRest,
+} from "../core/running";
+import type { LiveExercise, LiveSession, LiveSet } from "../core/running";
 import { baseTarget, fullTarget, nextTarget, timedTarget } from "../core/targets";
 import type { BaseTarget, Hold } from "../core/targets";
 import type { Change, DayItem, LoggedSet, TargetSet, TargetView } from "../core/targetTypes";
@@ -23,12 +32,14 @@ import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
+import { painRecord, recordNow, toTarget } from "./finishRecord";
+import { inBodyTurn, markChanges, withMark } from "./liveBody";
 import { written } from "./livePlan";
 import { restAlarm } from "./restAlarm";
 import type { RestAlarm } from "./restAlarm";
 import type { Change as RowChange, LocalStore } from "./store/storeTypes";
 import { hasTargets, isRepeat, isWorkout } from "./workoutRow";
-import type { AddResult, DayView, Running, WorkoutServices } from "./workoutTypes";
+import type { AddResult, DayView, Running, SaidNow, WorkoutServices } from "./workoutTypes";
 
 /** What the next target starts from, and what waits in place of it. */
 type Start = { base: BaseTarget; hold: Hold | null };
@@ -53,6 +64,8 @@ export function liveWorkout(
 ): WorkoutServices {
   let current: Running | null = null;
   let inRow: Saved | null = null;
+  /** The marks of a pain that aren't saved yet, by id. They go into the same write as the workout. */
+  const marksToSave = new Map<string, Mark | null>();
   const listeners = new Set<{ tell: () => void }>();
 
   /** One after another, so two quick taps on Start make one workout. */
@@ -66,11 +79,16 @@ export function liveWorkout(
   }
 
   /** Gives the new `change`. `null` deletes. An old row that can't be read is copied first. */
-  async function writeRunning(value: Running | null): Promise<number> {
+  async function writeRunning(value: Running | null, more: RowChange[] = []): Promise<number> {
     const { change, changes } = await replacing(store, value);
-    if (!(await written(store, changes))) throw new Error("The running workout has changed");
+    if (!(await written(store, [...changes, ...more])))
+      throw new Error("The running workout has changed");
     return change + 1;
   }
+
+  /** Without `ifChange`, so that a second try can't fail on what the first one saved. */
+  const markRows = (): RowChange[] =>
+    [...marksToSave].map(([id, value]) => ({ kind: "mark", id, value }));
 
   /** A screen that fails doesn't stop the write. */
   function tellAll(): void {
@@ -101,8 +119,9 @@ export function liveWorkout(
     const value = current;
     if (!value || value === inRow?.value) return;
     const change = inRow?.change ?? 0;
-    if (await written(store, [{ ...RUNNING, value, ifChange: change }])) {
+    if (await written(store, [{ ...RUNNING, value, ifChange: change }, ...markRows()])) {
       inRow = { value, change: change + 1 };
+      marksToSave.clear();
       return;
     }
     const row = await store.row(RUNNING.kind, RUNNING.id);
@@ -112,27 +131,108 @@ export function liveWorkout(
       await takeSaved();
       return;
     }
-    inRow = { value, change: await writeRunning(value) };
+    inRow = { value, change: await writeRunning(value, markRows()) };
+    marksToSave.clear();
   }
 
-  /** False when it failed. The value stays in memory, and the next change writes it too. */
-  async function trySave(): Promise<boolean> {
+  /**
+   * One that fails is logged. The value stays in memory, and the next change writes it too. That can
+   * be minutes away, so it is `retried` once after a few seconds.
+   */
+  async function saveOrRetry(retried = true): Promise<void> {
     try {
-      await inTurn(save);
-      return true;
+      await save();
     } catch (error) {
       addLog(`[Lifting] Could not save the running workout: ${error}`, "ERROR");
-      return false;
+      if (retried) setTimeout(() => void inTurn(() => saveOrRetry(false)), RETRY_AFTER);
     }
   }
 
   /** One that can't be read is left out and logged, and doesn't hide the others. */
   async function finished(): Promise<WorkoutRecord[]> {
-    return (await store.list<unknown>("workout")).filter((value): value is WorkoutRecord => {
+    const rows = await Promise.all([store.list<unknown>("workout"), store.list("lost-pain")]);
+    return rows.flat().filter((value): value is WorkoutRecord => {
       if (isWorkout(value) && hasTargets(value)) return true;
       addLog(`[Lifting] Could not read workout ${(value as { id?: unknown } | null)?.id}`, "ERROR");
       return false;
     });
+  }
+
+  /** The finished workouts, and what hurt in the ones that weren't finished, also in this one. */
+  async function known(): Promise<WorkoutRecord[]> {
+    const all = await finished();
+    const now = current && painRecord(current);
+    return now ? [...all, now] : all;
+  }
+
+  /** The open marks, also those that aren't saved yet. */
+  async function openMarks(today: string): Promise<Mark[]> {
+    const saved = (await body.read(today)).marks.filter(({ id }) => !marksToSave.has(id));
+    const waiting = [...marksToSave.values()].filter((mark) => mark !== null);
+    return [...saved, ...waiting].filter(({ to }) => to === null);
+  }
+
+  /**
+   * For what reads the marks and writes them. The turn of the workout is always the first of the two,
+   * so that none of them waits for the other.
+   */
+  const inBothTurns = <T>(work: () => Promise<T>): Promise<T> =>
+    inTurn(() => inBodyTurn(store, work));
+
+  /** `next` with its marks becomes the running workout, and all of it is saved in one write. */
+  async function take(next: Running, marks: [string, Mark | null][]): Promise<void> {
+    current = next;
+    for (const [id, mark] of marks) marksToSave.set(id, mark);
+    tellAll();
+    await saveOrRetry();
+  }
+
+  async function say(given: string, area: InjuryArea, today: string) {
+    if (!current) throw new Error("No workout is running");
+    const all = await finished();
+    const open = await openMarks(today);
+    // Nothing waits from here to `take`, so no change can come in between
+    const before = current;
+    const said = withPain(before, given, area);
+    const next = lighterNow(said.running, said.now.key, liftDays(all, said.now.key), today);
+    const now = { day: today, at: new Date().toISOString() };
+    const marks = withMark(open, musclesOf(area), "hurt", now);
+    const rows = markChanges(marks).map(({ value }) => value as Mark);
+    await take(
+      next,
+      rows.map((mark) => [mark.id, mark]),
+    );
+    return { undo: () => inBothTurns(() => unsay(before, next, said.now, marks)) };
+  }
+
+  /** `next` is what `said` made of `before`. What was changed since then stays. */
+  async function unsay(
+    before: Running,
+    next: Running,
+    said: SaidNow,
+    { opened, closed }: ReturnType<typeof withMark>,
+  ): Promise<void> {
+    const isNow = async (mark: Mark) =>
+      marksToSave.has(mark.id) || isSame(await store.get("mark", mark.id), mark);
+    const unchanged = new Set<Mark>();
+    for (const mark of [...opened, ...closed]) if (await isNow(mark)) unchanged.add(mark);
+
+    const now = current;
+    // After a second pain in the same exercise, the first one is no longer there
+    if (now?.session.id !== before.session.id || !now.hurt.some(({ id }) => id === said.id)) return;
+    const back = takenBack(now, before, next, said);
+    const stillHurts = back.hurt.flatMap(({ area, areasBefore = [] }) =>
+      [area, ...areasBefore].flatMap(musclesOf),
+    );
+    const marks = opened
+      .filter((mark) => unchanged.has(mark) && !stillHurts.includes(mark.muscle))
+      .flatMap((mark): [string, Mark | null][] => [
+        [mark.id, null],
+        ...closed
+          .filter((old) => old.muscle === mark.muscle && unchanged.has(old))
+          .map((old): [string, Mark] => [old.id, { ...old, to: null }]),
+      ]);
+    await take(withCorrected(back), marks);
   }
 
   async function repeatOf(key: string): Promise<Hold | null> {
@@ -175,7 +275,7 @@ export function liveWorkout(
       const routine: Routine = { ...liftOf(before.day.routine), exercises: [e] };
       const bodyBefore = await body.read(today);
       const one = await services.prepare(routine, today, isAsPlanned ? [key] : []);
-      const all = await finished();
+      const all = await known();
       const bodyNow = await body.read(today);
       // A tick, a pain or another exercise can have come in between, so all of it is asked again
       if (current !== before || JSON.stringify(bodyNow) !== JSON.stringify(bodyBefore)) continue;
@@ -208,7 +308,7 @@ export function liveWorkout(
     prepare: async (routine, today, asPlanned) => {
       if (routine.sport !== "lift") throw new Error("prepare is for lifts and not for a swim");
       const [all, bodyNow, repeats] = await Promise.all([
-        finished(),
+        known(),
         body.read(today),
         Promise.all(routine.exercises.map((e) => repeatOf(keyOf(e)))),
       ]);
@@ -233,7 +333,9 @@ export function liveWorkout(
         const start = starts[index];
         if (!item || !start) throw new Error(`No plan for ${key}`);
         const history = liftDays(all, key);
-        const target = targetOf(e, item, start, history, today, asPlanned.includes(key));
+        const next = targetOf(e, item, start, history, today, asPlanned.includes(key));
+        const hurtsNow = isHurtOn(current, key, today) && next.from === "pain" && !item.because;
+        const target = hurtsNow ? { ...next, why: nowWhy(e, next.full, next.sets) } : next;
         const shown = asShown(item, target);
         const kind = changeOf(item, target);
         targets[key] = target;
@@ -290,7 +392,11 @@ export function liveWorkout(
     running: () => current,
     discard: () =>
       inTurn(async () => {
-        await writeRunning(null);
+        const value = current ?? (await savedRunning(store))?.value;
+        const lost = value ? painRecord(value) : null;
+        const pain: RowChange[] = lost ? [{ kind: "lost-pain", id: lost.id, value: lost }] : [];
+        await writeRunning(null, [...markRows(), ...pain]);
+        marksToSave.clear();
         current = null;
         inRow = null;
         // Not awaited, because it can wait for an answer about the permission
@@ -300,18 +406,18 @@ export function liveWorkout(
     change: async (f) => {
       if (!current) return;
       const before = current;
-      current = f(before);
+      current = withPainKept(before, f(before));
       // In the queue before anyone hears of it, so a discard comes after it
-      const saving = trySave();
+      const saving = inTurn(() => saveOrRetry());
       const endsAt = current.session.rest?.endsAt ?? null;
       const was = before.session.rest?.endsAt ?? null;
       // A rest that is over keeps its notification, which can come a moment late
       const isOver = endsAt === null && was !== null && Date.parse(was) <= Date.now();
       if (endsAt !== was && !isOver) void alarm.set(endsAt);
       if (current !== before) tellAll();
-      // The next change can be minutes away
-      if (!(await saving)) setTimeout(() => void trySave(), RETRY_AFTER);
+      await saving;
     },
+    hurts: (key, area, today) => inBothTurns(() => say(key, area, today)),
     swap: (key, to, today, asPlanned) => bringIn(to, today, asPlanned, key),
     add: (e, today, asPlanned) => bringIn(e, today, asPlanned, null),
     onChange: (tell) => {
@@ -332,6 +438,184 @@ export function liveWorkout(
     },
   };
   return services;
+}
+
+const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+// ---- It hurts
+
+/** The running workout as a day for the rule. Throws when nothing was done and nothing hurt. */
+export function runningDay(r: Running, key: string): LiftDay {
+  const [day] = liftDays([recordNow(r)], key);
+  if (!day) throw new Error(`Nothing was done or hurt in ${key}`);
+  return day;
+}
+
+const dayOf = (r: Running): string => momentOf(new Date(r.session.startedAt)).day;
+
+const isHurtOn = (r: Running | null, key: string, today: string): boolean =>
+  !!r && dayOf(r) === today && r.hurt.some((hurt) => hurt.key === key);
+
+/** A routine can have an exercise twice, and both have one target. */
+const workingSets = ({ exercises }: LiveSession, key: string): LiveSet[] =>
+  exercises.filter((e) => e.key === key).flatMap(({ sets }) => sets.filter((set) => !set.warmup));
+
+/**
+ * The pain is about all sets until now, or about the open ones when none was done since the last. In a
+ * program the heaviest set counts, so a second pain there is only about the sets since the first.
+ */
+function withPain(r: Running, given: string, area: InjuryArea): { running: Running; now: SaidNow } {
+  const { exercises } = r.session;
+  const live = exercises.find((e) => e.entryId === given) ?? exercises.find((e) => e.key === given);
+  if (!live) throw new Error(`No exercise ${given} in the running workout`);
+  const { key, name } = live;
+  const sets = workingSets(r.session, key);
+  const open = sets.filter(({ completedAt }) => completedAt === null);
+  const done = sets.filter(({ completedAt }) => completedAt !== null);
+  const last = r.hurt.find((hurt) => hurt.key === key);
+  const isNew = ({ id, completedAt }: LiveSet) => last?.seen?.[id] !== completedAt;
+  const isAboutOpen = done.length === 0 || (!!last && open.length > 0 && !done.some(isNew));
+  const isProgram = liftOf(r.day.routine).exercises.some((e) => keyOf(e) === key && e.program);
+  const isSinceLast = !isAboutOpen && isProgram && done.some((set) => last && isNew(set));
+  const hurt = isAboutOpen ? open : isSinceLast ? done.filter(isNew) : done;
+  const tickedAt = (of: LiveSet[]) =>
+    Object.fromEntries(of.map(({ id, completedAt }) => [id, completedAt]));
+  const now: SaidNow = {
+    ...{ id: newUuid(), key, name, area },
+    ...(last && { areasBefore: [...(last.areasBefore ?? []), last.area] }),
+    pain: { after: isAboutOpen || isSinceLast ? 0 : done.length, bar: hurt.map(toTarget) },
+    // The done sets of `bar`, in its order, so that a corrected weight of one counts too
+    ...{ doneThen: tickedAt(isAboutOpen ? [] : hurt), seen: tickedAt(done) },
+  };
+  const withNow = (one: SaidNow) => ({
+    running: { ...r, hurt: [...r.hurt.filter((other) => other.key !== key), one] },
+    now: one,
+  });
+  const next = withNow(now);
+  if (!last || !isLighterAfter(r, next.running, key)) return next;
+  // The person had typed more since the first pain, which is still the one that counts
+  return withNow({ ...now, pain: last.pain, doneThen: last.doneThen });
+}
+
+/** If the pain in `a` allows less than the one in `b`. */
+function isLighterAfter(a: Running, b: Running, key: string): boolean {
+  const e = liftOf(a.day.routine).exercises.find((one) => keyOf(one) === key);
+  return !!e && isEasierAfter(runningDay(a, key), runningDay(b, key), e, dayOf(a));
+}
+
+/** What each open set becomes by the rule for the next time. `past` has the workouts before it. */
+function lowered(
+  r: Running,
+  key: string,
+  past: LiftDay[],
+  today: string,
+): { set: LiveSet; to: TargetSet }[] {
+  const e = liftOf(r.day.routine).exercises.find((one) => keyOf(one) === key);
+  const target = r.day.targets[key];
+  if (!e || !target) return [];
+  // With the sets that are done, so that each set has its own place in the target
+  const working = workingSets(r.session, key);
+  const now = { ...target, sets: working.map(toTarget) };
+  const history = [...past, runningDay(r, key)];
+  const { sets } = capped(now, e, history, null, today, r.asPlanned.includes(key));
+  return working.flatMap((set, index) => {
+    const to = sets[index];
+    return set.completedAt === null && to ? [{ set, to }] : [];
+  });
+}
+
+const withSets = (s: LiveSession, sets: { set: LiveSet; to: TargetSet }[]): LiveSession =>
+  sets.reduce(
+    (rest, { set, to }) =>
+      isSame(toTarget(set), toTarget({ ...set, ...to }))
+        ? rest
+        : changeSet(rest, set.id, { kg: to.kg, reps: to.reps, seconds: to.seconds }),
+    s,
+  );
+
+/** The open sets as they come next time, with the reason in the target. */
+function lighterNow(r: Running, key: string, past: LiftDay[], today: string): Running {
+  const open = lowered(r, key, past, today);
+  const e = liftOf(r.day.routine).exercises.find((one) => keyOf(one) === key);
+  const target = r.day.targets[key];
+  if (open.length === 0 || !e || !target) return r;
+  const why = nowWhy(
+    e,
+    open.map(({ set }) => toTarget(set)),
+    open.map(({ to }) => to),
+  );
+  const pains = painsInRow([...past, runningDay(r, key)], today);
+  const targets = { ...r.day.targets, [key]: { ...target, why, from: "pain" as const, pains } };
+  return { ...r, session: withSets(r.session, open), day: { ...r.day, targets } };
+}
+
+/** The pain knows a corrected weight of a set that hurt, because the set can go later. */
+function withCorrected(r: Running): Running {
+  const sets = r.session.exercises.flatMap((live) => live.sets);
+  const hurt = r.hurt.map((one) => {
+    const { pain, doneThen } = one;
+    if (!doneThen || Object.keys(doneThen).length === 0) return one;
+    const bar = Object.entries(doneThen).flatMap(([id, at], index) => {
+      const set = sets.find((live) => live.id === id && live.completedAt === at);
+      return (set && toTarget(set)) ?? pain.bar[index] ?? [];
+    });
+    return isSame(bar, pain.bar) ? one : { ...one, pain: { ...pain, bar } };
+  });
+  return hurt.every((one, index) => one === r.hurt[index]) ? r : { ...r, hurt };
+}
+
+/** A set that comes into an exercise that hurt is never as heavy as the one that hurt. */
+function withPainKept(before: Running, changed: Running): Running {
+  if (changed.hurt.length === 0 || changed.session === before.session) return changed;
+  const after = withCorrected(changed);
+  const old = new Set(before.session.exercises.flatMap(({ sets }) => sets.map(({ id }) => id)));
+  const added = after.hurt
+    .filter(({ key }) => workingSets(after.session, key).some(({ id }) => !old.has(id)))
+    .flatMap(({ key }) => lowered(after, key, [], dayOf(after)))
+    .filter(({ set }) => !old.has(set.id));
+  return added.length > 0 ? { ...after, session: withSets(after.session, added) } : after;
+}
+
+/** `now` without the pain `said`, which made `next` of `before`. */
+function takenBack(now: Running, before: Running, next: Running, said: SaidNow): Running {
+  const { key } = said;
+  const given = workingSets(next.session, key);
+  const isAsGiven = (id: string) => {
+    const [set, was] = [workingSets(now.session, key), given].map((sets) =>
+      sets.find((one) => one.id === id),
+    );
+    return !!set && !!was && set.completedAt === null && isSame(toTarget(set), toTarget(was));
+  };
+  const sets = workingSets(before.session, key)
+    .filter(({ id }) => isAsGiven(id))
+    .map((set) => ({ set: given.find(({ id }) => id === set.id) ?? set, to: toTarget(set) }));
+  const target = before.day.targets[key];
+  const isTargetGiven = isSame(now.day.targets[key], next.day.targets[key]);
+  return {
+    ...now,
+    session: withSets(now.session, sets),
+    hurt: now.hurt.flatMap((one) =>
+      one.id === said.id ? before.hurt.filter((old) => old.key === key) : [one],
+    ),
+    day:
+      target && isTargetGiven
+        ? { ...now.day, targets: { ...now.day.targets, [key]: target } }
+        : now.day,
+  };
+}
+
+/** The line above the sets while it hurts. */
+function nowWhy(e: RoutineExercise, before: TargetSet[], sets: TargetSet[]): string {
+  const isOther = (field: "kg" | "reps" | "seconds") =>
+    sets.some((set, index) => set[field] !== (before[index] ?? before.at(-1))?.[field]);
+  if (isOther("kg")) {
+    if (isHelp(e.catalogId)) return "More help now, because it hurts.";
+    if (sets.every(({ kg }) => kg === 0)) return "Without extra weight now, because it hurts.";
+    return "Lighter now, because it hurts.";
+  }
+  if (isOther("seconds")) return "Shorter today, because it hurts.";
+  if (isOther("reps")) return "Fewer reps today, because it hurts.";
+  return "Skip it or swap it today.";
 }
 
 /** Whether a row has what a running workout needs to go on. */

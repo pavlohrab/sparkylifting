@@ -125,19 +125,22 @@ const lastTrainings = new WeakMap<
 /** The row with what `seenUnreadable` was told about. */
 const SEEN = { kind: "setting", id: "seen-unreadable-body" } as const;
 
+/** One after another with every other write of the body, also for the marks of a workout. */
+export function inBodyTurn<T>(store: BodyStore, work: () => Promise<T>): Promise<T> {
+  const run = (lastWrites.get(store) ?? Promise.resolve()).then(work);
+  lastWrites.set(
+    store,
+    run.catch(() => {}),
+  );
+  return run;
+}
+
 export function liveBody(
   store: BodyStore,
   exercises: Pick<ExerciseServices, "muscles">,
   newId: (kind: keyof Entry) => string = newUuid,
 ): BodyServices {
-  function inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const run = (lastWrites.get(store) ?? Promise.resolve()).then(work);
-    lastWrites.set(
-      store,
-      run.catch(() => {}),
-    );
-    return run;
-  }
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => inBodyTurn(store, work);
 
   /** One that can't be read is left out and logged, and doesn't hide the others. */
   function readable<T>(what: string, values: unknown[], is: (value: unknown) => value is T): T[] {
