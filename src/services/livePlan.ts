@@ -170,7 +170,7 @@ const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
 
 /** What `putIn` writes. `change` is the one of the row that a routine goes into, 0 without a row. */
 type Bring = { plan: Plan | null; added: { value: Routine; change: number }[] };
-type Undo = { undo(): Promise<void> };
+type Undo = { undo(): Promise<boolean> };
 
 export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
   /** The undo of each file that was brought in, by the ids of its routines. */
@@ -276,6 +276,7 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
         return changes;
       });
       if (isBack) plansInUse.set(store, oldInUse);
+      return !plan || isBack || isSame(await store.get(PLAN.kind, PLAN.id), old.value);
     };
     return { undo: () => inTurn(undo) };
   }

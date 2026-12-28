@@ -140,7 +140,9 @@ it.each([
   const list = await routines.list();
   const { undo } = await plan.bringIn(four, weekly, today);
   expect(await plan.choice(today)).toBeNull();
-  await undo();
+  expect(await undo()).toBe(true);
+  // A second tap on Undo
+  expect(await undo()).toBe(true);
   expect(await plan.read()).toEqual(before);
   expect(await routines.list()).toEqual(list);
   expect(await plan.choice(today)).toEqual(choice);
@@ -173,7 +175,7 @@ it.each([
   expect(await plan.read()).toEqual(old);
   expect(await plan.choice(today)).toEqual(choice);
   expect(await ids()).toEqual(all);
-  await undo();
+  expect(await undo()).toBe(true);
   expect(await plan.read()).toEqual(old);
   expect(await ids()).toEqual(["pull", "push"]);
 });
@@ -222,10 +224,18 @@ it("keeps a workout and a newer plan with undo", async () => {
     weekday: { upper: 1, push: 2 },
   };
   await plan.write(newer);
-  await undo();
+  expect(await undo()).toBe(false);
   expect(await store.get("workout", "w")).toEqual(workout);
   expect(await plan.read()).toEqual(newer);
   expect(await ids()).toEqual(["pull", "push", "upper"]);
+});
+
+it("says with undo that the old plan stays away after a routine was deleted", async () => {
+  const { undo } = await plan.bringIn(four, weekly, today);
+  await routines.remove("arms");
+  const now = await plan.read();
+  expect(await undo()).toBe(false);
+  expect(await plan.read()).toEqual(now);
 });
 
 it("keeps both days of a routine as two routines", async () => {
