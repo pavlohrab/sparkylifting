@@ -100,7 +100,7 @@ async function pictureOf(exercise: Exercise): Promise<string | null> {
   }
 }
 
-/** Null when the server refuses it, also without its picture. */
+/** Null when the server refuses it, also without its picture, or has it hidden. */
 async function create(
   server: SyncServer,
   payload: LiftingExercisePayload,
@@ -117,8 +117,11 @@ async function create(
       const made = (await server.exercises()).find(
         (s) => s.source === OUR_SOURCE && s.source_id === payload.source_id,
       );
-      if (!made) throw error;
-      return made;
+      if (made) return made;
+      // It has our `source_id` and isn't in the list, so somebody hid it there. Trying again would
+      // stop every later run here.
+      if (status === 409) return null;
+      throw error;
     }
   }
   return null;

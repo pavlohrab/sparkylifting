@@ -301,11 +301,36 @@ test("a 409 finds it by its `source_id`", async () => {
   expect(server.data.exercises).toHaveLength(1);
 });
 
-test("a 409 for something that we don't find goes up", async () => {
+test("one that is hidden on the server stays here, and the others still go", async () => {
+  await addRoutine(BENCH, SQUAT);
+  // A hidden exercise isn't in the list, and its `source_id` is still in use.
+  const hidden = { source: "sparkylifting", source_id: BENCH };
+  const server = fakeServer({ exercises: [onServer("s1", "Barbell Bench Press", hidden)] });
+  const read = server.exercises;
+  const hiding: SyncServer = {
+    ...server,
+    exercises: async () => (await read()).filter((e) => e.id !== "s1"),
+  };
+  await push(hiding);
+  expect(await linkOf(BENCH)).toMatchObject({ state: "kept", serverId: null });
+  expect((await linkOf(SQUAT))?.state).toBe("linked");
+  expect(server.data.exercises.map((e) => e.source_id)).toEqual([BENCH, SQUAT]);
+
+  server.requests.length = 0;
+  await push(hiding);
+  expect(server.requests).toEqual([]);
+});
+
+test("after a 409 without a list the link stays `sending`", async () => {
   await addRoutine(BENCH);
   const server = fakeServer();
   server.failNext("createExercise", 409);
-  await expect(push(server)).rejects.toMatchObject({ statusCode: 409 });
+  let reads = 0;
+  const broken: SyncServer = {
+    ...server,
+    exercises: () => (++reads === 1 ? server.exercises() : Promise.reject(new Error("No answer"))),
+  };
+  await expect(push(broken)).rejects.toThrow("No answer");
   expect((await linkOf(BENCH))?.state).toBe("sending");
 });
 
