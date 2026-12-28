@@ -21,8 +21,8 @@ export type DoneSet = LoggedSet & {
 };
 
 /**
- * `after` is how many working sets were done when it hurt. With none done, `bar` has the sets that
- * were asked for at that moment, and otherwise it is empty.
+ * `after` is how many working sets were done when it hurt. With 0, `bar` has the sets that hurt: those
+ * that were open at that moment, or the ones that were done and are no longer in the workout.
  */
 export type PainSaid = { after: number; bar: TargetSet[] };
 

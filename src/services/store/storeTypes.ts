@@ -6,6 +6,8 @@ export type Kind =
   | "plan"
   | "workout"
   | "running"
+  /** What hurt in a workout that was thrown away. A `WorkoutRecord`, only for the next weight. */
+  | "lost-pain"
   | "mark"
   | "injury"
   | "hold"

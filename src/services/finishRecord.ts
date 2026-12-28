@@ -2,7 +2,7 @@
  * What a finish saves: the workout, the pain in it, and the sets that the person chose to repeat.
  * Nothing here reads or writes the store. The next weight follows from the record by itself.
  */
-import { momentOf, musclesOf } from "../core/body";
+import { momentOf, musclesOf, NO_BODY } from "../core/body";
 import type { Body, Mark, Moment } from "../core/body";
 import { areasOf } from "../core/bodyState";
 import type { BodyState } from "../core/bodyState";
@@ -102,12 +102,58 @@ function goneButHurt(r: Running, a: FinishAnswers): LiveExercise[] {
 }
 
 /**
- * What was said in the middle of the workout stands. When it hurt more than once, the last one
- * does, because all sets before it count.
+ * What was said in the middle of the workout. While the sets that hurt are the first ones of `sets`,
+ * `after` counts them, so that a corrected weight counts too. When one of them is gone or was ticked
+ * again since then, `bar` has them all, because the sets after it say nothing about the pain. One
+ * that was ticked again is in it twice, and the easier one counts.
  */
+function painSaid(r: Running, key: string, sets: LiveSet[]): PainSaid | null {
+  const said = r.hurt.findLast((hurt) => hurt.key === key);
+  if (!said) return null;
+  const { pain, doneThen } = said;
+  if (pain.after === 0 || !doneThen) return pain;
+  const then = Object.entries(doneThen);
+  const isAsThen = (set: LiveSet | undefined, [id, at]: [string, string | null]) =>
+    set?.id === id && set.completedAt === at;
+  const done = sets.filter(({ warmup, completedAt }) => !warmup && completedAt !== null);
+  if (then.every((one, index) => isAsThen(done[index], one))) return { ...pain, bar: [] };
+  const all = r.session.exercises.flatMap((live) => live.sets);
+  const bar = then.flatMap((one, index) => {
+    const now = all.find(({ id, completedAt }) => id === one[0] && completedAt !== null);
+    const isAgain = now && !isAsThen(now, one);
+    return [pain.bar[index], isAgain ? toTarget(now) : undefined].filter((set) => !!set);
+  });
+  return { after: 0, bar };
+}
+
+/** The workout as it is now, with everything that was done and everything that hurt. */
+export function recordNow(r: Running): WorkoutRecord {
+  const nothingSaid: FinishAnswers = { feel: null, hurt: null, repeat: [] };
+  return finishWorkout(r, nothingSaid, NO_BODY, momentOf(new Date())).record;
+}
+
+/**
+ * Only what hurt in a workout that isn't finished, without its sets, or `null`. A pain is in the log
+ * as soon as it is said, and the sets are when the workout is finished.
+ */
+export function painRecord(r: Running): WorkoutRecord | null {
+  if (r.hurt.length === 0) return null;
+  const record = recordNow(r);
+  const exercises = r.hurt.flatMap(({ key }) => {
+    const done = record.exercises.find((one) => one.key === key);
+    if (!done?.pain) return [];
+    const { after, bar } = done.pain;
+    const hurt = done.sets.filter(({ warmup }) => !warmup).slice(0, after);
+    const pain: PainSaid = { after: 0, bar: hurt.length > 0 ? hurt.map(toTarget) : bar };
+    return [{ ...done, sets: [], pain }];
+  });
+  return { ...record, exercises };
+}
+
+/** What was said in the middle of the workout stands, whatever is said at Finish. */
 function painOf({ key, sets }: LiveExercise, r: Running, a: FinishAnswers): PainSaid | null {
-  const during = r.hurt.findLast((hurt) => hurt.key === key);
-  if (during) return during.pain;
+  const during = painSaid(r, key, sets);
+  if (during) return during;
   if (!Array.isArray(a.hurt) || !a.hurt.some((hurt) => hurt.key === key)) return null;
   const working = sets.filter(({ warmup }) => !warmup);
   const after = working.filter(({ completedAt }) => completedAt !== null).length;
@@ -158,4 +204,4 @@ const inRoutine = ({ day }: Running, key: string): RoutineExercise | undefined =
 
 const withoutId = ({ id: _, ...set }: LiveSet): DoneSet => set;
 
-const toTarget = ({ kg, reps, seconds }: LoggedSet): TargetSet => ({ kg, reps, seconds });
+export const toTarget = ({ kg, reps, seconds }: LoggedSet): TargetSet => ({ kg, reps, seconds });
