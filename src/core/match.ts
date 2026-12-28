@@ -148,7 +148,11 @@ const BY_HAND = new Map(
 function byHand(s: ServerExercise): CatalogExercise | null | undefined {
   const ours = BY_HAND.get(comparable(s.name));
   if (!s.equipment.length) return ours;
-  return ours && partsOf("", s.equipment).load === loadOf(ours) ? ours : undefined;
+  if (!ours) return undefined;
+  // free-exercise-db says `machine` for a treadmill
+  const load = partsOf("", s.equipment).load;
+  const same = load === loadOf(ours) || (load === "machine" && loadOf(ours) === "treadmill");
+  return same ? ours : undefined;
 }
 
 const linkedTo = (s: ServerExercise): CatalogExercise | undefined =>
@@ -206,10 +210,24 @@ export function matchExercise(e: CatalogExercise | OwnExercise, server: ServerEx
       ? (s: ServerExercise) => !linkedTo(s) && isOwn(s, e)
       : (s: ServerExercise) => matchServer(s)?.id === e.id;
   const same = server.filter(isSame);
-  // Hevy's and a person's own may both be there. The one with our name goes first
-  const best = same.find((s) => hasNameOf(s, e)) ?? same[0];
+  // Hevy's and a person's own may both be there. The one with our name goes first, then one that
+  // a history came with, and the id keeps the choice the same in whatever order the server answers
+  const [best] = same.sort(
+    (a, b) =>
+      Number(hasNameOf(b, e)) - Number(hasNameOf(a, e)) ||
+      fromHistory(a) - fromHistory(b) ||
+      a.id.localeCompare(b.id),
+  );
   return best ? { kind: "exact", serverId: best.id } : { kind: "none" };
 }
+
+/** The sources that an import of workouts makes, the best first. */
+const HISTORY_SOURCES = ["Hevy", "Health Connect"];
+
+const fromHistory = (s: ServerExercise): number => {
+  const at = HISTORY_SOURCES.indexOf(s.source);
+  return at < 0 ? HISTORY_SOURCES.length : at;
+};
 
 /** The same name word for word. What stands in brackets doesn't count. */
 const hasNameOf = (s: ServerExercise, e: { name: string }): boolean =>

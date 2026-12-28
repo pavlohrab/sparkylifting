@@ -311,3 +311,31 @@ test("a name that is only equipment is not that with other equipment", () => {
   expect(matchServer(server("1", "Elliptical", { equipment: ["dumbbell"] }))).toBeNull();
   expect(matchServer(server("1", "Barbell", { equipment: ["bodyweight"] }))).toBeNull();
 });
+
+test.each([
+  ["Hevy before a library", "Sit Up", "sit-up", "Hevy", "free-exercise-db"],
+  ["Health Connect before a library", "Walking", "walking", "Health Connect", "wger"],
+  ["Hevy before Health Connect", "Walking", "walking", "Hevy", "Health Connect"],
+])("of two with the same name, %s", (_, name, ourId, first, second) => {
+  const list = [server("2", name, { source: second }), server("1", name, { source: first })];
+  expect(matchExercise(byId(ourId)!, list)).toEqual(exact("1"));
+  expect(matchExercise(byId(ourId)!, [...list].reverse())).toEqual(exact("1"));
+});
+
+test("of two alike, the same one is taken in whatever order the server has them", () => {
+  const list = [
+    server("2", "Sit Up", { source: "wger" }),
+    server("1", "Sit-Up", { source: "wger" }),
+  ];
+  expect(matchExercise(byId("sit-up")!, list)).toEqual(exact("1"));
+  expect(matchExercise(byId("sit-up")!, [...list].reverse())).toEqual(exact("1"));
+});
+
+test("a treadmill that the server only calls a machine is our treadmill", () => {
+  const walk = (equipment: string[]) => server("1", "Walking, Treadmill", { equipment });
+  expect(matchServer(walk(["machine"]))?.id).toBe("treadmill-walking");
+  expect(matchServer(walk([]))?.id).toBe("treadmill-walking");
+  expect(matchServer(walk(["dumbbell"]))).toBeNull();
+  // Only a treadmill: a cable is not a machine here
+  expect(matchServer(server("1", "Bicep Curl (Cable)", { equipment: ["machine"] }))).toBeNull();
+});
