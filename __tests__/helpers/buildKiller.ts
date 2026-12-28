@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import ts from "typescript";
@@ -10,13 +18,19 @@ const root = join(__dirname, "../..");
 function build(built: string, file: string) {
   const target = join(built, relative(root, file).replace(/\.ts$/, ".js"));
   if (existsSync(target)) return;
-  const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  });
   mkdirSync(dirname(target), { recursive: true });
+  if (file.endsWith(".json")) return copyFileSync(file, target);
+  const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+    },
+  });
   writeFileSync(target, outputText);
   for (const [, from] of outputText.matchAll(/require\("(\.[^"]+)"\)/g)) {
-    build(built, `${join(dirname(file), from!)}.ts`);
+    const path = join(dirname(file), from!);
+    build(built, path.endsWith(".json") ? path : `${path}.ts`);
   }
 }
 

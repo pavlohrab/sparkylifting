@@ -20,6 +20,7 @@ import { counted } from "./BuilderRow";
 import { DueCard } from "./DueCard";
 import { NewRoutine } from "./NewRoutine";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
+import { StillHurts } from "./StillHurts";
 import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
 import { ShortSheet, TodayStarts } from "./TrainToday";
 import { RunningCard, StartSheets, useStart } from "./TrainWorkout";
@@ -172,8 +173,9 @@ export function Train() {
         {entries && (
           <View style={styles.inside}>
             <RunningCard />
-            <YourPlan />
-            <DueCard />
+            <StillHurts onChange={() => setTries((n) => n + 1)} />
+            <YourPlan key={`plan-${tries}`} />
+            <DueCard key={`due-${tries}`} />
             {entries === "failed" ? (
               <View style={styles.few}>
                 <Text style={[styles.text, { color: colors.redInk }]}>
