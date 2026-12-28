@@ -15,6 +15,7 @@ import {
   goesWith,
   isHeavyDeadlift,
   minutesOf,
+  noneBecause,
   placeOf,
   trains,
   TRUNK,
@@ -30,14 +31,15 @@ const ROUNDS = 4;
 /**
  * Gives each muscle a big lift first, and then in turns another movement for each until the time
  * is full. `noTime` has the muscles that didn't fit, `noExercise` those that have no exercise for
- * this equipment, or none that goes with the others.
+ * this equipment and this body, or none that goes with the others.
  */
 export function buildRoutine(
   muscles: Muscle[],
   minutes: 30 | 45 | 60,
   kit: Kit,
+  body: Body,
 ): { exercises: CatalogExercise[]; noTime: Muscle[]; noExercise: Muscle[] } {
-  const inKit = CHOSEN.filter((exercise) => fitsKit(exercise, kit));
+  const inKit = CHOSEN.filter((each) => fitsKit(each, kit) && fitsBody(each, body));
   // The back squat comes with these muscles, and a heavy deadlift beside it is too much
   const hasBackSquat = inKit.some(
     (each) => each.id === BACK_SQUAT && muscles.some((muscle) => trains(each, muscle)),
@@ -149,12 +151,17 @@ export function today(
   };
 
   const bigLiftMinutes = onlyCompound ? minutes : minutes * BIG_LIFT_SHARE;
+  const isBigLift = ({ pattern, mechanic }: CatalogExercise, movement: Pattern): boolean =>
+    pattern === movement && mechanic === "compound";
+  // One that the body leaves out can't be missing
   const isMissing = (movement: Pattern): boolean =>
-    FIRST_MOVEMENTS.includes(movement) && !picked.some(({ pattern }) => pattern === movement);
+    FIRST_MOVEMENTS.includes(movement) &&
+    !picked.some(({ pattern }) => pattern === movement) &&
+    loaded.some((each) => isBigLift(each, movement));
 
   for (const movement of movements) {
     if (!isMissing(movement) && minutesOf(picked) >= bigLiftMinutes) break;
-    add(({ pattern, mechanic }) => pattern === movement && mechanic === "compound");
+    add((each) => isBigLift(each, movement));
   }
   if (!onlyCompound && !movements.some(isMissing)) {
     for (const muscle of small) {
@@ -219,13 +226,16 @@ function shareOf(exercise: CatalogExercise, muscle: Muscle): number {
 /**
  * The fewest sets that give every muscle enough. It adds one set at a time where that helps most,
  * and then takes away what isn't needed. `noExercise` has the muscles that have no exercise for
- * this equipment, or none that goes with the others.
+ * this equipment and this body, or none that goes with the others.
  */
 export function fewest(
   muscles: Muscle[],
   kit: Kit,
+  body: Body,
 ): { exercises: { id: string; sets: number }[]; noExercise: Muscle[]; sets: number } {
-  const inKit = CHOSEN.filter((exercise) => fitsKit(exercise, kit));
+  const inKit = CHOSEN.filter((each) => fitsKit(each, kit) && fitsBody(each, body));
+  // A lift where a bad muscle only helps is no way to train that muscle
+  const trainable = muscles.filter((muscle) => !noneBecause(muscle, kit, body));
   const sets = new Map<CatalogExercise, number>();
   const missing = (muscle: Muscle): number => {
     const done = [...sets].reduce((sum, [each, n]) => sum + n * shareOf(each, muscle), 0);
@@ -233,7 +243,7 @@ export function fewest(
   };
   /** How much one more set of the exercise helps, and 0 when it does nothing. */
   const gainOf = (exercise: CatalogExercise): number => {
-    const gain = muscles.reduce(
+    const gain = trainable.reduce(
       (sum, muscle) => sum + Math.min(missing(muscle), shareOf(exercise, muscle)),
       0,
     );
@@ -255,7 +265,7 @@ export function fewest(
   };
 
   for (let next = best(); next; next = best()) sets.set(next, (sets.get(next) ?? 0) + 1);
-  const noExercise = muscles.filter((muscle) => missing(muscle) > 0);
+  const noExercise = muscles.filter((muscle) => !trainable.includes(muscle) || missing(muscle) > 0);
 
   for (const [each, n] of sets) sets.set(each, Math.max(n, LEAST_SETS));
   const isEnough = () => muscles.every((each) => noExercise.includes(each) || !missing(each));

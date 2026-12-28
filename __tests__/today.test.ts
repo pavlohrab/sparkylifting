@@ -39,7 +39,9 @@ const CHOICES: Muscle[][] = [
   ...MUSCLES.slice(2).map((muscle, at) => [...MUSCLES.slice(at, at + 2), muscle]),
 ];
 const everyFewest = () =>
-  CHOICES.flatMap((muscles) => KITS.map((kit) => ({ muscles, kit, ...fewest(muscles, kit) })));
+  CHOICES.flatMap((muscles) =>
+    KITS.map((kit) => ({ muscles, kit, ...fewest(muscles, kit, NO_BODY) })),
+  );
 
 const setsFor = (muscle: Muscle, list: { id: string; sets: number }[]): number =>
   list.reduce((sum, { id, sets }) => {
@@ -235,14 +237,18 @@ describe("fewest", () => {
   });
 
   test("chest, side delts and triceps take 4 sets", () => {
-    const { exercises, sets, noExercise } = fewest(["chest", "side-delts", "triceps"], "gym");
+    const { exercises, sets, noExercise } = fewest(
+      ["chest", "side-delts", "triceps"],
+      "gym",
+      NO_BODY,
+    );
     expect(sets).toBe(4);
     expect(noExercise).toEqual([]);
     expect(exercises).toHaveLength(2);
   });
 
   test("a second set of an exercise comes before another exercise that helps as much", () => {
-    const { exercises } = fewest(["abs", "obliques", "hip-flexors"], "gym");
+    const { exercises } = fewest(["abs", "obliques", "hip-flexors"], "gym", NO_BODY);
     expect(exercises).toEqual([{ id: "dead-bug", sets: 4 }]);
   });
 
@@ -269,7 +275,7 @@ describe("fewest", () => {
   });
 
   test("uses only the equipment, and names the muscles that have no exercise", () => {
-    const bare = fewest(["chest", "biceps"], "none");
+    const bare = fewest(["chest", "biceps"], "none", NO_BODY);
     expect(bare.exercises).toEqual([{ id: "push-up", sets: 2 }]);
     expect(bare.noExercise).toEqual(["biceps"]);
     const allowed = ["dumbbell", "bench", "adjustable-bench"];
@@ -280,6 +286,6 @@ describe("fewest", () => {
   });
 
   test("no muscles give nothing to do", () => {
-    expect(fewest([], "gym")).toEqual({ exercises: [], noExercise: [], sets: 0 });
+    expect(fewest([], "gym", NO_BODY)).toEqual({ exercises: [], noExercise: [], sets: 0 });
   });
 });

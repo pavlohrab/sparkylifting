@@ -253,6 +253,40 @@ describe("New routine", () => {
     expect(press()).toBeNull();
   });
 
+  test.each(["45 min", "Fewest sets"])(
+    "in %s it says which muscles an injury leaves without an exercise",
+    async (time) => {
+      await start({}, INJURED);
+      await go("New routine");
+      await go("Choose muscles and time");
+      ["Front Delts", "Side Delts"].forEach(pick);
+      pick(time);
+      await go("Make the routine");
+      const why = "Nothing for front delts and side delts while your left shoulder is injured.";
+      expect(screen.getByText(why)).toBeTruthy();
+      pick("Chest");
+      expect(screen.queryByText(why)).toBeNull();
+      await go("Make the routine");
+      expect(nameField()).toBe("Chest");
+      expect(names()).toContain("Barbell Bench Press");
+      expect(names()).not.toContain(byId("dumbbell-shoulder-press")!.name);
+      expect(screen.getByText(why)).toBeTruthy();
+    },
+  );
+
+  test("says that a muscle hurts, apart from what the equipment can't do", async () => {
+    const from = { day: "2026-12-27", at: "2026-12-27T10:00:00.000Z" };
+    await start({}, { marks: [{ id: "mark-1", muscle: "chest", kind: "hurt", from, to: null }] });
+    await go("New routine");
+    await go("Choose muscles and time");
+    ["Chest", "Biceps"].forEach(pick);
+    pick("No equipment");
+    await go("Make the routine");
+    const why =
+      "We found no exercise for biceps without equipment. Nothing for chest while your chest hurts.";
+    expect(screen.getByText(why)).toBeTruthy();
+  });
+
   test("Start with an empty routine opens an empty builder and leaves nothing behind", async () => {
     await open("Start with an empty routine");
     builderIsOpen("New routine");

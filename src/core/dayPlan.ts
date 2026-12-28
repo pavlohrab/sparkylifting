@@ -179,6 +179,15 @@ function outOf(decision: Decision, body: Body): Pick<DayItem, "why" | "ask"> {
   };
 }
 
+/** Why it is left out, such as "your left shoulder is injured", or `null` when it isn't. */
+export function outBecause(e: Lift, body: Body): string | null {
+  const decision = decide(e, body);
+  if (decision?.kind !== "out") return null;
+  const place = placeOf(decision, body);
+  if (decision.state === "injury") return `${place} ${isMany(place) ? "are" : "is"} injured`;
+  return `${place} ${isMany(place) ? "hurt" : "hurts"}`;
+}
+
 /** What replaces a bar on the back. Both work the quads and the glutes, so they go together. */
 const INSTEAD = byId("leg-press");
 

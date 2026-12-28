@@ -21,6 +21,7 @@ import { familyOf } from "../src/core/variations";
 import type { LiftingStackParamList } from "../src/navigation";
 import type { Body } from "../src/core/body";
 import { Exercise } from "../src/screens/Exercise";
+import type { BodyServices } from "../src/services/bodyTypes";
 import { mockBody } from "../src/services/mockBody";
 import { mockServices } from "../src/services/mockServices";
 import { ServicesContext } from "../src/services/types";
@@ -31,10 +32,12 @@ const window = Dimensions.get("window");
 const animate = jest.spyOn(Image.prototype, "startAnimating");
 const stop = jest.spyOn(Image.prototype, "stopAnimating");
 
+let bodyNow: BodyServices;
 async function open(id: string, body?: Partial<Body>) {
+  bodyNow = mockBody(body);
   const ref = createNavigationContainerRef<LiftingStackParamList>();
   render(
-    <ServicesContext.Provider value={mockServices({ body: mockBody(body) })}>
+    <ServicesContext.Provider value={mockServices({ body: bodyNow })}>
       <NavigationContainer ref={ref}>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           <Stack.Screen name="Exercise" component={Exercise} initialParams={{ id }} />
@@ -355,6 +358,18 @@ describe("other exercises", () => {
     expect(title("Push-Up")).toBeTruthy();
     expect(tab("Muscles")).toBeSelected();
   });
+});
+
+test("an injury that starts on another page counts after Back", async () => {
+  const ref = await open("cable-seated-row");
+  const facePull = () => screen.queryByRole("button", { name: /^Cable Face Pull,/ });
+  expect(facePull()).toBeTruthy();
+  act(() => ref.navigate("Workout"));
+  const from = { day: "2026-12-01", at: "2026-12-01T10:00:00.000Z" };
+  await bodyNow.addInjury({ area: "shoulder", side: "right", cleared: null, from });
+  act(() => ref.goBack());
+  await settle();
+  expect(facePull()).toBeNull();
 });
 
 describe("the longest name on a small phone", () => {

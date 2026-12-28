@@ -32,8 +32,9 @@ const supersetOf = (exercise: RoutineExercise, all: RoutineExercise[]): RoutineE
 const canLoseSet = ({ sets, program }: RoutineExercise): boolean => !program && sets > LEAST_SETS;
 
 /**
- * Drops what the body leaves out, then exercises from the end, and then sets, until the workout fits in `minutes`. The rest
- * between sets stays, and so do the lifts of a program with all their sets.
+ * Drops what the body leaves out, then exercises from the end, and then sets, until the workout
+ * fits in `minutes`. The rest between sets stays, and so do the other lifts of a program with all
+ * their sets.
  * The result can still be too long, so compare it with `routineMinutes`.
  */
 export function shorten(
