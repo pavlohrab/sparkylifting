@@ -2,7 +2,7 @@
  * The rules of GZCLP and 5/3/1: the first weight of a lift, its sets today, and what a finished
  * workout changes. Both programs load a barbell, so weights are in steps of 2.5 kg.
  */
-import type { ProgramLift, Routine } from "./routineTypes";
+import type { ProgramLift, Routine, RoutineExercise } from "./routineTypes";
 import type { LoggedSet } from "./targetTypes";
 
 /** With `orMore` you do as many reps as you can, and `reps` is the least. */
@@ -36,6 +36,12 @@ export type ProgramStart = { start: ProgramState; from: string };
 /** Which steps count: legs and deadlifts, or the upper body. */
 type Body = "lower" | "upper";
 type Advance = { state: ProgramState; why: string };
+
+const LEGS = ["glutes", "quads", "hamstrings", "adductors", "abductors", "calves"];
+
+/** Legs and deadlifts go up by the bigger step. */
+export const isLowerBody = ({ catalogId, muscles }: RoutineExercise): boolean =>
+  !!catalogId?.includes("deadlift") || !!muscles?.main.some((muscle) => LEGS.includes(muscle));
 type Week = { main: [percent: number, reps: number][]; lighter?: true };
 
 const LIGHTER_WEEK: Week = {

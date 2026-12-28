@@ -37,7 +37,9 @@ import { finishWorkout, painRecord, recordNow, toTarget } from "./finishRecord";
 import type { Finished } from "./finishRecord";
 import { inBodyTurn, markChanges, saidHurts, withMark } from "./liveBody";
 import { written } from "./livePlan";
+import { livePrograms } from "./livePrograms";
 import { nextDay, nextTime } from "./nextTime";
+import type { ProgramServices } from "./programsTypes";
 import { restAlarm } from "./restAlarm";
 import type { RestAlarm } from "./restAlarm";
 import { snapshotRow, takeBack } from "./takeBack";
@@ -73,6 +75,7 @@ export function liveWorkout(
   store: LocalStore,
   body: BodyServices,
   alarm: RestAlarm = restAlarm(),
+  programs: ProgramServices = livePrograms(store),
 ): WorkoutServices {
   let current: Running | null = null;
   let inRow: Saved | null = null;
@@ -465,11 +468,16 @@ export function liveWorkout(
       ]);
 
       const full: Record<string, TargetSet[]> = {};
-      const starts = routine.exercises.map((e, index) => {
-        const start = startOf(e, all, routine.id, today, repeats[index] ?? null);
-        full[keyOf(e)] = fullTarget(start.base, start.hold);
-        return start;
-      });
+      const starts = await Promise.all(
+        routine.exercises.map(async (e, index): Promise<Start> => {
+          // A program sets its own weights, so nothing is held for it
+          const start = e.program
+            ? { base: await programs.target(routine.id, e), hold: null }
+            : startOf(e, all, routine.id, today, repeats[index] ?? null);
+          full[keyOf(e)] = fullTarget(start.base, start.hold);
+          return start;
+        }),
+      );
       const mayGoUp = routine.exercises
         .filter((e) => mayGoUpTired(liftDays(all, keyOf(e)), e, today))
         .map(keyOf);
@@ -1008,7 +1016,8 @@ export function targetOf(
   const { base, hold } = from;
   const isPlanned = asPlanned || item.kind === "planned";
   const target = nextTarget(base, hold, isPlanned ? null : item);
-  const why = target.from === "day" ? target.why : whyOf(e, target, from, history, today);
+  const hasWhy = target.from === "day" || target.from === "program";
+  const why = hasWhy ? target.why : whyOf(e, target, from, history, today);
   return capped({ ...target, why }, e, history, item, today, asPlanned);
 }
 

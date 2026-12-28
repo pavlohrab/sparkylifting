@@ -113,6 +113,10 @@ export function mayGoUpTired(history: LiftDay[], e: Capped, today: string): bool
   return history.filter(({ at }) => at === last.at).every((day) => day.good && allDone(day));
 }
 
+/** A program waits for as long as this, also when the day was done as planned. */
+export const isOnWayBack = (history: LiftDay[], day: string): boolean =>
+  wayBack(history, day) !== null;
+
 /**
  * If the lift is lighter today because of a long break, or because a lighter day was too hard.
  * `history` has the oldest day first.

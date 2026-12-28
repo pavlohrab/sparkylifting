@@ -5,6 +5,7 @@ import type { ConnectionServices } from "./connectionTypes";
 import type { ExerciseServices } from "./exercisesTypes";
 import type { HistoryServices } from "./historyTypes";
 import type { PlanServices } from "./planTypes";
+import type { ProgramServices } from "./programsTypes";
 import type { ReminderServices } from "./remindersTypes";
 import type { RoutineServices } from "./routinesTypes";
 import type { SettingsServices } from "./settingsTypes";
@@ -20,6 +21,7 @@ export interface LiftingServices {
   exercises: ExerciseServices;
   history: HistoryServices;
   plan: PlanServices;
+  programs: ProgramServices;
   reminders: ReminderServices;
   routines: RoutineServices;
   settings: SettingsServices;
