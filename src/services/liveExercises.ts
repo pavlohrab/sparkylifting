@@ -1,11 +1,15 @@
 import { byId } from "../catalog/types";
 import type { OwnExercise } from "../core/routineTypes";
+import { addLog } from "../log";
 import { newUuid } from "../newUuid";
-import type { ExerciseServices } from "./exercisesTypes";
+import { isEmptyName, type ExerciseServices } from "./exercisesTypes";
 import type { Change, LocalStore } from "./store/storeTypes";
 
 export function liveExercises(store: LocalStore): ExerciseServices {
-  const favorites = async () => (await store.get<string[]>("setting", "favorites")) ?? [];
+  const favorites = async () => {
+    const value = await store.get("setting", "favorites");
+    return Array.isArray(value) ? (value as string[]) : [];
+  };
 
   /** False when the row changed since we read it. */
   async function tryFavorite(key: string, on: boolean): Promise<boolean> {
@@ -13,7 +17,10 @@ export function liveExercises(store: LocalStore): ExerciseServices {
     const lost = row
       ? undefined
       : (await store.unreadable()).find((one) => one.kind === "setting" && one.id === "favorites");
-    const others = ((row?.value ?? []) as string[]).filter((one) => one !== key);
+    const list = Array.isArray(row?.value) ? (row.value as string[]) : null;
+    // What we are about to write over and can't use.
+    const old = lost?.text ?? (row && !row.deleted && !list ? JSON.stringify(row.value) : null);
+    const others = (list ?? []).filter((one) => one !== key);
     const changes: Change[] = [
       {
         kind: "setting",
@@ -22,8 +29,8 @@ export function liveExercises(store: LocalStore): ExerciseServices {
         ifChange: (row ?? lost)?.change ?? 0,
       },
     ];
-    if (lost) {
-      changes.push({ kind: "snapshot", id: `unreadable-${newUuid()}`, value: lost.text });
+    if (old !== null) {
+      changes.push({ kind: "snapshot", id: `unreadable-${newUuid()}`, value: old });
     }
     return store.write(changes);
   }
@@ -48,13 +55,18 @@ export function liveExercises(store: LocalStore): ExerciseServices {
         equipment: [...equipment],
         metric,
       };
-      if (!own.name) throw new Error("An exercise needs a name");
+      if (isEmptyName(own.name)) throw new Error("An exercise needs a name");
       await store.write([{ kind: "own-exercise", id: own.id, value: own }]);
       return own.id;
     },
     own: async () => {
       const all = await store.list<OwnExercise>("own-exercise");
-      return all.sort((a, b) => a.name.localeCompare(b.name));
+      const named = all.filter((one) => {
+        if (typeof one.name === "string") return true;
+        addLog(`[Lifting] Left out own exercise ${one.id}, which has no name`, "ERROR");
+        return false;
+      });
+      return named.sort((a, b) => a.name.localeCompare(b.name));
     },
     muscles: async (key) => {
       const known = byId(key);

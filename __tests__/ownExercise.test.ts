@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { byId } from "../src/catalog/types";
+import { addLog } from "../src/log";
 import type { ExerciseServices } from "../src/services/exercisesTypes";
 import { liveExercises } from "../src/services/liveExercises";
 import { mockExercises } from "../src/services/mockExercises";
@@ -91,6 +92,29 @@ describe("favorites", () => {
     write.mockRestore();
   });
 
+  it("end in the last tap when the first write has to be tried again", async () => {
+    const write = jest.spyOn(store, "write").mockResolvedValueOnce(false);
+    await Promise.all([exercises.setFavorite("a", true), exercises.setFavorite("a", false)]);
+    expect(await exercises.favorites()).toEqual([]);
+    write.mockRestore();
+  });
+
+  it.each([{ a: true }, "a", 7])("keep a row that isn't a list, %j", async (value) => {
+    await store.write([{ kind: "setting", id: "favorites", value }]);
+    expect(await exercises.favorites()).toEqual([]);
+    expect(await snapshots()).toEqual([]);
+
+    await exercises.setFavorite("b", true);
+
+    expect(await exercises.favorites()).toEqual(["b"]);
+    expect(await snapshots()).toEqual([
+      expect.objectContaining({
+        id: expect.stringMatching(/^unreadable-/),
+        value: JSON.stringify(value),
+      }),
+    ]);
+  });
+
   it("keep the old text of an unreadable row before they write over it", async () => {
     await exercises.setFavorite("a", true);
     await damage();
@@ -141,10 +165,21 @@ describe("own exercises", () => {
     ]);
   });
 
-  it.each(["", "   "])("refuses the name %j", async (name) => {
-    await expect(exercises.createOwn({ ...press(), name })).rejects.toThrow("name");
-    expect(await exercises.own()).toEqual([]);
+  it("leaves out a row without a name and logs it", async () => {
+    const id = await exercises.createOwn(press());
+    await store.write([{ kind: "own-exercise", id: "nameless", value: { id: "nameless" } }]);
+
+    expect((await exercises.own()).map((one) => one.id)).toEqual([id]);
+    expect(addLog).toHaveBeenCalledWith(expect.stringContaining("nameless"), "ERROR");
   });
+
+  it.each(["", "   ", "\u200B", " \u2060\u00AD\u3164\u0007 "])(
+    "refuses the name %j",
+    async (name) => {
+      await expect(exercises.createOwn({ ...press(), name })).rejects.toThrow("name");
+      expect(await exercises.own()).toEqual([]);
+    },
+  );
 });
 
 describe("muscles", () => {
@@ -183,5 +218,30 @@ describe("the mock", () => {
       byId("barbell-bench-press")!.primary,
     );
     expect(await mock.muscles("unknown")).toBeNull();
+  });
+
+  it("refuses a name of invisible characters", async () => {
+    const mock = mockExercises();
+    await expect(mock.createOwn({ ...press(), name: "\u200B" })).rejects.toThrow("name");
+  });
+
+  it("gives new objects", async () => {
+    const mock = mockExercises();
+    const id = await mock.createOwn(press());
+    (await mock.own())[0]!.equipment.push("cable");
+    (await mock.muscles(id))!.main.push("neck");
+
+    expect((await mock.own())[0]).toMatchObject({
+      equipment: ["barbell"],
+      muscles: { main: ["front-delts"] },
+    });
+  });
+
+  it("never gives the id of an exercise that is there", async () => {
+    const mock = mockExercises({
+      own: [{ id: "own-2", ...press(), muscles: { main: ["front-delts"], helping: [] } }],
+    });
+    const ids = [await mock.createOwn(press()), await mock.createOwn(press())];
+    expect(new Set(["own-2", ...ids]).size).toBe(3);
   });
 });

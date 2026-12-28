@@ -3,6 +3,11 @@ import type { ExerciseMuscles, OwnExercise } from "../core/routineTypes";
 
 export type NewExercise = { name: string; muscle: Muscle; equipment: string[]; metric: Metric };
 
+const INVISIBLE = /[\s\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}]/gu;
+
+/** True when a person would see nothing of the name. */
+export const isEmptyName = (name: string) => !name.replace(INVISIBLE, "");
+
 /** A key is the catalog id or the own id. */
 export interface ExerciseServices {
   favorites(): Promise<string[]>;
