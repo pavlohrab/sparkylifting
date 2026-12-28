@@ -5,6 +5,7 @@ import {
   type HealthConnectRecord,
   RecordingMethod,
 } from "react-native-health-connect";
+import { endOf } from "../cardio/services/record";
 import type { Record_ } from "../cardio/services/types";
 import { isHelp } from "../core/assisted";
 import type { Sport } from "../core/poolTypes";
@@ -24,7 +25,6 @@ const MACHINES = {
 };
 
 export function cardioAsWorkout(e: Record_): HealthWorkout {
-  const end = new Date(Date.parse(e.startedAt) + e.done * 1000).toISOString();
   const sessionType =
     e.kind === "timer"
       ? ExerciseType.OTHER_WORKOUT
@@ -33,7 +33,7 @@ export function cardioAsWorkout(e: Record_): HealthWorkout {
         : MACHINES[e.machine];
   return {
     ...{ id: e.uid, name: e.name, date: e.date, startedAt: e.startedAt },
-    ...{ finishedAt: e.finishedAt ?? end, sessionType },
+    ...{ finishedAt: endOf(e), sessionType },
     ...{ sport: "lift", routineId: null, feel: null, pain: false, exercises: [] },
   };
 }

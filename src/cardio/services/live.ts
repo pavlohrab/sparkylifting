@@ -35,7 +35,7 @@ import { areasOf } from "../../core/bodyState";
 import { markChanges, withMark } from "../../services/liveBody";
 import { newUuid } from "../../newUuid";
 import * as clock from "./clock";
-import { dayNumber, entryOf, kcal, stepsUpTo, youOf } from "./record";
+import { dayNumber, endOf, entryOf, kcal, stepsUpTo, youOf } from "./record";
 import type { CardioChange, CardioStore } from "./store";
 import type {
   CardioDeps,
@@ -68,6 +68,12 @@ function usedUp(you: You, id: string | undefined): You {
   if (!id || !you.asDone[id]) return you;
   const { [id]: _, ...asDone } = you.asDone;
   return { ...you, asDone };
+}
+
+/** A clock that ran out long before the save ended the workout then. */
+function endedEarlier(r: Running, now: number): { endedAt?: string } {
+  const ran = r.since === null ? now : r.since + (clock.total(r.steps) - r.at) * 1000;
+  return now - ran > 60_000 ? { endedAt: new Date(ran).toISOString() } : {};
 }
 
 export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioServices {
@@ -563,6 +569,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
             eased: r.eased,
             finishedAt: new Date(now()).toISOString(),
             marked: pain.marked,
+            ...endedEarlier(r, now()),
           };
           const changes: CardioChange[] = [{ ...RUN, value: null, ifChange: running.change }];
           let entry: Record_;
@@ -623,9 +630,13 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       edit(uid, (e) => {
         const done = Math.round(minutes * 60);
         if (!(done >= 60)) throw new Error("A workout has at least one minute");
+        const end = Date.parse(endOf(e)) + (done - e.done) * 1000;
+        const endedAt = new Date(
+          Math.max(end, Date.parse(e.startedAt) + done * 1000),
+        ).toISOString();
         return e.kind === "timer"
-          ? { ...e, sec: Math.round((e.sec * done) / e.done), done }
-          : { ...e, steps: stepsUpTo(e.all, done), done };
+          ? { ...e, sec: Math.round((e.sec * done) / e.done), done, endedAt }
+          : { ...e, steps: stepsUpTo(e.all, done), done, endedAt };
       }),
     setDistance: async (uid, km, sure) => {
       const { value } = await store.read<Record_>("cardio", uid);

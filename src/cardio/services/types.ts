@@ -81,6 +81,8 @@ type Saved = {
   date: string;
   startedAt: string;
   finishedAt?: string;
+  /** When the workout ended, where that isn't when it was saved. */
+  endedAt?: string;
   marked?: Marked;
 };
 export type SavedCardio = CardioEntry &

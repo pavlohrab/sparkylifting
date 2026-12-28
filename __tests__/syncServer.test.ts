@@ -352,3 +352,11 @@ test("a server object stays with the server that was saved when it was made", as
   await expect(none.removePlan("4")).rejects.toBeInstanceOf(NoAnswerError);
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+test("reads the weight of a day, as a number", async () => {
+  answer({ id: "c", weight: "82.5" }, { id: "c", weight: null }, null);
+  expect(await server.weight("2026-01-05")).toBe(82.5);
+  expect(await server.weight("2026-01-05")).toBeNull();
+  expect(await server.weight("2026-01-05")).toBeNull();
+  expect(paths()[0]).toBe("/api/measurements/check-in/latest-on-or-before-date?date=2026-01-05");
+});

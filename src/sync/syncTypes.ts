@@ -39,6 +39,8 @@ export interface SyncServer {
     today: string,
   ): Promise<WorkoutPlanTemplate>;
   removePlan(serverId: string): Promise<void>;
+  /** Kg of the last weigh-in on or before the day. Null without one. */
+  weight(day: string): Promise<number | null>;
   createWorkout(body: CreatePresetSessionRequest): Promise<PresetSessionResponse>;
   getWorkout(id: string): Promise<PresetSessionResponse>;
   updateWorkout(id: string, body: UpdatePresetSessionRequest): Promise<PresetSessionResponse>;

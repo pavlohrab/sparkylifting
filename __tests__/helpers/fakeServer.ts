@@ -21,6 +21,8 @@ type Data = {
   plans: WorkoutPlanTemplate[];
   workouts: ExerciseSessionResponse[];
   feedback: Record<string, UpdateWorkoutSessionFeedbackRequest>;
+  /** Kg of the last weigh-in. */
+  weight?: number;
 };
 
 type SentExercise = NonNullable<CreatePresetSessionRequest["exercises"]>[number];
@@ -119,6 +121,7 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
 
   const server: SyncServer = {
     exercises: () => call("exercises", () => data.exercises),
+    weight: () => call("weight", () => data.weight ?? null),
     createExercise: (p) =>
       call("createExercise", () => {
         if (data.exercises.some((e) => e.source_id === p.source_id)) refuse(409);

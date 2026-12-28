@@ -3,7 +3,7 @@
  * because only a workout has feedback for a pain and takes edits. The whole record goes with it, so
  * that another phone gets it back as cardio. A single entry could carry steps, which we don't know.
  */
-import { entryOf, kcal } from "../cardio/services/record";
+import { endOf, entryOf, kcal } from "../cardio/services/record";
 import type { Record_ } from "../cardio/services/types";
 import type { Link, LocalStore } from "../services/store/storeTypes";
 import { keyOf, kmOf } from "./cardioValues";
@@ -16,12 +16,23 @@ const DETAIL = { provider_name: "SparkyLifting", detail_type: "cardio" };
 const DIFFICULTY = { easy: "too_easy", ok: "just_right", hard: "too_hard" } as const;
 const two = (n: number) => String(n).padStart(2, "0");
 
-function toSession(e: Record_, exerciseId: string) {
+/** Without one, or with a key that may not read it, the calories are for 70 kg, as the server's. */
+const weightOn = (server: SyncServer, day: string) =>
+  server.weight(day).then(
+    (kg) => kg ?? undefined,
+    (error: unknown) => {
+      const status = statusOf(error);
+      if (status !== 403 && status !== 404) throw error;
+      return undefined;
+    },
+  );
+
+function toSession(e: Record_, exerciseId: string, kg: number | undefined) {
   // The marks are of this phone's body
   const { marked: _, ...record } = e;
   const start = new Date(e.startedAt);
   const seconds = Math.round(e.done);
-  const finishedAt = e.finishedAt ?? new Date(start.getTime() + seconds * 1000).toISOString();
+  const finishedAt = endOf(e);
   return {
     id: e.uid,
     entry_date: e.date,
@@ -36,8 +47,8 @@ function toSession(e: Record_, exerciseId: string) {
         exercise_id: exerciseId,
         sort_order: 0,
         duration_minutes: seconds / 60,
-        // Without a number the server takes 7 MET. We know no body weight, so it is for 70 kg.
-        calories_burned: Math.round(kcal(e)),
+        // Without a number the server takes 7 MET
+        calories_burned: Math.round(kcal(e, kg)),
         entry_time: `${two(start.getHours())}:${two(start.getMinutes())}`,
         sets: [
           {
@@ -141,7 +152,7 @@ export async function pushCardio(
     const exerciseId = ids.serverIdOf(keyOf(one.e));
     if (exerciseId === null) continue;
     try {
-      const body = toSession(one.e, exerciseId);
+      const body = toSession(one.e, exerciseId, await weightOn(server, one.e.date));
       await send(store, server, account, one, one.e, body, one.link);
     } catch (error) {
       passRefusal(error);
