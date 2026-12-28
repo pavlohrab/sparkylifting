@@ -105,6 +105,12 @@ describe("stateOf", () => {
     ],
     ["marked by mistake", body({ over: sameDay }), "chest", null],
     [
+      "an injury added by mistake",
+      body({ over: [injury("shoulder", "right", on(27, 9), on(27, 15))] }),
+      "front-delts",
+      null,
+    ],
+    [
       "hurt and gone on one day, with a workout in between",
       body({ over: sameDay, workouts: [workout(on(27, 10), on(27, 11))] }),
       "chest",
@@ -136,10 +142,21 @@ describe("stateOf", () => {
     expect(stateOf("chest", state, TODAY)).toBe("back");
   });
 
-  it("isn't back after a soreness that came later and is over", () => {
-    const sore = mark("sore", "chest", on(26, 20), on(27, 9));
-    const state = { ...chestHealed, over: [...chestHealed.over, sore] };
-    expect(stateOf("chest", state, TODAY)).toBeNull();
+  it("is back again when a soreness that came later faded or was taken off", () => {
+    const open = { ...chestHealed, marks: [mark("sore", "chest", on(27))] };
+    const days = [TODAY, "2026-12-28", "2026-12-29"].map((day) => stateOf("chest", open, day));
+    expect(days).toEqual(["sore", "sore", "back"]);
+    const off = mark("sore", "chest", on(26, 20), on(27, 9));
+    const state = { ...chestHealed, over: [...chestHealed.over, off] };
+    expect(stateOf("chest", state, TODAY)).toBe("back");
+    const trained = { ...state, trainedMuscles: { chest: on(27, 10).at } };
+    expect(stateOf("chest", trained, TODAY)).toBeNull();
+  });
+
+  it("is sore when a pain was changed to a soreness, and back after that", () => {
+    const state = { ...chestHealed, marks: [mark("sore", "chest", on(26))] };
+    expect(stateOf("chest", state, TODAY)).toBe("sore");
+    expect(stateOf("chest", state, "2026-12-28")).toBe("back");
   });
 
   it.each([
@@ -196,6 +213,8 @@ describe("lastOver", () => {
       lastOver(body({ over: sameDay, workouts }), null, any);
     expect(answer([before, unfinished])).toBeNull();
     expect(answer([during])).toBe(sameDay[0]);
+    // A pain said at Finish has the moment of the finish
+    expect(answer([workout(on(27, 8), on(27, 9))])).toBe(sameDay[0]);
   });
 
   it("compares moments, however the time is written", () => {
