@@ -68,7 +68,7 @@ function Screens({ store }: { store: LocalStore }) {
     dark,
     colors: {
       ...DefaultTheme.colors,
-      primary: colors.blue,
+      primary: colors.action,
       background: colors.bg,
       card: colors.bg,
       text: colors.ink,
