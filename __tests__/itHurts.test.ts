@@ -1,6 +1,6 @@
 import { byId } from "../src/catalog/types";
 import type { Muscle } from "../src/catalog/types";
-import type { Body, Mark } from "../src/core/body";
+import { type Body, type Mark, musclesOf } from "../src/core/body";
 import { routineExercise } from "../src/core/routineTypes";
 import type { Routine, RoutineExercise } from "../src/core/routineTypes";
 import { addSet, changeSet, removeExercise, removeSet, tick, untick } from "../src/core/running";
@@ -603,6 +603,39 @@ describe("a workout that is thrown away", () => {
         ],
       },
     ]);
+  });
+
+  it("keeps a pain that was said at Finish and has its place", async () => {
+    const lifting = await started(lift(BENCH), lift(PLANK));
+    await lifting.change((r) => ({
+      ...r,
+      atFinish: {
+        ...{ feel: "hard", repeat: [] },
+        answer: { no: false, chosen: { [BENCH]: "shoulder", [PLANK]: null, "": "knee" } },
+      },
+    }));
+    const write = jest.spyOn(store, "write");
+    await lifting.discard();
+    expect(write).toHaveBeenCalledTimes(1);
+
+    const [lost] = await store.list<WorkoutRecord>("lost-pain");
+    expect(lost).toMatchObject({ pain: true, feel: null });
+    expect(lost!.exercises.map(({ key }) => key)).toEqual([BENCH]);
+    expect(lost!.exercises[0]).toMatchObject({ sets: [], pain: { after: 0 } });
+    expect(lost!.exercises[0]!.pain!.bar.length).toBeGreaterThan(0);
+    expect(await hurtMuscles()).toEqual(
+      expect.arrayContaining([...SHOULDER, ...musclesOf("knee")]),
+    );
+  });
+
+  it("writes a row for a pain at Finish that was no exercise", async () => {
+    const lifting = await started(lift(BENCH));
+    await lifting.change((r) => ({
+      ...r,
+      atFinish: { feel: null, repeat: [], answer: { no: false, chosen: { "": "knee" } } },
+    }));
+    await lifting.discard();
+    expect(await store.list("lost-pain")).toMatchObject([{ pain: true, exercises: [] }]);
   });
 
   it("writes no such row without a pain, or after Undo", async () => {
