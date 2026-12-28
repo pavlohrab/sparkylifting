@@ -8,7 +8,7 @@ import { LONG_BREAK_DAYS } from "./capped";
 import { keyOf } from "./dayPlan";
 import { isUnfinished, wasTooHard } from "./history";
 import { easier } from "./loads";
-import { hadPain, isWeightMissing, liftDays, wasLess, workoutsOf } from "./painCap";
+import { hadPain, isShort, isWeightMissing, liftDays, wasLess, workoutsOf } from "./painCap";
 import type { LiftDay } from "./painCap";
 import type { Routine, RoutineExercise } from "./routineTypes";
 import type { LoggedSet } from "./targetTypes";
@@ -148,6 +148,7 @@ const counts = (day: LiftDay, e: RoutineExercise): boolean =>
   day.state === null &&
   !wasLess(day) &&
   !isUnfinished(day) &&
+  !isShort(day) &&
   day.sets.length > 0 &&
   day.sets.every((set) => amountOf(set, e) !== null && !isWeightMissing(set, e));
 
