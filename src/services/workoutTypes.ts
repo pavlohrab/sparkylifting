@@ -1,7 +1,7 @@
 import type { InjuryArea } from "../core/body";
 import type { BodyState } from "../core/bodyState";
 import type { Sport } from "../core/poolTypes";
-import type { Routine } from "../core/routineTypes";
+import type { Routine, RoutineExercise } from "../core/routineTypes";
 import type { LiveSession } from "../core/running";
 import type { Change, DayItem, TargetView } from "../core/targetTypes";
 import type { PainSaid } from "../core/workoutTypes";
@@ -24,6 +24,12 @@ export type StartResult =
   /** The body leaves out every exercise. */
   | { state: "left-out"; items: DayItem[] };
 
+/** `added` also when it was in the workout already. */
+export type AddResult =
+  | { state: "added" }
+  /** The body leaves it out, and nothing has changed. `item` has the reason and the question. */
+  | { state: "left-out"; item: DayItem };
+
 /** The workout that is going on, as it is in its row. */
 export type Running = {
   session: LiveSession;
@@ -33,11 +39,14 @@ export type Running = {
   asPlanned: string[];
   /** The sets after which the person keeps the weight. */
   kept?: string[];
-  /** What `prepare` said at the start, because the body can change during the workout. */
+  /**
+   * What `prepare` said at the start, or when an exercise came in, because the body can change during
+   * the workout. An exercise that was taken out stays here.
+   */
   day: DayView;
-  /** The body at the start for each exercise of the routine, by its key. */
+  /** The body at that time for each exercise in `day`, by its key. */
   states: Record<string, BodyState>;
-  /** How many sets the saved routine has, by key. Without a saved one, the sets at the start. */
+  /** How many sets the saved routine has, by key. For others, the sets they came with. */
   planned: Record<string, number>;
   /** What the person marked during the workout. */
   hurt: { key: string; name: string; area: InjuryArea; pain: PainSaid }[];
@@ -61,6 +70,15 @@ export interface WorkoutServices {
    * seconds, and the next change writes it too. Without a running workout nothing happens.
    */
   change(f: (r: Running) => Running): Promise<void>;
+  /**
+   * The new exercise gets the open sets of the old one and the place after its ticked sets, or its
+   * place when none is ticked. `key` can also be an `entryId`. `asPlanned` is for after the person
+   * said yes. Only today changes, not the routine. Throws without a running workout, and when the old
+   * exercise isn't in it.
+   */
+  swap(key: string, to: RoutineExercise, today: string, asPlanned: boolean): Promise<AddResult>;
+  /** At the end and in no superset. The rest is as for `swap`. */
+  add(e: RoutineExercise, today: string, asPlanned: boolean): Promise<AddResult>;
   /** After a start, a return, a change and an end. The answer stops it. */
   onChange(f: () => void): () => void;
   /** Once at the start of the app. Never throws. A row that can't be read stays in the file. */

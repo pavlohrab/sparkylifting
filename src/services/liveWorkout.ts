@@ -14,7 +14,7 @@ import {
 import { liftDays } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
-import { removeExercise, restLeft, stopRest } from "../core/running";
+import { addExercise, removeExercise, removeSet, restLeft, stopRest } from "../core/running";
 import type { LiveExercise, LiveSession } from "../core/running";
 import { baseTarget, fullTarget, nextTarget, timedTarget } from "../core/targets";
 import type { BaseTarget, Hold } from "../core/targets";
@@ -28,7 +28,7 @@ import { restAlarm } from "./restAlarm";
 import type { RestAlarm } from "./restAlarm";
 import type { Change as RowChange, LocalStore } from "./store/storeTypes";
 import { hasTargets, isRepeat, isWorkout } from "./workoutRow";
-import type { DayView, Running, WorkoutServices } from "./workoutTypes";
+import type { AddResult, DayView, Running, WorkoutServices } from "./workoutTypes";
 
 /** What the next target starts from, and what waits in place of it. */
 type Start = { base: BaseTarget; hold: Hold | null };
@@ -142,6 +142,68 @@ export function liveWorkout(
     return null;
   }
 
+  /** `old` is the exercise that it takes the place of, or `null` when it comes at the end. */
+  async function bringIn(
+    given: RoutineExercise,
+    today: string,
+    isAsPlanned: boolean,
+    old: string | null,
+  ): Promise<AddResult> {
+    // As it is now, because the caller may go on changing it
+    const to = structuredClone(given);
+    const key = keyOf(to);
+    for (;;) {
+      const before = current;
+      if (!before) throw new Error("No workout is running");
+      const { exercises } = before.session;
+      const from = exercises.find((e) => e.entryId === old) ?? exercises.find((e) => e.key === old);
+      if (exercises.some((e) => e.key === key)) {
+        // The second of two quick taps finds it there too
+        if (from && from.key !== key) {
+          await services.change((r) => ({ ...r, session: withoutOpen(r.session, from) }));
+        }
+        return { state: "added" };
+      }
+      if (old !== null && !from) throw new Error(`No exercise ${old} in the running workout`);
+
+      const open = from?.sets.filter((set) => set.completedAt === null && !set.warmup).length;
+      const e: RoutineExercise = {
+        ...to,
+        sets: open || to.sets,
+        supersetGroup: from?.supersetGroup ?? null,
+      };
+      const routine: Routine = { ...liftOf(before.day.routine), exercises: [e] };
+      const bodyBefore = await body.read(today);
+      const one = await services.prepare(routine, today, isAsPlanned ? [key] : []);
+      const all = await finished();
+      const bodyNow = await body.read(today);
+      // A tick, a pain or another exercise can have come in between, so all of it is asked again
+      if (current !== before || JSON.stringify(bodyNow) !== JSON.stringify(bodyBefore)) continue;
+
+      const item = one.items[0];
+      const target = one.targets[key];
+      if (!item || !target) throw new Error(`No plan for ${key}`);
+      if (item.kind === "out") return { state: "left-out", item };
+
+      const live = toLive(e, target, lastDone(all, key));
+      const state = stateToday(e, bodyNow, today);
+      await services.change((r) => {
+        const place = from ? r.session.exercises.indexOf(from) + 1 : undefined;
+        const longer = addExercise(r.session, live, place);
+        return {
+          ...r,
+          session: from ? withoutOpen(longer, from) : longer,
+          asPlanned: [...r.asPlanned.filter((k) => k !== key), ...(isAsPlanned ? [key] : [])],
+          day: withOne(r.day, one, key),
+          states: { ...r.states, [key]: state },
+          // One that was left out at the start keeps the number of its routine
+          planned: { [key]: e.sets, ...r.planned },
+        };
+      });
+      return { state: "added" };
+    }
+  }
+
   const services: WorkoutServices = {
     prepare: async (routine, today, asPlanned) => {
       if (routine.sport !== "lift") throw new Error("prepare is for lifts and not for a swim");
@@ -250,6 +312,8 @@ export function liveWorkout(
       // The next change can be minutes away
       if (!(await saving)) setTimeout(() => void trySave(), RETRY_AFTER);
     },
+    swap: (key, to, today, asPlanned) => bringIn(to, today, asPlanned, key),
+    add: (e, today, asPlanned) => bringIn(e, today, asPlanned, null),
     onChange: (tell) => {
       const listener = { tell };
       listeners.add(listener);
@@ -341,6 +405,37 @@ function sessionOf(
   };
   const out = live.filter((_, index) => items[index]?.kind === "out");
   return out.reduce((rest, { entryId }) => removeExercise(rest, entryId), session);
+}
+
+/** Only the ticked sets of this exercise stay. Without one, the whole exercise goes. */
+function withoutOpen(s: LiveSession, { entryId, sets }: LiveExercise): LiveSession {
+  const open = sets.filter((set) => set.completedAt === null);
+  if (open.length === sets.length) return removeExercise(s, entryId);
+  return open.reduce((rest, { id }) => removeSet(rest, id), s);
+}
+
+function liftOf(routine: Routine): Extract<Routine, { sport: "lift" }> {
+  if (routine.sport !== "lift") throw new Error("Only a workout of lifts gets another exercise");
+  return routine;
+}
+
+/** The day with this exercise from `one`, in its old place or at the end. */
+function withOne(day: DayView, one: DayView, key: string): DayView {
+  const routine = liftOf(day.routine);
+  const isThere = routine.exercises.some((e) => keyOf(e) === key);
+  const put = <T>(list: T[], added: T[], keyIn: (each: T) => string): T[] =>
+    isThere
+      ? list.map((each) => (keyIn(each) === key ? (added[0] ?? each) : each))
+      : [...list, ...added];
+  return {
+    routine: {
+      ...routine,
+      exercises: put(routine.exercises, liftOf(one.routine).exercises, keyOf),
+    },
+    items: put(day.items, one.items, (item) => item.key),
+    changes: [...day.changes.filter((change) => change.key !== key), ...one.changes],
+    targets: { ...day.targets, ...one.targets },
+  };
 }
 
 /** What was really done the last time, also on a lighter day. Without warm-ups. */
