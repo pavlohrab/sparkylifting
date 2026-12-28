@@ -30,7 +30,8 @@ export type StartResult =
 
 /** `added` also when it was in the workout already. */
 export type AddResult =
-  | { state: "added" }
+  /** `before` is the workout just before a swap, for its Undo. */
+  | { state: "added"; before?: Running }
   /** The body leaves it out, and nothing has changed. `item` has the reason and the question. */
   | { state: "left-out"; item: DayItem };
 

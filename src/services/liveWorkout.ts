@@ -21,14 +21,8 @@ import { isEasierAfter, liftDays, painsInRow } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
 import { isRepeatOver } from "../core/repeatEnds";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
-import {
-  addExercise,
-  changeSet,
-  removeExercise,
-  removeSet,
-  restLeft,
-  stopRest,
-} from "../core/running";
+import { addExercise, changeSet, removeExercise, restLeft, stopRest } from "../core/running";
+import { withoutOpen } from "../core/takeOut";
 import type { LiveExercise, LiveSession, LiveSet } from "../core/running";
 import {
   asLastTime,
@@ -476,7 +470,7 @@ export function liveWorkout(
         if (from && from.key !== key) {
           await services.change((r) => ({ ...r, session: withoutOpen(r.session, from) }));
         }
-        return { state: "added" };
+        return { state: "added", ...(from && { before }) };
       }
       if (old !== null && !from) throw new Error(`No exercise ${old} in the running workout`);
 
@@ -516,7 +510,7 @@ export function liveWorkout(
           planned: { [key]: e.sets + taken, ...r.planned },
         };
       });
-      return { state: "added" };
+      return { state: "added", ...(from && { before }) };
     }
   }
 
@@ -1028,12 +1022,6 @@ function sessionOf(
 }
 
 /** Only the ticked sets of this exercise stay. Without one, the whole exercise goes. */
-function withoutOpen(s: LiveSession, { entryId, sets }: LiveExercise): LiveSession {
-  const open = sets.filter((set) => set.completedAt === null);
-  if (open.length === sets.length) return removeExercise(s, entryId);
-  return open.reduce((rest, { id }) => removeSet(rest, id), s);
-}
-
 function liftOf(routine: Routine): Extract<Routine, { sport: "lift" }> {
   if (routine.sport !== "lift") throw new Error("Only a workout of lifts gets another exercise");
   return routine;

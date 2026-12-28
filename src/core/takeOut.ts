@@ -1,5 +1,11 @@
 /** A set or an exercise that leaves the running workout by the person's choice, and its way back. */
-import type { LiveExercise, LiveSession, LiveSet } from "./running";
+import {
+  type LiveExercise,
+  type LiveSession,
+  type LiveSet,
+  removeExercise,
+  removeSet,
+} from "./running";
 
 /** The last set that isn't ticked. The only set stays, because Remove exercise takes that one. */
 export function removableSet({ sets }: LiveExercise): LiveSet | undefined {
@@ -42,4 +48,29 @@ export function putExerciseBack(
     partners.has(e.entryId) && e.supersetGroup === null ? { ...e, supersetGroup: group } : e,
   );
   return { ...now, exercises: [...others.slice(0, place), old, ...others.slice(place)] };
+}
+
+/** What a swap takes of the old exercise. With a ticked set, the exercise stays with its ticked ones. */
+export function withoutOpen(s: LiveSession, { entryId, sets }: LiveExercise): LiveSession {
+  const open = sets.filter((set) => set.completedAt === null);
+  if (open.length === sets.length) return removeExercise(s, entryId);
+  return open.reduce((rest, { id }) => removeSet(rest, id), s);
+}
+
+/** `before` had the exercise `entryId`, and not yet the one with `newKey`. What was ticked stays. */
+export function swapBack(
+  now: LiveSession,
+  before: LiveSession,
+  entryId: string,
+  newKey: string,
+): LiveSession {
+  const old = before.exercises.find((e) => e.entryId === entryId);
+  if (!old) return now;
+  const known = new Set(before.exercises.map((e) => e.entryId));
+  const added = now.exercises.find((e) => e.key === newKey && !known.has(e.entryId));
+  const isThere = now.exercises.some((e) => e.entryId === entryId);
+  const back = isThere
+    ? old.sets.reduce((s, set) => putSetBack(s, before, set.id), now)
+    : putExerciseBack(now, before, entryId);
+  return added ? withoutOpen(back, added) : back;
 }
