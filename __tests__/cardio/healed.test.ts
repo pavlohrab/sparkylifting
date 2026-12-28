@@ -25,7 +25,7 @@ test("half, three quarters and the target, each after a good workout", () => {
   expect(at([], 101)).toMatchObject({ row: 5, kind: "back", cut: true });
   expect(at([], 101).min).toBe(Math.round(full / 2));
   const one = at(bike([101]), 103);
-  expect(one.why).toBe("Back after a pain, three quarters today.");
+  expect(one.why).toBe("It is your first time since your knee hurt, so it is lighter today.");
   expect(one.min).toBeLessThan(full);
   expect(at(bike([101, 103]), 105).row).not.toBe(5);
 });
@@ -33,7 +33,7 @@ test("half, three quarters and the target, each after a good workout", () => {
 test("good workouts during the injury don't count", () => {
   const during = [...log, ...bike([96, 98])];
   expect(next({ machine: "bike" }, during, 101, healed("knee", 100)).why).toBe(
-    "First time back after a pain, half today.",
+    "It is your first time since your knee hurt, so it is lighter today.",
   );
 });
 
@@ -65,7 +65,7 @@ test("running: two days, the walk first, then one week lower", () => {
   expect(at(103).id).toBe("run-brisk");
   expect(at(103, true)).toMatchObject({
     row: 5,
-    why: "First time back after a pain, one week lower.",
+    why: "It is your first time since your knee hurt, so it is lighter today.",
   });
 });
 
@@ -81,4 +81,14 @@ test("never longer than without it", () => {
   const rows = [entry("row-easy-50m", 117, { done: 1500, feel: "easy" })];
   const without = next({ machine: "row" }, rows, 118).min!;
   expect(next({ machine: "row" }, rows, 118, healed("knee", 98)).min).toBeLessThanOrEqual(without);
+});
+
+test("a pain and a break say it in the words of lifting", () => {
+  const sore = [...log, entry("bike-easy30", 99, { hurt: "knee", better: "gone" })];
+  expect(next({ machine: "bike" }, sore, 101).why).toBe(
+    "It hurt last time, so it is lighter today.",
+  );
+  expect(next({ machine: "bike" }, log, 130).why).toBe(
+    "Lighter, because your last time was 35 days ago.",
+  );
 });

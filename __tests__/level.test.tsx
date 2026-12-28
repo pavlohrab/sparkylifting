@@ -45,7 +45,7 @@ const times = async (t200: string, t400: string) => {
 
 test("No ball today is still on after opening the store again, and off the next day", async () => {
   const store = mockStore();
-  expect((await liveSwims(store, mockBody()).settings()).on).toBe(false);
+  expect((await liveSwims(store, mockBody()).settings()).on).toBe(true);
   await liveSwims(store, mockBody()).set({ noBallOn: "2026-12-28" });
   const { noBallOn } = await liveSwims(store, mockBody()).settings();
   expect(noBallOn === "2026-12-28").toBe(true);

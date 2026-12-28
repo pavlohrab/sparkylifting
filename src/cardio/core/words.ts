@@ -355,12 +355,12 @@ export const WHY = {
   soreIt: "it is",
   soreArea: (area: string) => `your ${area} is`,
   longWhile: "It has been a long while, so we check your level and start again.",
-  days: (days: number) => `It has been ${days} days, so we start a bit lower.`,
+  days: (days: number) => `Lighter, because your last time was ${days} days ago.`,
   twoDays: "Give it at least two days before you run again.",
   walkFirst: "First walk briskly for 30 minutes without pain.",
-  weekLower: "First time back after a pain, one week lower.",
-  threeQuarters: "Back after a pain, three quarters today.",
-  half: "First time back after a pain, half today.",
+  afterPain: "It hurt last time, so it is lighter today.",
+  healed: (area: string) =>
+    `It is your first time since your ${area} hurt, so it is lighter today.`,
   soreLegs: "Your legs are sore, so easy and flat today.",
   notRested: "You are not rested, so the easy version today.",
   planDone: (plan: string, then: string | null) =>

@@ -85,6 +85,15 @@ test("someone with only cardio sees its muscles, without sets", async () => {
   expect(screen.queryByText(/muscles got/)).toBeNull();
 });
 
+test("someone with only cardio has no Strength tab and no sets in Workouts", async () => {
+  await draw([walk]);
+  expect(screen.queryByRole("tab", { name: "Strength" })).toBeNull();
+  fireEvent.press(screen.getByRole("tab", { name: "Workouts" }));
+  await moment();
+  expect(screen.getByLabelText("1 workout this week")).toBeTruthy();
+  expect(screen.queryByLabelText(/sets? this week$/)).toBeNull();
+});
+
 test("a new week does not take the lifting sets from someone who does cardio too", async () => {
   await draw([run], [oldLift]);
   expect(button("Lifting")).not.toBeNull();
@@ -126,6 +135,7 @@ test("with lifting and cardio the body shows Everything, Lifting or Cardio", asy
 test("a person who only lifts sees Progress as before", async () => {
   await draw([], [liftRow]);
   expect(button("Everything")).toBeNull();
+  expect(screen.getByRole("tab", { name: "Strength" })).toBeTruthy();
   fireEvent.press(screen.getByRole("tab", { name: "Workouts" }));
   await moment();
   expect(screen.queryByText("Cardio minutes each week")).toBeNull();

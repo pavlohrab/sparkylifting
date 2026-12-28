@@ -32,7 +32,8 @@ export type Best = {
 export type Numbers = {
   weeksInRow: number;
   workouts: number;
-  sets: number;
+  /** `null` when nothing was ever lifted. */
+  sets: number | null;
   /**
    * This week and the seven before it, the oldest first. `meters`: swimming and water polo.
    * `minutes`: cardio, and only there with cardio.
@@ -126,10 +127,13 @@ export function numbersOf(all: WorkoutRecord[], today: string, cardio: CardioDon
   for (; trained.has(monday); monday = dayBefore(monday, 7)) weeksInRow += 1;
 
   const ofWeek = past.filter((w) => w.date >= thisWeek);
-  const sets = ofWeek
-    .filter((w) => w.sport === "lift")
-    .flatMap((w) => w.exercises.flatMap((e) => e.sets))
-    .filter((s) => !s.warmup).length;
+  const lifted = past.some((w) => w.sport === "lift" && w.exercises.length > 0);
+  const sets = lifted
+    ? ofWeek
+        .filter((w) => w.sport === "lift")
+        .flatMap((w) => w.exercises.flatMap((e) => e.sets))
+        .filter((s) => !s.warmup).length
+    : null;
 
   const first = firstDayShown(today);
   // In hundredths of a kg, as `workoutKg`

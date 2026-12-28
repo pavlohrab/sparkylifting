@@ -35,8 +35,6 @@ export function WorkoutSheet({
   const busy = useRef(false);
   const { id, name, date, sport, exercises } = workout;
   const lift = sport === "lift";
-  const what = lift ? "workout" : "swim";
-  const What = lift ? "Workout" : "Swim";
   const changes = view === "change" && lift ? changesOf(workout, edits) : null;
   const parts = view === "change" && !lift ? swimChanges(workout, edits) : null;
   const canSave = lift ? !!changes?.length : Array.isArray(parts);
@@ -65,8 +63,8 @@ export function WorkoutSheet({
   const remove = () =>
     run(
       () => services.workout.remove(id),
-      `${What} deleted`,
-      `The ${what} was not deleted. Try again.`,
+      "Workout deleted",
+      "The workout was not deleted. Try again.",
     );
   const save = () =>
     run(
@@ -74,7 +72,7 @@ export function WorkoutSheet({
         lift
           ? services.history.change(id, changes!)
           : services.history.changeSwim(id, parts as Exclude<typeof parts, "wrong" | null>),
-      `${What} changed`,
+      "Workout changed",
       "The change was not saved. Try again.",
     );
   const open = (next: View_) => {
@@ -88,7 +86,7 @@ export function WorkoutSheet({
     show: (
       <View style={styles.buttons}>
         <Half>
-          <Button kind="danger" label={`Delete ${what}`} onPress={() => open("delete")} />
+          <Button kind="danger" label="Delete workout" onPress={() => open("delete")} />
         </Half>
         {/* Also empty, so that Delete is as wide as Keep it after it */}
         <Half>
@@ -108,7 +106,7 @@ export function WorkoutSheet({
           <Button kind="soft" label="Keep it" onPress={() => open("show")} />
         </Half>
         <Half>
-          <Button kind="danger" label={`Delete ${what}`} onPress={() => void remove()} />
+          <Button kind="danger" label="Delete workout" onPress={() => void remove()} />
         </Half>
       </View>
     ),
@@ -129,7 +127,7 @@ export function WorkoutSheet({
     ),
   }[view];
   const change = lift ? "Change sets" : "Change swim";
-  const title = { show: name, delete: `Delete this ${what}?`, change }[view];
+  const title = { show: name, delete: "Delete this workout?", change }[view];
 
   return (
     <Sheet title={title} open onClose={onClose} footer={footer}>

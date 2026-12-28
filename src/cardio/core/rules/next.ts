@@ -240,6 +240,7 @@ export function next(
     .sort((a, b) => a.day - b.day)
     .pop();
   if (back) {
+    const after = hurts.includes(back) ? WHY.afterPain : WHY.healed(back.area);
     const since = all.filter((e) => e.day > back.day);
     if (machine === "run") {
       const ran = since.some((e) => hasRun(e) && good(e));
@@ -265,7 +266,7 @@ export function next(
           at = { ...at, id: "run-brisk" };
           return done();
         }
-        say(5, "back", WHY.weekLower);
+        say(5, "back", after);
       }
     } else {
       const n = since.filter((e) => isCardio(e) && e.machine === machine && good(e)).length;
@@ -277,7 +278,7 @@ export function next(
         const broken = i ? (p ? sessionById(at.id ?? "").min : (out.min ?? Infinity)) : Infinity;
         if (low < broken) {
           if (p) at = beforeAt;
-          say(5, "back", n ? WHY.threeQuarters : WHY.half);
+          say(5, "back", after);
           return { ...done(), min: low, cut: true, one: false };
         }
       }

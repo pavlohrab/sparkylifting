@@ -15,7 +15,7 @@ import type { SwimServices, SwimSettings } from "./swimsTypes";
 import type { Running, WorkoutServices } from "./workoutTypes";
 
 const START: SwimSettings = {
-  on: false,
+  on: true,
   level: null,
   pace: null,
   poolMeters: 25,
