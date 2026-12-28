@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { liveBody } from "./liveBody";
+import { liveConnection } from "./liveConnection";
 import { liveExercises } from "./liveExercises";
 import { livePlan } from "./livePlan";
 import { liveRoutines } from "./liveRoutines";
@@ -16,6 +17,7 @@ export function LiveServices(p: { store: LocalStore; children: ReactNode }): Rea
     const exercises = liveExercises(store);
     return {
       body: liveBody(store, exercises),
+      connection: liveConnection(store),
       exercises,
       plan: livePlan(store),
       routines: liveRoutines(store),
