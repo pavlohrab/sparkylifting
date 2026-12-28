@@ -10,7 +10,15 @@ import * as NavigationBar from "expo-navigation-bar";
 import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
 import { startTransition, useEffect, useState } from "react";
-import { Linking, StatusBar, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import {
+  Appearance,
+  Linking,
+  StatusBar,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { addLog } from "./log";
@@ -138,8 +146,17 @@ function Screens({ store, linking }: { store: LocalStore; linking: typeof LINKIN
     const waited = new Promise((resolve) => {
       late = setTimeout(resolve, LONGEST_WAIT);
     });
+    const isStarted = liveSettings(store).started();
+    // The theme comes before the screens, or they would show in the other one first
+    const themed = isStarted
+      .then(() => liveSettings(store).training())
+      .then(({ dark }) => {
+        // Without a choice the phone says it
+        if (dark !== null) Appearance.setColorScheme(dark ? "dark" : "light");
+      })
+      .catch((error: unknown) => addLog(`[Lifting] Could not set the theme: ${error}`, "ERROR"));
     // Only `started()` tells who is new, so it has no longest wait
-    Promise.all([liveSettings(store).started(), Promise.race([workout.resume(), waited])]).then(
+    Promise.all([isStarted, Promise.race([workout.resume(), waited]), themed]).then(
       ([hasStarted]) => setStarted(hasStarted),
       (error: unknown) => {
         addLog(`[Lifting] Could not read whether the person is new: ${error}`, "ERROR");

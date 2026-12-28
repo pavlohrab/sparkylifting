@@ -11,6 +11,7 @@ import { addLog } from "../log";
 import { lighterRoutine } from "./lighterStart";
 import { written } from "./livePlan";
 import type { Lighter, ReviewItem, ReviewServices } from "./reviewTypes";
+import { readTraining } from "./liveSettings";
 import type { LocalStore } from "./store/storeTypes";
 import {
   exercisesOf,
@@ -190,6 +191,7 @@ export function liveReview(
   return {
     read: async (day) => {
       try {
+        if (!(await readTraining(store)).suggest) return null;
         return await reviewOf(sources, store, day);
       } catch (error) {
         addLog(`[Lifting] Could not work out the weekly review: ${error}`, "ERROR");

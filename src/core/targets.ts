@@ -248,6 +248,25 @@ export function nextTarget(
   return { sets: full, full, why: base.why, from: hold ? "hold" : base.from, pains };
 }
 
+/**
+ * With the suggestions off: the sets of the last time, or the target where that one is lighter. A
+ * reason from the rules doesn't fit the sets anymore.
+ */
+export function asLastTime(key: string, target: TargetView, last: TargetSet[]): TargetView {
+  const again = (sets: TargetSet[]) =>
+    sets.map((set, i) => noHarder(key, set, last[i] ?? last.at(-1) ?? set));
+  const sets = again(target.sets);
+  const isSame = sets.every((set, i) => {
+    const was = target.sets[i]!;
+    return set.kg === was.kg && set.reps === was.reps && set.seconds === was.seconds;
+  });
+  const keepsWhy = isSame || !["rule", "timed", "hold"].includes(target.from);
+  // A lighter day keeps its full target, or the next one would take it for a full day
+  const isLighterDay = JSON.stringify(target.sets) !== JSON.stringify(target.full);
+  const full = isLighterDay ? target.full : again(target.full);
+  return { ...target, sets, full, why: keepsWhy ? target.why : "" };
+}
+
 /** The last set again when the full one is harder, by its weight or else by its reps or seconds. */
 function noHarder(key: string, full: TargetSet, last: TargetSet): TargetSet {
   const hasOtherKg = full.kg !== last.kg;

@@ -17,7 +17,6 @@ import type { LocalStore } from "./store/storeTypes";
 
 /** `came`: when the last notification came. `comes`: when the planned one will. */
 type Saved = ReminderSettings & {
-  watched: Muscle[];
   snoozedUntil: string | null;
   came: number | null;
   comes: number | null;
@@ -65,10 +64,13 @@ export function liveReminders(
     return next;
   }
 
-  const load = async (): Promise<Saved> => ({
-    ...START,
-    ...(await store.get<Partial<Saved>>(ROW.kind, ROW.id)),
-  });
+  /** A setting that can't be read has its first value. */
+  const load = async (): Promise<Saved> => {
+    const saved = { ...START, ...(await store.get<Partial<Saved>>(ROW.kind, ROW.id)) };
+    if (!Number.isInteger(saved.goal)) saved.goal = START.goal;
+    if (!Array.isArray(saved.watched)) saved.watched = START.watched;
+    return saved;
+  };
 
   /** What is due on a day, if nothing is trained or marked until then. */
   async function dueFrom(saved: Saved, day: string) {
@@ -173,14 +175,18 @@ export function liveReminders(
       }),
     read: () =>
       inTurn(async () => {
-        const { goal, notification } = await load();
+        const { goal, notification, watched } = await load();
         // A copy can bring the switch to a phone that never allowed notifications
         const isOn = notification && (await Notifications.getPermissionsAsync()).granted;
-        return { goal, notification: isOn };
+        return { goal, notification: isOn, watched };
       }),
     setGoal: (goal) =>
       inTurn(async () => {
         await update({ goal }, today());
+      }),
+    setWatched: (watched) =>
+      inTurn(async () => {
+        await update({ watched }, today());
       }),
   };
 }
