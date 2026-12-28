@@ -6,9 +6,9 @@
 import { daysBetween } from "./body";
 import { LONG_BREAK_DAYS } from "./capped";
 import { keyOf } from "./dayPlan";
-import { isUnfinished, wasTooHard, whyKept } from "./history";
+import { isUnfinished, wasTooHard } from "./history";
 import { easier } from "./loads";
-import { daysUntil, hadPain, isWeightMissing, liftDays, wasLess, workoutsOf } from "./painCap";
+import { hadPain, isWeightMissing, liftDays, wasLess, workoutsOf } from "./painCap";
 import type { LiftDay } from "./painCap";
 import type { Routine, RoutineExercise } from "./routineTypes";
 import type { LoggedSet } from "./targetTypes";
@@ -57,9 +57,12 @@ export function findOne(
   today: string,
 ): Found | null {
   const key = keyOf(e);
-  if (e.program || hurtLastTime(all, key, today)) return null;
+  if (e.program) return null;
 
-  const row = lastRow(timesOf(all, e, routineId, said[key], until), e);
+  // The workouts before a pain say nothing about doing more now
+  const hurt = lastHurt(all, key);
+  const sinceHurt = all.filter(({ date }) => hurt === undefined || date > hurt);
+  const row = lastRow(timesOf(sinceHurt, e, routineId, said[key], until), e);
   const last = row.at(-1);
   if (!last || !isRecent(last, today)) return null;
   // The next weight goes down by itself then
@@ -149,16 +152,19 @@ const counts = (day: LiftDay, e: RoutineExercise): boolean =>
   day.sets.every((set) => amountOf(set, e) !== null && !isWeightMissing(set, e));
 
 /**
- * The exercise hurt the last time, in any routine, or an injury held it back or was just over. The
- * workouts before that say nothing about doing more now.
+ * The day of the last workout with the exercise, in any routine, where something hurt, or where an
+ * injury held the exercise back or was just over.
  */
-function hurtLastTime(all: WorkoutRecord[], key: string, today: string): boolean {
-  const history = liftDays(all, key);
-  const lastTime = workoutsOf(daysUntil(history, today)).at(-1) ?? [];
-  return lastTime.some((day) => {
-    const why = whyKept(history, day);
-    return why === "pain" || why === "injury" || day.state === "back";
+function lastHurt(all: WorkoutRecord[], key: string): string | undefined {
+  const isHeld = ({ state }: LiftDay) => state === "hurt" || state === "injury" || state === "back";
+  const hurt = all.filter((workout) => {
+    const days = liftDays([workout], key);
+    return days.length > 0 && (hadPain(workout) || days.some(isHeld));
   });
+  return hurt
+    .map(({ date }) => date)
+    .sort()
+    .at(-1);
 }
 
 /** The count starts again after a long break, a lower weight or another number of sets. */

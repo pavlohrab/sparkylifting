@@ -248,6 +248,27 @@ describe("a bodyweight exercise that got easy", () => {
     expect(kind([...twice, workout("2026-12-26", "upper", [held])], e)).toBeNull();
   });
 
+  describe("and then something hurt", () => {
+    const on = (day: number, exercise: Partial<DoneExercise>, parts: Partial<WorkoutRecord> = {}) =>
+      workout(`2026-12-${day}`, "pull", [done(PUSH_UP, TOP, exercise)], parts);
+    const row = done(ROW, sets(50, 10), { pain: PAIN });
+
+    it.each<[string, WorkoutRecord]>([
+      ["no exercise was named", on(24, {}, { pain: true })],
+      ["it was another exercise", { ...on(24, {}), exercises: [...on(24, {}).exercises, row] }],
+    ])("is silent when %s", (_, hurt) => {
+      expect(kind([...twice, hurt], e)).toBeNull();
+    });
+
+    it("counts only the workouts after the pain", () => {
+      const hurt = on(24, { pain: PAIN });
+      const lighter = on(25, { asked: [{ kg: 0, reps: 17, seconds: null }] });
+      expect(kind([...twice, hurt, lighter], e)).toBeNull();
+      expect(kind([...twice, hurt, on(25, {})], e)).toBeNull();
+      expect(kind([...twice, hurt, on(25, {}), on(26, {})], e)).toBe("easy");
+    });
+  });
+
   it("says nothing at the last step of a ladder, and it doesn't stand still there", () => {
     const last = "single-arm-push-up";
     expect(kind(weekly(last, TOP, TOP, TOP, TOP), planned(last, range))).toBeNull();
