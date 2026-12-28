@@ -1,5 +1,5 @@
 /** One past cardio workout: its minutes, and how to correct or delete one of ours. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { addLog } from "../../log";
 import { dayText } from "../../screens/pastWords";
@@ -11,6 +11,9 @@ import { SheetInput } from "../../ui/SheetInput";
 import { useToast } from "../../ui/Toast";
 import type { Record_, Undo } from "../services/types";
 import { Shape } from "./parts";
+
+/** More minutes than this are a slip, such as 4500 for 45. */
+const MOST = 600;
 
 type Shown = "show" | "delete" | "change";
 
@@ -24,10 +27,16 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
   const [minutes, setMinutes] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const busy = useRef(false);
+  const failed = useEffectEvent((error: unknown) => {
+    addLog(`[Cardio] Could not read: ${error}`, "ERROR");
+    show("The workout couldn’t be opened. Try again.");
+    // Closed, so that a tap on the same workout reads it again
+    p.onClose();
+  });
   useEffect(() => {
     cardio
       .get(p.uid)
-      .then(setEntry, (error: unknown) => addLog(`[Cardio] Could not read: ${error}`, "ERROR"));
+      .then((found) => (found ? setEntry(found) : failed(`no workout ${p.uid}`)), failed);
   }, [cardio, p.uid]);
   if (!entry) return null;
 
@@ -42,7 +51,7 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
         undo: () =>
           void undo().then(p.onDone, (error: unknown) => {
             addLog(`[Cardio] Could not undo: ${error}`, "ERROR");
-            show("Undo did not work. Look at the workout again.");
+            show("That couldn’t be undone. Check the workout in the list.");
           }),
       });
     } catch (error) {
@@ -85,7 +94,7 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
               void run(
                 () => cardio.remove(p.uid),
                 "Workout deleted",
-                "The workout was not deleted. Try again.",
+                "The workout couldn’t be deleted. Try again.",
               )
             }
           />
@@ -101,12 +110,12 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
           <Button
             kind="main"
             label="Save changes"
-            disabled={!(typed >= 1) || typed === done}
+            disabled={!(typed >= 1 && typed <= MOST) || typed === done}
             onPress={() =>
               void run(
                 () => cardio.setMinutes(p.uid, typed),
                 "Workout changed",
-                "The change was not saved. Try again.",
+                "The change couldn’t be saved. Try again.",
               )
             }
           />

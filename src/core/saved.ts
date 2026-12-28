@@ -30,14 +30,22 @@ const MONTHS =
     " ",
   );
 
+/** Such as "28 December". */
+export function longDay(date: string): string {
+  const [, month, day] = date.split("-").map(Number);
+  return `${day} ${MONTHS[(month ?? 1) - 1]}`;
+}
+
 const working = ({ sets }: DoneExercise) => sets.filter(({ warmup }) => !warmup);
 
 /** "3 × 40 kg" when the sets were the same, and else the most of them. */
 function setsSaid(key: string, sets: DoneSet[]): string {
   const same = (values: number[]) => values.every((value) => value === values[0]);
   const said = (values: number[], unit: string, help = false) => {
-    if (same(values)) return `${sets.length} × ${values[0]} ${unit}`;
-    const most = help ? Math.min(...values) : Math.max(...values);
+    if (same(values))
+      return `${sets.length} × ${values[0]} ${unit === "reps" && values[0] === 1 ? "rep" : unit}`;
+    // Help of 0 is a number that nobody put in
+    const most = help ? Math.min(...values.filter((value) => value > 0)) : Math.max(...values);
     return `${sets.length} sets, ${help ? "down" : "up"} to ${most} ${unit}`;
   };
   const weights = sets.map(({ kg }) => kg);
@@ -57,11 +65,10 @@ function setsSaid(key: string, sets: DoneSet[]): string {
 export function summaryOf(record: WorkoutRecord, next: string): SavedSummary {
   const { id, sport, name, date, startedAt, finishedAt } = record;
   const done = record.exercises.filter((exercise) => working(exercise).length > 0);
-  const [, month, day] = date.split("-").map(Number);
   const minutes = Math.max(1, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 60000));
   const summary: SavedSummary = {
     ...{ sessionId: id, sport, name, next },
-    date: `${day} ${MONTHS[(month ?? 1) - 1]}`,
+    date: longDay(date),
     big: { value: 0, unit: "" },
     facts: [{ label: "Time", value: `${minutes} min` }],
     parts: [],

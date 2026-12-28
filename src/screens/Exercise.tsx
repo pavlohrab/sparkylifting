@@ -182,6 +182,7 @@ function Own(p: { exercise: OwnExercise; onChanged: () => void; onGone: () => vo
 function Favorite({ id, favorites }: { id: string; favorites: string[] }) {
   const { colors } = useTheme();
   const { exercises } = useServices();
+  const { show } = useToast();
   /** What was tapped here, before it is read again. */
   const [tapped, setTapped] = useState<boolean>();
   const on = tapped ?? favorites.includes(id);
@@ -194,6 +195,7 @@ function Favorite({ id, favorites }: { id: string; favorites: string[] }) {
         exercises.setFavorite(id, !on).catch((error: unknown) => {
           addLog(`[Lifting] The favorite can't be saved: ${String(error)}`, "ERROR");
           setTapped(on);
+          show("That couldn’t be saved. Try again.");
         });
       }}
       scale={0.88}

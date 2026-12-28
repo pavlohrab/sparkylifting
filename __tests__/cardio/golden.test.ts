@@ -17,7 +17,7 @@ import * as settings from "../../src/cardio/core/rules/settings";
 import * as start from "../../src/cardio/core/rules/start";
 import * as targets from "../../src/cardio/core/rules/targets";
 import { SESSIONS, timer } from "../../src/cardio/core/sessions";
-import { WHY } from "../../src/cardio/core/words";
+import { PLACE, WHY } from "../../src/cardio/core/words";
 import golden from "./golden/golden.json";
 
 type Kit = {
@@ -59,6 +59,23 @@ test("every case answers as the mock does", () => {
   mock("weekLower", "First time back after a pain, one week lower.");
   mock("threeQuarters", "Back after a pain, three quarters today.");
   mock("half", "First time back after a pain, half today.");
+  jest.replaceProperty(WHY, "firstWeekHard", "That was too hard, so keep it at effort 1 to 2.");
+  jest.replaceProperty(WHY, "weekBack", "Twice too hard, so we go one week back.");
+  jest.replaceProperty(
+    WHY,
+    "lighter",
+    "That was too hard, so the same again a little lighter. Rest or go easy the day after.",
+  );
+  jest.replaceProperty(WHY, "stepShorter", "Twice too hard, so one step shorter.");
+  jest.replaceProperty(
+    WHY,
+    "sameLengthLighter",
+    "That was too hard, so the same length a little lighter.",
+  );
+  jest.replaceProperty(WHY, "longEnough", "This is long enough, so the same length again.");
+  jest.replaceProperty(WHY, "soreLegs", "Your legs are sore, so easy and flat today.");
+  jest.replaceProperty(WHY, "notRested", "You are not rested, so the easy version today.");
+  jest.replaceProperty(PLACE, "legsNotRested", "Your legs are not rested.");
   const expected: Record<string, string> = golden.hashes;
   const actual = kit.hashes(api, kit.makeCases(api));
   const names = [...new Set([...Object.keys(expected), ...Object.keys(actual)])];

@@ -179,7 +179,7 @@ test("Your plan names two hard days in a row", async () => {
       /^Full body A on Monday and Full body B on Tuesday both work your .+\. A day between them is better\.$/,
     ),
   ).toBeTruthy();
-  expect(screen.getByText("This is a rule of thumb, so how you feel counts more.")).toBeTruthy();
+  expect(screen.getByText("How you feel counts more than this rule.")).toBeTruthy();
 });
 
 test("with swimming off, two days in a row leaves the pool routines out", async () => {

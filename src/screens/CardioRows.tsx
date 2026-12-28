@@ -34,7 +34,7 @@ export function CardioRows() {
       () => setState("answered"),
       (error: unknown) => {
         addLog(`[Lifting] Could not save the doctor's yes: ${error}`, "ERROR");
-        show("It couldn’t be saved. Try again.");
+        show("That couldn’t be saved. Try again.");
       },
     );
   return (

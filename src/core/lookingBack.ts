@@ -14,6 +14,7 @@ import {
   WEEKS,
   type CardioDone,
 } from "./pastWorkouts";
+import { isWeightMissing } from "./painCap";
 import { workoutKg } from "./volume";
 import type { DoneExercise, WorkoutRecord } from "./workoutTypes";
 
@@ -77,7 +78,11 @@ export function newBests(all: WorkoutRecord[], today: string): Best[] {
     if (w.sport !== "lift" || w.date > today) continue;
     for (const e of onceEach(w.exercises)) {
       const { key } = e;
-      const kg = bestKgOf(key, e.sets);
+      // A weight that nobody put in is none to beat. With help, 0 is no help
+      const sets = isHelp(key)
+        ? e.sets
+        : e.sets.filter((s) => !isWeightMissing(s, { catalogId: key, stepKg: 1 }));
+      const kg = bestKgOf(key, sets);
       if (kg === null) continue;
       const before = record.get(key);
       const beats = before !== undefined && (isHelp(key) ? kg < before : kg > before);

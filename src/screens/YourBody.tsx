@@ -217,7 +217,7 @@ function Below({ body, onInjuries }: { body: Body; onInjuries: () => void }) {
     : "Injury";
   const sub = names.length
     ? "We leave out what loads it."
-    : "Something that needs weeks, not days.";
+    : "For something that needs weeks to heal.";
   return (
     <>
       {kinds.includes("sore") && !kinds.includes("hurt") && (
@@ -240,7 +240,7 @@ function Below({ body, onInjuries }: { body: Body; onInjuries: () => void }) {
         </View>
       ))}
       {tired.size === 0 && (
-        <Text style={[styles.sub, ink2]}>Nothing worked hard in the last two days.</Text>
+        <Text style={[styles.sub, ink2]}>No muscle worked hard in the last two days.</Text>
       )}
       <Press
         label={`${title}, ${sub}`}

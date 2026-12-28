@@ -64,9 +64,7 @@ test("made from New routine, it stands on Train and is never a lift", async () =
   await screen.findByText("Changes as you get better");
   await press("Save");
 
-  expect(
-    await screen.findByRole("button", { name: /^Treadmill, Treadmill, \d+ min$/ }),
-  ).toBeTruthy();
+  expect(await screen.findByRole("button", { name: /^Treadmill, \d+ min$/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Start Treadmill" })).toBeTruthy();
   const [saved] = await t.services.cardioRoutines.list();
   expect(saved).toMatchObject({ sport: "cardio", machine: "tread", workout: null });
@@ -92,12 +90,12 @@ test("one of the workouts can be chosen, and Start on the row starts it", async 
   expect(await screen.findByText("the clock")).toBeTruthy();
 });
 
-test("its menu has Change and Delete, and Delete can be taken back", async () => {
+test("its menu has Edit and Delete, and Delete can be taken back", async () => {
   const t = make();
   await t.services.cardioRoutines.save(routine());
   await draw(t);
   await press("More for Treadmill");
-  expect(screen.getByRole("button", { name: "Change" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
   await press("Delete");
   expect(await t.services.cardioRoutines.list()).toEqual([]);
   await press("Undo");

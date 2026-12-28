@@ -54,7 +54,7 @@ export function SwimRows() {
       setOpen(next);
     } catch (error) {
       addLog(`[Lifting] Could not save the swim settings: ${error}`, "ERROR");
-      show("It couldn’t be saved. Try again.");
+      show("That couldn’t be saved. Try again.");
     }
   };
   const chooseLevel = (next: SwimLevel) =>
@@ -130,7 +130,8 @@ function PaceTest(p: { open: boolean; onClose: () => void; onPace: (pace: number
     const t200 = seconds(short);
     const t400 = seconds(long);
     if (!t200 || !t400) return setProblem("Write each time like 3:40.");
-    if (t400 <= 2 * t200) return setProblem("400 m takes more than twice your 200 m time.");
+    if (t400 <= 2 * t200)
+      return setProblem("Your 400 m time has to be more than twice your 200 m time.");
     const pace = steadyPace(t200, t400);
     // Nobody holds 100 m under 50 s or over 5 minutes, so one of the times is a slip
     if (pace < 50 || pace > 300)

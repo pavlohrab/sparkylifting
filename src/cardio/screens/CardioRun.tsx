@@ -2,6 +2,7 @@
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRef, useState } from "react";
+import { longDay } from "../../core/saved";
 import type { LiftingStackParamList } from "../../navigation";
 import { Screen } from "../../ui/Screen";
 import type { Record_ } from "../services/types";
@@ -19,20 +20,22 @@ export function CardioRun() {
     left.current = true;
     navigation.goBack();
   };
-  const saved = (entry: Record_) =>
+  const saved = (entry: Record_) => {
+    const minutes = Math.round(entry.done / 60);
     navigation.replace("Saved", {
       summary: {
         sessionId: entry.uid,
         sport: "cardio",
         name: entry.name,
-        date: entry.date,
-        big: { value: Math.round(entry.done / 60), unit: "minutes" },
+        date: longDay(entry.date),
+        big: { value: minutes, unit: minutes === 1 ? "minute" : "minutes" },
         facts:
           entry.kind === "timer" ? [] : [{ label: "Machine", value: machineName(entry.machine) }],
         parts: [],
         next: "",
       },
     });
+  };
   return (
     <Screen>
       {isFinishing ? (

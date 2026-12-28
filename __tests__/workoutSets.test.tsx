@@ -183,7 +183,7 @@ test("unknown muscles during an injury show their reason above the sets", async 
   const own = { ...lift(BENCH), catalogId: null, ownId: "own-1", name: "Cable thing" };
   await draw(routineOf({ ...own, muscles: null }), { injuries: [shoulder] });
   await start();
-  expect(screen.getByRole("button", { name: /^We don't know which muscles/ })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: /^We don’t know which muscles/ })).toBeOnTheScreen();
 });
 
 test("two lighter exercises each say only that", async () => {
@@ -192,10 +192,17 @@ test("two lighter exercises each say only that", async () => {
   const { changes, items } = workout.running()!.day;
   expect(changes).toHaveLength(2);
   expect(items[0]!.because).toBe(items[1]!.because);
-  await press("Changed for today");
   expect(screen.queryByText(new RegExp(items[0]!.because!))).toBeNull();
-  // Two cards behind the sheet and two rows in it
-  expect(screen.getAllByText("Lighter today", { includeHiddenElements: true })).toHaveLength(4);
+  expect(screen.getAllByText("Lighter today")).toHaveLength(2);
+  // Each says it itself, so no list repeats it
+  expect(screen.queryByRole("button", { name: "Changed for today" })).toBeNull();
+});
+
+test("what is left out of a workout stands under Changed for today", async () => {
+  await draw(routineOf(lift(BENCH), lift(PRESS)), { injuries: [shoulder] });
+  await start();
+  await press("Changed for today");
+  expect(screen.getByText("Barbell Overhead Press")).toBeOnTheScreen();
 });
 
 test("a lift that is lighter after a long break has Do as planned, which asks nothing", async () => {

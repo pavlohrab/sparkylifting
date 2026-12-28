@@ -30,7 +30,7 @@ export function TwoDays({ days }: { days: HardDays[] }) {
         {days.slice(0, 2).map(twoDaysText).join(" ")} A day between them is better.
       </Text>
       <Text style={[styles.sub, { color: colors.ink2 }]}>
-        This is a rule of thumb, so how you feel counts more.
+        How you feel counts more than this rule.
       </Text>
     </View>
   );

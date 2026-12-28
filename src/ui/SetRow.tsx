@@ -37,7 +37,7 @@ export function SetRow(p: Props) {
   const { colors, dark } = useTheme();
   const done = set.completedAt !== null;
   const amount = timed ? set.seconds : set.reps;
-  const unit = timed ? "seconds" : "reps";
+  const unit = `${timed ? "second" : "rep"}${amount === 1 ? "" : "s"}`;
   // What was done is a number of its own
   const more = p.orMore && !done && amount !== null;
   const said = number === "W" ? "warm-up" : `set ${number}`;
@@ -49,7 +49,8 @@ export function SetRow(p: Props) {
       style={[styles.row, done && { backgroundColor: colors.greenSoft }]}
     >
       <View style={styles.number}>
-        <View style={[styles.badge, next && { backgroundColor: colors.goal }]}>
+        {/* Always a color: Android draws it square when one appears after the first draw */}
+        <View style={[styles.badge, { backgroundColor: next ? colors.goal : "transparent" }]}>
           <Text
             style={[styles.value, { color: next ? (dark ? colors.bg : colors.ink) : colors.ink }]}
           >
@@ -122,7 +123,11 @@ function Cell(p: {
         onPress={p.onPress}
         style={{ ...styles.cell, backgroundColor: p.open ? colors.goal : "transparent" }}
       >
-        <Text accessibilityLabel={p.said} style={[styles.value, { color: ink }]}>
+        <Text
+          accessibilityLabel={p.said}
+          // The word isn't a number, so it doesn't look like one
+          style={[hint ? styles.hint : styles.value, { color: ink }]}
+        >
           {p.open?.text ?? (hint || p.value)}
         </Text>
       </Press>
@@ -164,6 +169,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   value: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
+  hint: { fontFamily: FONT.medium, fontSize: SIZE.small },
   tick: COLUMNS.tick,
   circle: {
     width: 40,

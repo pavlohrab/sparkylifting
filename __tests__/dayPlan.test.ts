@@ -341,7 +341,7 @@ const ROWS: Row[] = [
     {
       kind: "planned",
       kg: null,
-      why: "We don't know which muscles this uses. Check if it loads your left shoulder.",
+      why: "We don’t know which muscles this uses. Check if it loads your left shoulder.",
     },
   ],
   [
@@ -419,7 +419,7 @@ describe("dayPlan", () => {
   it("names every injury of an exercise that we don't know", () => {
     const on = body({ injuries: [...BOTH.injuries, injury("back"), injury("other")] });
     expect(planOf(own(null), on).item.why).toBe(
-      "We don't know which muscles this uses. Check if it loads both shoulders, your back and your injury.",
+      "We don’t know which muscles this uses. Check if it loads both shoulders, your back and your injury.",
     );
   });
 

@@ -80,8 +80,8 @@ test("the medley stays 100 m", () => {
 test("the pace test is only for someone who swims 400 m", () => {
   const full: PoolPart[] = [{ part: "medley", repeats: 99, meters: 100, restSeconds: 10 }];
   const why = (level: SwimResult["level"]) => next(full, { level }).why;
-  expect(why(100)).toBe("This routine is as long as it gets. Choose a harder one.");
+  expect(why(100)).toBe("This routine doesn’t get any longer. Choose a harder one.");
   expect(why(400)).toBe(
-    "This routine is as long as it gets. Choose a harder one, or do the pace test.",
+    "This routine doesn’t get any longer. Choose a harder one, or do the pace test.",
   );
 });

@@ -138,6 +138,12 @@ test("30 kg of help adds nothing to the kg lifted", async () => {
   expect(picture()).toContain("Assisted pull-up 2 sets, down to 30 kg of help");
 });
 
+test("a set of help without a number is not said as 0 kg", async () => {
+  const help = done("assisted-pull-up", "Assisted pull-up", [set(0, 8), set(20, 8)]);
+  await open(workout({ exercises: [help] }));
+  expect(picture()).toContain("Assisted pull-up 2 sets, down to 20 kg of help");
+});
+
 test("two dumbbells count twice, and one dumbbell once", async () => {
   const exercises = [
     done("dumbbell-bench-press", "Dumbbell bench press", [set(20, 10)]),

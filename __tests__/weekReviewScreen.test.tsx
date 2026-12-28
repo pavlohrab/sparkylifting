@@ -118,7 +118,7 @@ test("the row is not there while a workout runs", async () => {
 
 test("one change: the row, the reason, the tap, its Undo and Done", async () => {
   await draw(reviewOf(changes(still)));
-  expect(screen.getByText("Barbell Bent-Over Row stands still.")).toBeTruthy();
+  expect(screen.getByText("Barbell Bent-Over Row isn’t going up.")).toBeTruthy();
   await tap(/^Weekly review/);
   expect(
     screen.getByText("Your last 3 workouts didn’t go past 50 kg × 10, 9, 8. You do 3 sets."),
@@ -305,7 +305,7 @@ test("a workout that is thrown away: the review is read again", async () => {
   expect(read).not.toHaveBeenCalled();
   await act(async () => void (await workout.discard()));
   await moment();
-  expect(screen.getByText("Barbell Bent-Over Row stands still.")).toBeTruthy();
+  expect(screen.getByText("Barbell Bent-Over Row isn’t going up.")).toBeTruthy();
 });
 
 test("Done in a new week closes this week when nothing was tapped last week", async () => {

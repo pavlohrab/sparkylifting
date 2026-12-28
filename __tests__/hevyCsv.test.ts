@@ -51,14 +51,14 @@ test("reads 2,000 workouts", () => {
 test.each([
   ["", "This file is empty."],
   [`${HEADER}\n`, "This file has no workouts."],
-  ["date,steps\n1,2\n", "This isn't a workout export from Hevy."],
+  ["date,steps\n1,2\n", "This isn’t a workout export from Hevy."],
   [`${HEADER}\n"Push day","27 Dec`, "This file is cut off. Export it from Hevy again."],
   [
     hevyCsv({ start: "27 Dez 2026, 10:05" }),
-    "The dates aren't in English. Set Hevy to English and export again.",
+    "The dates aren’t in English. Set Hevy to English and export again.",
   ],
-  [hevyCsv({}, { set: 1, kg: "heavy" as never }), "Line 3 can't be read. Export from Hevy again."],
-  [hevyCsv({ start: "31 Feb 2026, 12:00" }), "Line 2 can't be read. Export from Hevy again."],
+  [hevyCsv({}, { set: 1, kg: "heavy" as never }), "Line 3 can’t be read. Export from Hevy again."],
+  [hevyCsv({ start: "31 Feb 2026, 12:00" }), "Line 2 can’t be read. Export from Hevy again."],
 ])("says what is wrong with %j", (text, said) => {
   expect(problem(text)).toBe(said);
 });

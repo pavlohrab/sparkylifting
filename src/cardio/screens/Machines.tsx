@@ -6,6 +6,7 @@ import { MACHINE_LIST } from "../../screens/cardioNames";
 import { useServices } from "../../services/types";
 import { View } from "react-native";
 import { BackBar } from "../../ui/BackBar";
+import { NotOpened } from "../../ui/NotOpened";
 import { Sheet } from "../../ui/Sheet";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
@@ -22,6 +23,7 @@ import {
 import { WHY } from "../core/words";
 import type { CardioServices, Offer, PlanView, StartWhat } from "../services/types";
 import { Note, Page, Row, Shape } from "./parts";
+import { usePlanChange } from "./usePlanChange";
 import { machineName, today } from "./words";
 
 export function Machines(p: { onBack: () => void; onMachine: (machine: Machine) => void }) {
@@ -64,6 +66,7 @@ export function MachinePage(p: {
   const [asking, setAsking] = useState(false);
   const { show } = useToast();
   const { isTooSoon, wait } = useTaps();
+  const plans = usePlanChange();
   const load = useCallback(async (): Promise<Shown> => {
     const [offer, plan] = await Promise.all([cardio.today(today(), machine), cardio.plan(today())]);
     const done = plan?.over && programById(plan.id).machine === machine ? plan : null;
@@ -78,8 +81,26 @@ export function MachinePage(p: {
     const len = LENGTHS.find((n) => id && easyId(machine, log, n) === id) ?? null;
     return { offer, id, len, done };
   }, [cardio, machine, p.id]);
-  const read = () => load().then(setShown);
-  useEffect(() => void load().then(setShown), [load]);
+  const [isUnread, setUnread] = useState(false);
+  const read = useCallback(
+    () =>
+      load().then(
+        (found) => {
+          setUnread(false);
+          setShown(found);
+        },
+        (error: unknown) => {
+          addLog(`[Cardio] Could not read the machine: ${error}`, "ERROR");
+          setUnread(true);
+        },
+      ),
+    [load],
+  );
+  // Also after an Undo in a toast
+  useEffect(() => {
+    void read();
+    return cardio.onChange(() => void read());
+  }, [cardio, read]);
 
   const offer = shown?.offer;
   const session =
@@ -95,14 +116,12 @@ export function MachinePage(p: {
     wait();
     work();
   };
-  const asPlanned = () =>
-    void cardio
-      .doAsPlanned(session!.id, today())
-      .then(read)
-      .catch((error: unknown) => {
-        addLog(`[Cardio] Could not go back to the plan: ${error}`, "ERROR");
-        show("That couldn’t be changed. Try again.");
-      });
+  const change = (work: Promise<unknown>) =>
+    void work.then(read, (error: unknown) => {
+      addLog(`[Cardio] Could not change the machine: ${error}`, "ERROR");
+      show("That couldn’t be changed. Try again.");
+    });
+  const asPlanned = () => change(cardio.doAsPlanned(session!.id, today()));
   return (
     <>
       <BackBar title={p.id ? SESSIONS[p.id]!.name : machineName(machine)} onBack={p.onBack} />
@@ -127,13 +146,14 @@ export function MachinePage(p: {
           )
         }
       >
+        {isUnread && <NotOpened text="The workout couldn’t be opened." again={() => void read()} />}
         {offer?.state === "closed" && (
           <>
             <Note>{offer.line}</Note>
             <Button
               kind="soft"
               label="A doctor said yes"
-              onPress={() => void cardio.doctorSaidYes().then(read)}
+              onPress={() => change(cardio.doctorSaidYes())}
             />
           </>
         )}
@@ -144,7 +164,7 @@ export function MachinePage(p: {
               <Button
                 kind="soft"
                 label="Use this plan"
-                onPress={() => tap(() => void cardio.follow(done.then!).then(read))}
+                onPress={() => tap(() => plans.follow(done.then!, read))}
               />
             )}
           </>
@@ -162,14 +182,14 @@ export function MachinePage(p: {
                 key={n}
                 label={`${n} min`}
                 on={shown.len === n}
-                onPress={() => void cardio.setLength(machine, n).then(read)}
+                onPress={() => change(cardio.setLength(machine, n))}
               />
             ))}
           </View>
         )}
         {shown && !p.id && (
           <View>
-            <Row label="Programs" onPress={p.onPrograms} />
+            <Row label="Ready-made plans" onPress={p.onPrograms} />
             <Row label="All workouts" onPress={p.onAll} />
           </View>
         )}

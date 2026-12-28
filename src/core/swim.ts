@@ -100,7 +100,7 @@ function grown(parts: PoolPart[], level: SwimLevel): NextPool {
     parts: next,
     kind: "same",
     // The pace test is 400 m without stopping
-    why: `This routine is as long as it gets. Choose a harder one${level < 400 ? "" : ", or do the pace test"}.`,
+    why: `This routine doesn’t get any longer. Choose a harder one${level < 400 ? "" : ", or do the pace test"}.`,
   };
 }
 
@@ -131,7 +131,7 @@ export function nextPool(parts: PoolPart[], done: DonePart[], result: SwimResult
     };
   }
   if (done.some((part) => !part.ok || part.done < part.repeats)) {
-    return same("You did not finish every part, so the routine stays the same.");
+    return same("You didn’t finish every part, so the routine stays the same.");
   }
   if (result.feel === "hard") return same("It felt too hard, so the routine stays the same.");
 

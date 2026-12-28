@@ -53,10 +53,10 @@ function linesOf(text: string): { at: number; cells: string[] }[] {
   return lines;
 }
 
-const notExport = () => new Problem("This isn't a workout export from Hevy.");
+const notExport = () => new Problem("This isn’t a workout export from Hevy.");
 
 const unreadable = (line: number) =>
-  new Problem(`Line ${line} can't be read. Export from Hevy again.`);
+  new Problem(`Line ${line} can’t be read. Export from Hevy again.`);
 
 /** `27 Dec 2026, 10:05`, in the time of the phone. */
 function timeOf(text: string, line: number): Date {
@@ -65,7 +65,7 @@ function timeOf(text: string, line: number): Date {
   const [, day, name, year, hour, minute] = parts;
   const month = MONTHS.indexOf(name!);
   if (month < 0) {
-    throw new Problem("The dates aren't in English. Set Hevy to English and export again.");
+    throw new Problem("The dates aren’t in English. Set Hevy to English and export again.");
   }
   const time = new Date(+year!, month, +day!, +hour!, +minute!);
   if (time.getDate() !== +day! || +hour! > 23 || +minute! > 59) throw unreadable(line);

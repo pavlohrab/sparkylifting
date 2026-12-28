@@ -25,7 +25,7 @@ test("a drop set is no set of the routine", () => {
 });
 
 test("another file with one quote is no export of Hevy, not a cut one", () => {
-  expect(readHevy('%PDF-1.4\n"')).toEqual({ problem: "This isn't a workout export from Hevy." });
+  expect(readHevy('%PDF-1.4\n"')).toEqual({ problem: "This isn’t a workout export from Hevy." });
   expect(readHevy(`${HEADER}\n"Push day`)).toEqual({
     problem: "This file is cut off. Export it from Hevy again.",
   });

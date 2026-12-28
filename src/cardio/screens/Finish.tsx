@@ -1,22 +1,18 @@
 /** The end of a cardio workout: the minutes, the two questions and Save. */
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, StyleSheet, Text, View } from "react-native";
-import { workedBy } from "../../core/saved";
 import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
 import { DiscardMenu } from "../../screens/DiscardMenu";
 import { FinishFoot } from "../../screens/FinishFoot";
-import { MusclesWorked } from "../../screens/FinishMuscles";
 import { FinishQuestions } from "../../screens/FinishQuestions";
 import { PLACES } from "../../screens/places";
-import { cardioMuscles } from "../../services/cardioTired";
 import { useServices } from "../../services/types";
 import { FONT, SIZE, useTheme } from "../../theme";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
+import { NotOpened } from "../../ui/NotOpened";
 import { useToast } from "../../ui/Toast";
-import { muscles } from "../core/rules/muscles";
-import { record } from "../services/clock";
 import type { Record_, RunView, Said } from "../services/types";
 import { Note, Page, Shape } from "./parts";
 
@@ -32,12 +28,18 @@ export function FinishCardio(p: {
   const { show } = useToast();
   const { isTooSoon, wait } = useTaps();
   const [run, setRun] = useState<RunView | null>(null);
+  const [isUnread, setUnread] = useState(false);
+  const [tries, setTries] = useState(0);
   // Also kept with the running workout. Here it shows at once
   const [atFinish, setAtFinish] = useState<Said | null>(null);
   const saving = useRef(false);
   const [state, setState] = useState<"asking" | "saving" | "saved" | "failed">("asking");
 
-  const read = useEffectEvent((view: RunView | null) => (view ? setRun(view) : p.onGone()));
+  const read = useEffectEvent((view: RunView | null) => {
+    setUnread(false);
+    if (view) setRun(view);
+    else p.onGone();
+  });
   useEffect(() => {
     wait();
     const failed = (error: unknown) => addLog(`[Cardio] Could not read: ${error}`, "ERROR");
@@ -46,8 +48,11 @@ export function FinishCardio(p: {
       .pause()
       .catch(failed)
       .then(() => cardio.running())
-      .then(read, failed);
-  }, [cardio, wait]);
+      .then(read, (error: unknown) => {
+        failed(error);
+        setUnread(true);
+      });
+  }, [cardio, wait, tries]);
 
   // The Back button of the phone does what the arrow does
   const onBack = useEffectEvent(() => {
@@ -61,7 +66,21 @@ export function FinishCardio(p: {
     return () => listener.remove();
   }, []);
 
-  if (!run) return <BackBar onBack={p.onBack} />;
+  if (!run) {
+    return (
+      <>
+        <BackBar onBack={p.onBack} />
+        {isUnread && (
+          <Page>
+            <NotOpened
+              text="The workout couldn’t be opened."
+              again={() => setTries((before) => before + 1)}
+            />
+          </Page>
+        )}
+      </>
+    );
+  }
   const { running, done } = run;
   const { feel, answer } = atFinish ?? running.atFinish ?? NOTHING_SAID;
   const say = (next: Said) => {
@@ -81,19 +100,6 @@ export function FinishCardio(p: {
   const short = done < 60;
   const chest = running.hurt === "chest-pain";
   const canBack = !run.over;
-  const { machine, id, ex, effort } = running.session;
-  // The clock stands, so no time of now is needed
-  const worked = workedBy(
-    muscles(
-      machine === "timer"
-        ? { kind: "timer", day: 0, ex, effort, sec: done, done }
-        : {
-            ...{ day: 0, machine, id, done, planned: running.planned },
-            ...{ eased: running.eased, steps: record(running, 0).steps },
-          },
-      cardioMuscles,
-    ),
-  );
   const minutes = short ? Math.round(done) : Math.round(done / 60);
   const unit = `${short ? "second" : "minute"}${minutes === 1 ? "" : "s"}`;
   const back = () => {
@@ -177,7 +183,6 @@ export function FinishCardio(p: {
             onAnswer={(next) => say({ feel, answer: next })}
           />
         )}
-        {!short && !chest && Object.keys(worked).length > 0 && <MusclesWorked levels={worked} />}
       </Page>
       {!short && <FinishFoot state={state} onSave={() => void save()} />}
     </>
@@ -185,6 +190,6 @@ export function FinishCardio(p: {
 }
 
 const styles = StyleSheet.create({
-  big: { textAlign: "center", fontFamily: FONT.bold, fontSize: 80 },
+  big: { textAlign: "center", fontFamily: FONT.bold, fontSize: SIZE.h2 * 2 },
   unit: { textAlign: "center", fontFamily: FONT.medium, fontSize: SIZE.text },
 });

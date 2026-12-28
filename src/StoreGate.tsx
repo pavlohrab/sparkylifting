@@ -8,7 +8,7 @@ import type { LocalStore } from "./services/store/storeTypes";
 import { FONT, SIZE, useTheme } from "./theme";
 
 const TOO_NEW = "Update SparkyLifting to open your workouts.";
-const NOT_OPENED = "Your workouts didn't open. Close SparkyLifting and open it again.";
+const NOT_OPENED = "Your workouts didn’t open. Close SparkyLifting and open it again.";
 
 /** `count` is 1 for the first store since the app started, and one more for every later one. */
 type Opened = { store: LocalStore; count: number };

@@ -20,7 +20,7 @@ import { counted } from "./words";
 
 const HOW = "In Hevy, open Settings, Export & Import Data, Export Workouts.";
 
-const NOT_READ = "Your history on the server couldn't be read. Check the connection and try again.";
+const NOT_READ = "Your history on the server couldn’t be read. Check the connection and try again.";
 
 export function ImportHevy() {
   const { hevy } = useServices();
@@ -64,7 +64,7 @@ export function ImportHevy() {
       await compare(waiting.file);
     } catch (error) {
       setWaiting(null);
-      failed("The file couldn't be opened. Try again.", error);
+      failed("The file couldn’t be opened. Try again.", error);
     } finally {
       busy.current = false;
     }
@@ -83,7 +83,7 @@ export function ImportHevy() {
       if ("workouts" in picked) await compare(picked.workouts);
     } catch (error) {
       setWaiting(null);
-      failed("The file couldn't be opened. Try again.", error);
+      failed("The file couldn’t be opened. Try again.", error);
     } finally {
       busy.current = false;
       setDoing(null);
@@ -119,13 +119,13 @@ export function ImportHevy() {
       show(said, {
         undo: () =>
           void undo().catch((error: unknown) =>
-            failed("The import couldn't be taken back.", error),
+            failed("The import couldn’t be taken back.", error),
           ),
       });
     } catch (error) {
       busy.current = false;
       setDoing(null);
-      failed("The workouts couldn't be saved. Try again.", error);
+      failed("The workouts couldn’t be saved. Try again.", error);
     }
   };
 

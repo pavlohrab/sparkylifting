@@ -249,7 +249,7 @@ function plannedWhy(e: RoutineExercise, body: Body): string {
   if (e.muscles || body.injuries.length === 0) return "";
   const areas = [...new Set(body.injuries.map(({ area }) => area))];
   const places = listOf(areas.map((area) => injuredPlace(area, body)));
-  return `We don't know which muscles this uses. Check if it loads ${places}.`;
+  return `We don’t know which muscles this uses. Check if it loads ${places}.`;
 }
 
 /** A lighter day never asks for as many reps as you can. */
@@ -260,8 +260,8 @@ const lighterSet = (e: RoutineExercise, { orMore: _, ...set }: TargetSet): Targe
 
 /** What a day with a sore or tired muscle doesn't add. On an assisted machine the weight is help. */
 function addsNo({ catalogId, stepKg, timed }: RoutineExercise): string {
-  if (stepKg === 0) return timed ? "we don't add time" : "we don't add reps";
-  return isHelp(catalogId) ? "we don't take away help" : "we don't add weight";
+  if (stepKg === 0) return timed ? "we don’t add time" : "we don’t add reps";
+  return isHelp(catalogId) ? "we don’t take away help" : "we don’t add weight";
 }
 
 function holdWhy(e: RoutineExercise, { state, muscle }: Held, body: Body): string {

@@ -17,7 +17,6 @@ import { DiscardMenu } from "./DiscardMenu";
 import { hurtOf, OTHER } from "./finishHurt";
 import { FinishFoot } from "./FinishFoot";
 import { canRepeat, doneSets, FinishNext } from "./FinishNext";
-import { FinishMuscles } from "./FinishMuscles";
 import { FinishTop } from "./FinishTop";
 import { FinishQuestions } from "./FinishQuestions";
 import { FinishSwim } from "./FinishSwim";
@@ -144,7 +143,6 @@ export function Finish() {
               />
             );
           })}
-          <FinishMuscles done={done.map((e) => ({ key: e.key, sets: doneSets(e).length }))} />
         </View>
       </ScrollView>
       <FinishFoot state={state} onSave={onSave} />

@@ -12,7 +12,8 @@ type Typed = { kg: string; amount: string };
 export type Edits = Record<string, Typed>;
 
 const amountOf = ({ reps, seconds }: DoneSet) => reps ?? seconds;
-const shown = (set: DoneSet): Typed => ({ kg: String(set.kg), amount: String(amountOf(set)) });
+/** A weight of 0 isn't known, so its field is empty. */
+const shown = (set: DoneSet): Typed => ({ kg: `${set.kg || ""}`, amount: String(amountOf(set)) });
 const numberOf = (text: string) => typedNumber(text) ?? NaN;
 
 /** `null` for a field that can't be saved, and `"gone"` for a set without reps. */
@@ -20,10 +21,11 @@ function setOf(old: DoneSet, typed: Typed | undefined): LoggedSet | "gone" | nul
   const { kg, reps, seconds, warmup } = old;
   if (!typed || amountOf(old) === null) return { kg, reps, seconds, warmup };
   const amount = typed.amount.trim() ? numberOf(typed.amount) : 0;
-  const weight = numberOf(typed.kg);
+  // A set without a weight stays so
+  const weight = kg === 0 && !typed.kg.trim() ? 0 : numberOf(typed.kg);
   if (!Number.isInteger(amount) || amount < 0) return null;
   if (amount === 0) return "gone";
-  // An empty field isn't 0 kg, which for an assisted machine is the hardest
+  // An erased weight isn't 0 kg, which for an assisted machine is the hardest
   if (!(weight >= 0 && weight < 1000)) return null;
   return {
     ...{ kg: weight, warmup },

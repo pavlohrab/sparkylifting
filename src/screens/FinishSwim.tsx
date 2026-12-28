@@ -3,7 +3,6 @@ import { StackActions, useNavigation } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { type InjuryArea, momentOf } from "../core/body";
-import { workedInSwim } from "../core/saved";
 import type { SwimCard } from "../core/swimCards";
 import type { FinishAnswers } from "../core/workoutTypes";
 import { addLog } from "../log";
@@ -16,7 +15,6 @@ import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { DiscardMenu } from "./DiscardMenu";
 import { FinishFoot } from "./FinishFoot";
-import { MusclesWorked } from "./FinishMuscles";
 import { hurtOf } from "./finishHurt";
 import { FinishQuestions } from "./FinishQuestions";
 import { PLACES } from "./places";
@@ -103,9 +101,6 @@ export function FinishSwim({ running }: { running: Running }) {
   }
 
   const meters = ticked.reduce((sum, card) => sum + card.ticked * (card.now?.meters ?? 0), 0);
-  const muscles = workedInSwim(
-    ticked.flatMap((card) => (card.now ? [{ ...card.now, repeats: card.ticked }] : [])),
-  );
   const unit = meters ? "m swum" : ticked.length === 1 ? "part done" : "parts done";
   const places = [...new Set([...USUAL, ...water])];
   const names = places.map((area) => ({
@@ -143,7 +138,6 @@ export function FinishSwim({ running }: { running: Running }) {
               <Text style={[styles.text, { color: colors.ink2 }]}>{why}</Text>
             </>
           )}
-          {Object.keys(muscles).length > 0 && <MusclesWorked levels={muscles} />}
         </View>
       </ScrollView>
       <FinishFoot

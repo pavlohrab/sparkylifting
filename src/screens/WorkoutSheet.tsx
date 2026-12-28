@@ -50,7 +50,7 @@ export function WorkoutSheet({
         undo: () =>
           void undo().then(onDone, (error: unknown) => {
             addLog(`[Lifting] Could not undo: ${String(error)}`, "ERROR");
-            show("Undo did not work. Look at the workout again.");
+            show("That couldn’t be undone. Check the workout in the list.");
           }),
       });
     } catch (error) {
@@ -64,7 +64,7 @@ export function WorkoutSheet({
     run(
       () => services.workout.remove(id),
       "Workout deleted",
-      "The workout was not deleted. Try again.",
+      "The workout couldn’t be deleted. Try again.",
     );
   const save = () =>
     run(
@@ -73,7 +73,7 @@ export function WorkoutSheet({
           ? services.history.change(id, changes!)
           : services.history.changeSwim(id, parts as Exclude<typeof parts, "wrong" | null>),
       "Workout changed",
-      "The change was not saved. Try again.",
+      "The change couldn’t be saved. Try again.",
     );
   const open = (next: View_) => {
     setFailure(null);
@@ -150,7 +150,8 @@ export function WorkoutSheet({
               <View key={exercise.entryId} style={styles.exercise}>
                 <Text style={[styles.name, { color: colors.ink }]}>{exercise.name}</Text>
                 <Text style={[styles.text, { color: colors.ink2 }]}>
-                  {exercise.sets.map((set) => setText(exercise.key, set)).join(", ") || "No sets"}
+                  {exercise.sets.map((set) => setText(exercise.key, set)).join(", ") ||
+                    (exercise.pain ? "It hurt" : "No sets")}
                 </Text>
               </View>
             ))}

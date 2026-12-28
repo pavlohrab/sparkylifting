@@ -154,7 +154,7 @@ test("when started() fails, the app says so and doesn't open Welcome", async () 
   jest.spyOn(store, "get").mockRejectedValue(new Error("disk I/O error"));
   jest.mocked(openFile).mockResolvedValue(store);
   render(<App />);
-  await screen.findByText("Your workouts didn't open. Close SparkyLifting and open it again.");
+  await screen.findByText("Your workouts didn’t open. Close SparkyLifting and open it again.");
   expect(screen.queryByText("SparkyLifting")).toBeNull();
   expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
 });
@@ -177,7 +177,7 @@ test.each([
   [new StoreTooNewError(3), "Update SparkyLifting to open your workouts."],
   [
     new Error("disk I/O error"),
-    "Your workouts didn't open. Close SparkyLifting and open it again.",
+    "Your workouts didn’t open. Close SparkyLifting and open it again.",
   ],
 ])("the splash screen makes room for our text after %s", async (error, text) => {
   jest.mocked(openFile).mockRejectedValue(error);

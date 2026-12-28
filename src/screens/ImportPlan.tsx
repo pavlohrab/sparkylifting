@@ -164,7 +164,7 @@ export function ImportPlan() {
               icon="copy"
               label="Copy the instructions"
               disabled={about === null}
-              onPress={() => copy(planGuide(about!), "Copied. Paste it to an AI or your coach.")}
+              onPress={() => copy(planGuide(about!), "Copied. Give it to an AI or your coach.")}
             />
             {yours && (
               <Button

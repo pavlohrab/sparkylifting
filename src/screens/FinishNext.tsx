@@ -24,7 +24,12 @@ export function brief(sets: (LoggedSet | TargetSet)[]) {
   if (sets.every((set) => set.kg === kg)) {
     return `${kg > 0 ? `${kg} kg × ` : ""}${sets.map(amount).join(", ")}${unit}`;
   }
-  return sets.map((set) => `${set.kg} kg × ${amount(set)}${unit}`).join(", ");
+  // A set without a weight is said by its reps or seconds
+  return sets
+    .map((set) =>
+      set.kg ? `${set.kg} kg × ${amount(set)}${unit}` : `${amount(set)}${unit || " reps"}`,
+    )
+    .join(", ");
 }
 
 /** Only for what the finish would hold, so no button does nothing. */

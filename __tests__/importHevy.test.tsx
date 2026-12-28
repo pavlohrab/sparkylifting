@@ -50,7 +50,7 @@ test("leaves out a routine whose switch is off", async () => {
 
 test("says what is wrong with another file", async () => {
   const { store } = await draw("date,steps\n1,2\n");
-  screen.getByText("This isn't a workout export from Hevy.");
+  screen.getByText("This isn’t a workout export from Hevy.");
   screen.getByRole("button", { name: "Choose the file" });
   expect(await store.rows()).toEqual([]);
 });

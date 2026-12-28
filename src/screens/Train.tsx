@@ -264,14 +264,14 @@ export function Train() {
                 <Text style={[styles.text, { color: colors.ink }]}>You have no routines yet.</Text>
                 <Button
                   kind="main"
-                  icon="plus"
-                  label="New routine"
-                  onPress={() => setMaking(true)}
+                  label="Ready-made plans"
+                  onPress={() => navigation.navigate("Plans", { readyOnly: true })}
                 />
                 <Button
                   kind="soft"
-                  label="Ready-made plans"
-                  onPress={() => navigation.navigate("Plans", { readyOnly: true })}
+                  icon="plus"
+                  label="New routine"
+                  onPress={() => setMaking(true)}
                 />
               </View>
             )}
@@ -303,7 +303,7 @@ export function Train() {
       <StartSheets starting={starting} onOther={() => setOther(true)} />
       <ShortSheet routine={short} onClose={() => setShort(null)} start={start} />
       <Sheet title={menu?.name ?? ""} open={menu !== null} onClose={() => setMenu(null)}>
-        <Action icon="pencil" label="Change" onPress={fromMenu(open)} />
+        <Action icon="pencil" label="Edit" onPress={fromMenu(open)} />
         {menu && menu.routine.sport !== "cardio" && starter(menu) && (
           <Action
             icon="timer"

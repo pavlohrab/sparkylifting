@@ -77,7 +77,7 @@ function rowOf(shown: Shown | null, waiting: Lighter | null): [string, string] |
   const [first] = open;
   if (!first) return count ? [title, `${counted(count, "change")} made`] : null;
   if (open.length > 1) return [title, `You can change ${open.length} exercises.`];
-  const is = first.kind === "easy" ? "is easy for you now." : "stands still.";
+  const is = first.kind === "easy" ? "is easy for you now." : "isn’t going up.";
   return [title, `${first.name} ${is}`];
 }
 

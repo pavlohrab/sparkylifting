@@ -75,8 +75,8 @@ const PLANNED = { kind: "planned", muscle: null, why: "", because: null, sets: n
 
 describe("a sore or tired main muscle", () => {
   it.each([
-    ["sore", sore("chest"), "Your chest is sore, so we don't add weight today."],
-    ["tired", tired("chest"), "Your chest may not be rested yet, so we don't add weight today."],
+    ["sore", sore("chest"), "Your chest is sore, so we don’t add weight today."],
+    ["tired", tired("chest"), "Your chest may not be rested yet, so we don’t add weight today."],
   ])("holds the weight when the chest is %s", (state, today, why) => {
     const { item, changes } = planOf(bench, today);
     expect(item).toEqual({
@@ -95,20 +95,20 @@ describe("a sore or tired main muscle", () => {
 
   it("says are for a name in the plural", () => {
     expect(planOf(press, sore("front-delts")).item.why).toBe(
-      "Your shoulders are sore, so we don't add weight today.",
+      "Your shoulders are sore, so we don’t add weight today.",
     );
     expect(planOf(lift("crunch"), sore("abs")).item.why).toBe(
-      "Your abs are sore, so we don't add reps today.",
+      "Your abs are sore, so we don’t add reps today.",
     );
     expect(planOf(press, tired("front-delts")).item.why).toBe(
-      "Your shoulders may not be rested yet, so we don't add weight today.",
+      "Your shoulders may not be rested yet, so we don’t add weight today.",
     );
   });
 
   it.each([
-    ["push-up", "chest", "Your chest is sore, so we don't add reps today."],
-    ["plank", "abs", "Your abs are sore, so we don't add time today."],
-    ["assisted-pull-up", "lats", "Your back is sore, so we don't take away help today."],
+    ["push-up", "chest", "Your chest is sore, so we don’t add reps today."],
+    ["plank", "abs", "Your abs are sore, so we don’t add time today."],
+    ["assisted-pull-up", "lats", "Your back is sore, so we don’t take away help today."],
   ] as const)("says what stays the same for %s", (id, muscle, why) => {
     expect(planOf(lift(id), sore(muscle)).item).toMatchObject({ kind: "hold", why });
   });
@@ -130,7 +130,7 @@ describe("a sore or tired main muscle", () => {
     const { item } = planOf(e, all(tired("chest"), sore("quads")));
     expect(item).toMatchObject({
       muscle: "quads",
-      why: "Your legs are sore, so we don't add weight today.",
+      why: "Your legs are sore, so we don’t add weight today.",
     });
   });
 
@@ -150,7 +150,7 @@ describe("a sore or tired main muscle", () => {
   it("still says what to do when the bar turns the arm of a bad shoulder", () => {
     expect(planOf(squat, all(LEFT, sore("quads"))).item).toMatchObject({
       kind: "hold",
-      why: "If the bar hurts your arm, take the leg press. Your legs are sore, so we don't add weight today.",
+      why: "If the bar hurts your arm, take the leg press. Your legs are sore, so we don’t add weight today.",
     });
   });
 });
@@ -211,7 +211,7 @@ describe("as planned", () => {
       why: "The bar turns your arm back. If that hurts, take a goblet squat or the leg press.",
     });
     expect(planOf(own(null), LEFT, 40, ["own-1"]).item.why).toBe(
-      "We don't know which muscles this uses. Check if it loads your left shoulder.",
+      "We don’t know which muscles this uses. Check if it loads your left shoulder.",
     );
   });
 

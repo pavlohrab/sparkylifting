@@ -148,6 +148,8 @@ test("Workouts lists cardio, and it can be changed and deleted with Undo", async
   expect(screen.getByLabelText(/week of .* 20 min$/)).toBeTruthy();
   await press(/^Flat walk, .*, 20 min$/);
   await press("Change minutes");
+  fireEvent.changeText(screen.getByLabelText("Minutes"), "3000");
+  expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
   fireEvent.changeText(screen.getByLabelText("Minutes"), "30");
   await press("Save changes");
   expect((await cardio.get("walk"))?.done).toBe(1800);

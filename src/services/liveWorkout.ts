@@ -495,7 +495,11 @@ export function liveWorkout(
       if (!item || !target) throw new Error(`No plan for ${key}`);
       if (item.kind === "out") return { state: "left-out", item };
 
-      const live = toLive(e, target, lastDone(all, key));
+      const made = toLive(e, target, lastDone(all, key));
+      const done = from?.sets.filter((set) => set.completedAt !== null && !set.warmup).length ?? 0;
+      const live = from?.supersetGroup
+        ? { ...made, roundsBefore: (from.roundsBefore ?? 0) + done }
+        : made;
       const state = stateToday(e, bodyNow, today);
       await services.change((r) => {
         const place = from ? r.session.exercises.indexOf(from) + 1 : undefined;
