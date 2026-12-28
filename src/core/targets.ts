@@ -7,7 +7,7 @@ import { isWarmupOrDropSetType } from "../sparkyfitness/dropSetCalculator";
 import { resolveLiveSetTargets } from "../sparkyfitness/setTargets";
 import type { ExerciseCoachingSignal, ExerciseRecentSessionSet } from "../sparkyfitness/types";
 import { isHelp } from "./assisted";
-import { heavierKg, lighterKg } from "./loads";
+import { bestSingleKg, easier, heavierKg, kgForMoreReps, lighterKg } from "./loads";
 import type { RoutineExercise } from "./routineTypes";
 import type { LoggedSet, TargetSet } from "./targetTypes";
 
@@ -25,6 +25,8 @@ type Session = ExerciseRecentSessionSet[];
 const ID = "exercise";
 /** Less help is harder, so the rules get this minus the help. Only their direction is used. */
 const HELP_FROM_KG = 1000;
+/** The best set was this many reps under the range, so the range is new and the weight too heavy. */
+const NEW_RANGE_REPS = 4;
 const STEP_SECONDS = 5;
 const LEAST_SECONDS = 10;
 
@@ -40,6 +42,19 @@ const withWeight = (past: Session[], change: (kg: number | null) => number | nul
 /** The rules would take 10% off for a pain. That is not decided in this file. */
 const withoutPain = (signal: ExerciseCoachingSignal | null) =>
   signal && { ...signal, last_pain: null, pain_streak: 0 };
+
+/** The best set with a weight, by Epley's formula. With help, the one with the most reps. */
+function bestSet(sets: Session, helps: boolean) {
+  const done = sets.flatMap(({ weight, reps }) =>
+    reps && (helps || weight) ? [{ kg: weight ?? 0, reps }] : [],
+  );
+  const worth = (set: { kg: number; reps: number }) =>
+    helps ? set.reps : bestSingleKg(set.kg, set.reps);
+  return done.reduce<(typeof done)[number] | null>(
+    (best, set) => (best && worth(best) >= worth(set) ? best : set),
+    null,
+  );
+}
 
 /** What SparkyFitness would do next, for each set of the routine. `past` starts with the last one. */
 function askRules(
@@ -91,10 +106,14 @@ export function baseTarget(
   const noWeight = withWeight(sessions, () => null);
   const repsWithoutWeight = askRules(e, noWeight, signal).map((answer) => answer.reps);
 
+  const best = bestSet(previous, helps);
+  const isNewRange = e.stepKg !== 0 && best !== null && e.repsMin - best.reps >= NEW_RANGE_REPS;
+
   // Without a weight of its own from last time, a set takes the one of the set before it
   let kg = 0;
   let isHarder = false;
   let isHardest = false;
+  let isForNewRange = false;
   const sets = answers.map((answer, i): TargetSet => {
     const weight = previous[i]?.weight ?? null;
     const asked = previous[i] ? forRules(weight) : null;
@@ -105,7 +124,15 @@ export function baseTarget(
       if (answer.kg < asked) kg = lighterKg(e, before);
       isHarder = answer.kg > asked;
       isHardest = isHarder && kg === before;
+      if (isNewRange) {
+        // The weight of the best set counts for all. Help goes up from what each set had
+        const from = helps ? before : best.kg;
+        const byRule = kg;
+        kg = easier(e, byRule, kgForMoreReps(e, from, best.reps, e.repsMin));
+        isForNewRange = kg !== byRule;
+      }
     }
+    if (isForNewRange) return { kg, reps: e.repsMin, seconds: null };
     // The reps start again only with a harder weight. After the last step of help there is none
     if (isHardest) return { kg, reps: repsWithoutWeight[i] ?? null, seconds: null };
     // In a range such as 5 to 5 the rules start again one rep under it

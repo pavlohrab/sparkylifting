@@ -173,6 +173,99 @@ describe("baseTarget", () => {
     });
   });
 
+  it.each<Row>([
+    ["6 reps before", bench, 57.5, [6, 6, 6], {}, 47.5, [12, 12, 12]],
+    ["4 reps too few", bench, 57.5, [8, 8, 8], {}, 50, [12, 12, 12]],
+    ["3 reps too few", bench, 57.5, [9, 9, 9], {}, 57.5, [12, 12, 12]],
+    ["two of three sets", bench, 57.5, [6, 6], {}, 47.5, [12, 12, 12]],
+    ["too easy twice", bench, 57.5, [6, 6, 6], easyTwice, 47.5, [12, 12, 12]],
+    ["too hard twice", bench, 57.5, [6, 6, 6], hardTwice, 47.5, [12, 12, 12]],
+    ["down to the empty bar", bench, 25, [3, 3, 3], {}, 20, [12, 12, 12]],
+    ["the empty bar already", bench, 20, [6, 6, 6], {}, 20, [12, 12, 12]],
+    ["a bar under the empty one", bench, 15, [6, 6, 6], {}, 15, [12, 12, 12]],
+    ["the lightest dumbbells", dumbbells, 4, [1, 1, 1], {}, 2, [12, 12, 12]],
+    ["the lightest dumbbells already", dumbbells, 2, [6, 6, 6], {}, 2, [12, 12, 12]],
+    ["one step more help", pullUp, 30, [6, 6, 6], {}, 35, [12, 12, 12]],
+    ["one step more help, too easy twice", pullUp, 30, [6, 6, 6], easyTwice, 35, [12, 12, 12]],
+    ["no help", pullUp, 0, [6, 6, 6], {}, 0, [12, 12, 12]],
+    ["no weight", pushUp, 0, [6, 6, 6], {}, 0, [12, 12, 12]],
+    ["a weight without a step", pushUp, 10, [6, 6, 6], {}, 10, [12, 12, 12]],
+  ])("goes down to a weight for a new range of 12 to 15: %s", (...row) => {
+    const [, e, kg, last, answers, nextKg, nextReps] = row;
+    const more = { ...e, repsMin: 12, repsMax: 15 };
+    expect(baseTarget(more, [session(kg, last)], { ...noAnswers, ...answers })).toEqual({
+      sets: setsOf(nextKg, nextReps),
+      last: setsOf(kg, last),
+      why: "",
+      from: "rule",
+    });
+  });
+
+  it("goes down at least one whole step from a weight between two steps", () => {
+    // By the formula it would be 20 kg, which is only half a step
+    const e = { ...dumbbells, stepKg: 4, repsMin: 24, repsMax: 30 };
+    const { sets } = baseTarget(e, [session(22, [20, 20, 20])], null);
+    expect(sets).toEqual(setsOf(16, [24, 24, 24]));
+  });
+
+  it("goes up step by step in a new range with fewer reps", () => {
+    const fewer = { ...bench, repsMin: 4, repsMax: 6 };
+    expect(baseTarget(fewer, [session(50, [12, 12, 12])], null).sets).toEqual(
+      setsOf(52.5, [4, 4, 4]),
+    );
+    expect(
+      baseTarget(fewer, [session(50, [12, 12, 12])], { ...noAnswers, ...hardOnce }).sets,
+    ).toEqual(setsOf(50, [12, 12, 12]));
+  });
+
+  it("takes the new weight from the best set, and no set goes up to it", () => {
+    const more = { ...bench, repsMin: 12, repsMax: 15 };
+    const past = [[...session(60, [5]), ...session(50, [8]), ...session(40, [12])]];
+    expect(baseTarget(more, past, null).sets).toEqual([
+      ...setsOf(50, [12, 12]),
+      ...setsOf(40, [13]),
+    ]);
+    // The best set has reps enough
+    const light = [[...session(50, [12]), ...session(52.5, [6]), ...session(50, [12])]];
+    expect(baseTarget(more, light, null).sets.map(({ kg }) => kg)).toEqual([50, 52.5, 50]);
+  });
+
+  it("gives each set one step more help in a new range", () => {
+    const more = { ...pullUp, sets: 4, repsMin: 12, repsMax: 15 };
+    const past = [[...session(30, [6]), ...session(35, [5]), ...session(40, [4])]];
+    expect(baseTarget(more, past, null).sets).toEqual([
+      ...setsOf(35, [12]),
+      ...setsOf(40, [12]),
+      ...setsOf(45, [12, 12]),
+    ]);
+  });
+
+  it.each<Row>([
+    ["at the top", pullUp, 30, [12, 12, 12], {}, 30, [12, 12, 12]],
+    ["too hard twice", pullUp, 30, [10, 9, 9], hardTwice, 30, [10, 9, 9]],
+    ["too easy twice", pullUp, 30, [10, 9, 9], easyTwice, 30, [11, 10, 10]],
+    ["far under the range", pullUp, 30, [3, 3, 3], {}, 30, [8, 8, 8]],
+  ])("keeps the help when it has no step: %s", (_case, e, kg, last, answers, nextKg, nextReps) => {
+    const signal = { ...noAnswers, ...answers };
+    const { sets } = baseTarget({ ...e, stepKg: 0 }, [session(kg, last)], signal);
+    expect(sets).toEqual(setsOf(nextKg, nextReps));
+  });
+
+  it("repeats the help of the set before it when it has no step, as with a weight", () => {
+    const past = [[...session(30, [10]), ...session(null, [9, 9])]];
+    expect(baseTarget({ ...pullUp, stepKg: 0 }, past, null).sets).toEqual(setsOf(30, [11, 10, 10]));
+  });
+
+  it("keeps each weight in a new range when there is no step, or no reps with a weight", () => {
+    const kgOf = (e: RoutineExercise, last: ExerciseRecentSessionSet[]) =>
+      baseTarget({ ...e, repsMin: 12, repsMax: 15 }, [last], null).sets.map(({ kg }) => kg);
+    const mixed = [...session(30, [6]), ...session(35, [7]), ...session(40, [1])];
+    expect(kgOf({ ...pullUp, stepKg: 0 }, mixed)).toEqual([30, 35, 40]);
+    expect(kgOf(pushUp, mixed)).toEqual([30, 35, 40]);
+    const noReps = session(40, [6, 6]).map((set) => ({ ...set, reps: null }));
+    expect(kgOf(bench, [...noReps, ...session(0, [6])])).toEqual([40, 40, 0]);
+  });
+
   it("has as many sets as the routine", () => {
     const past = [session(40, [10, 9, 9])];
     expect(baseTarget({ ...bench, sets: 2 }, past, null).sets).toEqual(setsOf(40, [11, 10]));
