@@ -19,7 +19,7 @@ type Marks = { opened: Mark[]; closed: Mark[] };
 type Entry = { mark: Mark; injury: Injury };
 export type BodyStore = Pick<
   LocalStore,
-  "list" | "row" | "write" | "workoutsSince" | "workoutWrites" | "unreadable"
+  "get" | "list" | "row" | "write" | "workoutsSince" | "workoutWrites" | "unreadable"
 >;
 
 /** A workout tires a muscle for three days at most, and today is one more. */
@@ -55,6 +55,16 @@ const IS: { [K in keyof Entry]: (value: unknown) => value is Entry[K] } = {
   mark: isMark,
   injury: isInjury,
 };
+
+/** The most careful first. */
+const CLEARED: Injury["cleared"][] = [null, "slowly", "yes"];
+
+/** Two open injuries of one side as one. */
+function joined(injury: Injury, other: Injury): Injury {
+  const [older] = [injury, other].sort(oldestFirst);
+  const cleared = CLEARED.find((one) => one === injury.cleared || one === other.cleared) ?? null;
+  return { ...injury, from: older!.from, cleared };
+}
 
 const isSide = (injury: Injury, { area, side }: Pick<Injury, "area" | "side">) =>
   injury.area === area && injury.side === side;
@@ -111,6 +121,9 @@ const lastTrainings = new WeakMap<
   BodyStore,
   { day: string; writes: number; trainings: Training[] }
 >();
+
+/** The row with what `seenUnreadable` was told about. */
+const SEEN = { kind: "setting", id: "seen-unreadable-body" } as const;
 
 export function liveBody(
   store: BodyStore,
@@ -251,6 +264,23 @@ export function liveBody(
     return new Map(await Promise.all(known));
   }
 
+  /** One name for each mark and injury that can't be read. It changes with the row. */
+  async function unreadable(): Promise<string[]> {
+    // A link that can't be read leaves the row itself as it is
+    const lost = (await store.unreadable(["mark", "injury"])).filter(({ link }) => link === null);
+    const [marks, injuries] = await Promise.all([
+      store.list<unknown>("mark"),
+      store.list<unknown>("injury"),
+    ]);
+    return [
+      ...lost.map(({ kind, id, change }) => `${kind} ${id} ${change}`),
+      ...marks.filter((value) => !isMark(value)).map((value) => `mark ${JSON.stringify(value)}`),
+      ...injuries
+        .filter((value) => !isInjury(value))
+        .map((value) => `injury ${JSON.stringify(value)}`),
+    ];
+  }
+
   const firstOf = (today: string, days: number) => dayBefore(today, days - 1);
 
   return {
@@ -323,10 +353,19 @@ export function liveBody(
           };
           if (isSame(value, row.value)) return [];
           const open = value.to === null ? await openOnes("injury") : [];
-          if (open.some((one) => one.value.id !== id && isSide(one.value, value))) {
-            throw new Error("This side has an open injury already");
-          }
-          return [{ kind: "injury", id, value, ifChange: row.change }];
+          const others = open.filter((one) => one.value.id !== id && isSide(one.value, value));
+          const all = others.reduce((sum, other) => joined(sum, other.value), value);
+          // An answer that was given just now counts
+          const one = cleared === undefined ? all : { ...all, cleared };
+          return [
+            { kind: "injury", id, value: one, ifChange: row.change },
+            ...others.map((other): Change => ({
+              kind: "injury",
+              id: other.value.id,
+              value: null,
+              ifChange: other.change,
+            })),
+          ];
         });
       }),
     healed: (area, side, now) => {
@@ -356,17 +395,13 @@ export function liveBody(
       return workouts.map((workout) => trainingDayOf(workout, muscles)).reverse();
     },
     unreadable: async () => {
-      // A link that can't be read leaves the row itself as it is
-      const lost = (await store.unreadable(["mark", "injury"])).filter(({ link }) => link === null);
-      const [marks, injuries] = await Promise.all([
-        store.list<unknown>("mark"),
-        store.list<unknown>("injury"),
-      ]);
-      const broken = [
-        ...marks.filter((value) => !isMark(value)),
-        ...injuries.filter((value) => !isInjury(value)),
-      ];
-      return lost.length + broken.length;
+      const seen = await store.get<unknown>(SEEN.kind, SEEN.id);
+      const names = await unreadable();
+      return names.filter((name) => !(Array.isArray(seen) && seen.includes(name))).length;
     },
+    seenUnreadable: () =>
+      inTurn(async () => {
+        await store.write([{ ...SEEN, value: await unreadable() }]);
+      }),
   };
 }

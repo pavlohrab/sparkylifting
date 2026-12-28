@@ -174,15 +174,40 @@ describe.each([
     ]);
   });
 
-  it("throw when one that isn't there is corrected, or when that side is injured already", async () => {
+  it("throw when one that isn't there is corrected", async () => {
     const body = await make();
     await body.addInjury(left);
-    await body.addInjury({ ...left, side: null });
     const before = await body.read(today);
-    const other = before.injuries.find(({ side }) => side === null)!;
     await expect(body.updateInjury("nobody", { cleared: "yes" })).rejects.toThrow("not there");
-    await expect(body.updateInjury(other.id, { side: "left" })).rejects.toThrow("already");
     expect(await body.read(today)).toEqual(before);
+  });
+
+  it.each([
+    [{ side: "left" }, "slowly"],
+    [{ side: "left", cleared: "yes" }, "yes"],
+  ] as const)("become one when %j gives a side that is injured already", async (to, cleared) => {
+    const body = await make();
+    await body.addInjury({ ...left, cleared: "slowly", from: on(18) });
+    await body.addInjury({ ...left, side: null, cleared: "yes" });
+    await body.addInjury(right);
+    const { injuries } = await body.read(today);
+    const { id } = injuries.find(({ side }) => side === null)!;
+    await body.updateInjury(id, to);
+    const read = await body.read(today);
+    expect(read.over).toEqual([]);
+    expect(read.injuries).toEqual([
+      { ...left, id, cleared, from: on(18), to: null },
+      injuries.find(({ side }) => side === "right"),
+    ]);
+  });
+
+  it("have their first time back when the clock went back before they healed", async () => {
+    for (const healedAt of [on(12), on(20, 8)]) {
+      const body = await make(workout(on(19), [done(PRESS)]));
+      await body.addInjury(left);
+      await body.healed("shoulder", "left", healedAt);
+      expect(stateOf("front-delts", await body.read(today), today)).toBe("back");
+    }
   });
 
   it("heal one side at a time", async () => {
@@ -628,6 +653,23 @@ describe("rows that can't be read", () => {
     expect(addLog).toHaveBeenCalledWith(expect.stringContaining("Could not read"), "ERROR");
     await body.healed("shoulder", "left", now);
     expect((await dump()).find(({ id }) => id === "a")).toEqual(broken);
+  });
+
+  it("one that was seen isn't counted again and stays, and a new broken one is", async () => {
+    const body = live();
+    await store.write([
+      { kind: "injury", id: "a", value: injury },
+      { kind: "mark", id: "b", value: { ...mark, muscle: "tail" } },
+    ]);
+    await damage("injury", "{damaged");
+    expect(await body.unreadable()).toBe(2);
+    const before = await dump();
+    await body.seenUnreadable();
+    expect(await body.unreadable()).toBe(0);
+    expect(await live(await openStore(db)).unreadable()).toBe(0);
+    expect((await dump()).filter(({ id }) => id === "a" || id === "b")).toEqual(before);
+    await store.write([{ kind: "mark", id: "c", value: { ...mark, id: "c", kind: "odd" } }]);
+    expect(await body.unreadable()).toBe(1);
   });
 
   it("marks are counted too, and other kinds, links and deleted rows aren't", async () => {

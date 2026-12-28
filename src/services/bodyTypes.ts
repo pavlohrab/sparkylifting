@@ -16,12 +16,20 @@ export interface BodyServices {
   unmark(muscles: Muscle[], now: Moment): Promise<Done>;
   /** Changes nothing when this side of the area is injured already. */
   addInjury(injury: Omit<Injury, "id" | "to">): Promise<Done>;
-  /** Throws when the injury isn't there, or when the new side has an open injury already. */
+  /**
+   * Throws when the injury isn't there. When the new side has an open injury already, the two
+   * become this one, with the older start and the more careful `cleared`.
+   */
   updateInjury(id: string, to: Partial<Pick<Injury, "side" | "cleared">>): Promise<void>;
   /** Closes the injury of this side only. An undo keeps what was corrected later. */
   healed(area: InjuryArea, side: Side | null, now: Moment): Promise<Done>;
   /** The workouts of the last `days` days with today, the newest first. */
   trainingDays(today: string, days: number): Promise<TrainingDay[]>;
-  /** How many marks and injuries can't be read. Which muscles they are for isn't known. */
+  /**
+   * How many marks and injuries can't be read, without those of `seenUnreadable`. Which muscles
+   * they are for isn't known.
+   */
   unreadable(): Promise<number>;
+  /** The person marked again what can't be read now. The rows stay, and a new broken one counts. */
+  seenUnreadable(): Promise<void>;
 }
