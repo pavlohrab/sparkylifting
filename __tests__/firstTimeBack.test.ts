@@ -2,7 +2,7 @@ import { byId } from "../src/catalog/types";
 import type { Muscle } from "../src/catalog/types";
 import { NO_BODY } from "../src/core/body";
 import type { Body, Injury, InjuryArea, Mark, Moment, Side } from "../src/core/body";
-import { dayPlan, firstTimeBack, leftOut, stateToday } from "../src/core/dayPlan";
+import { dayPlan, firstTimeBack, leftOut, lightWhy, stateToday } from "../src/core/dayPlan";
 import { routineExercise } from "../src/core/routineTypes";
 import type { ExerciseMuscles, RoutineExercise } from "../src/core/routineTypes";
 import type { DayItem, TargetSet } from "../src/core/targetTypes";
@@ -172,6 +172,11 @@ describe("the first time back in a day plan", () => {
     });
   });
 
+  it("says healed for a light shoulder exercise too, not to keep it light", () => {
+    const rotation = lift("dumbbell-standing-external-rotation");
+    expect(itemOf(rotation, LEFT, 6).because).toBe("Your left shoulder has just healed");
+  });
+
   it("says healed only for three weeks, and stays lighter after that", () => {
     const [last, next] = ["2027-01-16", "2027-01-17"];
     expect(itemOf(bench, LEFT, 40, last).why).toBe(
@@ -248,6 +253,114 @@ describe("the first time back in a day plan", () => {
     expect(itemOf(squat, open, 60).why).toContain("The bar turns your arm back.");
     expect(itemOf(squat, LEFT, 60)).toMatchObject({ kind: "planned", why: "" });
     expect(firstTimeBack(squat, LEFT)).toBeNull();
+  });
+
+  it("says both when the bar turns a bad arm and the back has healed", () => {
+    const shoulder = injury("shoulder", "left", on(20), null);
+    const both = body({ ...BACK, injuries: [shoulder] });
+    const item = itemOf(squat, both, 60);
+    expect(item).toMatchObject({
+      kind: "light",
+      why: "If the bar hurts your arm, take the leg press. Your back has just healed, so do 52.5 kg today.",
+    });
+    // The weight can go down once more after this
+    expect(lightWhy(item.because!, squat, [{ kg: 45, reps: 10, seconds: null }])).toBe(
+      "If the bar hurts your arm, take the leg press. Your back has just healed, so do 45 kg today.",
+    );
+    expect(itemOf(squat, both, 0).why).toBe(
+      "If the bar hurts your arm, take the leg press. Your back has just healed, so start light.",
+    );
+    expect(itemOf(squat, both, 60, "2027-02-01").why).toBe(
+      "If the bar hurts your arm, take the leg press. It is your first time since your back hurt, so do 52.5 kg today.",
+    );
+    // The bar is no matter for a deadlift
+    expect(itemOf(lift("barbell-deadlift"), both, 60).why).toBe(
+      "Your back has just healed, so do 52.5 kg today.",
+    );
+    const done = { ...both, trained: { "barbell-back-squat": on(27, 9).at } };
+    expect(itemOf(squat, done, 60)).toMatchObject({
+      kind: "planned",
+      why: "The bar turns your arm back. If that hurts, take a goblet squat or the leg press.",
+    });
+  });
+
+  it.each<[string, Body, RoutineExercise, string]>([
+    [
+      "a muscle, while its neighbor hurts",
+      body({ ...over(hurt("quads")), marks: [hurt("calves", on(21), null)] }),
+      squat,
+      "Your quads have just healed",
+    ],
+    [
+      "a muscle, while its neighbor is injured",
+      body({ ...over(hurt("quads")), injuries: [injury("ankle", "left", on(21), null)] }),
+      squat,
+      "Your quads have just healed",
+    ],
+    [
+      "an injured back, while the lats hurt",
+      body({ ...over(injury("back")), marks: [hurt("lats", on(21), null)] }),
+      squat,
+      "Your lower back has just healed",
+    ],
+    [
+      "the traps, which count as the back",
+      body({ ...over(hurt("traps")), marks: [hurt("lats", on(21), null)] }),
+      squat,
+      "Your traps have just healed",
+    ],
+    [
+      "a knee, while the calves hurt",
+      body({ ...over(injury("knee", "left")), marks: [hurt("calves", on(21), null)] }),
+      squat,
+      "Your left knee has just healed",
+    ],
+    [
+      "the whole part, while something else hurts",
+      body({ ...over(hurt("quads")), marks: [hurt("biceps", on(21), null)] }),
+      squat,
+      "Your legs have just healed",
+    ],
+    [
+      "nothing, while the muscle is still sore",
+      body({ ...over(hurt("chest")), marks: [{ ...hurt("chest", on(26), null), kind: "sore" }] }),
+      bench,
+      "It is your first time since your chest hurt",
+    ],
+  ])("names what healed: %s", (_name, given, exercise, because) => {
+    expect(itemOf(exercise, given, 60)).toMatchObject({ kind: "light", because });
+  });
+
+  it.each<[InjuryArea, RoutineExercise, number, number]>([
+    ["shoulder", bench, 40, 35],
+    ["knee", squat, 60, 52.5],
+  ])("says both sides have healed when neither was trained since: %s", (area, e, kg, lighter) => {
+    const both = over(injury(area, "left"), injury(area, "right", on(21), on(25)));
+    expect(itemOf(e, both, kg).why).toBe(
+      `Your ${area}s have just healed, so do ${lighter} kg today.`,
+    );
+    expect(itemOf(e, both, kg, "2027-02-01").why).toBe(
+      `It is your first time since your ${area}s hurt, so do ${lighter} kg today.`,
+    );
+  });
+
+  it("names one side when the other was trained since it healed", () => {
+    const both = over(
+      injury("shoulder", "left", on(20), on(22)),
+      injury("shoulder", "right", on(20), on(26)),
+    );
+    const trained = { ...both, trained: { "barbell-bench-press": on(23).at } };
+    expect(itemOf(bench, trained, 40).because).toBe("Your right shoulder has just healed");
+    // The overhead press wasn't trained, so both still wait for it
+    expect(itemOf(overhead, trained, 40).because).toBe("Your shoulders have just healed");
+  });
+
+  it("names only the side that is still injured", () => {
+    const open = injury("shoulder", "right", on(20), null);
+    const one = body({ ...LEFT, injuries: [open] });
+    expect(itemOf(bench, one, 40).why).toBe(
+      "This also works your right shoulder, so do 35 kg today. Stop if it hurts.",
+    );
   });
 
   it("knows an own exercise by its own id, and only with its muscles", () => {

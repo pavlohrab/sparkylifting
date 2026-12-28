@@ -10,6 +10,9 @@ const config: ExpoConfig = {
   android: {
     package: "app.sparkylifting",
     allowBackup: false,
+    // Lets the rest notification come on the second, once the person allows it in the settings.
+    // USE_EXACT_ALARM needs no answer, but Google Play keeps it for clock, timer and calendar apps.
+    permissions: ["android.permission.SCHEDULE_EXACT_ALARM"],
     adaptiveIcon: {
       foregroundImage: "./assets/icon/foreground.png",
       monochromeImage: "./assets/icon/monochrome.png",
@@ -37,6 +40,8 @@ const config: ExpoConfig = {
       "com.oppo.launcher.permission.WRITE_SETTINGS",
       "me.everything.badger.permission.BADGE_COUNT_READ",
       "me.everything.badger.permission.BADGE_COUNT_WRITE",
+      // And this one for messages from a server. Our notification comes from the phone.
+      "com.google.android.c2dm.permission.RECEIVE",
     ],
   },
   plugins: [
@@ -65,6 +70,8 @@ const config: ExpoConfig = {
     ],
     // Else Android puts a gray strip behind three buttons.
     ["expo-navigation-bar", { enforceContrast: false }],
+    // Without a picture in one color, Android shows a gray square.
+    ["expo-notifications", { icon: "./assets/icon/monochrome.png" }],
     [
       "expo-splash-screen",
       {

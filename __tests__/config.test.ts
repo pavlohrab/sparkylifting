@@ -47,6 +47,18 @@ test("the permissions that we don't need are blocked, and no others", () => {
     "com.oppo.launcher.permission.WRITE_SETTINGS",
     "me.everything.badger.permission.BADGE_COUNT_READ",
     "me.everything.badger.permission.BADGE_COUNT_WRITE",
+    "com.google.android.c2dm.permission.RECEIVE",
+  ]);
+});
+
+test("the rest notification may come on the second, and only when the person allows it", () => {
+  expect(exp.android?.permissions).toEqual(["android.permission.SCHEDULE_EXACT_ALARM"]);
+});
+
+test("the notification has a picture of its own", () => {
+  expect(exp.plugins).toContainEqual([
+    "expo-notifications",
+    { icon: "./assets/icon/monochrome.png" },
   ]);
 });
 
@@ -156,6 +168,7 @@ test("every library is one that we chose", () => {
     "expo-image",
     "expo-keep-awake",
     "expo-navigation-bar",
+    "expo-notifications",
     "expo-splash-screen",
     "expo-sqlite",
     "react",
