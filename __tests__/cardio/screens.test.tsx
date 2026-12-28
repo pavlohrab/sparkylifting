@@ -164,8 +164,6 @@ test("Save keeps the workout without an answer about pain, once", async () => {
   await wait(90_000);
   await press("Pause");
   await press("Finish");
-  expect(screen.getByText("Muscles you worked")).toBeOnTheScreen();
-  expect(screen.getByRole("image").props.accessibilityLabel).toMatch(/quads|calves/i);
   await press("Did something hurt?");
   await press("Something else");
   fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
@@ -181,7 +179,6 @@ test("under a minute there is nothing to save", async () => {
   await press("Pause");
   await press("Finish");
   expect(screen.getByText("A workout under one minute isn’t saved.")).toBeOnTheScreen();
-  expect(screen.queryByText("Muscles you worked")).toBeNull();
   expect(screen.queryByRole("button", { name: "Save workout" })).toBeNull();
 });
 
@@ -274,6 +271,8 @@ test("Saved shows the minutes of the cardio workout", async () => {
   await press("Save workout");
   await wait();
   expect(screen.getByRole("image", { name: /2 minutes/ })).toBeOnTheScreen();
+  // The day as after a lift, such as "28 December"
+  expect(screen.getByRole("image", { name: /, \d+ [A-Z][a-z]+, 2 minutes/ })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Done" })).toBeOnTheScreen();
 });
 

@@ -1,11 +1,9 @@
 /** Swimming and water polo in Something else today. */
 import { useEffect, useState } from "react";
-import { StyleSheet, Text } from "react-native";
 import type { PoolRoutine } from "../core/routineTypes";
 import { swum } from "../core/swimNow";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
-import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { LevelGate } from "./LevelGate";
 import { needsBall, NoBall, PlanParts, PoolPlanList, usePoolPlans } from "./PoolPlans";
@@ -36,7 +34,6 @@ export function usePoolToday(
   onStart: (routine: PoolRoutine) => void,
   onDay: () => void,
 ) {
-  const { colors } = useTheme();
   const [chosen, setChosen] = useState<string | null>(null);
   const [again, setAgain] = useState(0);
   const reread = () => setAgain((n) => n + 1);
@@ -48,31 +45,28 @@ export function usePoolToday(
     list: (
       <LevelGate onChoose={reread}>
         {plans && (
-          <>
-            <PoolPlanList
-              sport={sport}
-              plans={plans}
-              icon={(plan) => (plan === open ? "chevron-up" : "chevron-down")}
-              onPress={(plan) => setChosen(plan === open ? "" : plan.ready.id)}
-              under={(plan) =>
-                plan === open &&
-                !plan.wait && (
-                  <>
-                    {needsBall(plan.routine) && (
-                      <NoBall
-                        changed={() => {
-                          reread();
-                          onDay();
-                        }}
-                      />
-                    )}
-                    <PlanParts plan={plan} />
-                  </>
-                )
-              }
-            />
-            <Text style={[styles.note, { color: colors.ink2 }]}>Your plan stays as it is.</Text>
-          </>
+          <PoolPlanList
+            sport={sport}
+            plans={plans}
+            icon={(plan) => (plan === open ? "chevron-up" : "chevron-down")}
+            onPress={(plan) => setChosen(plan === open ? "" : plan.ready.id)}
+            under={(plan) =>
+              plan === open &&
+              !plan.wait && (
+                <>
+                  {needsBall(plan.routine) && (
+                    <NoBall
+                      changed={() => {
+                        reread();
+                        onDay();
+                      }}
+                    />
+                  )}
+                  <PlanParts plan={plan} />
+                </>
+              )
+            }
+          />
         )}
       </LevelGate>
     ),
@@ -86,7 +80,3 @@ export function usePoolToday(
     ),
   };
 }
-
-const styles = StyleSheet.create({
-  note: { fontFamily: FONT.medium, fontSize: SIZE.small, marginTop: 12 },
-});

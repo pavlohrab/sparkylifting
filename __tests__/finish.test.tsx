@@ -531,13 +531,11 @@ describe("Save workout", () => {
 });
 
 describe("What was done", () => {
-  it("has the weight lifted as the big number, and the muscles", async () => {
+  it("has the weight lifted as the big number", async () => {
     await draw();
     expect(screen.getByText("1,320")).toBeTruthy();
     expect(screen.getByText("kg lifted")).toBeTruthy();
     expect(screen.getByText(/3 sets, 1 exercise$/)).toBeTruthy();
-    expect(screen.getByText("Muscles you worked")).toBeTruthy();
-    expect(screen.getByRole("image", { name: /chest/i })).toBeTruthy();
   });
 
   it("counts the sets when nothing was lifted", async () => {

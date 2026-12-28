@@ -218,8 +218,8 @@ describe("the first Train", () => {
     const exercises = screen.getByRole("button", { name: "Exercises" });
     const progress = screen.getByRole("button", { name: "Progress" });
     expect(screen.getAllByRole("button")).toEqual([
-      make,
       ready,
+      make,
       screen.getByRole("button", { name: "Something else today" }),
       screen.getByRole("button", { name: "Start an empty workout" }),
       openTab(),
@@ -238,8 +238,8 @@ describe("the first Train", () => {
       [
         "Train",
         "You have no routines yet.",
-        "New routine",
         "Ready-made plans",
+        "New routine",
         "Something else today",
         "Start an empty workout",
         "Train",

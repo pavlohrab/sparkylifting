@@ -228,7 +228,8 @@ export function Workout() {
               <Time startedAt={session.startedAt} />
               <Stat name="Sets" value={`${done} of ${sets.length}`} />
             </View>
-            {day.changes.length > 0 && (
+            {/* A lighter weight, or the same one, is said at its exercise */}
+            {day.changes.some(({ kind }) => kind === "out") && (
               <Button kind="soft" label="Changed for today" onPress={() => setListing(true)} />
             )}
             {session.exercises.map((exercise, place) => {

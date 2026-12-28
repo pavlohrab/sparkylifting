@@ -297,14 +297,14 @@ describe("New routine", () => {
       expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
       await onPhone();
       expect(screen.queryByTestId("ways")).toBeNull();
-      expect(words()).toEqual(["Train", EMPTY, "New routine", "Ready-made plans", ...ALWAYS]);
+      expect(words()).toEqual(["Train", EMPTY, "Ready-made plans", "New routine", ...ALWAYS]);
     });
   });
 
   test("Close on a question goes to Train at once", async () => {
     await open("Choose muscles and time");
     await go("Close");
-    expect(words()).toEqual(["Train", EMPTY, "New routine", "Ready-made plans", ...ALWAYS]);
+    expect(words()).toEqual(["Train", EMPTY, "Ready-made plans", "New routine", ...ALWAYS]);
   });
 
   test("a saved one stands on Train", async () => {
@@ -320,7 +320,7 @@ describe("New routine", () => {
 describe("Train", () => {
   test("with nothing saved has one sentence and four buttons", async () => {
     await start();
-    expect(words()).toEqual(["Train", EMPTY, "New routine", "Ready-made plans", ...ALWAYS]);
+    expect(words()).toEqual(["Train", EMPTY, "Ready-made plans", "New routine", ...ALWAYS]);
     expect(screen.getAllByRole("button")).toHaveLength(4);
   });
 
