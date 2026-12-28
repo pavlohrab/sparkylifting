@@ -1,14 +1,17 @@
+import { NavigationContainer } from "@react-navigation/native";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { Linking, ScrollView, StyleSheet } from "react-native";
+import { Dimensions, Linking, ScrollView, StyleSheet } from "react-native";
 import { Circle, Path } from "react-native-svg";
 import { App } from "../src/App";
 import { addLog } from "../src/log";
+import { Settings } from "../src/screens/Settings";
 import { openFile } from "../src/services/store/openFile";
 import { openStore } from "../src/services/store/openStore";
-import { FONT } from "../src/theme";
+import { FONT, SIZE } from "../src/theme";
 import { ICONS } from "../src/ui/Icon";
+import { ToastProvider } from "../src/ui/Toast";
 import { createRawTestDb } from "./helpers/testDb";
 
 jest.mock("expo-splash-screen", () => ({
@@ -110,6 +113,29 @@ test("About names what comes from others, with authors, licenses and our changes
 test("Settings scrolls", () => {
   expect(scrollersWith("About")).toHaveLength(1);
   expect(scrollersWith("About")[0]!.props.scrollEnabled).not.toBe(false);
+});
+
+test.each([1, 1.3, 2])("the lines have the same space above and below, text %s", (fontScale) => {
+  const window = Dimensions.get("window");
+  act(() => Dimensions.set({ window: { ...window, fontScale } }));
+  screen.unmount();
+  render(
+    <NavigationContainer>
+      <ToastProvider>
+        <Settings />
+      </ToastProvider>
+    </NavigationContainer>,
+  );
+  const link = screen.getByRole("link", { name: SPARKY });
+  let entry = link.parent;
+  while (entry && styleOf(entry)?.borderBottomWidth === undefined) entry = entry.parent;
+  const style = styleOf(entry!);
+  const { paddingTop = style.paddingVertical, paddingBottom = style.paddingVertical } = style;
+  // The font needs 1.303 of its size for a line. The rest of the link is around it.
+  const line = 1.303 * SIZE.h3 * fontScale;
+  const around = (Math.max(Number(styleOf(link).minHeight), line) - line) / 2;
+  expect(paddingBottom).toBeCloseTo(Number(paddingTop) + around, 1);
+  act(() => Dimensions.set({ window }));
 });
 
 test.each([

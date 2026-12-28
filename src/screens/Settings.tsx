@@ -1,5 +1,5 @@
 import { type NavigationProp, useNavigation } from "@react-navigation/native";
-import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { CREDITS } from "../catalog/credits";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -8,10 +8,16 @@ import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 
+/** The height of a line in our font, for a size of 1. */
+const LINE = 1.303;
+
 export function Settings() {
   const { colors } = useTheme();
   const { navigate } = useNavigation<NavigationProp<LiftingStackParamList>>();
   const { show } = useToast();
+  const { fontScale } = useWindowDimensions();
+  // The link at the top of an entry is higher than its text, so the text at the end gets as much room.
+  const room = Math.max(0, (SIZE.touch - LINE * SIZE.h3 * fontScale) / 2);
   const open = (url: string) => {
     Linking.openURL(url).catch((error: unknown) => {
       addLog(`[Lifting] Could not open ${url}: ${error}`, "ERROR");
@@ -29,7 +35,10 @@ export function Settings() {
             About
           </Text>
           {CREDITS.map((credit) => (
-            <View key={credit.url} style={[styles.credit, { borderColor: colors.line }]}>
+            <View
+              key={credit.url}
+              style={[styles.credit, { borderColor: colors.line, paddingBottom: 8 + room }]}
+            >
               <Link label={credit.name} onPress={() => open(credit.url)} size={SIZE.h3} />
               <Text style={[styles.sub, { color: colors.ink2 }]}>{credit.author}</Text>
               <Link
@@ -63,7 +72,7 @@ const styles = StyleSheet.create({
   screen: { gap: 18, paddingTop: 12, paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
   title: { fontFamily: FONT.bold, fontSize: SIZE.title, letterSpacing: -1 },
   heading: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
-  credit: { paddingVertical: 8, borderBottomWidth: 1 },
+  credit: { paddingTop: 8, borderBottomWidth: 1 },
   link: { alignSelf: "flex-start", justifyContent: "center", minHeight: SIZE.touch },
   linkText: { fontFamily: FONT.semibold, textDecorationLine: "underline" },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
