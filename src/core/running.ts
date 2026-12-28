@@ -67,14 +67,17 @@ function withoutLoneGroups(exercises: LiveExercise[]): LiveExercise[] {
   });
 }
 
+/** A routine can have an exercise twice. Its key means the first one, and `entryId` a certain one. */
+const isNamed = (e: LiveExercise, key: string) => e.key === key || e.entryId === key;
+
 /**
- * The places of these exercises, or `null` when one is missing. A routine can have an exercise twice,
- * and then the second time that its key is named means the second one.
+ * The places of these exercises, or `null` when one is missing. A key that is named twice means the
+ * first and the second one.
  */
 function placesOf(s: LiveSession, keys: string[]): number[] | null {
   const places: number[] = [];
   for (const key of keys) {
-    const place = s.exercises.findIndex((e, at) => e.key === key && !places.includes(at));
+    const place = s.exercises.findIndex((e, at) => isNamed(e, key) && !places.includes(at));
     if (place < 0) return null;
     places.push(place);
   }
@@ -113,7 +116,7 @@ export function changeSet(
 
 /** An open copy of the last set. Without one, it is like the last set of last time. */
 export function addSet(s: LiveSession, key: string, id: string): LiveSession {
-  const exercise = s.exercises.find((e) => e.key === key);
+  const exercise = s.exercises.find((e) => isNamed(e, key));
   if (!exercise || findSet(s, id)) return s;
   const from = exercise.sets.at(-1);
   const { kg, reps, seconds, warmup } = from ?? exercise.last.at(-1) ?? EMPTY_SET;
@@ -158,7 +161,7 @@ export function addExercise(
 }
 
 export function removeExercise(s: LiveSession, key: string): LiveSession {
-  const removed = s.exercises.find((exercise) => exercise.key === key);
+  const removed = s.exercises.find((e) => isNamed(e, key));
   if (!removed) return s;
   const others = s.exercises.filter((exercise) => exercise !== removed);
   return withoutLostRest({ ...s, exercises: withoutLoneGroups(others) });

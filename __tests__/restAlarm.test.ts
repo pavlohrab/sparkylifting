@@ -1,5 +1,4 @@
 import * as Notifications from "expo-notifications";
-import { NativeModules } from "react-native";
 import { LINKING } from "../src/navigation";
 import { restAlarm } from "../src/services/restAlarm";
 
@@ -10,6 +9,9 @@ const cancel = jest.mocked(Notifications.cancelScheduledNotificationAsync);
 const plan = jest.mocked(Notifications.scheduleNotificationAsync);
 const ask = jest.mocked(Notifications.requestPermissionsAsync);
 const permission = jest.mocked(Notifications.getPermissionsAsync);
+const dismiss = jest.mocked(Notifications.dismissNotificationAsync);
+const exact = jest.mocked(Notifications.getExactAlarmPermissionsAsync);
+const openExact = jest.mocked(Notifications.requestExactAlarmPermissionsAsync);
 const channel = jest.mocked(Notifications.setNotificationChannelAsync);
 
 type Permission = Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>;
@@ -35,7 +37,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete NativeModules.ExactAlarm;
   warn.mockRestore();
   jest.useRealTimers();
 });
@@ -49,7 +50,11 @@ test("the notification comes at the end of the rest and opens the workout", asyn
       trigger: { type: "date", date: NOW + 120_000, channelId: "rest" },
     },
   ]);
-  expect(channel).toHaveBeenCalledWith("rest", { name: "Rest timer", importance: 4 });
+  expect(channel).toHaveBeenCalledWith("rest", {
+    name: "Rest timer",
+    importance: 4,
+    enableVibrate: true,
+  });
   expect(LINKING.prefixes).toEqual(["sparkylifting://"]);
   expect(LINKING.config?.screens.Workout).toBe("workout");
 });
@@ -65,6 +70,12 @@ test("a second one cancels the first, also after the app was stopped", async () 
   ]);
 });
 
+test("a new rest takes away the notification of the one before, which is still shown", async () => {
+  await restAlarm().set(at(120));
+  expect(dismiss).toHaveBeenCalledWith("rest");
+  expect(dismiss.mock.invocationCallOrder[0]).toBeLessThan(plan.mock.invocationCallOrder[0]!);
+});
+
 test("null only cancels", async () => {
   const alarm = restAlarm();
   await alarm.set(at(120));
@@ -72,7 +83,7 @@ test("null only cancels", async () => {
   await alarm.set(null);
   expect(cancel).toHaveBeenCalledWith("rest");
   expect(planned.size).toBe(0);
-  [plan, ask, permission, channel].forEach((call) => expect(call).not.toHaveBeenCalled());
+  [plan, ask, permission, channel, dismiss].forEach((call) => expect(call).not.toHaveBeenCalled());
 });
 
 test("a time in the past plans nothing and cancels the one before", async () => {
@@ -109,6 +120,7 @@ test("a refused permission plans nothing, doesn't throw and goes to the log", as
 
 test.each([
   ["cancel", cancel],
+  ["dismiss", dismiss],
   ["channel", channel],
   ["permission", permission],
   ["plan", plan],
@@ -149,26 +161,30 @@ test("a rest that ends while the person is asked gets no notification", async ()
 
 describe("exact alarms", () => {
   test("Android says whether the notification comes on the second", async () => {
-    NativeModules.ExactAlarm = { canScheduleExactAlarms: jest.fn().mockResolvedValue(false) };
+    exact.mockResolvedValueOnce(answer(false));
     expect(await restAlarm().exact()).toBe(false);
-    NativeModules.ExactAlarm.canScheduleExactAlarms.mockResolvedValue(true);
+    exact.mockResolvedValueOnce(answer(true));
     expect(await restAlarm().exact()).toBe(true);
+    expect(openExact).not.toHaveBeenCalled();
   });
 
   test("the page in the settings of Android opens", async () => {
-    const openExactAlarmSettings = jest.fn().mockResolvedValue(null);
-    NativeModules.ExactAlarm = { openExactAlarmSettings };
     await restAlarm().openExactSettings();
-    expect(openExactAlarmSettings).toHaveBeenCalledTimes(1);
+    expect(openExact).toHaveBeenCalledTimes(1);
   });
 
-  test("without the native module, or when it fails, nothing throws", async () => {
-    expect(await restAlarm().exact()).toBe(true);
-    await expect(restAlarm().openExactSettings()).resolves.toBeUndefined();
-    const fails = () => Promise.reject(new Error("made up"));
-    NativeModules.ExactAlarm = { canScheduleExactAlarms: fails, openExactAlarmSettings: fails };
+  test("when Android fails, nothing throws", async () => {
+    exact.mockRejectedValueOnce(new Error("made up"));
+    openExact.mockRejectedValueOnce(new Error("made up"));
     expect(await restAlarm().exact()).toBe(true);
     await expect(restAlarm().openExactSettings()).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  test("without the permission a notification is planned all the same", async () => {
+    exact.mockResolvedValue(answer(false));
+    await restAlarm().set(at(120));
+    expect(planned.size).toBe(1);
+    expect(openExact).not.toHaveBeenCalled();
   });
 });

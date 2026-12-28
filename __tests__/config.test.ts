@@ -1,7 +1,6 @@
 import { getConfig } from "expo/config";
 import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
-import withExactAlarm from "../plugins/withExactAlarm";
 import withReleaseSigning from "../plugins/withReleaseSigning";
 
 const root = dirname(__dirname);
@@ -152,35 +151,6 @@ test("a release build with our variables is signed with our key", async () => {
 
 test("a release build without them is not signed, so never with the debug key", async () => {
   expect(await releaseKey(false)).toBe("null");
-});
-
-// The part of the MainApplication.kt that Expo writes.
-const APPLICATION = `package app.sparkylifting
-
-import android.app.Application
-import com.facebook.react.PackageList
-
-class MainApplication : Application() {
-    PackageList(this).packages.apply {
-      // add(MyReactNativePackage())
-    }
-}
-`;
-
-test("the app has our native code for exact alarms, once", async () => {
-  const mod = withExactAlarm({ name: "a", slug: "a" }) as any;
-  const run = async (contents: string): Promise<string> => {
-    const modResults = { language: "kt", contents };
-    const result = await mod.mods.android.mainApplication({ ...mod, modRequest: {}, modResults });
-    return result.modResults.contents;
-  };
-  const once = await run(APPLICATION);
-  expect(once).toContain(
-    "import com.facebook.react.PackageList\nimport app.sparkylifting.exactalarm.ExactAlarmPackage\n",
-  );
-  expect(once).toMatch(/packages\.apply \{\n\s+add\(ExactAlarmPackage\(\)\)\n/);
-  expect(await run(once)).toBe(once);
-  await expect(run("class MainApplication")).rejects.toThrow("MainApplication");
 });
 
 test("every library is one that we chose", () => {

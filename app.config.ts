@@ -81,7 +81,6 @@ const config: ExpoConfig = {
         dark: { image: "./assets/icon/splash-dark.png", backgroundColor: "#0c1e2b" },
       },
     ],
-    "./plugins/withExactAlarm",
     "./plugins/withNetworkSecurityConfig",
     "./plugins/withReleaseSigning",
   ],

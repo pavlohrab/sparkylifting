@@ -3,7 +3,6 @@
  */
 import * as Notifications from "expo-notifications";
 import { AndroidImportance, SchedulableTriggerInputTypes } from "expo-notifications";
-import { NativeModules } from "react-native";
 import { addLog } from "../log";
 
 export interface RestAlarm {
@@ -19,14 +18,6 @@ export interface RestAlarm {
 const REST = "rest";
 
 const warn = (what: string, error: unknown) => addLog(`${what}: ${String(error)}`, "WARNING");
-
-// From SparkyFitness v1.14.1 (cb7c3f260), SparkyFitnessMobile/src/services/ExactAlarmBridge.ts
-// Copyright and license: see LICENSE. Changes: Android only, and the module is read at each call.
-type ExactAlarmModule = {
-  canScheduleExactAlarms(): Promise<boolean>;
-  openExactAlarmSettings(): Promise<void>;
-};
-const exactAlarm = () => NativeModules.ExactAlarm as ExactAlarmModule | undefined;
 
 export function restAlarm(): RestAlarm {
   let hasAsked = false;
@@ -47,10 +38,16 @@ export function restAlarm(): RestAlarm {
     const date = Date.parse(endsAt);
     const isDue = () => isNewest() && date > Date.now();
     if (!isDue()) return;
+    // One that is still shown is about the rest before. `null` leaves it, so that its sound can end.
+    await Notifications.dismissNotificationAsync(REST).catch((error) =>
+      warn("The old rest notification stayed", error),
+    );
     // Android 13 asks for the permission only when there is a channel.
     await Notifications.setNotificationChannelAsync(REST, {
       name: "Rest timer",
       importance: AndroidImportance.HIGH,
+      // Android keeps what a channel had when it was made, so a later version can't add this.
+      enableVibrate: true,
     });
     if (!(await isAllowed())) {
       addLog("No rest notification: it is not allowed.", "WARNING");
@@ -75,16 +72,16 @@ export function restAlarm(): RestAlarm {
     },
     async exact() {
       try {
-        // Without an answer we have nothing to ask the person for.
-        return (await exactAlarm()?.canScheduleExactAlarms()) ?? true;
+        return (await Notifications.getExactAlarmPermissionsAsync()).granted;
       } catch (error) {
+        // Without an answer we have nothing to ask the person for.
         warn("Android didn't say whether alarms are exact", error);
         return true;
       }
     },
     async openExactSettings() {
       try {
-        await exactAlarm()?.openExactAlarmSettings();
+        await Notifications.requestExactAlarmPermissionsAsync();
       } catch (error) {
         warn("The settings for alarms didn't open", error);
       }

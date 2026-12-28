@@ -33,5 +33,8 @@ jest.mock("expo-notifications", () => {
     requestPermissionsAsync: jest.fn(async () => answer),
     scheduleNotificationAsync: jest.fn(async ({ identifier }) => identifier),
     cancelScheduledNotificationAsync: jest.fn(async () => {}),
+    dismissNotificationAsync: jest.fn(async () => {}),
+    getExactAlarmPermissionsAsync: jest.fn(async () => answer),
+    requestExactAlarmPermissionsAsync: jest.fn(async () => answer),
   };
 });

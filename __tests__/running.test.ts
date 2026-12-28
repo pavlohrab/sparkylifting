@@ -227,6 +227,22 @@ describe("exercises", () => {
     expect(idsOf(removeExercise(twice, "bench"))).toEqual([["r1"], ["b2"]]);
   });
 
+  test("the entry id names the second of two, and the first keeps its ticks", () => {
+    const start = session(
+      { ...exercise("bench", [set("b1")]), entryId: "one" },
+      { ...exercise("bench", [set("b2")]), entryId: "two" },
+      exercise("row", [set("r1")]),
+    );
+    const s = tick(start, "b1", at(0));
+    expect(idsOf(addSet(s, "two", "b3"))).toEqual([["b1"], ["b2", "b3"], ["r1"]]);
+    expect(idsOf(reorder(s, ["two"]))).toEqual([["b2"], ["b1"], ["r1"]]);
+    expect(groupsOf(superset(s, ["two", "row"], true))).toEqual([null, 1, 1]);
+    const without = removeExercise(s, "two");
+    expect(idsOf(without)).toEqual([["b1"], ["r1"]]);
+    expect(setOf(without, "b1")?.completedAt).toBe(at(0));
+    expect(without.rest).toEqual(s.rest);
+  });
+
   test("a superset gets a number of its own, and ends again", () => {
     const start = session(
       exercise("bench", [set("b1")], 1),
