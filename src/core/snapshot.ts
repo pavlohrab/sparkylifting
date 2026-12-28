@@ -10,8 +10,11 @@ export type FinishSnapshot = {
   /** The id of the `WorkoutRecord`. */
   sessionId: string;
   finishedAt: string;
-  /** The old hold of each key that the finish changed, where `null` is none. */
-  holds: Record<string, Hold | null>;
+  /**
+   * The old hold of each key that the finish changed, where `null` is none. A `null` for all of them
+   * counts as no holds.
+   */
+  holds: Record<string, Hold | null> | null;
   /** The ids of the entries that the finish opened and closed. */
   marks: { opened: string[]; closed: string[] };
   choice: TodayChoice | null;
