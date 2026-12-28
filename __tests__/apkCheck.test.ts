@@ -11,12 +11,14 @@ const allowed = {
   libraries: ["libhermesvm.so", "libreactnative.so"],
   permissions: ["android.permission.INTERNET"],
   arm64LimitMB: { withoutAnimations: 65, withAnimations: 160 },
+  manifestNames: ["com.google.android.apps.healthdata"],
 };
 
 const good = {
   bytes: 64_000_000,
   libraries: ["lib/arm64-v8a/libhermesvm.so", "lib/arm64-v8a/libreactnative.so"],
   permissions: ["android.permission.INTERNET"],
+  manifestNames: ["app.sparkylifting.MainActivity"],
   certificates: ["aa11"],
   animations: 0,
 };
@@ -111,6 +113,58 @@ test("a .so anywhere in the APK is a native library", () => {
 test("a permission that nobody allowed fails with its name", () => {
   const permissions = [...good.permissions, "android.permission.CAMERA"];
   expect(problems({ permissions })).toEqual(["permission android.permission.CAMERA"]);
+});
+
+// As aapt2 prints it, from an APK with Firebase in it.
+const MANIFEST = `N: android=http://schemas.android.com/apk/res/android (line=2)
+  E: manifest (line=2)
+    A: package="app.sparkylifting" (Raw: "app.sparkylifting")
+      E: uses-permission (line=11)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.permission.INTERNET" (Raw: "android.permission.INTERNET")
+      E: application (line=51)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="app.sparkylifting.MainApplication" (Raw: "app.sparkylifting.MainApplication")
+          E: service (line=121)
+            A: http://schemas.android.com/apk/res/android:name(0x01010003)="expo.modules.notifications.service.ExpoFirebaseMessagingService" (Raw: "expo.modules.notifications.service.ExpoFirebaseMessagingService")
+            A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false
+              E: intent-filter (line=124)
+                  E: action (line=125)
+                    A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.google.firebase.MESSAGING_EVENT" (Raw: "com.google.firebase.MESSAGING_EVENT")
+          E: meta-data (line=238)
+            A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.google.android.gms.version" (Raw: "com.google.android.gms.version")
+`;
+
+test("every name in the manifest is read", () => {
+  expect(run("readManifestNames", MANIFEST)).toEqual([
+    "android.permission.INTERNET",
+    "app.sparkylifting.MainApplication",
+    "expo.modules.notifications.service.ExpoFirebaseMessagingService",
+    "com.google.firebase.MESSAGING_EVENT",
+    "com.google.android.gms.version",
+  ]);
+});
+
+test("Firebase and the services of Google in the manifest fail with their names", () => {
+  const manifestNames = run("readManifestNames", MANIFEST);
+  expect(problems({ manifestNames })).toEqual([
+    "Google's expo.modules.notifications.service.ExpoFirebaseMessagingService in the manifest",
+    "Google's com.google.firebase.MESSAGING_EVENT in the manifest",
+    "Google's com.google.android.gms.version in the manifest",
+  ]);
+});
+
+// Android 13 and older have Health Connect as an app of its own, and ours has to see it.
+test("a name of Google in the list passes, and only that exact name", () => {
+  const manifestNames = [
+    "com.google.android.apps.healthdata",
+    "com.google.android.apps.healthdata.Service",
+  ];
+  expect(problems({ manifestNames })).toEqual([
+    "Google's com.google.android.apps.healthdata.Service in the manifest",
+  ]);
+});
+
+test("a manifest without names was not read, so it fails", () => {
+  expect(problems({ manifestNames: [] })).toEqual(["no names in the manifest"]);
 });
 
 test("an arm64 APK without the animations may have 65 MB", () => {

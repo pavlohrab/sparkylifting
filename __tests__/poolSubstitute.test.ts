@@ -262,6 +262,36 @@ describe("how much", () => {
     expect(dose(usual("egghands", { repeats: 1, seconds: 10 }), injured("shoulder"))).toBeNull();
   });
 
+  test("one long repeat loses 25 m at a time, and not all but 25 m", () => {
+    // An injured shoulder without a comeback has only these
+    const row1 = (part: PoolPart) =>
+      poolSubstitute(
+        part,
+        injured("shoulder"),
+        [],
+        400,
+        (k) => ["easy", "egg"].includes(k),
+        ["easy"],
+        PACE,
+      );
+    // 200 m steady takes 236 s, and easy 266 s
+    expect(row1(usual("steady", { repeats: 1, meters: 200 }))).toMatchObject({
+      part: "easy",
+      repeats: 1,
+      meters: 175,
+    });
+    expect(row1(usual("mednoleg"))).toMatchObject({ part: "easy", repeats: 1, meters: 75 });
+  });
+
+  test("never more strong kicks than the shots they replace", () => {
+    // 4 × 5 shots, and a lunge has 4 in each repeat
+    expect(dose(usual("shoot"), injured("shoulder"))).toMatchObject({
+      part: "lunge",
+      repeats: 5,
+      reps: 4,
+    });
+  });
+
   test("the part that goes in stays as it is", () => {
     const part = Object.freeze(usual("fly"));
     dose(part, injured("shoulder"));

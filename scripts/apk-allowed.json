@@ -11,9 +11,12 @@
     "android.permission.RECEIVE_BOOT_COMPLETED",
     "android.permission.SCHEDULE_EXACT_ALARM",
     "android.permission.VIBRATE",
-    "android.permission.WAKE_LOCK",
+    "android.permission.health.READ_EXERCISE",
+    "android.permission.health.WRITE_EXERCISE",
+    "android.permission.health.WRITE_DISTANCE",
     "app.sparkylifting.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
   ],
+  "manifestNames": ["com.google.android.apps.healthdata"],
   "libraries": [
     "libanimation-decoder-gif.so",
     "libappmodules.so",

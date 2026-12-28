@@ -34,8 +34,13 @@ export type SwimPlan = {
   easy: boolean;
   /** From this part on there is no deep corner. */
   noCornerFrom: number | null;
-  /** Done as planned. */
+  /** Done as planned for the pool, also without the ball or the corner. */
   asPlanned: number[];
+  /**
+   * Done as planned for the body: for a place in `parts`, the `loads` of its row when the person said
+   * yes to `ask`. With a load that isn't there it asks again. A stage is never set aside.
+   */
+  accepted: Record<number, Affected[]>;
   /** Finished, with the repeats that were done. They stay as they were swum. */
   done: Record<number, SwimRow & { repeats: number }>;
 };
@@ -52,8 +57,8 @@ export type Swimmer = {
 
 /**
  * `now` is null for a part that is left out, or that went into the row `joined`. `name` and `how`
- * describe `now`. Without it, `name` is the planned part and `how` is empty. `ask` is the question
- * before Do as planned, only when an injury and nothing else closes the part.
+ * describe `now`. Without it, `how` is empty, and `name` is the planned part or what joined. `ask` is
+ * the question before Do as planned, only when an injury or a pain and nothing else closes the part.
  */
 export type SwimRow = {
   planned: PoolPart;
@@ -122,7 +127,7 @@ const isLadderThrow = ({ part, step }: PoolPart) =>
 
 /** One row for each part of the plan. */
 export function swimNow(plan: SwimPlan, state: Swimmer): SwimRow[] {
-  const { parts, place, noBall, easy, noCornerFrom, asPlanned, done } = plan;
+  const { parts, place, noBall, easy, noCornerFrom, asPlanned, accepted, done } = plan;
   const { body, comeback, level, pace, poolMeters } = state;
   const all = affected(body, comeback);
   const limits = limitsOf(state.rows);
@@ -140,13 +145,22 @@ export function swimNow(plan: SwimPlan, state: Swimmer): SwimRow[] {
   const used = parts.map(({ part }) => part);
   for (const row of Object.values(done)) if (row.now) used.push(row.now.part);
   // One throwing step in a swim is enough
-  let ladder = Object.values(done).some(({ now }) => now?.step) ? null : nextThrow(state, limits);
+  let ladder = Object.values(done).some(({ now }) => now?.step)
+    ? null
+    : nextThrow(
+        state.rows.filter(({ healed }) => healed),
+        limits,
+      );
+  const mostThrow = nextThrow(state.rows, limits);
 
   const rows = parts.map((planned, i): SwimRow => {
     const finished = done[i];
     if (finished) return asSwum(finished);
 
-    const part = formed(planned);
+    const written = formed(planned);
+    // The plan can be from before a pain that took the throws a step back
+    const lower = mostThrow && stepOf(written) > stepOf(mostThrow) ? mostThrow : null;
+    const part = lower ?? written;
     const id = part.part;
     const row = (now: PoolPart | null, more: Partial<SwimRow> = {}): SwimRow => ({
       planned,
@@ -168,16 +182,20 @@ export function swimNow(plan: SwimPlan, state: Swimmer): SwimRow[] {
     // As planned sets aside what changed today, or else what the place never has
     const keptLacks = today(id).length === always(id).length ? [] : always(id);
     const lacks = kept ? keptLacks : today(id);
-    const loads = loadsOf(part);
+    const allLoads = loadsOf(part);
+    // No throw is done anyway with an injury, also when its step is allowed and only a pain closes it
+    const canAccept = !isThrow(id) || loadedBy(id, all).every(({ hurt }) => hurt);
+    const said = canAccept ? (accepted[i] ?? []) : [];
+    const loads = allLoads.every((load) => wasAsked(load, said)) ? [] : allLoads;
     const late = limits.late(part);
-    const injured = loads.some(({ hurt }) => !hurt);
-    // It never sets aside a stage, nor a throw with an injury
-    const canKeep = !late && !(injured && isThrow(id)) && keptLacks.length === 0;
-    if (!late && lacks.length === 0 && (loads.length === 0 || (kept && canKeep))) {
-      return row(limits.soften(part).part, { loads });
+    if (!late && lacks.length === 0 && loads.length === 0) {
+      return row(limits.soften(part).part, {
+        loads: allLoads,
+        why: lower ? nextThrows(lower) : "",
+      });
     }
     const ask =
-      injured && canKeep && lacks.length === 0
+      loads.length > 0 && canAccept && !late && lacks.length === 0
         ? `This loads ${placesOf(loads)}. Do it anyway?`
         : null;
 
@@ -207,10 +225,20 @@ export function swimNow(plan: SwimPlan, state: Swimmer): SwimRow[] {
         );
     if (now && id !== "easy") used.push(now.part);
     const why = whyOf({ id, now, loads, lacks, late, name: now ? describe(now).name : "" });
-    return row(now && limits.soften(now).part, { loads, lacks, why, ask });
+    return row(now && limits.soften(now).part, { loads: allLoads, lacks, why, ask });
   });
   return join(rows, done);
 }
+
+/** Whether the person said yes to this injury, or to a pain in all muscles that hurt there now. */
+const wasAsked = ({ area, side, hurt, muscles }: Affected, said: Affected[]): boolean =>
+  said.some(
+    (other) =>
+      other.area === area &&
+      other.side === side &&
+      other.hurt === hurt &&
+      (!hurt || muscles.every((muscle) => other.muscles.includes(muscle))),
+  );
 
 type Free = (part: PoolPartId) => boolean;
 
@@ -257,12 +285,29 @@ function asSwum(finished: SwimRow & { repeats: number }): SwimRow {
   return { ...finished, now: now && repeats > 0 ? { ...now, repeats } : null };
 }
 
+/** Which of the five throwing steps a part is, or 0. */
+const stepOf = (part: PoolPart): number =>
+  isLadderThrow(part)
+    ? 1 +
+      THROW_STEPS.findIndex(
+        ({ repeats, reps }, i) =>
+          part.repeats === repeats &&
+          part.reps === reps &&
+          (part.part === "shoot") === (i === THROW_STEPS.length - 1),
+      )
+    : 0;
+
+function nextThrows(part: PoolPart): string {
+  const { repeats, reps, name } = THROW_STEPS[stepOf(part) - 1]!;
+  return `Your next throws are ${repeats} × ${reps} ${name}.`;
+}
+
 /**
- * The step of the throwing ladder that is next after an arm or a shoulder has healed, or null. With
- * two of them the lower one counts, and a step that its stage doesn't have yet becomes the one before.
+ * The step of the throwing ladder that is next in these rows, or null. With two of them the lower
+ * one counts, and a step that its stage doesn't have yet becomes the one before.
  */
-function nextThrow({ rows }: Swimmer, limits: Limits): PoolPart | null {
-  const steps = rows.filter(({ at, healed }) => healed && at.throwStep > 0);
+function nextThrow(rows: StageRow[], limits: Limits): PoolPart | null {
+  const steps = rows.filter(({ at }) => isArm(at.area) && at.throwStep > 0);
   if (steps.length === 0) return null;
   for (let step = Math.min(...steps.map(({ at }) => at.throwStep)); step > 0; step--) {
     const { repeats, reps } = THROW_STEPS[step - 1]!;
@@ -301,13 +346,7 @@ function describer(all: Affected[], limits: Limits, place: Place, state: Swimmer
     const calmHow = calm && CALM[id]?.[place];
     if (calmHow) return { name, how: calmHow };
     if (isLadderThrow(now)) {
-      const step = THROW_STEPS.findIndex(
-        ({ repeats, reps }, i) =>
-          now.repeats === repeats &&
-          now.reps === reps &&
-          (id === "shoot") === (i === THROW_STEPS.length - 1),
-      );
-      return { name, how: THROW_HOW[step] ?? info.how };
+      return { name, how: THROW_HOW[stepOf(now) - 1] ?? info.how };
     }
     // The public form adds its own sentences after the usual text
     const say = (how: string) => ({ name, how: form.how.replace(info.how, how) });

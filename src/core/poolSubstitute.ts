@@ -179,14 +179,15 @@ export function secondsOf({ part, repeats, meters = 0, seconds }: PoolPart, pace
 }
 
 /**
- * `own` made short enough for the part it replaces, in meters and in time, or null when one repeat
- * is too long already.
+ * `own` made short enough for the part it replaces, in meters, repeats and time, or null when the
+ * shortest is still too long.
  */
 function doseOf(part: PoolPart, own: PoolPart, paces: number[]): PoolPart | null {
   const inMeters = !part.seconds && !own.seconds;
   const total = part.repeats * (part.meters ?? 0);
   const fits = (dose: PoolPart): boolean =>
     (!inMeters || dose.repeats * (dose.meters ?? 0) <= total) &&
+    (!dose.reps || !part.reps || dose.repeats * dose.reps <= part.repeats * part.reps) &&
     // Fewer repeats would take a stroke out of a medley, so there only the meters count
     ((isMedley(part.part) && isMedley(own.part)) ||
       paces.every((pace) => secondsOf(dose, pace) <= secondsOf(part, pace) + 0.001));
@@ -210,5 +211,12 @@ function doseOf(part: PoolPart, own: PoolPart, paces: number[]): PoolPart | null
   // A shorter distance gives more repeats, up to the same total
   const repeats = Math.floor((dose.repeats * dose.meters) / meters);
   const fitted = { ...dose, meters, repeats, restSeconds };
-  return shorten(fitted) ?? shorten({ ...fitted, meters: Math.min(25, meters), repeats: 1 });
+  const short = shorten(fitted);
+  if (short) return short;
+  // One repeat is too long, so it loses 25 m at a time
+  for (let less = Math.ceil(meters / 25) * 25 - 25; less >= 25; less -= 25) {
+    const one = { ...fitted, meters: less, repeats: 1 };
+    if (fits(one)) return one;
+  }
+  return null;
 }

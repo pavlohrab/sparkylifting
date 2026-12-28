@@ -1,6 +1,7 @@
 import { getConfig } from "expo/config";
 import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
+import withoutFirebase from "../plugins/withoutFirebase";
 import withReleaseSigning from "../plugins/withReleaseSigning";
 
 const root = dirname(__dirname);
@@ -54,8 +55,24 @@ test("the permissions that we don't need are blocked, and no others", () => {
   ]);
 });
 
-test("the rest notification may come on the second, and only when the person allows it", () => {
-  expect(exp.android?.permissions).toEqual(["android.permission.SCHEDULE_EXACT_ALARM"]);
+const HEALTH = [
+  "android.permission.health.READ_EXERCISE",
+  "android.permission.health.WRITE_EXERCISE",
+  "android.permission.health.WRITE_DISTANCE",
+];
+
+// The exact alarm lets the rest notification come on the second, once the person allows it.
+test("the app asks for the exact alarm and for workouts in Health Connect, and no more", () => {
+  expect(exp.android?.permissions).toEqual(["android.permission.SCHEDULE_EXACT_ALARM", ...HEALTH]);
+});
+
+test("the APK may have these health permissions, and no other one", () => {
+  const { permissions } = JSON.parse(readFileSync(join(root, "scripts/apk-allowed.json"), "utf8"));
+  expect(permissions.filter((name: string) => name.includes(".health."))).toEqual(HEALTH);
+});
+
+test("Android knows the app as one that shares workouts with Health Connect", () => {
+  expect(exp.plugins?.map((plugin) => [plugin].flat()[0])).toContain("react-native-health-connect");
 });
 
 test("the notification has a picture of its own", () => {
@@ -63,6 +80,54 @@ test("the notification has a picture of its own", () => {
     "expo-notifications",
     { icon: "./assets/icon/monochrome.png" },
   ]);
+});
+
+test("the APK is built without Firebase and without the referrer of the Play Store", async () => {
+  const mod = withoutFirebase({ name: "a", slug: "a" }) as any;
+  const result = await mod.mods.android.appBuildGradle({
+    ...mod,
+    modRequest: {},
+    modResults: { language: "groovy", contents: TEMPLATE },
+  });
+  const excluded = [...result.modResults.contents.matchAll(/^ {4}exclude group: '(.+)'$/gm)];
+  expect(excluded.map(([, group]) => group)).toEqual([
+    "com.google.firebase",
+    "com.android.installreferrer",
+  ]);
+});
+
+test("Android doesn't know the service for messages, which can't run without Firebase", async () => {
+  const mod = withoutFirebase({ name: "a", slug: "a" }) as any;
+  const icon = "expo.modules.notifications.default_notification_icon";
+  const names = ["com.google.firebase.messaging.default_notification_icon", icon];
+  const application = {
+    $: { "android:name": ".MainApplication" },
+    "meta-data": names.map((name) => ({ $: { "android:name": name } })),
+  };
+  const result = await mod.mods.android.manifest({
+    ...mod,
+    modRequest: {},
+    modResults: { manifest: { $: {}, application: [application] } },
+  });
+  const { manifest } = result.modResults;
+  expect(manifest.$["xmlns:tools"]).toBe("http://schemas.android.com/tools");
+  expect(manifest.application[0].service).toEqual([
+    {
+      $: {
+        "android:name": "expo.modules.notifications.service.ExpoFirebaseMessagingService",
+        "tools:node": "remove",
+      },
+    },
+  ]);
+  expect(manifest.application[0]["meta-data"]).toEqual([{ $: { "android:name": icon } }]);
+});
+
+test("our plugin changes the manifest after expo-notifications, so it stands before it", () => {
+  const names = exp.plugins?.map((plugin) => [plugin].flat()[0]) ?? [];
+  expect(names).toContain("./plugins/withoutFirebase");
+  expect(names.indexOf("./plugins/withoutFirebase")).toBeLessThan(
+    names.indexOf("expo-notifications"),
+  );
 });
 
 const FONTS = [
@@ -179,6 +244,7 @@ test("every library is one that we chose", () => {
     "react",
     "react-native",
     "react-native-gesture-handler",
+    "react-native-health-connect",
     "react-native-reanimated",
     "react-native-safe-area-context",
     "react-native-screens",

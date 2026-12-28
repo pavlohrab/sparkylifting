@@ -6,7 +6,7 @@
 import type { RoutineExercise } from "./routineTypes";
 
 /** The same list, with every group as two neighbors. An import can bring others: of three, the first two stay. */
-function onlyPairs(list: RoutineExercise[]): RoutineExercise[] {
+export function onlyPairs(list: RoutineExercise[]): RoutineExercise[] {
   return list.map((exercise, index) => {
     const group = exercise.supersetGroup;
     if (group === null) return exercise;

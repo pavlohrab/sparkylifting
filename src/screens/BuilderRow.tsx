@@ -7,7 +7,7 @@ import type { RoutineExercise } from "../core/routineTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
-import { BuilderEdit } from "./BuilderEdit";
+import { BuilderEdit, type BuilderRowProps } from "./BuilderEdit";
 import { clock, counted, timeSaid } from "./words";
 
 export { counted };
@@ -29,24 +29,6 @@ function schemeOf(exercise: RoutineExercise): { seen: string; said: string } {
   };
 }
 
-export type BuilderRowProps = {
-  exercise: RoutineExercise;
-  /** The letter of its superset. */
-  letter: string | null;
-  open: boolean;
-  onToggle: () => void;
-  /** Gets the exercise as it is by then, because a typed number may have come just before. */
-  onChange: (next: (exercise: RoutineExercise) => RoutineExercise) => void;
-  onRemove: () => void;
-  onSwap: () => void;
-  /** `null` when it can't. */
-  onUp: (() => void) | null;
-  onDown: (() => void) | null;
-  onSuperset: (() => void) | null;
-  onShow: () => void;
-  onPlace: (place: { y: number; height: number }) => void;
-};
-
 export function BuilderRow(p: BuilderRowProps) {
   const { colors } = useTheme();
   const { exercise, letter, open } = p;
@@ -61,7 +43,12 @@ export function BuilderRow(p: BuilderRowProps) {
       style={[styles.row, { borderColor: colors.line, backgroundColor: colors.bg }]}
     >
       <View style={styles.head}>
-        <Press label={`How to do ${name}`} onPress={p.onShow} style={styles.picture}>
+        <Press
+          // The page of an own exercise has no how to.
+          label={exercise.catalogId === null ? `Open ${name}` : `How to do ${name}`}
+          onPress={p.onShow}
+          style={styles.picture}
+        >
           <Still catalogId={exercise.catalogId} name={name} />
         </Press>
         <Press

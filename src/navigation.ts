@@ -20,6 +20,7 @@ export type LiftingStackParamList = {
   License: { title: string; text: string };
   /** `id`: one ready plan. `readyOnly`: without your plan. */
   Plans: { id?: string; readyOnly?: boolean } | undefined;
+  ImportPlan: undefined;
 };
 
 export type LiftingTabParamList = {

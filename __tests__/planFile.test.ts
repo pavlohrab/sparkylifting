@@ -155,6 +155,50 @@ describe("readPlanFile", () => {
     ]);
   });
 
+  it("puts the sets of an exercise that is in a routine twice together, not of a pool part", () => {
+    const sets = Array.from({ length: 30 }, (_, at) => ({ setNumber: at + 1, reps: 5 }));
+    const long = { exercise: "r", sets };
+    const input = file(
+      [ex("r", "cable-seated-row"), ex("e", "pool:easy")],
+      [
+        preset("A", "r", "r", "r"),
+        preset("B", "e", "e"),
+        { key: "C", name: "C", exercises: [long, long] },
+      ],
+    );
+    const { notes, routines } = readPlanFile(input);
+    expect(notes).toEqual([
+      "“A” has Cable Seated Row more than once, so we add up its sets, up to 20.",
+      "“C” has Cable Seated Row more than once, so we add up its sets, up to 20.",
+    ]);
+    expect(routines).toMatchObject([
+      { exercises: [{ catalogId: "cable-seated-row", sets: 3 }] },
+      { parts: [{ part: "easy" }, { part: "easy" }] },
+      // No more than a person can set
+      { exercises: [{ sets: 20 }] },
+    ]);
+  });
+
+  it("leaves no partner of a superset alone when it joins two", () => {
+    const input = file(
+      [ex("r", "cable-seated-row"), ex("p", "side-plank")],
+      [
+        {
+          key: "A",
+          name: "A",
+          exercises: [
+            { exercise: "r", sets: [] },
+            { exercise: "p", sets: [], supersetGroup: 1 },
+            { exercise: "r", sets: [], supersetGroup: 1 },
+          ],
+        },
+      ],
+    );
+    expect(readPlanFile(input).routines).toMatchObject([
+      { exercises: [{ supersetGroup: null }, { supersetGroup: null }] },
+    ]);
+  });
+
   it("says when a routine uses an exercise that the file doesn’t list", () => {
     const input = file([ex("r", "cable-seated-row")], [preset("A", "r", "ghost")]);
     expect(readPlanFile(input).notes).toEqual([

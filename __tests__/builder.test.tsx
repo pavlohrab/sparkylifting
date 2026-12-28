@@ -337,7 +337,7 @@ describe("a new routine", () => {
 describe("an own exercise in a routine", () => {
   test("opens its page from its picture", async () => {
     await open({ params: { start: routine([routineExercise(BOARD)]) }, own: [BOARD] });
-    await go(`How to do ${BOARD.name}`);
+    await go(`Open ${BOARD.name}`);
     expect(screen.getByText("Page of own-1")).toBeTruthy();
   });
 });
