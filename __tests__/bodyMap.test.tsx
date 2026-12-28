@@ -8,8 +8,8 @@ import { MUSCLES, type Muscle } from "../src/catalog/types";
 import { BodyMap, NOT_ON_BODY, type BodyLevels } from "../src/ui/BodyMap";
 import { BODY } from "../src/ui/bodyPaths";
 
-const RED = "#e2382b";
-const ORANGE = "#f79a4b";
+const MAIN = "#bd2618";
+const HELPING = "#f79a4b";
 const PLAIN = "#d5e4ec";
 
 const paint = (region: string) => {
@@ -17,6 +17,18 @@ const paint = (region: string) => {
   return { fill: path?.props.fill, fillOpacity: path?.props.fillOpacity };
 };
 const fillOf = (region: string) => paint(region).fill;
+
+/** WCAG relative luminance of a `#rrggbb` color over the body. */
+function luminance(hex: string, opacity: number, under: string): number {
+  const channels = (color: string) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const below = channels(under);
+  const [r = 0, g = 0, b = 0] = channels(hex).map((value, i) => {
+    const v = (value * opacity + below[i]! * (1 - opacity)) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 /** 288 is what a phone of 320 wide leaves. */
 function pick(levels: BodyLevels = {}, width = 288) {
@@ -38,6 +50,10 @@ describe("the regions", () => {
   test("every muscle has a region or is in NOT_ON_BODY, and never both", () => {
     const drawn = [...Object.keys(BODY.front.muscles), ...Object.keys(BODY.back.muscles)];
     expect([...new Set(drawn), ...NOT_ON_BODY].sort()).toEqual([...MUSCLES].sort());
+  });
+
+  test("the ones without a region", () => {
+    expect(NOT_ON_BODY).toEqual(["serratus", "side-delts", "rotator-cuff", "hip-flexors", "neck"]);
   });
 
   test("the outline is a path of its own, or the head and hands become holes in it", () => {
@@ -64,18 +80,18 @@ describe("the regions", () => {
 
 describe("the colors", () => {
   test.each<[Muscle, string, string]>([
-    ["front-delts", RED, PLAIN],
-    ["rear-delts", PLAIN, RED],
-    ["side-delts", RED, RED],
-    ["rotator-cuff", PLAIN, RED],
+    ["front-delts", MAIN, PLAIN],
+    ["rear-delts", PLAIN, MAIN],
+    ["side-delts", MAIN, MAIN],
+    ["rotator-cuff", PLAIN, MAIN],
   ])("%s", (muscle, front, back) => {
     render(<BodyMap levels={{ [muscle]: "main" }} />);
     expect([fillOf("front front-delts"), fillOf("back rear-delts")]).toEqual([front, back]);
   });
 
   test("a muscle on both sides has its color on both", () => {
-    render(<BodyMap levels={{ calves: "helping" }} />);
-    expect([fillOf("front calves"), fillOf("back calves")]).toEqual([ORANGE, ORANGE]);
+    render(<BodyMap levels={{ forearms: "helping" }} />);
+    expect([fillOf("front forearms"), fillOf("back forearms")]).toEqual([HELPING, HELPING]);
   });
 
   test.each<[string, BodyLevels]>([
@@ -83,24 +99,67 @@ describe("the colors", () => {
     ["last", { "side-delts": "helping", "front-delts": "main" }],
   ])("in a shared region the stronger one wins, named %s", (_, levels) => {
     render(<BodyMap levels={levels} />);
-    expect([fillOf("front front-delts"), fillOf("back rear-delts")]).toEqual([RED, ORANGE]);
+    expect([fillOf("front front-delts"), fillOf("back rear-delts")]).toEqual([MAIN, HELPING]);
   });
 
-  test("low and ok are lighter reds", () => {
-    render(<BodyMap levels={{ chest: "low", quads: "ok", abs: "main" }} />);
-    expect(paint("front chest")).toEqual({ fill: RED, fillOpacity: 0.32 });
-    expect(paint("front quads")).toEqual({ fill: RED, fillOpacity: 0.65 });
-    expect(paint("front abs")).toEqual({ fill: RED, fillOpacity: 1 });
+  const colored = () =>
+    screen
+      .UNSAFE_getAllByType(Path)
+      .filter(({ props }) => props.testID && props.fill !== PLAIN)
+      .map(({ props }) => props.testID)
+      .sort();
+
+  test.each<[Muscle, string[]]>([
+    ["serratus", ["front obliques"]],
+    ["adductors", ["front adductors"]],
+    ["abductors", ["back abductors"]],
+    ["quads", ["front quads"]],
+    ["glutes", ["back glutes"]],
+    ["lats", ["back lats"]],
+    ["obliques", ["back obliques", "front obliques"]],
+    ["shins", ["front shins"]],
+    ["calves", ["back calves"]],
+  ])("%s colors only where it lies", (muscle, regions) => {
+    render(<BodyMap levels={{ [muscle]: "main" }} />);
+    expect(colored()).toEqual(regions);
+  });
+
+  test.each(["light", "dark"] as const)("in %s the levels differ in brightness", (scheme) => {
+    jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
+    render(<BodyMap levels={{ chest: "low", quads: "ok", abs: "main", lats: "helping" }} />);
+    const body = luminance(fillOf("front biceps"), 1, "#000000");
+    const [low, ok, main, helping] = ["front chest", "front quads", "front abs", "back lats"].map(
+      (region) => {
+        const { fill, fillOpacity = 1 } = paint(region);
+        return luminance(fill, fillOpacity, fillOf("front biceps"));
+      },
+    );
+    for (const level of [low, ok, main, helping]) {
+      expect(contrast(level!, body)).toBeGreaterThanOrEqual(1.6);
+    }
+    const sorted = [low!, ok!, main!, helping!].sort((a, b) => a - b);
+    sorted.slice(1).forEach((each, i) => {
+      expect(contrast(each, sorted[i]!)).toBeGreaterThanOrEqual(1.3);
+    });
   });
 
   test("dark has its own", () => {
     jest.spyOn(ReactNative, "useColorScheme").mockReturnValue("dark");
     render(<BodyMap levels={{ chest: "main", triceps: "helping" }} />);
     expect(["front chest", "back triceps", "front abs"].map(fillOf)).toEqual([
-      "#f0564a",
-      "#f5a460",
+      "#ff8a80",
+      "#ffc08a",
       "#37586b",
     ]);
+  });
+
+  test("an unchanged figure is not drawn again when its parent is", () => {
+    const scheme = jest.spyOn(ReactNative, "useColorScheme");
+    const levels: BodyLevels = { chest: "main" };
+    const { rerender } = render(<BodyMap levels={levels} />);
+    const drawn = scheme.mock.calls.length;
+    rerender(<BodyMap levels={levels} />);
+    expect(scheme.mock.calls.length).toBe(drawn);
   });
 });
 
@@ -124,12 +183,12 @@ describe("a screen reader", () => {
     const onPress = pick({ chest: "main" });
     fireEvent.press(screen.getByRole("button", { name: "Chest", value: { text: "Main" } }));
     fireEvent.press(screen.getByRole("button", { name: "Rear Delts" }));
-    fireEvent.press(screen.getByRole("button", { name: "Calves, front" }));
-    fireEvent.press(screen.getByRole("button", { name: "Calves, back" }), { nativeEvent: {} });
+    fireEvent.press(screen.getByRole("button", { name: "Shins" }));
+    fireEvent.press(screen.getByRole("button", { name: "Calves" }), { nativeEvent: {} });
     expect(onPress.mock.calls).toEqual([
       ["chest", "front"],
       ["rear-delts", "back"],
-      ["calves", "front"],
+      ["shins", "front"],
       ["calves", "back"],
     ]);
     const regions = [BODY.front, BODY.back].flatMap((side) => Object.keys(side.muscles));
@@ -137,7 +196,75 @@ describe("a screen reader", () => {
   });
 });
 
+/** One point inside each region, in the units of the drawing. */
+const POINTS: ["front" | "back", Muscle, number, number][] = [
+  ["front", "traps", 134, 78],
+  ["front", "front-delts", 163, 99],
+  ["front", "chest", 96, 105],
+  ["front", "biceps", 56, 130],
+  ["front", "forearms", 40, 175],
+  ["front", "abs", 124, 168],
+  ["front", "obliques", 86, 131],
+  ["front", "adductors", 129, 232],
+  ["front", "quads", 144, 268],
+  ["front", "shins", 77, 376],
+  ["back", "traps", 412, 67],
+  ["back", "rear-delts", 364, 95],
+  ["back", "upper-back", 397, 91],
+  ["back", "lats", 385, 128],
+  ["back", "lower-back", 400, 165],
+  ["back", "obliques", 376, 173],
+  ["back", "triceps", 349, 145],
+  ["back", "forearms", 489, 179],
+  ["back", "glutes", 430, 217],
+  ["back", "abductors", 438, 180],
+  ["back", "hamstrings", 446, 254],
+  ["back", "calves", 434, 365],
+];
+
 describe("a tap", () => {
+  test("has a point here for each region", () => {
+    const regions = (["front", "back"] as const).flatMap((side) =>
+      Object.keys(BODY[side].muscles).map((muscle) => `${side} ${muscle}`),
+    );
+    expect(POINTS.map(([side, muscle]) => `${side} ${muscle}`).sort()).toEqual(regions.sort());
+  });
+
+  test.each(POINTS)("on the %s %s", (side, muscle, x, y) => {
+    const onPress = pick();
+    tap(x, y);
+    expect(onPress.mock.calls).toEqual([[muscle, side]]);
+  });
+
+  test("the buttons come from the largest to the smallest", () => {
+    pick();
+    const names = screen.getAllByRole("button").map(({ props }) => props.accessibilityLabel);
+    expect(names).toEqual([
+      "Quads",
+      "Forearms, back",
+      "Forearms, front",
+      "Hamstrings",
+      "Shins",
+      "Calves",
+      "Biceps",
+      "Obliques, front",
+      "Triceps",
+      "Lats",
+      "Hip Adductors",
+      "Upper Back",
+      "Front Delts",
+      "Glutes",
+      "Abs",
+      "Rear Delts",
+      "Lower Back",
+      "Chest",
+      "Traps, back",
+      "Hip Abductors",
+      "Traps, front",
+      "Obliques, back",
+    ]);
+  });
+
   test.each([288, 380, 126])("every button is at least 44 by 44, at %s wide", (width) => {
     pick({}, width);
     for (const button of screen.getAllByRole("button")) {
@@ -153,7 +280,7 @@ describe("a tap", () => {
     ["the neck of the back", 411, 65, "traps", "back"],
     ["between the shoulder blades", 400, 95, "upper-back", "back"],
     ["just above the small front traps", 90, 66, "traps", "front"],
-    ["next to the calf", 40, 370, "calves", "front"],
+    ["next to the shin", 40, 370, "shins", "front"],
     ["the skin beside the triceps", 497, 125, "triceps", "back"],
   ])("on %s", (_, x, y, muscle, side) => {
     const onPress = pick();
@@ -174,11 +301,11 @@ describe("a tap", () => {
 
   test("reaches 22 px from the edge, at any size", () => {
     const onPress = pick({}, 535);
-    tap(115, 480, 535); // the feet are 50 below the calves
+    tap(115, 480, 535); // the feet are 50 below the shins
     expect(onPress).not.toHaveBeenCalled();
-    tap(46, 370, 535); // the edge of the calf is at 70
+    tap(46, 370, 535); // the edge of the shin is at 70
     expect(onPress).not.toHaveBeenCalled();
     tap(50, 370, 535);
-    expect(onPress.mock.calls).toEqual([["calves", "front"]]);
+    expect(onPress.mock.calls).toEqual([["shins", "front"]]);
   });
 });
