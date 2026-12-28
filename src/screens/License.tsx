@@ -5,17 +5,18 @@ import type { LiftingStackParamList } from "../navigation";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
+import { Screen } from "../ui/Screen";
 
 export function License({
   route,
   navigation,
 }: NativeStackScreenProps<LiftingStackParamList, "License">) {
   const { colors } = useTheme();
-  const { top, bottom } = useSafeAreaInsets();
+  const { bottom } = useSafeAreaInsets();
   // The lines of a paragraph are one here, so that they wrap to the screen.
   const text = route.params.text.replace(/([^\s]|[^ ] )\n *(?=\S)/g, "$1 ");
   return (
-    <View style={[styles.screen, { paddingTop: top, backgroundColor: colors.bg }]}>
+    <Screen>
       <View style={styles.bar}>
         <Press label="Back" onPress={() => navigation.goBack()} style={styles.back}>
           <Icon name="chevron-left" />
@@ -27,12 +28,11 @@ export function License({
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}>
         <Text style={[styles.text, { color: colors.ink }]}>{text}</Text>
       </ScrollView>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
   bar: {
     flexDirection: "row",
     alignItems: "center",
