@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { waitText } from "../core/poolReady";
-import { isPool, type Routine } from "../core/routineTypes";
+import { type AnyRoutine, isPool, type Routine } from "../core/routineTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { isEmptyName } from "../services/exercisesTypes";
+import type { RoutineServices } from "../services/routinesTypes";
 import { type LiftingServices, useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Bands } from "../ui/Bands";
@@ -18,6 +19,8 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { counted } from "./BuilderRow";
+import { CardioToday } from "./CardioToday";
+import { readCardio } from "./cardioEntries";
 import { useTaps } from "./ChangeSheets";
 import { NewRoutine } from "./NewRoutine";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
@@ -25,6 +28,7 @@ import { TodayCard } from "./TodayCard";
 import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
 import { ShortSheet, TodayStarts } from "./TrainToday";
 import { StartSheets, useStart } from "./TrainWorkout";
+import { useCardioRun } from "./useCardioRun";
 import { useKept } from "./useKept";
 import { useRunning } from "./useRunning";
 import { WeekReviewRow } from "./WeekReview";
@@ -35,7 +39,8 @@ const failed = (what: string, error: unknown) =>
 type Read = { entries: Entry[]; swimming: boolean };
 
 /** Each routine once, and after the saved ones those that were never saved. */
-async function read({ routines, swims }: LiftingServices): Promise<Read> {
+async function read(services: LiftingServices): Promise<Read> {
+  const { routines, swims } = services;
   const [saved, drafts, settings] = await Promise.all([
     routines.list(),
     routines.drafts(),
@@ -67,8 +72,14 @@ async function read({ routines, swims }: LiftingServices): Promise<Read> {
   };
   const unsaved = drafts.filter((draft) => !isIn(saved, draft));
   const entries = await Promise.all([...saved, ...unsaved].map(entry));
-  return { entries: entries.flat(), swimming: !!settings?.on };
+  const all = [...entries.flat(), ...(await readCardio(services))];
+  return { entries: all, swimming: !!settings?.on };
 }
+
+const listed = (entries: Entry[] | "failed") =>
+  entries === "failed"
+    ? []
+    : entries.flatMap((entry) => ("shows" in entry && entry.isSaved ? [entry.shows] : []));
 
 /** The folders by name, and what is in none at the end. */
 function byFolder(entries: Entry[]): [folder: string | null, entries: Entry[]][] {
@@ -80,7 +91,7 @@ function byFolder(entries: Entry[]): [folder: string | null, entries: Entry[]][]
 export function Train() {
   const { colors } = useTheme();
   const services = useServices();
-  const { routines, plan: plans } = services;
+  const { routines, cardioRoutines, plan: plans } = services;
   const { show } = useToast();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const focused = useIsFocused();
@@ -92,6 +103,7 @@ export function Train() {
   const [making, setMaking] = useState(false);
   const [menu, setMenu] = useState<Entry | null>(null);
   const running = useRunning();
+  const cardioRun = useCardioRun(false);
   const starting = useStart();
   const asPlanned = useKept();
   const start: typeof starting.start = async (routine, how) => {
@@ -103,7 +115,7 @@ export function Train() {
   const page = useRef<ScrollViewInstance>(null);
   // A card above goes with its button, and a Start moves to where the second quick tap lands
   const { wait, isTooSoon } = useTaps();
-  const runningId = running?.session.id;
+  const runningId = running?.session.id ?? cardioRun?.running.uid;
 
   // A start can be far down the list, and the way back shows Train from its top
   useEffect(() => {
@@ -130,34 +142,41 @@ export function Train() {
     };
     update();
     // The routines of a plan and their Undo only tell the plan
-    const stops = [routines.onChange(update), plans.onChange(update)];
+    const stops = [routines, cardioRoutines, plans].map((each) => each.onChange(update));
     return () => {
       last = -1;
       stops.forEach((stop) => stop());
     };
-  }, [focused, services, routines, plans, tries, day]);
+  }, [focused, services, routines, cardioRoutines, plans, tries, day]);
 
   const open = ({ routine }: Entry) =>
-    isPool(routine)
-      ? navigation.navigate("PoolRoutine", { routineId: routine.id, sport: routine.sport })
-      : navigation.navigate("Builder", { routineId: routine.id });
+    routine.sport === "cardio"
+      ? navigation.navigate("CardioRoutine", { routineId: routine.id })
+      : isPool(routine)
+        ? navigation.navigate("PoolRoutine", { routineId: routine.id, sport: routine.sport })
+        : navigation.navigate("Builder", { routineId: routine.id });
   const starter = (entry: Entry) => {
     const { isSaved, routine } = entry;
     if ("waits" in entry && entry.waits) return undefined;
-    return !running && isSaved && (isPool(routine) ? routine.parts : routine.exercises).length
-      ? () => {
-          if (!isTooSoon()) void start(routine);
-        }
-      : undefined;
+    const isFree = !running && !cardioRun && isSaved;
+    if (!isFree || !hasWork(routine)) return undefined;
+    return () => {
+      if (isTooSoon()) return;
+      if (routine.sport !== "cardio") return void start(routine);
+      const { machine, workout, name } = routine;
+      void starting.startCardio(workout ? { id: workout } : { machine }, name);
+    };
   };
   const remove = async ({ routine, isSaved }: Entry) => {
     let undo: () => Promise<void>;
+    const from = <R extends AnyRoutine>(own: RoutineServices<R>, gone: R) =>
+      isSaved
+        ? own.remove(gone.id)
+        : own.dropDraft(gone.id).then(() => ({ undo: () => own.keepDraft(gone) }));
     try {
-      if (isSaved) ({ undo } = await routines.remove(routine.id));
-      else {
-        await routines.dropDraft(routine.id);
-        undo = () => routines.keepDraft(routine);
-      }
+      ({ undo } = await (routine.sport === "cardio"
+        ? from(cardioRoutines, routine)
+        : from(routines, routine)));
     } catch (error) {
       failed("delete the routine", error);
       show("The routine couldn’t be deleted. Try again.");
@@ -201,6 +220,9 @@ export function Train() {
               }}
             />
             <TodayCard key={`card-${tries}`} onTaken={wait} />
+            {!running && !cardioRun && (
+              <CardioToday start={starting.startCardio} listed={listed(entries)} />
+            )}
             <WeekReviewRow key={`review-${tries}`} today={momentOf(new Date()).day} />
             {entries === "failed" ? (
               <View style={styles.few}>
@@ -267,6 +289,7 @@ export function Train() {
         onClose={() => setMaking(false)}
         onPlans={() => navigation.navigate("Plans", { readyOnly: true })}
         onImport={() => navigation.navigate("ImportPlan")}
+        onCardio={(machine) => navigation.navigate("CardioRoutine", { machine })}
         onPool={
           swimming
             ? (sport, start) =>
@@ -281,13 +304,14 @@ export function Train() {
       <ShortSheet routine={short} onClose={() => setShort(null)} start={start} />
       <Sheet title={menu?.name ?? ""} open={menu !== null} onClose={() => setMenu(null)}>
         <Action icon="pencil" label="Change" onPress={fromMenu(open)} />
-        {menu && starter(menu) && (
+        {menu && menu.routine.sport !== "cardio" && starter(menu) && (
           <Action
             icon="timer"
             label={isPool(menu.routine) ? "Easy parts only" : "I have less time"}
-            onPress={fromMenu(({ routine }) =>
-              isPool(routine) ? void start(routine, { easy: true }) : setShort(routine),
-            )}
+            onPress={fromMenu(({ routine }) => {
+              if (isPool(routine)) void start(routine, { easy: true });
+              else if (routine.sport === "lift") setShort(routine);
+            })}
           />
         )}
         <Action
@@ -300,6 +324,9 @@ export function Train() {
     </Screen>
   );
 }
+
+const hasWork = (routine: AnyRoutine) =>
+  routine.sport === "cardio" || (isPool(routine) ? routine.parts : routine.exercises).length > 0;
 
 function Folder({ name }: { name: string }) {
   const { colors } = useTheme();

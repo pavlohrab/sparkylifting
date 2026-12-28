@@ -1,7 +1,9 @@
+import type { CardioRoutine } from "../core/routineTypes";
 import { createContext, useContext } from "react";
 import type { BackupServices } from "./backupTypes";
 import type { HevyServices } from "./hevyTypes";
 import type { BodyServices } from "./bodyTypes";
+import type { AppCardio } from "./cardioApp";
 import type { ConnectionServices } from "./connectionTypes";
 import type { ExerciseServices } from "./exercisesTypes";
 import type { HealthServices } from "./healthTypes";
@@ -21,6 +23,7 @@ export interface LiftingServices {
   backup: BackupServices;
   hevy: HevyServices;
   body: BodyServices;
+  cardio: AppCardio;
   connection: ConnectionServices;
   exercises: ExerciseServices;
   health: HealthServices;
@@ -30,6 +33,7 @@ export interface LiftingServices {
   reminders: ReminderServices;
   review: ReviewServices;
   routines: RoutineServices;
+  cardioRoutines: RoutineServices<CardioRoutine>;
   settings: SettingsServices;
   swims: SwimServices;
   sync: SyncServices;

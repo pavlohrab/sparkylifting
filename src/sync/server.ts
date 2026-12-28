@@ -38,6 +38,8 @@ const presetPageSchema = z.looseObject({
   total: z.number(),
 });
 
+const checkInSchema = z.looseObject({ weight: z.coerce.number().nullish() }).nullable();
+
 /** The server answers 403, and not 404, for a preset that isn't there. */
 const NOT_YOUR_PRESET = /permission to (update|delete) this workout preset/;
 
@@ -154,6 +156,10 @@ export function realServer(account: string): SyncServer {
     },
     removePlan: async (serverId) => {
       await ask(`${PLANS}/${serverId}`, { method: "DELETE" });
+    },
+    weight: async (day) => {
+      const answer = await ask(`/api/measurements/check-in/latest-on-or-before-date?date=${day}`);
+      return checkInSchema.parse(answer)?.weight || null;
     },
     createWorkout: async (body) => workoutOf(await ask(`${WORKOUTS}/`, { method: "POST", body })),
     getWorkout: async (id) => workoutOf(await ask(`${WORKOUTS}/${id}`)),

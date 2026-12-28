@@ -1,3 +1,5 @@
+import type { Running } from "../../cardio/services/types";
+import { isArea, musclesOf, type Mark } from "../../core/body";
 import type { Db, SqlParam } from "./db";
 import { countWorkoutWrite, inTurn, newestShape, reshaped } from "./openStore";
 import { STEPS } from "./steps";
@@ -20,7 +22,7 @@ export type Backup = {
  * was written there, and any setting that looks like an address or a key. No copy has it, and no copy replaces it.
  */
 function isOfPhone(kind: Kind, id: string, text: string): boolean {
-  if (kind === "running") return true;
+  if (kind === "running" || kind === "cardio-running") return true;
   if (kind !== "setting") return false;
   if (id === "health" || id.startsWith("health:")) return true;
   return /\b(account|address|server|key|token)\b/i.test(id) || /https?:\/\//i.test(text);
@@ -233,6 +235,32 @@ const textLinks = ({ links, unreadable }: Backup) => [
   ),
 ];
 
+type MarkRow = { id: string; value: string; shape: number; change: number };
+
+/**
+ * The open pains of the cardio workouts that stay on the phone: the marks that they opened, and
+ * those of the muscle that they say hurt, which an earlier mark can have held.
+ */
+async function cardioPains(tx: Db): Promise<{ mark: Mark; row: MarkRow }[]> {
+  const workouts = await tx.all<{ value: string }>(
+    "SELECT value FROM store_rows WHERE kind IN ('cardio', 'cardio-running') AND value IS NOT NULL",
+  );
+  const opened = new Set<string>();
+  const muscles = new Set<string>();
+  for (const { value } of workouts) {
+    const { marked, hurt } = JSON.parse(value) as Pick<Running, "marked" | "hurt">;
+    marked?.opened.forEach((id) => opened.add(id));
+    if (hurt && isArea(hurt)) musclesOf(hurt).forEach((muscle) => muscles.add(muscle));
+  }
+  const rows = await tx.all<MarkRow>(
+    "SELECT id, value, shape, change FROM store_rows WHERE kind = 'mark' AND value IS NOT NULL",
+  );
+  return rows
+    .map((row) => ({ mark: JSON.parse(row.value) as Mark, row }))
+    .filter(({ mark }) => mark.kind === "hurt" && mark.to === null)
+    .filter(({ mark }) => opened.has(mark.id) || muscles.has(mark.muscle));
+}
+
 let replacing = 0;
 
 /**
@@ -257,7 +285,13 @@ export async function replaceAll(db: Db, backup: Backup): Promise<void> {
         }
         const remove = (where: string, params?: SqlParam[]) =>
           tx.run(`DELETE FROM store_rows WHERE ${where}`, params);
-        await remove("kind NOT IN ('running', 'setting')");
+        // A copy without cardio is from before it, or has none: the workouts on the phone stay
+        const hasCardio = backup.rows.some(
+          ({ kind }) => kind === "cardio" || kind === "cardio-you",
+        );
+        const kept = hasCardio ? "" : ", 'cardio', 'cardio-you'";
+        const pains = hasCardio ? [] : await cardioPains(tx);
+        await remove(`kind NOT IN ('running', 'cardio-running', 'setting'${kept})`);
         const settings = await tx.all<{ id: string; value: string | null }>(
           "SELECT id, value FROM store_rows WHERE kind = 'setting'",
         );
@@ -266,7 +300,9 @@ export async function replaceAll(db: Db, backup: Backup): Promise<void> {
             await remove("kind = 'setting' AND id = ?", [id]);
           }
         }
-        await tx.run("DELETE FROM store_links");
+        // With the links of the workouts that stay, or a delete of one would never be sent
+        const gone = hasCardio ? "" : " WHERE kind NOT IN ('cardio', 'cardio-you')";
+        await tx.run(`DELETE FROM store_links${gone}`);
         for (const { kind, id, text, shape, change } of textRows(backup)) {
           if (isOfPhone(kind, id, text ?? "") || isReadSoFar(kind, id)) continue;
           await tx.run(
@@ -274,9 +310,22 @@ export async function replaceAll(db: Db, backup: Backup): Promise<void> {
             [kind, id, text, shape, change],
           );
         }
+        // Once: not where the copy has a pain for the muscle
+        for (const { mark, row } of pains) {
+          const there = await tx.first<{ id: string }>(
+            `SELECT id FROM store_rows WHERE kind = 'mark' AND json_extract(value, '$.muscle') = ?
+               AND json_extract(value, '$.kind') = 'hurt' AND json_extract(value, '$.to') IS NULL`,
+            [mark.muscle],
+          );
+          if (there) continue;
+          await tx.run(
+            "INSERT OR REPLACE INTO store_rows (kind, id, value, shape, change) VALUES ('mark', ?, ?, ?, ?)",
+            [row.id, row.value, row.shape, row.change],
+          );
+        }
         for (const one of textLinks(backup)) {
           await tx.run(
-            `INSERT INTO store_links
+            `INSERT OR IGNORE INTO store_links
                (account, kind, id, server_id, state, sent_change, revision, original)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
             [

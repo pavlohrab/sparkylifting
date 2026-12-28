@@ -1,16 +1,13 @@
 /** "It hurts" in the water. It is saved as soon as the place is said. */
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 import { momentOf } from "../core/body";
 import type { InjuryArea } from "../core/body";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
 import { Button } from "../ui/Button";
-import { Chip } from "../ui/Chip";
-import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { useTaps } from "./ChangeSheets";
-import { PLACES } from "./places";
+import { WhereSheet } from "./WhereSheet";
 
 export function SwimHurts() {
   const { workout } = useServices();
@@ -47,17 +44,11 @@ export function SwimHurts() {
           setAsking(true);
         }}
       />
-      <Sheet title="Where?" open={asking} onClose={() => setAsking(false)}>
-        <View style={styles.places}>
-          {PLACES.map(([name, area]) => (
-            <Chip key={area} label={name} onPress={() => void say(area)} />
-          ))}
-        </View>
-      </Sheet>
+      <WhereSheet
+        open={asking}
+        onClose={() => setAsking(false)}
+        onPlace={(area) => void say(area)}
+      />
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  places: { flexDirection: "row", flexWrap: "wrap", gap: 10, paddingVertical: 4 },
-});

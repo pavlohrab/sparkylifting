@@ -8,6 +8,7 @@ import { keyOf } from "../core/dayPlan";
 import { addExercises, moveExercise, removeExercise, toggleSuperset } from "../core/draft";
 import {
   type OwnExercise,
+  type AnyRoutine,
   type Routine,
   type RoutineExercise,
   routineExercise,
@@ -50,7 +51,7 @@ export const WATCHED: Muscle[] = [
 ];
 const SUGGESTIONS = 2;
 
-const isLift = (routine: Routine | null | undefined): routine is LiftRoutine =>
+const isLift = (routine: AnyRoutine | null | undefined): routine is LiftRoutine =>
   routine?.sport === "lift";
 const empty = (): LiftRoutine => ({
   id: newUuid(),

@@ -2,6 +2,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRef, useState } from "react";
 import { StyleSheet, Text } from "react-native";
+import type { StartWhat } from "../cardio/services/types";
 import { momentOf } from "../core/body";
 import { keyOf, notToday } from "../core/dayPlan";
 import { waitText } from "../core/poolReady";
@@ -18,6 +19,7 @@ import { useToast } from "../ui/Toast";
 import { counted } from "./BuilderRow";
 import { placeOf, planOf } from "./poolWords";
 import { TodayList } from "./TodayList";
+import { useCardioRun } from "./useCardioRun";
 import { useRunning } from "./useRunning";
 import { useSwim } from "./useSwim";
 
@@ -27,14 +29,15 @@ type LeftOut = { changes: Change[]; items: DayItem[] };
 type Refused = { routine: Routine; how: How; name: string; why: string; ask: string | null };
 /** `replaces`: the running workout is to be discarded for it. */
 type How = { asPlanned?: string[]; isFirst?: boolean; replaces?: boolean; easy?: boolean };
-type Busy = { routine: Routine; how: How; running: string };
+/** `next` is what was to be started, and `replace` starts it in place of the running one. */
+type Busy = { running: string; next: string; replace: () => void };
 
 /**
  * Starts a workout or a swim. While another one runs, `busy` asks about it. When the body leaves out
  * all of it, `leftOut` says what and why, or `refused` for the first exercise of an empty workout.
  */
 export function useStart() {
-  const { workout, body, swims } = useServices();
+  const { workout, body, swims, cardio } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<Navigation>();
   const [leftOut, setLeftOut] = useState<LeftOut | null>(null);
@@ -83,11 +86,47 @@ export function useStart() {
         ? await swims.start(routine, today, easy)
         : await workout.start(routine, today, asPlanned);
       if (result.state === "started") navigation.navigate(isPool(routine) ? "Swim" : "Workout");
-      else if (result.state === "running") setBusy({ routine, how, running: result.name });
-      else if (isPool(routine)) await tellSwim(routine, how, today);
+      else if (result.state === "running") {
+        const replace = () => void discardAndStart(routine, how);
+        setBusy({ running: result.name, next: routine.name, replace });
+      } else if (isPool(routine)) await tellSwim(routine, how, today);
       else await tell(routine, how, result.items, today);
     } catch (error) {
       addLog(`[Lifting] Could not start the workout: ${error}`, "ERROR");
+      show("The workout couldn’t be started. Try again.");
+    } finally {
+      starting.current = false;
+    }
+  };
+  /** Ends whatever goes on, without saving it. */
+  const discardRunning = async () =>
+    (await cardio.running()) ? cardio.discard() : workout.discard();
+  /** `name` is what the sheet calls it. `replace`: Back doesn't return to the screen of Start. */
+  const startCardio = async (what: StartWhat, name: string, replace = false) => {
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      const result = await cardio.start(what, momentOf(new Date()).day);
+      if (result.state === "started") {
+        if (replace) navigation.replace("CardioRun");
+        else navigation.navigate("CardioRun");
+      } else if (result.state === "locked") show("Not open yet");
+      else if (result.state === "closed") show(result.line);
+      else if (result.state === "running") {
+        const inItsPlace = () => {
+          setBusy(null);
+          discardRunning().then(
+            () => startCardio(what, name, replace),
+            (error: unknown) => {
+              addLog(`[Lifting] Could not replace the workout: ${error}`, "ERROR");
+              show("The workout couldn’t be discarded. Try again.");
+            },
+          );
+        };
+        setBusy({ running: result.name, next: name, replace: inItsPlace });
+      }
+    } catch (error) {
+      addLog(`[Lifting] Could not start the cardio: ${error}`, "ERROR");
       show("The workout couldn’t be started. Try again.");
     } finally {
       starting.current = false;
@@ -116,7 +155,7 @@ export function useStart() {
         }
       }
       done = "discarded";
-      await workout.discard();
+      await discardRunning();
     } catch (error) {
       addLog(`[Lifting] Could not replace the workout: ${error}`, "ERROR");
       show(`The workout couldn’t be ${done}. Try again.`);
@@ -127,7 +166,7 @@ export function useStart() {
     await start(routine, how);
   };
   return {
-    ...{ start, discardAndStart, leftOut, refused, busy },
+    ...{ start, startCardio, discardAndStart, leftOut, refused, busy },
     close: () => {
       setLeftOut(null);
       setRefused(null);
@@ -213,15 +252,23 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   const { colors } = useTheme();
   const navigation = useNavigation<Navigation>();
   const running = useRunning();
-  const { busy, close, discardAndStart } = starting;
+  const { busy, close } = starting;
+  const cardio = useCardioRun(busy !== null);
   const { cards } = useSwim();
   const sets = running?.session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup) ?? [];
   const parts = cards?.filter((card) => card.of > 0) ?? [];
   const isSwim = !!running?.pool;
-  const done = isSwim
-    ? parts.filter((card) => card.ticked > 0).length
-    : sets.filter((set) => set.completedAt !== null).length;
-  const all = isSwim ? counted(parts.length, "part") : counted(sets.length, "set");
+  const minutes = cardio?.running.steps.reduce((sum, step) => sum + step.sec, 0) ?? 0;
+  const done = cardio
+    ? Math.floor(cardio.done / 60)
+    : isSwim
+      ? parts.filter((card) => card.ticked > 0).length
+      : sets.filter((set) => set.completedAt !== null).length;
+  const all = cardio
+    ? counted(Math.round(minutes / 60), "minute")
+    : isSwim
+      ? counted(parts.length, "part")
+      : counted(sets.length, "set");
   const name = busy?.running ?? "";
   const lost = done ? ` If you discard ${name}, ${done === 1 ? "it" : "they"} won’t be saved.` : "";
   return (
@@ -234,22 +281,22 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
         <>
           <Button
             kind="danger"
-            label={`Discard ${name} and start ${busy?.routine.name ?? ""}`}
-            onPress={() => busy && void discardAndStart(busy.routine, busy.how)}
+            label={`Discard ${name} and start ${busy?.next ?? ""}`}
+            onPress={() => busy?.replace()}
           />
           <Button
             kind="main"
             label={`Back to ${name}`}
             onPress={() => {
               close();
-              navigation.navigate(isSwim ? "Swim" : "Workout");
+              navigation.navigate(cardio ? "CardioRun" : isSwim ? "Swim" : "Workout");
             }}
           />
         </>
       }
     >
       <Text style={[styles.text, { color: colors.ink }]}>
-        {`You ticked ${done} of ${all}.${lost}`}
+        {`You ${cardio ? "did" : "ticked"} ${done} of ${all}.${lost}`}
       </Text>
     </Sheet>
   );

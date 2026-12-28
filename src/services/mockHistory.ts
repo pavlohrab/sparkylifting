@@ -46,6 +46,7 @@ export function mockHistory(
           .filter(({ date }) => date >= from)
           .flatMap(({ exercises }) => swimParts(exercises)),
         swam: swims.length > 0,
+        lifted: kept.some(({ sport }) => sport === "lift"),
         first: !all.length && !kept.length,
       };
     },

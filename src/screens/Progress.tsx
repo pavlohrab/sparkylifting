@@ -87,7 +87,12 @@ export function Progress() {
         <ToBody />
         {week && !week.first && (
           <View style={styles.tabs}>
-            <Tabs names={PARTS} open={part} onOpen={openPart} />
+            {/* Without a lifted exercise there is no strength to show */}
+            <Tabs
+              names={week.lifted ? PARTS : PARTS.filter((name) => name !== "Strength")}
+              open={part}
+              onOpen={openPart}
+            />
           </View>
         )}
         {week?.first && <Nothing />}

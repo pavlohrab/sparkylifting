@@ -1,4 +1,6 @@
+import { ExerciseType } from "react-native-health-connect";
 import { byId } from "../src/catalog/types";
+import { liveAppCardio } from "../src/services/cardioApp";
 import { routineExercise, type Routine } from "../src/core/routineTypes";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { liveBody } from "../src/services/liveBody";
@@ -11,6 +13,12 @@ import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import { createRawTestDb } from "./helpers/testDb";
 
+const mockSwitch = { CARDIO: false };
+jest.mock("../src/cardio/switch", () => ({
+  get CARDIO() {
+    return mockSwitch.CARDIO;
+  },
+}));
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
 
@@ -77,6 +85,7 @@ beforeEach(async () => {
   mockKept = [];
   mockGranted = [];
   mockStatus = 3;
+  mockSwitch.CARDIO = false;
   mockAllows = true;
   mockInsert.mockClear();
   mockDelete.mockReset().mockImplementation(plainDelete);
@@ -162,6 +171,18 @@ const other = (from: string, to: string, id = "x", app = "com.other.app"): Kept 
   metadata: { clientRecordId: id, dataOrigin: app },
 });
 const SPARKY = "com.SparkyApps.SparkyFitnessMobile";
+
+test("a walk that came in from a watch never goes to Health Connect", async () => {
+  const value = {
+    ...{ uid: "w", id: "watch", name: "Walking", date: DAY, day: 0, kind: "timer", sec: 1800 },
+    ...{ effort: 2, done: 1800, startedAt: at("08:00"), watch: true },
+  };
+  await store.write([{ kind: "cardio", id: "w", value }]);
+  const { health } = app();
+  await health.turnOn();
+  await health.writeDay(DAY);
+  expect(mockInsert).not.toHaveBeenCalled();
+});
 
 test("is off at first, and a finish then calls nothing", async () => {
   const phone = app();
@@ -494,4 +515,72 @@ test("a write that a copy overtook changes nothing in the file that was brought 
   await replaceAll(db, copy);
   expect(await late).toBe(false);
   expect(await store.get<WorkoutRecord>("workout", "s")).toMatchObject({ name: "Swim" });
+});
+
+/** A cardio workout of twenty minutes, finished in the app. */
+async function cardio(t: ReturnType<typeof app>, id: string) {
+  const services = liveAppCardio(t.written, {
+    body: liveBody(t.written, mockExercises()),
+    workout: t.workout,
+  });
+  goTo("12:00");
+  await services.start({ id }, DAY);
+  goTo("12:20");
+  const { uid } = (await services.running())!.running;
+  await services.finish(uid, { feel: null, hurt: null });
+  await settle();
+  return { services, uid };
+}
+
+test("a cardio workout is one session of its machine, replaced and deleted with it", async () => {
+  mockSwitch.CARDIO = true;
+  const t = app();
+  await t.health.turnOn();
+  const { services, uid } = await cardio(t, "tread-walk-20m");
+
+  expect(mockKept).toHaveLength(1);
+  expect(mockKept[0]).toMatchObject({
+    recordType: "ExerciseSession",
+    exerciseType: ExerciseType.WALKING,
+    startTime: at("12:00"),
+    endTime: at("12:20"),
+    title: (await services.get(uid))!.name,
+  });
+  expect(mockKept[0]!.metadata.clientRecordId).toMatch(`sparky-exercise-${uid}-session-`);
+
+  await services.setMinutes(uid, 10);
+  await settle();
+  expect(mockKept).toHaveLength(1);
+  await services.remove(uid);
+  await settle();
+  expect(mockKept).toEqual([]);
+});
+
+test("cardio from another phone, or with cardio off, is not written", async () => {
+  const t = app();
+  await t.health.turnOn();
+  await cardio(t, "tread-walk-20m");
+  expect(mockKept).toEqual([]);
+
+  mockSwitch.CARDIO = true;
+  const [record] = await store.list<{ uid: string }>("cardio");
+  await t.written.write(
+    [{ kind: "cardio", id: "other", value: { ...record, uid: "other" }, ifChange: 0 }],
+    [
+      {
+        account: "user",
+        kind: "cardio",
+        id: "other",
+        link: {
+          ...{ serverId: "other", state: "linked", sentChange: 1, revision: null },
+          original: { pulled: true },
+        },
+      },
+    ],
+  );
+  // A pulled one starts no write of its own, so the day is written here
+  await t.health.writeDay(DAY);
+  expect(mockKept.map((r) => r.metadata.clientRecordId)).toEqual([
+    expect.stringContaining(record!.uid),
+  ]);
 });

@@ -12,6 +12,7 @@ import {
   mondayOf,
   oldestFirst,
   WEEKS,
+  type CardioDone,
 } from "./pastWorkouts";
 import { workoutKg } from "./volume";
 import type { DoneExercise, WorkoutRecord } from "./workoutTypes";
@@ -31,9 +32,13 @@ export type Best = {
 export type Numbers = {
   weeksInRow: number;
   workouts: number;
-  sets: number;
-  /** This week and the seven before it, the oldest first. `meters`: swimming and water polo. */
-  weeks: { monday: string; kg: number; meters: number }[];
+  /** `null` when nothing was ever lifted. */
+  sets: number | null;
+  /**
+   * This week and the seven before it, the oldest first. `meters`: swimming and water polo.
+   * `minutes`: cardio, and only there with cardio.
+   */
+  weeks: { monday: string; kg: number; meters: number; minutes?: number }[];
 };
 
 /** Of the sets that have this weight. */
@@ -94,31 +99,41 @@ export function newBests(all: WorkoutRecord[], today: string): Best[] {
 }
 
 /** `pages` pages of the list, with what stands above it. */
-export function pastOf(all: WorkoutRecord[], pages: number, today: string) {
+export function pastOf(
+  all: WorkoutRecord[],
+  pages: number,
+  today: string,
+  cardio: CardioDone[] = [],
+) {
   const from = firstDayShown(today);
-  const days = new Set(all.map((w) => w.date).filter((date) => date >= from && date <= today));
+  const dates = [...all, ...cardio].map((w) => w.date);
+  const days = new Set(dates.filter((date) => date >= from && date <= today));
   return {
-    entries: entriesOf(all, 0, pages * PAGE),
-    more: all.length > pages * PAGE,
+    entries: entriesOf(all, 0, pages * PAGE, cardio),
+    more: dates.length > pages * PAGE,
     days: [...days].sort(),
-    numbers: numbersOf(all, today),
+    numbers: numbersOf(all, today, cardio),
   };
 }
 
-export function numbersOf(all: WorkoutRecord[], today: string): Numbers {
+export function numbersOf(all: WorkoutRecord[], today: string, cardio: CardioDone[] = []): Numbers {
   const past = all.filter((w) => w.date <= today);
   const thisWeek = mondayOf(today);
-  const trained = new Set(past.map((w) => mondayOf(w.date)));
+  const walked = cardio.filter((c) => c.date <= today);
+  const trained = new Set([...past, ...walked].map((w) => mondayOf(w.date)));
   // This week can still be trained, so without a workout in it the row goes on
   let monday = trained.has(thisWeek) ? thisWeek : dayBefore(thisWeek, 7);
   let weeksInRow = 0;
   for (; trained.has(monday); monday = dayBefore(monday, 7)) weeksInRow += 1;
 
   const ofWeek = past.filter((w) => w.date >= thisWeek);
-  const sets = ofWeek
-    .filter((w) => w.sport === "lift")
-    .flatMap((w) => w.exercises.flatMap((e) => e.sets))
-    .filter((s) => !s.warmup).length;
+  const lifted = past.some((w) => w.sport === "lift" && w.exercises.length > 0);
+  const sets = lifted
+    ? ofWeek
+        .filter((w) => w.sport === "lift")
+        .flatMap((w) => w.exercises.flatMap((e) => e.sets))
+        .filter((s) => !s.warmup).length
+    : null;
 
   const first = firstDayShown(today);
   // In hundredths of a kg, as `workoutKg`
@@ -130,9 +145,18 @@ export function numbersOf(all: WorkoutRecord[], today: string): Numbers {
     kg.set(week, (kg.get(week) ?? 0) + Math.round(workoutKg(w.exercises) * 100));
     if (w.sport !== "lift") meters.set(week, (meters.get(week) ?? 0) + metersOf(w.exercises));
   }
+  const minutes = new Map<string, number>();
+  for (const c of walked) {
+    const week = mondayOf(c.date);
+    minutes.set(week, (minutes.get(week) ?? 0) + c.minutes);
+  }
   const weeks = Array.from({ length: WEEKS }, (_, i) => {
     const day = dayBefore(first, -7 * i);
-    return { monday: day, kg: (kg.get(day) ?? 0) / 100, meters: meters.get(day) ?? 0 };
+    return {
+      ...{ monday: day, kg: (kg.get(day) ?? 0) / 100, meters: meters.get(day) ?? 0 },
+      ...(cardio.length > 0 && { minutes: minutes.get(day) ?? 0 }),
+    };
   });
-  return { weeksInRow, workouts: ofWeek.length, sets, weeks };
+  const workouts = ofWeek.length + walked.filter((c) => c.date >= thisWeek).length;
+  return { weeksInRow, workouts, sets, weeks };
 }

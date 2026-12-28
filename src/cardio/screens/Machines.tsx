@@ -1,0 +1,238 @@
+/** The six machines, the page of one, and all its workouts. */
+import { useCallback, useEffect, useState } from "react";
+import { addLog } from "../../log";
+import { useTaps } from "../../screens/ChangeSheets";
+import { MACHINE_LIST } from "../../screens/cardioNames";
+import { useServices } from "../../services/types";
+import { View } from "react-native";
+import { BackBar } from "../../ui/BackBar";
+import { Sheet } from "../../ui/Sheet";
+import { Button } from "../../ui/Button";
+import { Chip } from "../../ui/Chip";
+import { useToast } from "../../ui/Toast";
+import {
+  easyId,
+  LENGTHS,
+  type Length,
+  type Machine,
+  programById,
+  SESSIONS,
+  sessionById,
+} from "../core";
+import { WHY } from "../core/words";
+import type { CardioServices, Offer, PlanView, StartWhat } from "../services/types";
+import { Note, Page, Row, Shape } from "./parts";
+import { machineName, today } from "./words";
+
+export function Machines(p: { onBack: () => void; onMachine: (machine: Machine) => void }) {
+  return (
+    <>
+      <BackBar title="Cardio" onBack={p.onBack} />
+      <Page>
+        <View>
+          {MACHINE_LIST.map((machine) => (
+            <Row key={machine} label={machineName(machine)} onPress={() => p.onMachine(machine)} />
+          ))}
+        </View>
+      </Page>
+    </>
+  );
+}
+
+type Shown = {
+  offer: Offer;
+  /** The workout on the page, or null when a pain leaves nothing. */
+  id: string | null;
+  /** The chosen length, where the workout is a plain easy one. */
+  len: Length | null;
+  /** The plan of this machine, when it is finished. */
+  done: PlanView | null;
+};
+
+export function MachinePage(p: {
+  machine: Machine;
+  /** One workout from All workouts. Without it the suggested one. */
+  id: string | undefined;
+  onBack: () => void;
+  onStart: (what: StartWhat, name: string) => void;
+  onPrograms: () => void;
+  onAll: () => void;
+}) {
+  const { cardio } = useServices();
+  const { machine } = p;
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [asking, setAsking] = useState(false);
+  const { show } = useToast();
+  const { isTooSoon, wait } = useTaps();
+  const load = useCallback(async (): Promise<Shown> => {
+    const [offer, plan] = await Promise.all([cardio.today(today(), machine), cardio.plan(today())]);
+    const done = plan?.over && programById(plan.id).machine === machine ? plan : null;
+    if (p.id) return { offer, id: p.id, len: null, done };
+    const id =
+      offer.state === "offer"
+        ? offer.session.id
+        : offer.state === "closed"
+          ? null
+          : (await cardio.suggest(today(), machine)).first;
+    const log = await cardio.list();
+    const len = LENGTHS.find((n) => id && easyId(machine, log, n) === id) ?? null;
+    return { offer, id, len, done };
+  }, [cardio, machine, p.id]);
+  const read = () => load().then(setShown);
+  useEffect(() => void load().then(setShown), [load]);
+
+  const offer = shown?.offer;
+  const session =
+    !p.id && offer?.state === "offer" ? offer.session : shown?.id ? sessionById(shown.id) : null;
+  const line = !p.id && offer?.state === "offer" ? offer.line : "";
+  const can = !p.id && offer?.state === "offer" && offer.can;
+  const min = session ? Math.round(session.steps.reduce((a, s) => a + s.sec, 0) / 60) : 0;
+  const injury = !p.id && offer?.state === "offer" && offer.injury;
+  const done = p.id ? null : shown?.done;
+  /** A button that goes or changes under the finger takes no second tap. */
+  const tap = (work: () => void) => {
+    if (isTooSoon()) return;
+    wait();
+    work();
+  };
+  const asPlanned = () =>
+    void cardio
+      .doAsPlanned(session!.id, today())
+      .then(read)
+      .catch((error: unknown) => {
+        addLog(`[Cardio] Could not go back to the plan: ${error}`, "ERROR");
+        show("That couldn’t be changed. Try again.");
+      });
+  return (
+    <>
+      <BackBar title={p.id ? SESSIONS[p.id]!.name : machineName(machine)} onBack={p.onBack} />
+      <Page
+        foot={
+          session && (
+            <>
+              {line !== "" && <Note>{line}</Note>}
+              {can && (
+                <Button
+                  kind="quiet"
+                  label={injury ? "Do it anyway" : "Do as planned"}
+                  onPress={() => tap(injury ? () => setAsking(true) : asPlanned)}
+                />
+              )}
+              <Button
+                kind="main"
+                label="Start"
+                onPress={() => p.onStart(p.id ? { id: p.id } : { machine }, session.name)}
+              />
+            </>
+          )
+        }
+      >
+        {offer?.state === "closed" && (
+          <>
+            <Note>{offer.line}</Note>
+            <Button
+              kind="soft"
+              label="A doctor said yes"
+              onPress={() => void cardio.doctorSaidYes().then(read)}
+            />
+          </>
+        )}
+        {done && (
+          <>
+            <Note>{WHY.planDone(done.name, done.then ? programById(done.then).name : null)}</Note>
+            {done.then && (
+              <Button
+                kind="soft"
+                label="Use this plan"
+                onPress={() => tap(() => void cardio.follow(done.then!).then(read))}
+              />
+            )}
+          </>
+        )}
+        {session && (
+          <>
+            <Shape steps={session.steps} />
+            <Note>{`${p.id ? machineName(machine) : session.name}, ${min} min`}</Note>
+          </>
+        )}
+        {shown?.len && (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {LENGTHS.map((n) => (
+              <Chip
+                key={n}
+                label={`${n} min`}
+                on={shown.len === n}
+                onPress={() => void cardio.setLength(machine, n).then(read)}
+              />
+            ))}
+          </View>
+        )}
+        {shown && !p.id && (
+          <View>
+            <Row label="Programs" onPress={p.onPrograms} />
+            <Row label="All workouts" onPress={p.onAll} />
+          </View>
+        )}
+      </Page>
+      <Sheet
+        title={session?.name ?? ""}
+        open={asking}
+        onClose={() => setAsking(false)}
+        footer={
+          // The safe one is where Do it anyway was, so a second quick tap changes nothing
+          <>
+            <Button kind="soft" label="Not today" onPress={() => tap(() => setAsking(false))} />
+            <Button
+              kind="danger"
+              label="Do it anyway"
+              onPress={() =>
+                tap(() => {
+                  setAsking(false);
+                  asPlanned();
+                })
+              }
+            />
+          </>
+        }
+      >
+        <Note>{line}</Note>
+      </Sheet>
+    </>
+  );
+}
+
+/** Every workout of a machine that is open today. The weeks of a plan are on the page of the plan. */
+export async function openWorkouts(cardio: CardioServices, machine: Machine): Promise<string[]> {
+  const ids = Object.values(SESSIONS)
+    .filter((s) => s.machine === machine && !/(-w\d+(-?[a-z])?|-\d+[a-z])$|-mini/.test(s.id))
+    .map((s) => s.id);
+  const locked = await cardio.locked(today(), ids);
+  return ids.filter((id) => !locked.includes(id));
+}
+
+export function AllWorkouts(p: {
+  machine: Machine;
+  onBack: () => void;
+  onWorkout: (id: string) => void;
+}) {
+  const { cardio } = useServices();
+  const [ids, setIds] = useState<string[]>([]);
+  useEffect(() => void openWorkouts(cardio, p.machine).then(setIds), [cardio, p.machine]);
+  return (
+    <>
+      <BackBar title={`All workouts, ${machineName(p.machine).toLowerCase()}`} onBack={p.onBack} />
+      <Page>
+        <View>
+          {ids.map((id) => (
+            <Row
+              key={id}
+              label={sessionById(id).name}
+              right={`${sessionById(id).min} min`}
+              onPress={() => p.onWorkout(id)}
+            />
+          ))}
+        </View>
+      </Page>
+    </>
+  );
+}

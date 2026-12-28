@@ -25,6 +25,8 @@ import {
 } from "./poolSubstitute";
 import type { PoolPart, PoolPartId } from "./poolTypes";
 import { mostRepeats } from "./swim";
+import type { WayBack } from "./longBreak";
+import { breakText, shortened, waits } from "./swimBreak";
 
 /** The swim as it is written, and what this day changes. The numbers are places in `parts`. */
 export type SwimPlan = {
@@ -39,6 +41,8 @@ export type SwimPlan = {
   noCornerFrom: number | null;
   /** Done as planned for the pool, also without the ball or the corner. */
   asPlanned: number[];
+  /** Done as planned although a long break makes them shorter. */
+  unbroken?: number[];
   /**
    * Done as planned for the body: for a place in `parts`, the `loads` of its row when the person said
    * yes to `ask`. With a load that isn't there it asks again. A stage is never set aside.
@@ -61,6 +65,8 @@ export type Swimmer = {
   level: SwimLevel;
   pace: number | null;
   poolMeters: number;
+  /** On the way back after a long break. */
+  back?: WayBack | null;
 };
 
 /**
@@ -78,6 +84,8 @@ export type SwimRow = {
   why: string;
   ask: string | null;
   joined: number | null;
+  /** A long break makes it shorter or puts something else in its place. */
+  eased?: true;
 };
 
 export const EASY: PoolPartId[] = ["easy", "backkick", "egg"];
@@ -168,7 +176,7 @@ export function swimNow(plan: SwimPlan, state: Swimmer): SwimRow[] {
     all,
     limits,
     describe: describer(all, limits, place, state),
-    allowed: once((part) => !limits.late({ ...PARTS[part].usual })),
+    allowed: once((part) => !limits.late({ ...PARTS[part].usual }) && !waits(part, state.back)),
     lacksOf: (part, noBall, corner) => lacksWith[Number(noBall)]![Number(corner)]!(part),
     known: new Map(),
   };
@@ -182,7 +190,30 @@ export function swimNow(plan: SwimPlan, state: Swimmer): SwimRow[] {
     seen.set(key, rows);
     return rows;
   };
-  return shown({ noBall: plan.noBall, noCornerFrom: plan.noCornerFrom });
+  return afterBreak(shown({ noBall: plan.noBall, noCornerFrom: plan.noCornerFrom }), plan, state);
+}
+
+/**
+ * The part of a long break comes last and is taken off the written part, so a body or a stage that
+ * takes more already doesn't get less for it too.
+ */
+function afterBreak(rows: SwimRow[], plan: SwimPlan, state: Swimmer): SwimRow[] {
+  const { back, poolMeters, level } = state;
+  if (!back) return rows;
+  const formed = (part: PoolPart): PoolPart =>
+    plan.place === "alone" ? publicForm(part, poolMeters, level).part : part;
+  return rows.map((row, i) => {
+    const { now } = row;
+    if (!now || plan.done[i] || plan.unbroken?.includes(i)) return row;
+    // The warm-up and the cool-down stay
+    const isEnd = i === 0 || i === rows.length - 1;
+    if (isEnd && row.planned.part === "easy") return row;
+    const stands = rows.filter((other, j) => j === i || other.joined === i);
+    const planned = stands.map((other) => formed(other.planned));
+    const short = shortened(now, planned, back.part, steadyPace(state.pace));
+    if (short === now) return row;
+    return { ...row, now: short, why: also(row.why, breakText(back)), eased: true };
+  });
 }
 
 /** The parts as the body, the stage and the pool change them, before the whole swim gets shorter. */
@@ -261,7 +292,9 @@ function changed(plan: SwimPlan, state: Swimmer, today: Today): SwimRow[] {
     const canAccept = !isThrow(id) || loadedBy(id, all).every(({ hurt }) => hurt);
     const said = canAccept ? (accepted[i] ?? []) : [];
     const loads = allLoads.every((load) => wasAsked(load, said)) ? [] : allLoads;
-    const late = limits.late(part);
+    const isWaiting = !plan.unbroken?.includes(i) && waits(id, state.back);
+    const late = limits.late(part) || (isWaiting ? breakText(state.back!) : "");
+    const eased = isWaiting && !limits.late(part) ? { eased: true as const } : {};
     if (!late && lacks.length === 0 && loads.length === 0) {
       return row(limits.soften(part).part, {
         loads: allLoads,
@@ -275,9 +308,10 @@ function changed(plan: SwimPlan, state: Swimmer, today: Today): SwimRow[] {
 
     if (late && ladder && !easy && isThrow(id)) {
       const step = ladder;
-      if (loadsOf(step).length === 0 && lacksOf(step.part).length === 0) {
+      const open = loadsOf(step).length === 0 && !waits(step.part, state.back);
+      if (open && lacksOf(step.part).length === 0) {
         ladder = null;
-        return row(step, { loads, lacks, why: late });
+        return row(step, { loads, lacks, why: late, ...eased });
       }
     }
 
@@ -298,7 +332,7 @@ function changed(plan: SwimPlan, state: Swimmer, today: Today): SwimRow[] {
           poolSubstitute(part, all, taken, level, canBe, first, pace),
         );
     const why = whyOf({ id, now, loads, lacks, late, name: now ? describe(now).name : "" });
-    return row(now && limits.soften(now).part, { loads: allLoads, lacks, why, ask });
+    return row(now && limits.soften(now).part, { loads: allLoads, lacks, why, ask, ...eased });
   }
 }
 

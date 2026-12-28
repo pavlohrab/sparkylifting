@@ -3,6 +3,9 @@ export type Kind =
   | "own-exercise"
   | "routine"
   | "draft"
+  /** A `CardioRoutine` and its draft. They stay on the phone. */
+  | "cardio-routine"
+  | "cardio-draft"
   | "plan"
   | "workout"
   | "running"
@@ -13,7 +16,11 @@ export type Kind =
   | "hold"
   | "snapshot"
   | "program"
-  | "comeback";
+  | "comeback"
+  /** A finished cardio workout, the running one, and what cardio keeps about the person. */
+  | "cardio"
+  | "cardio-running"
+  | "cardio-you";
 
 export type Row = {
   kind: Kind;

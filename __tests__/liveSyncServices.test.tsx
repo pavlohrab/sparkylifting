@@ -14,7 +14,10 @@ const made = {
   connection: { account: async () => null },
 };
 jest.mock("../src/services/liveSync", () => ({ liveSync: jest.fn() }));
-jest.mock("../src/services/liveRoutines", () => ({ liveRoutines: jest.fn(() => ({})) }));
+jest.mock("../src/services/liveRoutines", () => ({
+  ...jest.requireActual("../src/services/liveRoutines"),
+  liveRoutines: jest.fn(() => ({})),
+}));
 
 test("LiveServices listens while it is shown, and gives the others the store that tells", async () => {
   const { liveRoutines } = jest.requireMock("../src/services/liveRoutines");

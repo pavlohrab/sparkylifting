@@ -11,6 +11,7 @@ import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { Link, LocalStore } from "../services/store/storeTypes";
+import { cardioKeys } from "./cardioValues";
 import { ApiError } from "./http";
 import { poolKeys } from "./poolPreset";
 import type { LiftingExercisePayload } from "./serverTypes";
@@ -68,7 +69,8 @@ async function usedKeys(store: LocalStore): Promise<Set<string>> {
     isPool(r) ? poolKeys(r) : r.exercises.map((e) => e.catalogId ?? e.ownId),
   );
   const inWorkouts = workouts.flatMap((w) => w.exercises.map((e) => e.key));
-  return new Set([...inRoutines, ...inWorkouts].filter((key) => key !== null));
+  const keys = [...inRoutines, ...inWorkouts, ...(await cardioKeys(store))];
+  return new Set(keys.filter((key) => key !== null));
 }
 
 const MODALITY: Record<Metric, NonNullable<LiftingExercisePayload["modality"]>> = {

@@ -22,7 +22,8 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Routine } from "../core/routineTypes";
+import { CARDIO } from "../cardio/switch";
+import type { AnyRoutine } from "../core/routineTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { isEmptyName } from "../services/exercisesTypes";
@@ -39,7 +40,7 @@ import { useToast } from "../ui/Toast";
 import { takeTyped } from "../ui/typing";
 import { useKeyboard } from "../ui/useKeyboard";
 
-export type Opened<R extends Routine> = {
+export type Opened<R extends AnyRoutine> = {
   routine: R;
   /** The saved one, or an empty one. What differs from it can get lost. */
   before: R;
@@ -49,26 +50,32 @@ export type Opened<R extends Routine> = {
   folders: string[];
 };
 
-type IsOne<R extends Routine> = (routine: Routine | null | undefined) => routine is R;
-type First = { routineId?: string; start?: Routine };
+type IsOne<R extends AnyRoutine> = (routine: AnyRoutine | null | undefined) => routine is R;
+type First = { routineId?: string; start?: AnyRoutine };
 
 const NO_NAME = "Give it a name.";
 
-const same = (a: Routine, b: Routine) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: AnyRoutine, b: AnyRoutine) => JSON.stringify(a) === JSON.stringify(b);
 const failed = (what: string, error: unknown) =>
   addLog(`[Lifting] Could not ${what}: ${error}`, "ERROR");
 
-const keep = (routines: RoutineServices, routine: Routine) =>
+const keep = <R extends AnyRoutine>(routines: RoutineServices<R>, routine: R) =>
   void routines.keepDraft(routine).catch((error: unknown) => failed("keep the draft", error));
 
-async function read<R extends Routine>(
-  routines: RoutineServices,
+async function read<R extends AnyRoutine>(
+  routines: RoutineServices<R>,
   { routineId, start }: First,
   isOne: IsOne<R>,
   empty: () => R,
+  /** The routines of the other store. Only their folders are offered here. */
+  beside: RoutineServices<AnyRoutine> | null,
 ): Promise<Opened<R>> {
-  const [all, drafts] = await Promise.all([routines.list(), routines.drafts()]);
-  const folders = all.flatMap(({ folder }) => folder ?? []);
+  const [all, drafts, others] = await Promise.all([
+    routines.list(),
+    routines.drafts(),
+    beside?.list().catch((error: unknown) => (failed("read the folders", error), [])) ?? [],
+  ]);
+  const folders = [...all, ...others].flatMap(({ folder }) => folder ?? []);
   const id = routineId ?? start?.id;
   const draft = drafts.filter(isOne).find((each) => each.id === id);
   const saved = all.find((each) => each.id === id);
@@ -82,21 +89,27 @@ async function read<R extends Routine>(
 }
 
 /** Reads the routine, and draws the builder when it is there. Only its first props count. */
-export function Opening<R extends Routine>(p: {
+export function Opening<R extends AnyRoutine>(p: {
   first: First;
   isOne: IsOne<R>;
   empty: () => R;
   onClose: () => void;
+  /** Left out for lifts and swims. */
+  routines?: RoutineServices<R>;
   children: (opened: Opened<R>) => ReactNode;
 }) {
-  const { routines } = useServices();
+  const services = useServices();
+  const usual = services.routines as unknown as RoutineServices<R>;
+  const routines = p.routines ?? usual;
+  const cardio = CARDIO ? services.cardioRoutines : null;
+  const beside = (p.routines ? services.routines : cardio) as RoutineServices<AnyRoutine> | null;
   const [opened, setOpened] = useState<Opened<R> | "failed" | null>(null);
   const [tries, setTries] = useState(0);
   // Only what it was opened with counts. `added` comes later.
   const [{ first, isOne, empty }] = useState(p);
   useEffect(() => {
     let gone = false;
-    read(routines, first, isOne, empty).then(
+    read(routines, first, isOne, empty, beside).then(
       (now) => {
         if (gone) return;
         setOpened(now);
@@ -110,7 +123,7 @@ export function Opening<R extends Routine>(p: {
     return () => {
       gone = true;
     };
-  }, [first, isOne, empty, routines, tries]);
+  }, [first, isOne, empty, routines, beside, tries]);
   if (opened && opened !== "failed") return p.children(opened);
   return (
     <>
@@ -133,14 +146,16 @@ export function Opening<R extends Routine>(p: {
 }
 
 /** The routine while it changes, and every way out of the builder. */
-export function useEditor<R extends Routine>(
+export function useEditor<R extends AnyRoutine>(
   navigation: NativeStackNavigationProp<LiftingStackParamList>,
   opened: Opened<R>,
   /** What is saved with the routine and isn't a part of it. */
   also?: { changed: boolean; save: () => Promise<void> },
+  own?: RoutineServices<R>,
 ) {
   const { before, isSaved } = opened;
-  const { routines } = useServices();
+  const usual = useServices().routines as unknown as RoutineServices<R>;
+  const routines = own ?? usual;
   const { show } = useToast();
   const [routine, setRoutine] = useState(opened.routine);
   const [nameless, setNameless] = useState(false);
@@ -277,7 +292,7 @@ export function useEditor<R extends Routine>(
   };
 }
 
-export function BuilderFrame<R extends Routine>(p: {
+export function BuilderFrame<R extends AnyRoutine>(p: {
   editor: ReturnType<typeof useEditor<R>>;
   title: string;
   canSave: boolean;

@@ -1,5 +1,8 @@
 import type { LinkingOptions } from "@react-navigation/native";
+import type { SessionMachine } from "./cardio/core";
 import type { Muscle } from "./catalog/types";
+import type { SavedSummary } from "./core/saved";
+import type { Machine } from "./cardio/core/types";
 import type { PoolRoutine, Routine, RoutineExercise } from "./core/routineTypes";
 
 export type LiftingStackParamList = {
@@ -12,7 +15,8 @@ export type LiftingStackParamList = {
   /** The running swim. */
   Swim: undefined;
   Finish: undefined;
-  Saved: undefined;
+  /** `summary`: of a cardio workout. Without it the workout that was just finished. */
+  Saved: { summary?: SavedSummary } | undefined;
   Exercise: { id: string };
   /**
    * `start`: a routine that isn't saved yet. `note`: which muscles got no exercise there. `added`:
@@ -29,6 +33,11 @@ export type LiftingStackParamList = {
   ImportPlan: undefined;
   ImportHevy: undefined;
   YourBody: undefined;
+  /** The page of one machine of cardio. */
+  CardioRoutine: { routineId?: string; machine?: Machine };
+  Cardio: { machine: SessionMachine } | undefined;
+  /** The running cardio workout. */
+  CardioRun: undefined;
 };
 
 export type LiftingTabParamList = {
@@ -42,5 +51,5 @@ export type LiftingTabParamList = {
 /** The workout notification opens sparkylifting://workout, with the tabs under it. */
 export const LINKING: LinkingOptions<LiftingStackParamList> = {
   prefixes: ["sparkylifting://"],
-  config: { initialRouteName: "Tabs", screens: { Workout: "workout" } },
+  config: { initialRouteName: "Tabs", screens: { Workout: "workout", CardioRun: "cardio" } },
 };

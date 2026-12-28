@@ -15,6 +15,7 @@ import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { DiscardMenu } from "./DiscardMenu";
 import { hurtOf, OTHER } from "./finishHurt";
+import { FinishFoot } from "./FinishFoot";
 import { canRepeat, doneSets, FinishNext } from "./FinishNext";
 import { FinishMuscles } from "./FinishMuscles";
 import { FinishTop } from "./FinishTop";
@@ -146,19 +147,7 @@ export function Finish() {
           <FinishMuscles done={done.map((e) => ({ key: e.key, sets: doneSets(e).length }))} />
         </View>
       </ScrollView>
-      <View style={[styles.foot, { borderColor: colors.line }]}>
-        {state === "failed" && (
-          <Text accessibilityRole="alert" style={[styles.text, { color: colors.redInk }]}>
-            Your workout wasn’t saved. Try again.
-          </Text>
-        )}
-        <Button
-          kind="main"
-          label="Save workout"
-          disabled={state === "saving" || state === "saved"}
-          onPress={onSave}
-        />
-      </View>
+      <FinishFoot state={state} onSave={onSave} />
     </Screen>
   );
 }
@@ -167,5 +156,4 @@ const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
   head: { fontFamily: FONT.bold, fontSize: SIZE.h2, marginTop: 16 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
-  foot: { paddingHorizontal: SIZE.gutter, paddingVertical: 12, gap: 8, borderTopWidth: 1 },
 });

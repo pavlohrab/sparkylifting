@@ -67,6 +67,8 @@ export type WorkoutRecord = {
   feel: Feel | null;
   /** Something hurt, and no exercise was named. */
   pain: boolean;
+  /** A swim that was shorter than its routine, on the way back after a long break. */
+  eased?: true;
   exercises: DoneExercise[];
   /** Brought in from a file of Hevy. */
   from?: "hevy";

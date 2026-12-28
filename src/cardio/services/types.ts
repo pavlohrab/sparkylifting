@@ -1,0 +1,248 @@
+/** What the screens of cardio ask for, and what they get. */
+import type { Mark } from "../../core/body";
+import type { SaidAtFinish } from "../../services/workoutTypes";
+import type {
+  CardioEntry,
+  CoachLevel,
+  DayPlace,
+  ExerciseLookup,
+  Feel,
+  Length,
+  Lengths,
+  Machine,
+  Me,
+  MuscleMinutes,
+  Session,
+  Step,
+  TimerEntry,
+  TimerOptions,
+  TimerPattern,
+  Today,
+} from "../core";
+
+/** Given by the main app, so that one workout of any kind runs at a time. */
+export interface OtherWorkout {
+  /** The name of the lift or swim that is going on, or null. */
+  runningName(): Promise<string | null>;
+}
+
+/** What the main app knows about the body and the week. All of it may be missing. */
+export type DayFacts = DayPlace & {
+  /** Areas that are injured. */
+  hurt?: string[];
+  /** Which of them are injuries. */
+  injured?: string[];
+  healed?: Today["healed"];
+  /** The marks that are open on this day. A pain can be over without a change in the store. */
+  marks?: Mark[];
+};
+
+export type CardioDeps = {
+  other?: OtherWorkout;
+  /** The marks that still last on a day. */
+  marks?: (day: string) => Promise<Mark[]>;
+  facts?: (day: string) => Promise<DayFacts>;
+  exercises?: ExerciseLookup;
+  /** Gives the marks of a deleted workout back, where nothing else has said the same. */
+  marksBack?: (entry: Record_) => Promise<MarkBack[]>;
+  now?: () => number;
+  newId?: () => string;
+};
+
+/** The marks that the pains of one workout opened and closed, and when they were told. */
+export type Marked = { at: string[]; opened: string[]; closed: string[] };
+
+export type MarkBack = {
+  kind: "mark";
+  id: string;
+  value: unknown | null;
+  ifChange: number;
+  before: unknown;
+};
+
+export type CardioSettings = { coach: CoachLevel; pausePodcast: boolean };
+type Stamp = { day: number; at: number };
+
+/** Everything about the person that cardio keeps. One row. */
+export type You = {
+  settings: CardioSettings;
+  /** The levels and speeds for each machine. */
+  me: Me;
+  /** The length chosen on the page of a machine. */
+  len: Lengths;
+  /** Plans that were used. Their workouts stay open. */
+  opened: string[];
+  /** "Do as planned", by workout: the day it was said. */
+  asDone: Record<string, string>;
+  plan: { id: string; week: number } | null;
+  /** The last chest pain. It is written the moment it is tapped. */
+  warning: Stamp | null;
+  doctor: Stamp | null;
+  /** Pains without a muscle to mark (head, other), written the moment they are told. */
+  lost: { area: string; day: number }[];
+};
+
+type Saved = {
+  uid: string;
+  name: string;
+  /** YYYY-MM-DD of the start, also when it ended after midnight. */
+  date: string;
+  startedAt: string;
+  finishedAt?: string;
+  /** When the workout ended, where that isn't when it was saved. */
+  endedAt?: string;
+  marked?: Marked;
+  /** Of a watch or the website, so never sent and not changed here. */
+  watch?: true;
+  /** It came without a start time. */
+  untimed?: true;
+};
+export type SavedCardio = CardioEntry &
+  Saved & {
+    hill: boolean;
+    /** The whole workout, so that the minutes can be changed. */
+    all: CardioEntry["steps"];
+    /** The level before this workout moved it, and what it moved it to. */
+    steady?: { key: "bikeS" | "stairS"; from: number | null; to: number | null };
+  };
+export type SavedTimer = TimerEntry & Saved & { km?: number };
+export type Record_ = SavedCardio | SavedTimer;
+
+/** A step of the running workout. `same`: the rest of a part that was changed in the middle. */
+export type RunStep = Step & {
+  same?: boolean;
+  /** As it was before Easier or Harder. */
+  base?: Step;
+};
+
+export type Running = {
+  uid: string;
+  /** The workout that was asked for, which "Do as planned" belongs to. */
+  asked?: string;
+  startedAt: string;
+  session: Session;
+  steps: RunStep[];
+  me: Me;
+  /** `me` before Easier or Harder. */
+  baseMe?: Me;
+  /** Seconds of the clock at `since`. */
+  at: number;
+  /** When the clock last started, in ms. Null while paused. */
+  since: number | null;
+  /** Seconds left out of each step. */
+  skipped: number[];
+  planned: number;
+  notch: number;
+  eased: boolean;
+  hurt: string | null;
+  over: boolean;
+  marked?: Marked;
+  /** What was answered on Finish so far, so that leaving or a stopped app loses nothing. */
+  atFinish?: Said;
+};
+
+export type Said = { feel: Feel | null; answer: SaidAtFinish["answer"] };
+
+export type RunView = {
+  running: Running;
+  position: number;
+  paused: boolean;
+  over: boolean;
+  step: RunStep;
+  part: number;
+  parts: number;
+  left: number;
+  done: number;
+};
+
+export type Offer =
+  | { state: "closed"; line: string }
+  | { state: "done" }
+  | { state: "never" }
+  | {
+      state: "offer";
+      session: Session;
+      min: number;
+      /** "Easy today", why a machine is closed, or "". */
+      line: string;
+      eased: boolean;
+      /** "Do as planned" would change what is done. */
+      can: boolean;
+      /** An injury changed it, so the screen says "Do it anyway" and asks first. */
+      injury: boolean;
+    };
+
+export type StartWhat =
+  | { machine: Machine }
+  | { id: string }
+  | { timer: { pattern: TimerPattern; options?: TimerOptions } };
+
+export type Started =
+  | { state: "started"; uid: string }
+  | { state: "running"; name: string }
+  | { state: "closed"; line: string }
+  /** A hard workout waits until some easy ones are done. */
+  | { state: "locked" };
+
+export type Finished = { state: "saved"; entry: Record_ } | { state: "short" } | { state: "none" };
+
+export type Undo = { undo(): Promise<void> };
+
+export type PlanView = {
+  id: string;
+  name: string;
+  week: number;
+  weeks: number;
+  workouts: { id: string; done: boolean }[];
+  next: string | null;
+  /** The plan is finished. `then` is the plan that follows it, if there is one. */
+  over: boolean;
+  then: string | null;
+};
+
+export interface CardioServices {
+  you(): Promise<You>;
+  setSettings(next: Partial<CardioSettings>): Promise<void>;
+  doctorSaidYes(): Promise<void>;
+  setLevels(levels: Partial<Me>): Promise<void>;
+  setLength(machine: Machine, min: Length): Promise<void>;
+  /** For today only. A warning sign is never skipped. */
+  doAsPlanned(id: string, today: string): Promise<Undo>;
+  suggest(
+    today: string,
+    machine: Machine,
+  ): Promise<{ first: string | null; more: string[]; plan: string | null }>;
+  /** Of these workouts, those that are still locked. They are not shown. */
+  locked(today: string, ids: string[]): Promise<string[]>;
+  follow(program: string): Promise<Undo>;
+  stopPlan(): Promise<Undo>;
+  plan(today: string): Promise<PlanView | null>;
+
+  today(today: string, machine?: Machine): Promise<Offer>;
+  start(what: StartWhat, today: string): Promise<Started>;
+  running(): Promise<RunView | null>;
+  pause(): Promise<void>;
+  goOn(): Promise<void>;
+  skip(): Promise<void>;
+  /** -1 is easier, 1 is harder. */
+  change(by: -1 | 1): Promise<void>;
+  /** Marked on the body at once. "stop": not even an easy version, so only finishing is left. */
+  hurt(area: string, how: "little" | "worse"): Promise<"eased" | "stop">;
+  chestPain(): Promise<void>;
+  /** Keeps what was answered on Finish with the running workout. */
+  say(said: Said): Promise<void>;
+  finish(uid: string, said?: { feel?: Feel | null; hurt?: string | null }): Promise<Finished>;
+  discard(): Promise<void>;
+
+  /** Newest first. */
+  list(): Promise<Record_[]>;
+  get(uid: string): Promise<Record_ | null>;
+  setMinutes(uid: string, minutes: number): Promise<Undo>;
+  /** "ask": the split is unusual, call again with `sure`. */
+  setDistance(uid: string, km: number | null, sure?: boolean): Promise<Undo | "ask">;
+  setFeel(uid: string, feel: Feel | null): Promise<Undo>;
+  remove(uid: string): Promise<Undo>;
+  calories(uid: string, kg?: number): Promise<number>;
+  /** Weighted minutes of the workouts from `from` to `to`, both included. */
+  muscleMinutes(from: string, to: string): Promise<MuscleMinutes>;
+}

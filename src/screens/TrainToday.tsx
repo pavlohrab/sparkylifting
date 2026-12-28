@@ -3,6 +3,8 @@ import { CommonActions, useIsFocused, useNavigation } from "@react-navigation/na
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useEffectEvent, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import type { SessionMachine } from "../cardio/core";
+import { CARDIO } from "../cardio/switch";
 import { MUSCLE_NAME } from "../catalog/labels";
 import { type Body, NO_BODY } from "../core/body";
 import { today, type TodayArea } from "../core/build";
@@ -18,6 +20,7 @@ import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { aboutMinutes } from "./Builder";
 import { counted } from "./BuilderRow";
+import { CardioList } from "./CardioList";
 import type { LiftRoutine } from "./TrainRow";
 import type { useStart } from "./TrainWorkout";
 import { Choice } from "./NewRoutine";
@@ -34,7 +37,7 @@ const AREAS: Record<TodayArea, string> = {
   push: "Push",
   pull: "Pull",
 };
-const SPORTS = { Lift: null, Swim: "swim", "Water polo": "polo" } as const;
+const SPORTS = { Lift: null, Swim: "swim", "Water polo": "polo", Cardio: null } as const;
 const MINUTES = [30, 45, 60];
 const SHORT_MINUTES = [15, 20];
 const MOST_SETS = 5;
@@ -81,6 +84,7 @@ export function TodayStarts(p: {
         start={p.start}
         onDay={p.onDay}
         onSave={(start) => navigation.navigate("Builder", { start })}
+        onCardio={(machine) => navigation.navigate("Cardio", { machine })}
       />
     </View>
   );
@@ -103,6 +107,7 @@ function TodaySheet(p: {
   start: Start;
   onDay: () => void;
   onSave: (routine: Routine) => void;
+  onCardio: (machine: SessionMachine) => void;
 }) {
   const { colors } = useTheme();
   const body = useBody(p.open);
@@ -112,6 +117,10 @@ function TodaySheet(p: {
   const swimming = useSwimming(p.open);
   const [tab, setTab] = useState<keyof typeof SPORTS>("Lift");
   const sport = p.open && swimming ? SPORTS[tab] : null;
+  const isCardio = CARDIO && tab === "Cardio";
+  const tabs = (Object.keys(SPORTS) as (keyof typeof SPORTS)[]).filter((name) =>
+    name === "Cardio" ? CARDIO : name === "Lift" || swimming,
+  );
   const pool = usePoolToday(
     sport,
     (routine) => {
@@ -131,7 +140,7 @@ function TodaySheet(p: {
       open={p.open}
       onClose={p.onClose}
       footer={
-        pool ? (
+        isCardio ? undefined : pool ? (
           pool.footer
         ) : (
           <>
@@ -157,14 +166,15 @@ function TodaySheet(p: {
         )
       }
     >
-      {swimming && (
-        <Choice
-          names={Object.keys(SPORTS) as (keyof typeof SPORTS)[]}
-          chosen={tab}
-          onChoose={setTab}
+      {tabs.length > 1 && <Choice names={tabs} chosen={tab} onChoose={setTab} />}
+      {isCardio ? (
+        <CardioList
+          onChoose={(machine) => {
+            p.onClose();
+            p.onCardio(machine);
+          }}
         />
-      )}
-      {pool ? (
+      ) : pool ? (
         pool.list
       ) : (
         <>

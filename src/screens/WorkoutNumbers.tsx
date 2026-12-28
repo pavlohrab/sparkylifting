@@ -15,16 +15,17 @@ const CHARTS = [
     note: "Only finished sets count, without warm-ups. Two dumbbells count as two.",
   },
   { of: "meters", title: "Meters each week", unit: "m", note: undefined },
+  { of: "minutes", title: "Cardio minutes each week", unit: "min", note: undefined },
 ] as const;
 
 export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
   const { colors } = useTheme();
   const { weeksInRow, workouts, sets, weeks } = numbers;
-  const all = [
+  const all: [number, string][] = [
     [weeksInRow, weeksInRow === 1 ? "week in a row" : "weeks in a row"],
     [workouts, `${workouts === 1 ? "workout" : "workouts"} this week`],
-    [sets, `${sets === 1 ? "set" : "sets"} this week`],
-  ] as const;
+  ];
+  if (sets !== null) all.push([sets, `${sets === 1 ? "set" : "sets"} this week`]);
   return (
     <>
       <View style={styles.three}>
@@ -45,13 +46,15 @@ export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
           );
         })}
       </View>
-      {CHARTS.filter(({ of }) => weeks.some((week) => week[of] > 0)).map(({ of, ...chart }) => (
-        <WeekBars
-          key={of}
-          {...chart}
-          weeks={weeks.map((week) => ({ monday: week.monday, value: week[of] }))}
-        />
-      ))}
+      {CHARTS.filter(({ of }) => weeks.some((week) => (week[of] ?? 0) > 0)).map(
+        ({ of, ...chart }) => (
+          <WeekBars
+            key={of}
+            {...chart}
+            weeks={weeks.map((week) => ({ monday: week.monday, value: week[of] ?? 0 }))}
+          />
+        ),
+      )}
     </>
   );
 }

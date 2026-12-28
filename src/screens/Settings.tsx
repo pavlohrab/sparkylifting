@@ -8,6 +8,7 @@ import { Button } from "../ui/Button";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
+import { CardioRows } from "./CardioRows";
 import { CopyButtons } from "./CopyButtons";
 import { HealthRow } from "./HealthRow";
 import { SparkyRows } from "./SparkyRows";
@@ -40,6 +41,7 @@ export function Settings() {
         <TrainingRows />
         <HealthRow />
         <SwimRows />
+        <CardioRows />
         <CopyButtons />
         <Button kind="soft" label="Import from Hevy" onPress={() => navigate("ImportHevy")} />
         <View>

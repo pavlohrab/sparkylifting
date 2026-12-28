@@ -3,6 +3,8 @@ pnpm-lock.yaml
 src/catalog/catalog.json
 # Written by scripts/build-media.mjs.
 assets/built.json
+# Written by __tests__/cardio/golden/make.mjs.
+__tests__/cardio/golden/golden.json
 # The clone of the exercise dataset.
 scripts/dataset/
 # Copies from SparkyFitness change only in their imports.

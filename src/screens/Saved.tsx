@@ -5,9 +5,12 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Svg } from "react-native-svg";
+import { muscles as cardioMinutes } from "../cardio/core/rules/muscles";
 import { momentOf } from "../core/body";
-import { type SavedSummary, summaryOf, workedIn, type Worked } from "../core/saved";
+import { sessionById } from "../cardio/core";
+import { type SavedSummary, summaryOf, workedBy, workedIn, type Worked } from "../core/saved";
 import { addLog } from "../log";
+import { cardioMuscles } from "../services/cardioTired";
 import type { LiftingStackParamList } from "../navigation";
 import { sharePicture } from "../services/sharePicture";
 import { useServices } from "../services/types";
@@ -23,14 +26,20 @@ import { upNext } from "./upNext";
 const failed = (what: string, error: unknown) =>
   addLog(`[Lifting] Could not ${what}: ${error}`, "ERROR");
 
-export function Saved({ navigation }: NativeStackScreenProps<LiftingStackParamList, "Saved">) {
+export function Saved({
+  navigation,
+  route,
+}: NativeStackScreenProps<LiftingStackParamList, "Saved">) {
   const services = useServices();
-  const { workout, history, exercises } = services;
+  const { workout, history, exercises, cardio } = services;
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const { show } = useToast();
-  const [sessionId] = useState(() => workout.saved()?.sessionId);
-  const [summary, setSummary] = useState<SavedSummary | "failed" | null>(null);
+  // Cardio hands over its own summary
+  const given = route.params?.summary;
+  const isCardio = given?.sport === "cardio";
+  const [sessionId] = useState(() => given?.sessionId ?? workout.saved()?.sessionId);
+  const [summary, setSummary] = useState<SavedSummary | "failed" | null>(given ?? null);
   const [next, setNext] = useState("");
   const [muscles, setMuscles] = useState<Worked>({});
   const [tries, setTries] = useState(0);
@@ -54,7 +63,7 @@ export function Saved({ navigation }: NativeStackScreenProps<LiftingStackParamLi
   useEffect(() => giveUp(), []);
 
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || given) return;
     history.workout(sessionId).then(
       (record) => {
         setSummary(record ? summaryOf(record, "") : "failed");
@@ -70,15 +79,28 @@ export function Saved({ navigation }: NativeStackScreenProps<LiftingStackParamLi
         setSummary("failed");
       },
     );
-  }, [sessionId, history, exercises, tries]);
+  }, [sessionId, given, history, exercises, tries]);
+
+  useEffect(() => {
+    if (!sessionId || !isCardio) return;
+    cardio.get(sessionId).then(
+      (entry) => entry && setMuscles(workedBy(cardioMinutes(entry, cardioMuscles))),
+      (error: unknown) => failed("read the muscles of the workout", error),
+    );
+  }, [sessionId, isCardio, cardio]);
 
   // On its own, so that the plan can't hold back the workout
   useEffect(() => {
-    upNext(services, momentOf(new Date()).day).then(
-      (found) => setNext(found?.next?.title ?? ""),
-      (error: unknown) => failed("read what comes next", error),
-    );
-  }, [services]);
+    // After cardio it is the next workout of its plan, or nothing
+    const found = isCardio
+      ? services.cardio
+          .plan(momentOf(new Date()).day)
+          .then((plan) =>
+            plan?.next && !plan.over ? `${sessionById(plan.next).name} is next` : "",
+          )
+      : upNext(services, momentOf(new Date()).day).then((up) => up?.next?.title ?? "");
+    found.then(setNext, (error: unknown) => failed("read what comes next", error));
+  }, [services, isCardio]);
 
   const share = async () => {
     if (isSharing.current || !picture.current) return;

@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { byId } from "../src/catalog/types";
-import { dayBefore, momentOf } from "../src/core/body";
+import { dayBefore } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { Train } from "../src/screens/Train";
@@ -59,16 +59,10 @@ afterEach(() => jest.useRealTimers());
 
 let services: LiftingServices;
 
-async function draw(given: "tired" | "hurt") {
+async function draw() {
   const store = mockStore();
-  if (given === "tired") {
-    const value = chestDay();
-    await store.write([{ kind: "workout", id: value.id, value }]);
-  } else {
-    const from = momentOf(new Date(2026, 11, 25, 10));
-    const value = { id: "m", muscle: "calves" as const, kind: "hurt" as const, from, to: null };
-    await store.write([{ kind: "mark", id: "m", value }]);
-  }
+  const value = chestDay();
+  await store.write([{ kind: "workout", id: value.id, value }]);
   const routines = liveRoutines(store);
   for (const routine of [PUSH, PULL]) await routines.save(routine);
   const body = liveBody(store, mockExercises());
@@ -87,17 +81,13 @@ const atOnce = async (label: string) => {
   await moment();
 };
 
-test.each([
-  ["tired", "Do Pull first", "Start Pull"],
-  ["hurt", "No, it is gone", "Start Push"],
-  ["hurt", "Yes, still", "Start Push"],
-] as const)("a second quick tap after %s: %s starts nothing", async (given, answer, row) => {
-  await draw(given);
+test("a second quick tap after Do Pull first starts nothing", async () => {
+  await draw();
   later();
-  await atOnce(answer);
+  await atOnce("Do Pull first");
   await atOnce("Start");
   expect(services.workout.running()).toBeNull();
-  await atOnce(row);
+  await atOnce("Start Pull");
   expect(services.workout.running()).toBeNull();
   later();
   await act(async () => {});

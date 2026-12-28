@@ -17,20 +17,73 @@ export interface RestAlarm {
 /** The same one in every run of the app, so there is never a second notification. */
 const REST = "rest";
 
+/** Android asks for the permission only when there is a channel. */
+const channel = () =>
+  Notifications.setNotificationChannelAsync(REST, {
+    name: "Rest timer",
+    importance: AndroidImportance.HIGH,
+    // Android keeps what a channel had when it was made, so a later version can't add this.
+    enableVibrate: true,
+  });
+
 const warn = (what: string, error: unknown) => addLog(`${what}: ${String(error)}`, "WARNING");
 
-export function restAlarm(): RestAlarm {
+/** Asks once in each run of the app. */
+function permission(): () => Promise<boolean> {
   let hasAsked = false;
-  let newest = 0;
-  /** The calls run one after another, or an older one could plan after a newer one cancelled. */
-  let before = Promise.resolve();
-
-  async function isAllowed(): Promise<boolean> {
+  return async () => {
     const { granted, canAskAgain } = await Notifications.getPermissionsAsync();
     if (granted || hasAsked || !canAskAgain) return granted;
     hasAsked = true;
     return (await Notifications.requestPermissionsAsync()).granted;
+  };
+}
+
+/** The signals of the parts have their own identifiers, or they would replace the rest one. */
+const PART = "part-";
+const askForParts = permission();
+let parts = Promise.resolve();
+
+async function replaceParts(name: string, dates: number[]): Promise<void> {
+  for (const { identifier } of await Notifications.getAllScheduledNotificationsAsync()) {
+    if (identifier.startsWith(PART)) {
+      await Notifications.cancelScheduledNotificationAsync(identifier);
+    }
   }
+  for (const { request } of await Notifications.getPresentedNotificationsAsync()) {
+    if (request.identifier.startsWith(PART)) {
+      await Notifications.dismissNotificationAsync(request.identifier);
+    }
+  }
+  if (!dates.length) return;
+  await channel();
+  if (!(await askForParts())) return;
+  for (const [i, date] of dates.entries()) {
+    if (date <= Date.now()) continue;
+    await Notifications.scheduleNotificationAsync({
+      identifier: `${PART}${i}`,
+      content: { title: name, data: { url: "sparkylifting://cardio" } },
+      trigger: { type: SchedulableTriggerInputTypes.DATE, date, channelId: REST },
+    });
+  }
+}
+
+/**
+ * The new parts of a cardio workout, planned ahead in place of the ones before, so that they come
+ * with the screen off. On the channel of the rest timer, so the settings of Android count for both.
+ */
+export function partSignals(name: string, dates: number[]): Promise<void> {
+  parts = parts
+    .then(() => replaceParts(name, dates))
+    .catch((error) => warn("The signals for the new parts failed", error));
+  return parts;
+}
+
+export function restAlarm(): RestAlarm {
+  const isAllowed = permission();
+  let newest = 0;
+  /** The calls run one after another, or an older one could plan after a newer one cancelled. */
+  let before = Promise.resolve();
 
   async function replace(endsAt: string | null, isNewest: () => boolean): Promise<void> {
     await Notifications.cancelScheduledNotificationAsync(REST);
@@ -42,13 +95,7 @@ export function restAlarm(): RestAlarm {
     await Notifications.dismissNotificationAsync(REST).catch((error) =>
       warn("The old rest notification stayed", error),
     );
-    // Android 13 asks for the permission only when there is a channel.
-    await Notifications.setNotificationChannelAsync(REST, {
-      name: "Rest timer",
-      importance: AndroidImportance.HIGH,
-      // Android keeps what a channel had when it was made, so a later version can't add this.
-      enableVibrate: true,
-    });
+    await channel();
     if (!(await isAllowed())) {
       addLog("No rest notification: it is not allowed.", "WARNING");
       return;

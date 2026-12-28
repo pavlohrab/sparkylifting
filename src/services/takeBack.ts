@@ -52,23 +52,27 @@ export async function snapshotRow(
  * The marks as they were before the finish. `running` is the workout that goes on. A pain stays
  * from the next day on, because Train asks about it then and "Yes, still" changes no mark.
  */
-async function marksBack(
+export async function marksBack(
   store: LocalStore,
-  snapshot: FinishSnapshot,
+  snapshot: Pick<FinishSnapshot, "sessionId" | "finishedAt" | "marks">,
   running: Running | null,
+  /** When the marks were set or closed. A cardio pain can be told before the end. */
+  toldAt: string[] = [snapshot.finishedAt],
 ): Promise<(Step | null)[]> {
   const { sessionId, finishedAt, marks } = snapshot;
+  // Cardio notes each pain that it was told, also of a workout that wasn't saved
+  const inCardio = await store.get<{ at: number }>("cardio-you", "pain");
+  const toldSince = !!inCardio && inCardio.at > Date.parse(finishedAt);
   // A pain that was said later opens no second mark, and its record doesn't know where it was
-  const later = [
-    ...(await store.list<unknown>("workout")),
-    ...(await store.list<unknown>("lost-pain")),
-  ].some(
-    (w) =>
-      isWorkout(w) &&
-      w.id !== sessionId &&
-      Date.parse(w.finishedAt) > Date.parse(finishedAt) &&
-      hadPain(w),
-  );
+  const later =
+    toldSince ||
+    [...(await store.list<unknown>("workout")), ...(await store.list<unknown>("lost-pain"))].some(
+      (w) =>
+        isWorkout(w) &&
+        w.id !== sessionId &&
+        Date.parse(w.finishedAt) > Date.parse(finishedAt) &&
+        hadPain(w),
+    );
   const stillHurts = new Set<Muscle>(
     [
       ...(running?.hurt ?? []).flatMap(({ area, areasBefore = [] }) => [area, ...areasBefore]),
@@ -81,7 +85,7 @@ async function marksBack(
     (mark) =>
       marks.opened.includes(mark.id) &&
       mark.to === null &&
-      mark.from.at === finishedAt &&
+      toldAt.includes(mark.from.at) &&
       mark.from.day === today &&
       !later &&
       !stillHurts.has(mark.muscle),
@@ -90,7 +94,8 @@ async function marksBack(
   const reopened = all.filter(
     (mark) =>
       marks.closed.includes(mark.id) &&
-      mark.to?.at === finishedAt &&
+      !!mark.to &&
+      toldAt.includes(mark.to.at) &&
       !open.some(({ muscle }) => muscle === mark.muscle),
   );
   return Promise.all([

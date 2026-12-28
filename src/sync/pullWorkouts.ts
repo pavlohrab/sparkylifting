@@ -3,6 +3,7 @@
  * added between two pages moves all others down by one. Every pass starts at page 1 and skips what
  * we have. Once a week a pass reads all pages, because older workouts can be added later.
  */
+import { CARDIO } from "../cardio/switch";
 import { daysBetween } from "../core/body";
 import { matchServer } from "../core/match";
 import type { ServerExercise } from "../core/match";
@@ -10,6 +11,7 @@ import { sameWorkout } from "../core/sameWorkout";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import type { LocalStore } from "../services/store/storeTypes";
+import { cardioOf, forgetTap, isOurCardio } from "./cardio";
 import { emptyWorkout, isStillEmpty } from "./emptyWorkouts";
 import type { EmptyWorkouts } from "./emptyWorkouts";
 import { bringExercises, exerciseIds } from "./exercises";
@@ -20,6 +22,7 @@ import type { Open } from "./lateFeedback";
 import { canEditGroupedWorkout } from "./serverTypes";
 import type { ExerciseSessionResponse } from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
+import { isWorkoutOfWatch, watchRecord } from "./watchCardio";
 
 /**
  * `later`: ids of workouts that weren't finished or that the server refused to give. `day`: of the
@@ -32,7 +35,12 @@ type PullState = {
   day?: string | undefined;
   empty?: EmptyWorkouts | undefined;
   open?: Open[] | undefined;
+  /** The walks and rides of a watch: the next page of older ones, or true when all are in. */
+  walks?: number | true | undefined;
 };
+
+/** Pages of older history that one pass reads for walks and rides that were skipped before. */
+const PIECE = 2;
 
 /** A pass over all pages is due after this many days. */
 const WHOLE_DAYS = 7;
@@ -70,13 +78,16 @@ const exerciseIdsOf = (s: ExerciseSessionResponse): string[] =>
 
 /** A row, also a deleted one, or a link. */
 async function isKnown(store: LocalStore, account: string, id: string): Promise<boolean> {
-  if (await store.row("workout", id)) return true;
-  return (await store.findLink(account, "workout", id)) !== null;
+  for (const kind of ["workout", "cardio"] as const) {
+    if (await store.row(kind, id)) return true;
+    if ((await store.findLink(account, kind, id)) !== null) return true;
+  }
+  return false;
 }
 
 /**
- * A walk, a run or a ride that was logged by itself. Cardio stays out for now, because it would show
- * as a lift. A grouped workout always comes in.
+ * A walk, a run or a ride that was logged by itself. It never becomes a lift. A grouped workout
+ * always comes in as one.
  */
 async function isCardio(
   s: ExerciseSessionResponse,
@@ -164,6 +175,29 @@ export async function pullWorkouts(
   /** The workouts that are saved, read at most once in a pass. */
   const saved = () => (imported ??= store.list<WorkoutRecord>("workout"));
 
+  /** False: the row was there already. */
+  async function bringWatch(s: ExerciseSessionResponse & { type: "individual" }) {
+    const isSaved = await store.write(
+      [{ kind: "cardio", id: s.id, value: watchRecord(s), ifChange: 0 }],
+      [
+        {
+          account,
+          kind: "cardio",
+          id: s.id,
+          link: {
+            serverId: s.id,
+            // Never sent and never changed there
+            state: "kept",
+            sentChange: 1,
+            revision: null,
+            original: { pulled: true },
+          },
+        },
+      ],
+    );
+    if (isSaved) added += 1;
+  }
+
   async function bring(sessions: ExerciseSessionResponse[]): Promise<void> {
     let ids = await exerciseIds(store, account);
     const unknown = new Set(sessions.flatMap(exerciseIdsOf).filter((id) => ids.keyOf(id) === null));
@@ -183,7 +217,50 @@ export async function pullWorkouts(
       return ids.keyOf(id) ?? (exercise ? (matchServer(exercise)?.id ?? null) : null);
     };
 
+    /**
+     * A pass that stops after a save would leave workouts behind the pages that we have, so until
+     * it ends the history isn't complete. Before the save, because a saved one isn't read again.
+     */
+    async function mark(isOpen = false): Promise<void> {
+      if (!isOpen && (!before.complete || isMarked)) return;
+      await saveState({ ...before, complete: false, empty, open });
+      isMarked = true;
+    }
+
     for (const s of sessions) {
+      // One of our cardio workouts never becomes a lift, also when it can't be read
+      if (isOurCardio(s)) {
+        const cardio = cardioOf(s);
+        if (!cardio) continue;
+        await mark();
+        // Before the save, because a saved one isn't read again
+        await forgetTap(store, cardio);
+        const isSaved = await store.write(
+          [{ kind: "cardio", id: s.id, value: cardio, ifChange: 0 }],
+          [
+            {
+              account,
+              kind: "cardio",
+              id: s.id,
+              link: {
+                serverId: s.id,
+                state: "linked",
+                sentChange: 1,
+                revision: null,
+                // As for a lift: not made here, so Health Connect doesn't get it
+                original: { pulled: true },
+              },
+            },
+          ],
+        );
+        if (isSaved) added += 1;
+        continue;
+      }
+      if (CARDIO && s.type === "individual" && (await isCardio(s, theirs))) {
+        // Without `mark`: a walk a day must not have the whole history read each time
+        await bringWatch(s);
+        continue;
+      }
       const isRecent =
         s.type === "preset" &&
         s.status !== "planned" &&
@@ -218,14 +295,8 @@ export async function pullWorkouts(
       delete empty[s.id];
       if (await isImported(store, account, record, await saved(), taken)) continue;
 
-      // A pass that stops after this would leave workouts behind the pages that we have, so until it
-      // ends the history isn't complete
-      // Before the workout, because a saved one isn't read again
       if (isOpen) open = withOpen(open, s, today);
-      if (isOpen || (before.complete && !isMarked)) {
-        await saveState({ ...before, complete: false, empty, open });
-        isMarked = true;
-      }
+      await mark(isOpen);
       const source = s.type === "preset" ? s.source : (s.source ?? null);
       const isSaved = await store.write(
         [{ kind: "workout", id: record.id, value: record, ifChange: 0 }],
@@ -258,8 +329,13 @@ export async function pullWorkouts(
     for (const s of sessions) {
       if (await isKnown(store, account, s.id)) continue;
       if (isStillEmpty(empty, s.id, today, s)) continue;
-      if (await isCardio(s, theirs)) skipped += 1;
-      else fresh.push(s);
+      if (isOurCardio(s)) {
+        if (CARDIO) fresh.push(s);
+        else skipped += 1;
+      } else if (!(await isCardio(s, theirs))) fresh.push(s);
+      else if (!CARDIO || !isWorkoutOfWatch(s, today)) skipped += 1;
+      // Older ones that were skipped before come in by pieces, below
+      else if (!isQuick || before.walks === true || page === 1) fresh.push(s);
     }
     if (fresh.length) await bring(fresh);
     // A page of walks only says nothing about what we have, so it doesn't end the pass
@@ -276,7 +352,7 @@ export async function pullWorkouts(
       later.add(id);
       continue;
     }
-    if (workout) await bring([workout]);
+    if (workout && (CARDIO || !isOurCardio(workout))) await bring([workout]);
   }
 
   // Without those of this pass, which were asked just now
@@ -299,6 +375,23 @@ export async function pullWorkouts(
 
   // `break` leaves `hasMore` true, and only a quick pass breaks
   const complete = before.complete || (!hasMore && added === 0);
-  await saveState({ complete, later: [...later], day: hasMore ? before.day : today, empty, open });
-  return { added, more: !complete };
+  const state = { complete, later: [...later], day: hasMore ? before.day : today, empty, open };
+  // A pass over all pages has brought every one of them
+  let walks = CARDIO && !isQuick && !hasMore ? true : before.walks;
+  await saveState({ ...state, walks });
+  if (CARDIO && walks !== true) {
+    let page = walks ?? 1;
+    for (let read = 0; read < PIECE && walks !== true; read += 1, page += 1) {
+      const { sessions, pagination } = await server.history(page);
+      for (const s of sessions) {
+        if (s.type !== "individual" || isOurCardio(s) || !isWorkoutOfWatch(s, today)) continue;
+        if (!(await isKnown(store, account, s.id)) && (await isCardio(s, theirs))) {
+          await bringWatch(s);
+        }
+      }
+      walks = pagination.hasMore ? page + 1 : true;
+      await saveState({ ...state, walks });
+    }
+  }
+  return { added, more: !complete || (CARDIO && walks !== true) };
 }

@@ -24,6 +24,7 @@ const CHOICES: [Shown, string][] = [
   ["all", "Everything"],
   ["lift", "Lifting"],
   ["pool", "Pool"],
+  ["cardio", "Cardio"],
 ];
 /** By the level of `overview`. */
 const NAMES = ["Nothing", "A little", "Some", "A lot"] as const;
@@ -54,13 +55,24 @@ export function ProgressMuscles({
     (muscle: Muscle) => navigation.navigate("Exercises", { muscle }),
     [navigation],
   );
-  const [view, setView] = useState<Shown>("all");
-  const both = pace !== null;
+  const [chosen, setView] = useState<Shown>("all");
   const got = useMemo(() => setsPerMuscle(week.sets), [week]);
   const sports = useMemo(
-    () => overview(got, pace === null ? {} : poolMinutes(week.swims, pace)),
+    () => overview(got, pace === null ? {} : poolMinutes(week.swims, pace), week.cardio),
     [got, week, pace],
   );
+  // With minutes of any kind the body shows levels, and with more than one sport there is a choice
+  const both = pace !== null || week.cardio !== undefined;
+  const there: Record<Shown, boolean> = {
+    all: true,
+    lift: week.lifted,
+    pool: pace !== null,
+    cardio: week.cardio !== undefined,
+  };
+  const choices = CHOICES.filter(([key]) => there[key]);
+  const view = there[chosen] ? chosen : "all";
+  // Cardio has no sets, and someone who never lifted has none to count
+  const noSets = view === "cardio" || !week.lifted;
   const levels = useMemo<BodyLevels>(
     () =>
       Object.fromEntries(
@@ -93,15 +105,19 @@ export function ProgressMuscles({
   return (
     <>
       <View style={[styles.stage, { backgroundColor: colors.now }]}>
-        <Text style={[styles.hit, { color: colors.onNow }]}>
-          {hit} of {counted.length}
-        </Text>
-        <Text style={sub}>
-          muscles got {ENOUGH} {both ? "lifting sets" : "sets"} or more this week
-        </Text>
-        {both && (
+        {week.lifted && (
+          <>
+            <Text style={[styles.hit, { color: colors.onNow }]}>
+              {hit} of {counted.length}
+            </Text>
+            <Text style={sub}>
+              muscles got {ENOUGH} {both ? "lifting sets" : "sets"} or more this week
+            </Text>
+          </>
+        )}
+        {choices.length > 2 && (
           <View style={styles.choices}>
-            {CHOICES.map(([key, name]) => (
+            {choices.map(([key, name]) => (
               <Chip key={key} label={name} on={view === key} onPress={() => setView(key)} />
             ))}
           </View>
@@ -131,7 +147,7 @@ export function ProgressMuscles({
             </>
           )}
         </View>
-        {waves && (
+        {waves && !noSets && (
           <View style={styles.wave}>
             <Wave color={colors.onNow2} />
             <Text style={[...sub, styles.words]}>
@@ -141,30 +157,34 @@ export function ProgressMuscles({
           </View>
         )}
       </View>
-      <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
-        Sets this week
-      </Text>
-      <View style={styles.goal}>
-        <Stepper
-          label="Weekly goal"
-          value={String(goal)}
-          unit="sets"
-          onLess={goal > MIN_GOAL ? () => onGoal(goal - 1) : null}
-          onMore={goal < MAX_GOAL ? () => onGoal(goal + 1) : null}
-        />
-      </View>
-      <View style={styles.tiles}>
-        {rows.map(([muscle, count]) => (
-          <MuscleTile
-            key={muscle}
-            muscle={muscle}
-            sets={count}
-            goal={goal}
-            pool={swum(muscle) ? NAMES[swum(muscle)] : undefined}
-            onPress={open}
-          />
-        ))}
-      </View>
+      {!noSets && (
+        <>
+          <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+            Sets this week
+          </Text>
+          <View style={styles.goal}>
+            <Stepper
+              label="Weekly goal"
+              value={String(goal)}
+              unit="sets"
+              onLess={goal > MIN_GOAL ? () => onGoal(goal - 1) : null}
+              onMore={goal < MAX_GOAL ? () => onGoal(goal + 1) : null}
+            />
+          </View>
+          <View style={styles.tiles}>
+            {rows.map(([muscle, count]) => (
+              <MuscleTile
+                key={muscle}
+                muscle={muscle}
+                sets={count}
+                goal={goal}
+                pool={swum(muscle) ? NAMES[swum(muscle)] : undefined}
+                onPress={open}
+              />
+            ))}
+          </View>
+        </>
+      )}
     </>
   );
 }

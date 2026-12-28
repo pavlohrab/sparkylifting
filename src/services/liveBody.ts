@@ -12,6 +12,7 @@ import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
+import { cardioTraining, withCardio } from "./cardioTired";
 import type { ExerciseServices } from "./exercisesTypes";
 import type { Change, LocalStore } from "./store/storeTypes";
 import { isWorkout } from "./workoutRow";
@@ -307,7 +308,16 @@ export function liveBody(
       const day = await store.get<unknown>("setting", saidHurts(muscle).id);
       if (typeof day === "string") said[muscle] = day;
     }
-    return { workouts, muscles, ended: endedMarks(pains, workouts, muscles, said, today) };
+    // Without a pain no cardio workout has to be read
+    const cardio = cardioTraining(pains.length ? await store.list("cardio") : []);
+    const ended = endedMarks(
+      pains,
+      [...workouts, ...cardio.workouts],
+      new Map([...muscles, ...cardio.muscles]),
+      said,
+      today,
+    );
+    return { workouts, muscles, ended };
   }
 
   /** The open marks as `openOnes`, without the pains that are over. */
@@ -350,7 +360,7 @@ export function liveBody(
         marks: marks.filter((mark) => lasts(mark, today)),
         injuries: injuries.filter(({ to }) => to === null),
         over,
-        tired: notRested(days.reverse(), today),
+        tired: withCardio(notRested(days.reverse(), today), await store.list("cardio"), today),
         ...trainedIn(workouts, muscles),
       };
     },

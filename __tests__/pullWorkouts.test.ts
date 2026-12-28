@@ -14,6 +14,8 @@ import { createRawTestDb } from "./helpers/testDb";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("../src/catalog/media", () => ({ animationUri: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
+// About the app without cardio
+jest.mock("../src/cardio/switch", () => ({ CARDIO: false }));
 
 const ACCOUNT = "ann";
 const BENCH = "barbell-bench-press";

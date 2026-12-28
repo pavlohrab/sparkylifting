@@ -60,7 +60,7 @@ function extrasOf(set: ThereSet) {
 }
 
 /** A set that wasn't checked off, as it is. */
-const asSent = (set: ThereSet): SentSet => ({
+export const asSent = (set: ThereSet): SentSet => ({
   ...extrasOf(set),
   set_number: set.set_number,
   set_type: set.set_type,
