@@ -1,0 +1,207 @@
+/** Finished swims in Progress: what a person sees and corrects, and what the body makes of them. */
+import { fireEvent, screen } from "@testing-library/react-native";
+import { dayBefore, momentOf } from "../src/core/body";
+import { PARTS } from "../src/core/poolParts";
+import type { PoolRoutine } from "../src/core/routineTypes";
+import { setsPerMuscle } from "../src/core/volume";
+import type { DoneExercise, DoneSet, WorkoutRecord } from "../src/core/workoutTypes";
+import { Progress } from "../src/screens/Progress";
+import { liveBody } from "../src/services/liveBody";
+import { liveHistory } from "../src/services/liveHistory";
+import { mockExercises } from "../src/services/mockExercises";
+import { mockSwims } from "../src/services/mockSwims";
+import { mockWorkout } from "../src/services/mockWorkout";
+import { mockStore } from "../src/services/store/mockStore";
+import { drawScreen, moment } from "./helpers/drawScreen";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+let mockIds = 0;
+jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
+
+const TODAY = momentOf(new Date()).day;
+
+const sets = (count: number, meters: number | null, seconds: number | null = null): DoneSet[] =>
+  Array.from({ length: count }, () => ({
+    ...{ kg: 0, reps: null, seconds, meters, warmup: false, setType: null, rir: null, rpe: null },
+    ...{ restSeconds: 30, startedAt: `${TODAY}T10:00:00.000Z` },
+    completedAt: `${TODAY}T10:01:00.000Z`,
+  }));
+const part = (key: string, name: string, done: DoneSet[], more: Partial<DoneExercise> = {}) => ({
+  ...{ entryId: `entry-${key}`, key, name, supersetGroup: null, pain: null, state: null },
+  ...{ program: false, planned: done.length, asked: null, full: null, sets: done },
+  ...more,
+});
+const record = (
+  id: string,
+  exercises: DoneExercise[],
+  more: Partial<WorkoutRecord> = {},
+): WorkoutRecord => ({
+  ...{ id, date: TODAY, name: id, sport: "swim", routineId: null, feel: "ok", pain: false },
+  ...{ startedAt: `${TODAY}T10:00:00.000Z`, finishedAt: `${TODAY}T10:45:00.000Z`, exercises },
+  ...more,
+});
+
+/** One part of each kind: by meters, by time, and one that hurt and was not swum. */
+const evening = record(
+  "Evening",
+  [
+    part("pool:steady", PARTS.steady.name, sets(4, 50)),
+    part("pool:egg:polo", PARTS.egg.name, sets(6, null, 30), { step: null }),
+    part("pool:fly", PARTS.fly.name, [], { planned: 4 }),
+  ],
+  { pain: true },
+);
+const rows = (...all: WorkoutRecord[]) =>
+  all.map((value) => ({ kind: "workout" as const, id: value.id, value }));
+
+test("a correction changes repeats and meters, keeps every part and the pain, and Undo works", async () => {
+  const store = mockStore(rows(evening));
+  const history = liveHistory(store, mockExercises());
+  const [swim] = await history.pool(TODAY);
+  expect(swim).toMatchObject({ sessionId: "Evening", date: TODAY, hard: false });
+  expect(swim!.parts.map(({ part, done, meters }) => [part, done, meters])).toEqual([
+    ["steady", 4, 50],
+    ["egg", 6, undefined],
+  ]);
+
+  const [steady, egg] = swim!.parts;
+  const { undo } = await history.changeSwim("Evening", [
+    { ...steady!, repeats: 6, done: 6, meters: 25 },
+    { ...egg!, repeats: 0, done: 0 },
+  ]);
+  const changed = (await store.get<WorkoutRecord>("workout", "Evening"))!;
+  expect(changed.pain).toBe(true);
+  expect(changed.exercises.map((e) => [e.key, e.planned, e.sets.map((s) => s.meters)])).toEqual([
+    ["pool:steady", 4, [25, 25, 25, 25, 25, 25]],
+    ["pool:egg:polo", 6, []],
+    ["pool:fly", 4, []],
+  ]);
+  expect(changed.exercises[0]!.sets[0]).toMatchObject({ restSeconds: 30, seconds: null });
+
+  await undo();
+  expect(await store.get("workout", "Evening")).toEqual(evening);
+});
+
+test("a correction leaves the sets of what is not a part as they are", async () => {
+  const other = part("swim-easy", "Swim", sets(1, 800));
+  const value = record("Mixed", [other, part("pool:steady", PARTS.steady.name, sets(4, 50))]);
+  const store = mockStore(rows(value));
+  const history = liveHistory(store, mockExercises());
+  const [swim] = await history.pool(TODAY);
+  await history.changeSwim("Mixed", [{ ...swim!.parts[0]!, repeats: 2, done: 2 }]);
+  const changed = await store.get<WorkoutRecord>("workout", "Mixed");
+  expect(changed!.exercises[0]).toEqual(other);
+});
+
+test("a correction that would leave nothing is refused", async () => {
+  const history = liveHistory(mockStore(rows(evening)), mockExercises());
+  const [swim] = await history.pool(TODAY);
+  const none = swim!.parts.map((p) => ({ ...p, repeats: 0, done: 0 }));
+  await expect(history.changeSwim("Evening", none)).rejects.toThrow("delete the swim");
+});
+
+test("hard eggbeater repeats leave the quads not rested the next morning", async () => {
+  const egg = [part("pool:egg:polo", PARTS.egg.name, sets(6, null, 30), { step: null })];
+  const tired = async (feel: "ok" | "hard") => {
+    const value = record("polo", egg, {
+      ...{ sport: "polo", feel, date: dayBefore(TODAY, 1) },
+    });
+    const body = liveBody(mockStore(rows(value)), mockExercises());
+    return (await body.read(TODAY)).tired.quads;
+  };
+  expect(await tired("hard")).toEqual({ daysLeft: 1, from: "polo" });
+  expect(await tired("ok")).toBeUndefined();
+});
+
+test("a swim adds nothing to the weekly sets", async () => {
+  const history = liveHistory(mockStore(rows(evening)), mockExercises());
+  expect(setsPerMuscle(await history.recentSets(7, TODAY))).toEqual({});
+  expect((await history.past(1, TODAY)).numbers).toMatchObject({ workouts: 1, sets: 0 });
+});
+
+async function draw(on: boolean, store = mockStore(rows(evening))) {
+  const body = liveBody(store, mockExercises());
+  const workout = mockWorkout(store, body);
+  drawScreen(
+    Progress,
+    {},
+    {
+      ...{ body, workout, swims: mockSwims({ on }, store, body, workout) },
+      history: liveHistory(store, mockExercises()),
+    },
+  );
+  await moment();
+  return store;
+}
+const press = async (name: string | RegExp) => {
+  fireEvent.press(screen.getAllByRole(/button|tab/, { name })[0]!);
+  await moment();
+};
+
+test("the tab Swim shows only with swimming on", async () => {
+  await draw(false);
+  expect(screen.queryByRole("tab", { name: "Swim" })).toBeNull();
+});
+
+test("a day with a lift and a swim shows both", async () => {
+  const bench = part("barbell-bench-press", "Bench press", [{ ...sets(1, null)[0]!, reps: 8 }]);
+  const lift = record("Upper", [bench], { sport: "lift" });
+  await draw(true, mockStore(rows(evening, lift)));
+  await press("Workouts");
+  await press(/^Workouts of /);
+  // The sheet of the day hides the list behind it
+  expect(screen.getByRole("button", { name: /^Evening, / })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^Upper, / })).toBeTruthy();
+});
+
+test("a swim in the tab Swim shows its parts and muscles", async () => {
+  await draw(true);
+  await press("Swim");
+  expect(screen.getByLabelText(/^Meters each week: .* 200 m$/)).toBeTruthy();
+  await press(/^Evening, /);
+  expect(screen.getByText("4 × 50 m")).toBeTruthy();
+  expect(screen.getByText("6 × 30 s")).toBeTruthy();
+  expect(screen.getByText("Not done")).toBeTruthy();
+  expect(screen.getByLabelText(/Quads/i)).toBeTruthy();
+});
+
+test("repeats and meters of a swim are changed like sets, with Undo", async () => {
+  const store = await draw(true);
+  const meters = async () =>
+    (await store.get<WorkoutRecord>("workout", "Evening"))!.exercises[0]!.sets.map((s) => s.meters);
+  await press("Swim");
+  await press(/^Evening, /);
+  await press("Change swim");
+  fireEvent.changeText(screen.getByLabelText(`${PARTS.steady.name}, repeats`), "2");
+  fireEvent.changeText(screen.getByLabelText(`${PARTS.steady.name}, meters`), "100");
+  await press("Save changes");
+  expect(await meters()).toEqual([100, 100]);
+  await press("Undo");
+  expect(await meters()).toEqual([50, 50, 50, 50]);
+});
+
+test("a swim that is deleted takes back its dot and what its finish changed", async () => {
+  const store = mockStore();
+  const routine: PoolRoutine = {
+    ...{ id: "s1", name: "Evening", folder: null, sport: "swim", place: "team" },
+    parts: [{ ...PARTS.steady.usual, repeats: 4, meters: 50 }],
+  };
+  await store.write([{ kind: "routine", id: routine.id, value: routine }]);
+  const body = liveBody(store, mockExercises());
+  const swims = mockSwims({ on: true, level: 400 }, store, body, mockWorkout(store, body));
+  await swims.start(routine, TODAY, false);
+  await swims.tick(0, (await swims.running(TODAY))![0]!.of, TODAY);
+  await swims.finish({ feel: "ok", hurt: [{ key: null, area: "knee" }], repeat: [] }, TODAY);
+  const marks = async () => (await body.read(TODAY)).marks.filter((m) => m.to === null);
+  expect(await marks()).not.toEqual([]);
+  expect(await store.get("routine", "s1")).not.toEqual(routine);
+
+  await draw(true, store);
+  await press("Workouts");
+  await press(/^Evening, /);
+  await press("Delete swim");
+  await press("Delete swim");
+  expect(await marks()).toEqual([]);
+  expect(await store.get("routine", "s1")).toEqual(routine);
+  expect(screen.queryByRole("button", { name: /^Workouts of / })).toBeNull();
+});

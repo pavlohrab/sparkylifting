@@ -1,6 +1,7 @@
 import { dayBefore } from "../core/body";
 import { changedWorkout, entriesOf, strengthOf } from "../core/pastWorkouts";
 import { newBests, pastOf } from "../core/lookingBack";
+import { changedSwim, swimParts } from "../core/pastSwims";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import type { HistoryServices, RecentSets } from "./historyTypes";
 
@@ -10,22 +11,30 @@ export function mockHistory(
 ): HistoryServices {
   const all = structuredClone(start);
   let kept = structuredClone(workouts);
+  const correct = (id: string, make: (one: WorkoutRecord) => WorkoutRecord) => {
+    const before = kept;
+    kept = kept.map((one) => (one.id === id ? make(one) : one));
+    return {
+      undo: async () => {
+        kept = before;
+      },
+    };
+  };
   return {
-    past: async (pages, today) => pastOf(kept, pages, today),
+    past: async (pages, today, swims) => pastOf(kept, pages, today, swims),
+    pool: async (from) =>
+      kept
+        .filter(({ date, sport }) => date >= from && sport !== "lift")
+        .map(({ id, date, feel, exercises }) => ({
+          ...{ sessionId: id, date, parts: swimParts(exercises), hard: feel === "hard" },
+        })),
+    changeSwim: async (id, parts) => correct(id, (one) => changedSwim(one, parts)),
     onDay: async (date) => entriesOf(kept.filter((one) => one.date === date)),
     strength: async (today) => ({
       lines: strengthOf(kept, today),
       bests: newBests(kept, today),
     }),
-    change: async (id, sets) => {
-      const before = kept;
-      kept = kept.map((one) => (one.id === id ? changedWorkout(one, sets) : one));
-      return {
-        undo: async () => {
-          kept = before;
-        },
-      };
-    },
+    change: async (id, sets) => correct(id, (one) => changedWorkout(one, sets)),
     workout: async (id) => structuredClone(kept.find((one) => one.id === id) ?? null),
     lastSets: async () => [],
     bestOfFive: async () => ({}),

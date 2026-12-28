@@ -1,6 +1,7 @@
 import { dayBefore } from "../core/body";
 import { changedWorkout, entriesOf, strengthOf } from "../core/pastWorkouts";
 import { newBests, pastOf } from "../core/lookingBack";
+import { changedSwim, swimParts } from "../core/pastSwims";
 import { lastSetsOf } from "../core/planGuide";
 import type { ExerciseMuscles } from "../core/routineTypes";
 import type { WorkoutRecord } from "../core/workoutTypes";
@@ -23,12 +24,13 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
 
   const all = () => workoutsSince("");
 
-  async function change(id: string, sets: Parameters<HistoryServices["change"]>[1]) {
+  /** Writes what `make` gives for the workout. Only a lift has something to repeat. */
+  async function correct(id: string, make: (before: WorkoutRecord) => WorkoutRecord) {
     const row = await store.row("workout", id);
     if (!row || !isWorkout(row.value)) throw new Error("The workout is no longer there");
     const before = row.value;
-    const value = changedWorkout(before, sets);
-    const repeats = await repeatFollows(store, before, value);
+    const value = make(before);
+    const repeats = before.sport === "lift" ? await repeatFollows(store, before, value) : [];
     const saved = await written(store, [
       // First, because `written` looks at the first one after a write that threw
       { kind: "workout", id, value, ifChange: row.change },
@@ -62,8 +64,19 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
   }
 
   return {
-    change,
-    past: async (pages, today) => pastOf(await all(), pages, today),
+    change: (id, sets) => correct(id, (before) => changedWorkout(before, sets)),
+    changeSwim: (id, parts) => {
+      // As they are now, because the caller may go on changing them
+      const said = structuredClone(parts);
+      return correct(id, (before) => changedSwim(before, said));
+    },
+    pool: async (from) =>
+      (await workoutsSince(from))
+        .filter(({ sport }) => sport !== "lift")
+        .map(({ id, date, feel, exercises: done }) => ({
+          ...{ sessionId: id, date, parts: swimParts(done), hard: feel === "hard" },
+        })),
+    past: async (pages, today, swims) => pastOf(await all(), pages, today, swims),
     onDay: async (date) =>
       entriesOf((await workoutsSince(date)).filter((workout) => workout.date === date)),
     strength: async (today) => {

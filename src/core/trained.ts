@@ -6,9 +6,11 @@
 import type { Muscle } from "../catalog/types";
 import { dayBefore } from "./body";
 import type { Body, Throws } from "./body";
-import { PARTS } from "./poolParts";
+import { swimParts } from "./pastSwims";
+import { PARTS, poolMinutes } from "./poolParts";
 import { poolPartOf } from "./poolSession";
 import type { TrainingDay } from "./rested";
+import { steadyPace } from "./swimNow";
 import type { ExerciseMuscles } from "./routineTypes";
 import { setsPerMuscle } from "./volume";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
@@ -17,7 +19,8 @@ import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
 export type MusclesOf = ReadonlyMap<string, ExerciseMuscles | null>;
 
 type TrainedExercise = Pick<DoneExercise, "key" | "planned" | "pain" | "step"> & {
-  sets: Pick<DoneSet, "warmup">[];
+  /** A part in the pool also has how much each set was. */
+  sets: (Pick<DoneSet, "warmup"> & Partial<Pick<DoneSet, "meters" | "seconds" | "reps">>)[];
 };
 /** What the body needs of a workout. Years of them fit into memory. */
 export type Training = Pick<
@@ -32,20 +35,31 @@ export function trainingOf(workout: WorkoutRecord): Training {
     planned,
     pain,
     step,
-    sets: sets.map(({ warmup }) => ({ warmup })),
+    sets: sets.map(({ warmup, meters, seconds, reps }) =>
+      sport === "lift" ? { warmup } : { warmup, meters, seconds, reps },
+    ),
   }));
   return { date, startedAt, finishedAt, name, sport, feel, pain, exercises };
 }
 
 const workingSets = ({ sets }: TrainedExercise) => sets.filter(({ warmup }) => !warmup).length;
 
-export function trainingDayOf(workout: Training, muscles: MusclesOf): TrainingDay {
-  const { date, name, feel, exercises } = workout;
+/** `pace` is in seconds per 100 m, and `null` when the person has none. */
+export function trainingDayOf(
+  workout: Training,
+  muscles: MusclesOf,
+  pace: number | null = null,
+): TrainingDay {
+  const { date, name, sport, feel, exercises } = workout;
   const items = exercises.map((done) => ({
     muscles: muscles.get(done.key) ?? null,
     sets: workingSets(done),
   }));
-  return { date, name, sets: setsPerMuscle(items), poolMinutes: {}, hard: feel === "hard" };
+  const minutes = sport === "lift" ? {} : poolMinutes(swimParts(exercises), steadyPace(pace));
+  return {
+    ...{ date, name, sets: setsPerMuscle(items), poolMinutes: minutes },
+    hard: feel === "hard",
+  };
 }
 
 /** `workouts` are the oldest first. */

@@ -1,4 +1,4 @@
-/** The three numbers above the list of workouts, and the kg lifted in each week. */
+/** The three numbers above the list of workouts, and the bars of the weeks. */
 import { StyleSheet, Text, View } from "react-native";
 import type { Numbers } from "../core/lookingBack";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -34,29 +34,45 @@ export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
           );
         })}
       </View>
-      {weeks.some((week) => week.kg > 0) && <KgChart weeks={weeks} />}
+      {weeks.some((week) => week.kg > 0) && (
+        <WeekBars
+          title="Kg lifted each week"
+          unit="kg"
+          weeks={weeks.map(({ monday, kg }) => ({ monday, value: kg }))}
+          note="Only finished sets count, without warm-ups. Two dumbbells count as two."
+        />
+      )}
     </>
   );
 }
 
-const short = (kg: number) => (kg >= 1000 ? `${(kg / 1000).toFixed(1)}k` : `${kg}`);
+const short = (value: number) => (value >= 1000 ? `${(value / 1000).toFixed(1)}k` : `${value}`);
 
-function KgChart({ weeks }: { weeks: Numbers["weeks"] }) {
+/** One bar for each week, the oldest first. */
+export function WeekBars({
+  title,
+  unit,
+  weeks,
+  note,
+}: {
+  title: string;
+  unit: string;
+  weeks: { monday: string; value: number }[];
+  note?: string;
+}) {
   const { colors } = useTheme();
-  const most = Math.max(...weeks.map((week) => week.kg));
-  const said = weeks.map(({ monday, kg }) => `week of ${dayText(monday)} ${kg} kg`).join(", ");
+  const most = Math.max(...weeks.map((week) => week.value));
+  const said = weeks
+    .map(({ monday, value }) => `week of ${dayText(monday)} ${value} ${unit}`)
+    .join(", ");
   return (
     <>
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
-        Kg lifted each week
+        {title}
       </Text>
-      <View
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={`Kg lifted each week: ${said}`}
-      >
+      <View accessible accessibilityRole="image" accessibilityLabel={`${title}: ${said}`}>
         <View style={styles.bars}>
-          {weeks.map(({ monday, kg }, index) => {
+          {weeks.map(({ monday, value }, index) => {
             const now = index === weeks.length - 1;
             return (
               <View key={monday} style={styles.column}>
@@ -65,12 +81,12 @@ function KgChart({ weeks }: { weeks: Numbers["weeks"] }) {
                   adjustsFontSizeToFit
                   style={[styles.value, { color: colors.ink }]}
                 >
-                  {now || kg === most ? short(kg) : " "}
+                  {now || value === most ? short(value) : " "}
                 </Text>
                 <View
                   style={[
                     styles.bar,
-                    { height: Math.max(2, (kg / most) * HEIGHT) },
+                    { height: Math.max(2, (value / most) * HEIGHT) },
                     { backgroundColor: now ? colors.mus : colors.soft2 },
                   ]}
                 />
@@ -83,9 +99,7 @@ function KgChart({ weeks }: { weeks: Numbers["weeks"] }) {
           <Text style={[styles.sub, { color: colors.ink2 }]}>{dayText(weeks.at(-1)!.monday)}</Text>
         </View>
       </View>
-      <Text style={[styles.sub, styles.note, { color: colors.ink2 }]}>
-        Only finished sets count, without warm-ups. Two dumbbells count as two.
-      </Text>
+      {note && <Text style={[styles.sub, styles.note, { color: colors.ink2 }]}>{note}</Text>}
     </>
   );
 }
