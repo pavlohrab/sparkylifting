@@ -1,0 +1,97 @@
+import { explain } from "../src/core/explain";
+import type { LoggedSet, TargetSet } from "../src/core/targetTypes";
+
+const done = (kg: number, ...reps: number[]): LoggedSet[] =>
+  reps.map((count) => ({ kg, reps: count, seconds: null, warmup: false }));
+const sets = (kg: number, ...reps: number[]): TargetSet[] =>
+  reps.map((count) => ({ kg, reps: count, seconds: null }));
+
+const why = (
+  last: LoggedSet[],
+  next: TargetSet[],
+  more: Partial<Parameters<typeof explain>[0]> = {},
+) =>
+  explain({
+    ...{ last, next, range: [8, 12], planned: 3, hold: null, assisted: false, tooHard: false },
+    ...more,
+  });
+
+const FORTY = "Last time you did 40 kg for 12, 12, 12 reps.";
+const UNEVEN = "Last time you did 40 kg for 10, 9, 9 reps.";
+
+describe("explain", () => {
+  it("names the step up when every set is at the top", () => {
+    expect(why(done(40, 12, 12, 12), sets(42.5, 8, 8, 8))).toEqual({
+      kind: "up",
+      text: `${FORTY} You reached 12 on every set, so try 42.5 kg for 8 reps.`,
+    });
+  });
+
+  it("asks for one more rep", () => {
+    expect(why(done(40, 10, 9, 9), sets(40, 11, 10, 10))).toEqual({
+      kind: "rep",
+      text: `${UNEVEN} Try one more rep on every set.`,
+    });
+  });
+
+  it("keeps the target when a set is missing", () => {
+    const hold = { sets: sets(40, 10, 10, 10), reason: "unfinished" as const };
+    expect(why(done(40, 10, 10), hold.sets, { hold })).toEqual({
+      kind: "same",
+      text: "Last time you did 40 kg for 10, 10 reps. You did 2 of 3 sets, so the target stays the same.",
+    });
+  });
+
+  it("offers a harder version without a weight", () => {
+    expect(why(done(0, 12, 12, 12), sets(0, 12, 12, 12))).toEqual({
+      kind: "harder",
+      text: "Last time you did 12, 12, 12 reps. You reached 12 reps on every set, so you can try a harder version.",
+    });
+  });
+
+  it("asks for more seconds in a plank", () => {
+    const held = (seconds: number): LoggedSet[] =>
+      [1, 2, 3].map(() => ({ kg: 0, reps: null, seconds, warmup: false }));
+    expect(why(held(30), held(35), { range: [30, 60] })).toEqual({
+      kind: "rep",
+      text: "Last time you did 30, 30, 30 seconds. Try 5 more seconds on every set.",
+    });
+  });
+
+  it("leaves out warm-ups", () => {
+    const warmup = { kg: 20, reps: 5, seconds: null, warmup: true };
+    expect(why([warmup, ...done(40, 10, 9, 9)], sets(40, 11, 10, 10)).text).toBe(
+      `${UNEVEN} Try one more rep on every set.`,
+    );
+  });
+
+  it("repeats sets with different weights", () => {
+    const last = [...done(40, 10), ...done(42.5, 8, 8)];
+    const next = [...sets(40, 10), ...sets(42.5, 8, 8)];
+    expect(why(last, next)).toEqual({
+      kind: "same",
+      text: "Last time you did 40 kg × 10, 42.5 kg × 8, 42.5 kg × 8. The weights were different, so do the same again.",
+    });
+  });
+
+  it("names two too hard days when the weight went down", () => {
+    expect(why(done(40, 10, 9, 9), sets(35, 10, 9, 9), { tooHard: true })).toEqual({
+      kind: "same",
+      text: `${UNEVEN} It was too hard two times in a row, so use 35 kg.`,
+    });
+  });
+
+  it("says that the help goes down on an assisted machine", () => {
+    expect(why(done(30, 12, 12, 12), sets(25, 8, 8, 8), { assisted: true })).toEqual({
+      kind: "up",
+      text: "Last time you did 30 kg for 12, 12, 12 reps. You reached 12 on every set, so try 25 kg of help for 8 reps.",
+    });
+  });
+
+  it("repeats the sets after a too hard day", () => {
+    expect(why(done(40, 10, 9, 9), sets(40, 10, 9, 9), { tooHard: true })).toEqual({
+      kind: "same",
+      text: `${UNEVEN} It felt too hard, so do the same again.`,
+    });
+  });
+});
