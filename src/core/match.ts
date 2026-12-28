@@ -55,12 +55,19 @@ const OTHER_WORDS: [word: string, equipment: string][] = [
   ["body only", ""],
 ];
 
-const EQUIPMENT_WORDS = new Map(
+const EQUIPMENT_IDS = new Map(
   [...EQUIPMENT.map((id): [string, string] => [id, id]), ...OTHER_WORDS].map(([word, id]) => [
     comparable(word),
-    comparable(id),
+    id,
   ]),
 );
+
+const EQUIPMENT_WORDS = new Map([...EQUIPMENT_IDS].map(([word, id]) => [word, comparable(id)]));
+
+/** The server's equipment with our ids. A word that we don't know stays. */
+export const toOurEquipment = (equipment: string[]): string[] => [
+  ...new Set(equipment.map((word) => EQUIPMENT_IDS.get(comparable(word)) ?? word).filter(Boolean)),
+];
 
 /**
  * What only holds the body says nothing about the load, so it is ignored. In a name it stays,
