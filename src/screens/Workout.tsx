@@ -44,9 +44,9 @@ const keyOf = (e: RoutineExercise) => e.catalogId ?? e.ownId ?? "";
 function reasonFor({ day }: Running, key: string): string {
   const item = day.items.find((one) => one.key === key);
   const why = day.targets[key]?.why ?? "";
-  // A warning on a planned exercise is only in its item
+  // A warning on a planned exercise is only in its item. It comes first
   if (item?.kind !== "planned") return why;
-  return [why, item.why].filter(Boolean).join(" ");
+  return [item.why, why].filter(Boolean).join(" ");
 }
 
 /** A long break, or a lighter day that was too hard. Not the body, which one tap mustn't set aside. */
