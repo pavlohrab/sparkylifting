@@ -129,7 +129,11 @@ export function ChooseExercise({
         footer={
           <>
             <Button kind="soft" label="Keep choosing" onPress={() => setLeave(null)} />
-            <Button kind="danger" label="Leave" onPress={() => leave?.()} />
+            <Button
+              kind="danger"
+              label="Leave"
+              onPress={() => navigation.isFocused() && leave?.()}
+            />
           </>
         }
       >
