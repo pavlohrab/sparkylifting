@@ -1,5 +1,5 @@
 /** The injuries, each with its side, and the form for a new one. */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { type Injury, type InjuryArea, momentOf, type Side } from "../core/body";
 import { lastOver } from "../core/bodyState";
@@ -23,6 +23,8 @@ const PLACES: [string, InjuryArea][] = [
 const SIDED: InjuryArea[] = ["shoulder", "arm", "hip", "knee", "ankle"];
 const NEEDS_SIDE: InjuryArea[] = ["shoulder", "arm"];
 const SIDES: Side[] = ["left", "right"];
+/** A healed injury leaves, and the next one moves under the finger. */
+const DOUBLE_TAP_MS = 600;
 
 type Draft = { area: InjuryArea | null; side: Side | null };
 const EMPTY: Draft = { area: null, side: null };
@@ -41,6 +43,7 @@ export function InjurySheet({ open, onClose, injuries, save }: Props) {
   const { show } = useToast();
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState(EMPTY);
+  const healedAt = useRef(0);
   const form = adding || injuries.length === 0;
   const { area, side } = draft;
   const ready = area !== null && (side !== null || !NEEDS_SIDE.includes(area));
@@ -58,7 +61,9 @@ export function InjurySheet({ open, onClose, injuries, save }: Props) {
       if (!area) return;
       // One without a side gets it, so that one injury doesn't stand there twice
       const unsided = injuries.find((one) => one.area === area && one.side === null);
-      if (side && unsided) await body.updateInjury(unsided.id, { side });
+      // Onto a side that is injured already, the two would become one
+      const taken = injuries.some((one) => one.area === area && one.side === side);
+      if (side && unsided && !taken) await body.updateInjury(unsided.id, { side });
       else await body.addInjury({ area, side, cleared: null, from: momentOf(new Date()) });
       reset();
     });
@@ -68,6 +73,7 @@ export function InjurySheet({ open, onClose, injuries, save }: Props) {
       // A second tap would take the place of the Undo of the first one
       if (!(await body.read(now.day)).injuries.some(({ id }) => id === injury.id)) return;
       const done = await body.healed(injury.area, injury.side, now);
+      healedAt.current = Date.now();
       const next = await body.read(now.day);
       // One that was added by mistake leaves no first time back
       const real = lastOver(next, null, ({ id }) => id === injury.id);
@@ -106,7 +112,9 @@ export function InjurySheet({ open, onClose, injuries, save }: Props) {
             <Text style={[...heading, styles.grow]}>{capital(injuryName(injury))}</Text>
             <Press
               label={`Your ${injuryName(injury)} is healed`}
-              onPress={() => void heal(injury)}
+              onPress={() => {
+                if (Date.now() - healedAt.current >= DOUBLE_TAP_MS) void heal(injury);
+              }}
               style={{ ...styles.button, backgroundColor: colors.soft }}
             >
               <Text style={[styles.text, { color: colors.ink }]}>It is healed</Text>

@@ -1,16 +1,17 @@
 /** Your body today: sore and hurting muscles to mark, and the injuries. */
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { useCallback, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MUSCLE_NAME } from "../catalog/labels";
 import { type Muscle, MUSCLES } from "../catalog/types";
-import { type Body, momentOf, partOf } from "../core/body";
+import { type Body, momentOf, musclesOf, partOf } from "../core/body";
 import { AREA_OF } from "../core/bodyState";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { BodyMap, NOT_ON_BODY, type SidedLevels } from "../ui/BodyMap";
+import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
@@ -67,6 +68,14 @@ export function YourBody() {
     }, [refresh]),
   );
 
+  // The screen can stay open over night, and a phone that wakes doesn't focus it again
+  useEffect(() => {
+    const change = AppState.addEventListener("change", (now) => {
+      if (now === "active") void refresh();
+    });
+    return () => change.remove();
+  }, [refresh]);
+
   /** One after another, so a second tap sees what the first one saved. */
   const save = useCallback(
     (work: () => Promise<void>) => {
@@ -108,9 +117,16 @@ export function YourBody() {
         {read && read !== "failed" && (
           <>
             {read.unreadable > 0 && (
-              <Text style={[styles.heading, { color: colors.redInk }]}>
-                Some marks or injuries couldn’t be read. Mark them again.
-              </Text>
+              <>
+                <Text style={[styles.heading, { color: colors.redInk }]}>
+                  Some marks or injuries couldn’t be read. Mark them again.
+                </Text>
+                <Button
+                  kind="soft"
+                  label="I marked them again"
+                  onPress={() => void save(() => service.seenUnreadable())}
+                />
+              </>
             )}
             <View style={styles.chips}>
               {MODES.map(([kind, name]) => (
@@ -156,11 +172,18 @@ function Figure(p: { body: Body; today: string; onPress: (muscle: Muscle) => voi
     [colors.actionSoft, "Sore"],
     [colors.red, "Hurts"],
   ];
+  // The red of an injury hides a mark, so it gets a chip too
+  const hidden = MUSCLES.filter(
+    (muscle) =>
+      !NOT_ON_BODY.includes(muscle) &&
+      p.body.marks.some((mark) => mark.muscle === muscle) &&
+      p.body.injuries.some(({ area }) => musclesOf(area).includes(muscle)),
+  );
   return (
     <>
       <BodyMap sides={sides} onPress={p.onPress} />
       <View style={styles.chips}>
-        {NOT_ON_BODY.map((muscle) => {
+        {[...NOT_ON_BODY, ...hidden].map((muscle) => {
           const mark = p.body.marks.find((each) => each.muscle === muscle);
           const name = MUSCLE_NAME[muscle];
           return (
@@ -214,7 +237,8 @@ function Below({ body, onInjuries }: { body: Body; onInjuries: () => void }) {
         <Text style={[styles.text, ink]}>
           <Text style={styles.strong}>Leave out what hurts. </Text>
           <Text>
-            Dark urine, or pain and weakness much worse than you expect, needs a doctor today.
+            If it hurts for more than a week or comes back, have it checked. Dark urine, or pain and
+            weakness much worse than you expect, needs a doctor today.
           </Text>
         </Text>
       ) : (

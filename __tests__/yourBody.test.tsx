@@ -1,4 +1,5 @@
-import { fireEvent, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
+import { AppState, type AppStateStatus } from "react-native";
 import { Path } from "react-native-svg";
 import { MUSCLE_NAME } from "../src/catalog/labels";
 import { byId, type Muscle, MUSCLES } from "../src/catalog/types";
@@ -54,6 +55,8 @@ const pressLast = async (name: string) => {
   fireEvent.press(screen.getAllByRole("button", { name }).at(-1)!);
   await moment();
 };
+/** Longer than a double tap. */
+const pause = () => act(() => new Promise<void>((done) => setTimeout(done, 700)));
 const marks = async () => (await read()).marks.map(({ muscle, kind }) => `${muscle} ${kind}`);
 const injuries = async () => (await read()).injuries.map(({ area, side }) => `${area} ${side}`);
 
@@ -160,7 +163,7 @@ describe("marks", () => {
     expect(fill("front", "chest", "left")).toBe(RED);
     expect(
       screen.getByText(
-        "Dark urine, or pain and weakness much worse than you expect, needs a doctor today.",
+        "If it hurts for more than a week or comes back, have it checked. Dark urine, or pain and weakness much worse than you expect, needs a doctor today.",
       ),
     ).toBeTruthy();
   });
@@ -252,13 +255,45 @@ describe("marks", () => {
     expect(screen.queryByTestId("body")).toBeNull();
   });
 
-  test("marks that can't be read are named", async () => {
+  test("marks that can't be read are named until the person marked them again", async () => {
+    let lost = 1;
     await draw({}, (real) => {
-      real.unreadable = async () => 1;
+      real.unreadable = async () => lost;
+      real.seenUnreadable = async () => {
+        lost = 0;
+      };
     });
-    expect(
-      screen.getByText("Some marks or injuries couldn’t be read. Mark them again."),
-    ).toBeTruthy();
+    const text = "Some marks or injuries couldn’t be read. Mark them again.";
+    expect(screen.getByText(text)).toBeTruthy();
+    await press("I marked them again");
+    expect(screen.queryByText(text)).toBeNull();
+  });
+
+  test("a mark on an injured muscle shows as a chip and can be taken off there", async () => {
+    await draw({ injuries: [injury("shoulder", "right")] });
+    await press("Front Delts");
+    await press("Front Delts: sore");
+    expect(await marks()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Front Delts: sore" })).toBeNull();
+  });
+
+  test("coming back to the app reads the body again", async () => {
+    const listen = jest.spyOn(AppState, "addEventListener");
+    listen.mockClear();
+    let reads = 0;
+    await draw({}, (real) => {
+      const { read } = real;
+      real.read = (today) => {
+        reads += 1;
+        return read(today);
+      };
+    });
+    const before = reads;
+    for (const [, change] of listen.mock.calls) {
+      await act(async () => (change as (state: AppStateStatus) => void)("active"));
+    }
+    await moment();
+    expect(reads).toBeGreaterThan(before);
   });
 });
 
@@ -356,6 +391,7 @@ describe("injuries", () => {
     await openInjuries();
     await press("Your left shoulder is healed");
     expect(kindIn(await read())).toBe("out");
+    await pause();
     await press("Your right shoulder is healed");
     const healed = await read();
     expect(kindIn(healed)).toBe("light");
@@ -423,6 +459,27 @@ describe("injuries", () => {
     await moment();
     await press("Undo");
     expect((await injuries()).sort()).toEqual(["shoulder left", "shoulder right"]);
+  });
+
+  test("a double tap on It is healed doesn't heal the injury that moves up", async () => {
+    await draw({ injuries: [injury("shoulder", "left"), injury("shoulder", "right")] });
+    await openInjuries();
+    await press("Your left shoulder is healed");
+    await press("Your right shoulder is healed");
+    expect(await injuries()).toEqual(["shoulder right"]);
+    await pause();
+    await press("Your right shoulder is healed");
+    expect(await injuries()).toEqual([]);
+  });
+
+  test("adding a side that is injured already keeps the injury without a side", async () => {
+    await draw({ injuries: [injury("knee", "left"), injury("knee", null)] });
+    await openInjuries();
+    await press("Add another injury");
+    await press("Knee");
+    await pressLast("Left");
+    await press("Add this injury");
+    expect((await injuries()).sort()).toEqual(["knee left", "knee null"]);
   });
 
   test("a heal that can't be saved leaves the injury", async () => {
