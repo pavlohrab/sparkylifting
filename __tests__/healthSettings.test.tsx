@@ -9,9 +9,9 @@ jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 
 const QUESTION = "Does the SparkyFitness app already write your workouts?";
 const TWICE =
-  "The SparkyFitness app writes your workouts too, so each one would be there twice. Turn this off, or stop it in the SparkyFitness app.";
+  "The SparkyFitness app wrote workouts in the last 30 days. If it still does, they can be there twice. Stop it there, or turn this off.";
 const ALLOW =
-  "Open Health Connect in your phone’s settings and allow SparkyLifting to read and write exercise. Then turn this on.";
+  "Allow SparkyLifting to read and write exercise in Health Connect. Then turn this on.";
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -113,5 +113,53 @@ test("a failure says to try again", async () => {
   await flip();
   await press("No, turn it on");
   expect(screen.getByText("Health Connect couldn’t be changed. Try again.")).toBeTruthy();
+  expect(isOn()).toBe(false);
+});
+
+test("a button opens Health Connect where the permission is given", async () => {
+  const health = mockHealth({ turnOn: async () => "refused" });
+  const open = jest.spyOn(health, "openSettings");
+  await draw(health);
+  await flip();
+  await press("No, turn it on");
+  await press("Open Health Connect");
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
+test("Health Connect that doesn’t open says where to find it", async () => {
+  await draw(
+    mockHealth({
+      turnOn: async () => "refused",
+      openSettings: () => {
+        throw new Error("no activity");
+      },
+    }),
+  );
+  await flip();
+  await press("No, turn it on");
+  await press("Open Health Connect");
+  expect(
+    screen.getByText("Health Connect didn’t open. Open it in your phone’s settings."),
+  ).toBeTruthy();
+});
+
+test("it is on, and goes off with a tap, while the other app is still looked for", async () => {
+  const health = mockHealth({ otherAppWrites: () => new Promise<boolean>(() => {}) });
+  await draw(health);
+  await flip();
+  await press("No, turn it on");
+  expect(isOn()).toBe(true);
+  await flip();
+  expect(isOn()).toBe(false);
+  expect(await health.isOn()).toBe(false);
+});
+
+test("turned off, it shows off also when Health Connect can’t be read after it", async () => {
+  const health = mockHealth();
+  await draw(health);
+  await flip();
+  await press("No, turn it on");
+  jest.spyOn(health, "access").mockRejectedValue(new Error("broken"));
+  await flip();
   expect(isOn()).toBe(false);
 });

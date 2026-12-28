@@ -9,6 +9,7 @@ import {
   type HealthConnectRecord,
   initialize,
   insertRecords,
+  openHealthConnectSettings,
   type Permission,
   readRecords,
   requestPermission,
@@ -145,6 +146,7 @@ export function liveHealth(store: LocalStore): HealthServices {
       return "on";
     },
     turnOff: async () => void (await store.write([{ ...SWITCH, value: null }])),
+    openSettings: () => openHealthConnectSettings(),
     writeDay: (date) => {
       const run = last.then(async () => {
         if (await isOn()) await write(store, date);

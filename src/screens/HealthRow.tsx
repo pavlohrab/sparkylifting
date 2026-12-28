@@ -11,9 +11,9 @@ import { SwitchRow } from "../ui/SwitchRow";
 import { useToast } from "../ui/Toast";
 
 const TWICE =
-  "The SparkyFitness app writes your workouts too, so each one would be there twice. Turn this off, or stop it in the SparkyFitness app.";
+  "The SparkyFitness app wrote workouts in the last 30 days. If it still does, they can be there twice. Stop it there, or turn this off.";
 const ALLOW =
-  "Open Health Connect in your phone’s settings and allow SparkyLifting to read and write exercise. Then turn this on.";
+  "Allow SparkyLifting to read and write exercise in Health Connect. Then turn this on.";
 
 /** `lost`: on, but the permission was taken away, so nothing is written. */
 type Row = { on: boolean; lost: boolean; twice: boolean };
@@ -33,24 +33,26 @@ export function HealthRow() {
     const turn = ++latest.current;
     try {
       const access = await health.access();
-      let next: Row | null = null;
-      if (access !== "missing") {
-        const stored = await health.isOn();
-        const on = stored && access === "allowed";
-        const twice =
-          on &&
-          (await health.otherAppWrites().catch((error: unknown) => {
-            addLog(`[Lifting] Could not read Health Connect: ${error}`, "WARNING");
-            return false;
-          }));
-        next = { on, lost: stored && !on, twice };
-      }
+      const stored = access !== "missing" && (await health.isOn());
       // A later read knows better
       if (turn !== latest.current) return;
-      setRow(next);
+      const on = stored && access === "allowed";
+      setRow((was) =>
+        access === "missing" ? null : { on, lost: stored && !on, twice: on && !!was?.twice },
+      );
       if (access === "allowed") setWasRefused(false);
+      if (!on) return;
+      // Not waited for: it reads a month of workouts, and the switch has to work meanwhile.
+      health.otherAppWrites().then(
+        (twice) => {
+          if (turn === latest.current) setRow((was) => was && { ...was, twice });
+        },
+        (error: unknown) => addLog(`[Lifting] Could not read Health Connect: ${error}`, "WARNING"),
+      );
     } catch (error) {
       addLog(`[Lifting] Could not read Health Connect: ${error}`, "ERROR");
+      // We don't know that anything is written, so the switch doesn't say so
+      if (turn === latest.current) setRow((was) => was && { on: false, lost: false, twice: false });
     }
   }, [health]);
 
@@ -81,8 +83,18 @@ export function HealthRow() {
     busy.current = false;
   };
 
+  const openSettings = () => {
+    try {
+      health.openSettings();
+    } catch (error) {
+      addLog(`[Lifting] Could not open Health Connect: ${error}`, "ERROR");
+      show("Health Connect didn’t open. Open it in your phone’s settings.");
+    }
+  };
+
   if (!row) return null;
-  const note = row.twice ? TWICE : !row.on && (row.lost || wasRefused) ? ALLOW : null;
+  const isNotAllowed = !row.on && (row.lost || wasRefused);
+  const note = row.twice ? TWICE : isNotAllowed ? ALLOW : null;
   return (
     <View>
       <SwitchRow
@@ -91,6 +103,7 @@ export function HealthRow() {
         onPress={() => (row.on ? void change("off") : setIsAsking(true))}
       />
       {note && <Text style={[styles.note, { color: colors.redInk }]}>{note}</Text>}
+      {isNotAllowed && <Button kind="soft" label="Open Health Connect" onPress={openSettings} />}
       <Sheet
         title="Does the SparkyFitness app already write your workouts?"
         open={isAsking}

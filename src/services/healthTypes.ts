@@ -6,6 +6,8 @@ export interface HealthServices {
   /** Asks for the permissions. `missing`: the phone has no Health Connect. */
   turnOn(): Promise<"on" | "refused" | "missing">;
   turnOff(): Promise<void>;
+  /** Opens Health Connect, where the permissions are given. */
+  openSettings(): void;
   /** Makes Health Connect have one record for each workout of this day. Nothing while off. */
   writeDay(date: string): Promise<void>;
   /** Whether the SparkyFitness app writes workouts there too. */

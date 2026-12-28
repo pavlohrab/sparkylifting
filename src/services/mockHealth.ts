@@ -12,6 +12,7 @@ export function mockHealth(overrides: Partial<HealthServices> = {}): HealthServi
     turnOff: async () => {
       isOn = false;
     },
+    openSettings: () => {},
     writeDay: async () => {},
     otherAppWrites: async () => false,
     ...overrides,
