@@ -31,6 +31,10 @@ export interface ReviewServices {
   /** The workout that waits with fewer sets. `null` when its routine is gone or has no set to lose. */
   lighter(): Promise<Lighter | null>;
   /**
+   * For a lighter workout that waits since another start of the app, so there is no Undo of the tap.
+   */
+  dropLighter(): Promise<void>;
+  /**
    * Done, until next Monday. `keys` are all that were shown: those of the items, or `lighter` for a
    * lighter workout.
    */

@@ -25,6 +25,7 @@ import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
 import { ShortSheet, TodayStarts } from "./TrainToday";
 import { RunningCard, StartSheets, useStart } from "./TrainWorkout";
 import { useRunning } from "./useRunning";
+import { WeekReviewRow } from "./WeekReview";
 import { YourPlan } from "./YourPlan";
 
 const failed = (what: string, error: unknown) =>
@@ -176,6 +177,7 @@ export function Train() {
             <StillHurts onChange={() => setTries((n) => n + 1)} />
             <YourPlan key={`plan-${tries}`} />
             <DueCard key={`due-${tries}`} />
+            <WeekReviewRow key={`review-${tries}`} today={momentOf(new Date()).day} />
             {entries === "failed" ? (
               <View style={styles.few}>
                 <Text style={[styles.text, { color: colors.redInk }]}>

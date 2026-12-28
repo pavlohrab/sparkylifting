@@ -214,6 +214,15 @@ export function liveReview(
         return null;
       }
     },
+    dropLighter: () =>
+      inTurn(() =>
+        update((old) => {
+          const { [LIGHTER]: answered, ...others } = old.said;
+          // Done closed this week already, and that stays
+          const said = old.closed === mondayOf(today()) || !answered ? old.said : others;
+          return { ...old, lighter: null, said };
+        }),
+      ),
     close: (keys, day) =>
       inTurn(() =>
         update((old) => ({
