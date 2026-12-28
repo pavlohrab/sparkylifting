@@ -80,7 +80,12 @@ function WeekBars({
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
         {title}
       </Text>
-      <View accessible accessibilityRole="image" accessibilityLabel={`${title}: ${said}`}>
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`${title}: ${said}`}
+        style={note ? undefined : styles.noNote}
+      >
         <View style={styles.bars}>
           {weeks.map(({ monday, value }, index) => {
             const now = index === weeks.length - 1;
@@ -126,4 +131,6 @@ const styles = StyleSheet.create({
   bar: { borderRadius: 6 },
   ends: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginTop: 4 },
   note: { marginTop: 6, marginBottom: 16 },
+  // So that the calendar under it doesn't stick to the dates
+  noNote: { marginBottom: 16 },
 });

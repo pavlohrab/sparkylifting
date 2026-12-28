@@ -205,7 +205,7 @@ test("repeats and meters of a swim are changed like sets, with Undo", async () =
   expect(total()).toMatch(/ 200 m$/);
 });
 
-test("a swim that is deleted takes back its dot and what its finish changed", async () => {
+test("a deleted swim takes back its dot and finish, and Undo brings all of it back", async () => {
   const store = mockStore();
   const routine: PoolRoutine = {
     ...{ id: "s1", name: "Evening", folder: null, sport: "swim", place: "team" },
@@ -229,4 +229,10 @@ test("a swim that is deleted takes back its dot and what its finish changed", as
   expect(await marks()).toEqual([]);
   expect(await store.get("routine", "s1")).toEqual(routine);
   expect(screen.queryByRole("button", { name: /^Workouts of / })).toBeNull();
+  expect(chart("Meters each week")).toBeNull();
+
+  await press("Undo");
+  expect(screen.getByRole("button", { name: /^Workouts of / })).toBeTruthy();
+  expect(chart("Meters each week")).toBeTruthy();
+  expect(await marks()).not.toEqual([]);
 });
