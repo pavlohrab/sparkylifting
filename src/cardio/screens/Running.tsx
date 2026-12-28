@@ -14,13 +14,24 @@ import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { Sheet } from "../../ui/Sheet";
 import { useToast } from "../../ui/Toast";
-import { adjust, little, stepValues } from "../core";
-import type { RunView } from "../services/types";
+import { stepValues } from "../core";
+import { eased, moves, notched } from "../services/clock";
+import type { RunView, Undo } from "../services/types";
 import { Note, Page, Shape } from "./parts";
 import { clockText } from "./words";
 
 /** What of the workout is on the screen. It changes with the time once a second, and not paused. */
 const drawn = (v: RunView | null) => v && JSON.stringify([v.running, v.over, Math.ceil(v.left)]);
+
+type Tapped = {
+  area: string;
+  /** A number went down with it. */
+  down: boolean;
+  /** The machine is closed for it or for a place before it. */
+  closed: boolean;
+  undo: Undo;
+  before: Tapped | null;
+};
 
 const NUMBERS = {
   bike: { label: "My bike shows levels", levels: { knob: false } },
@@ -37,7 +48,8 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
   const { isTooSoon, wait } = useTaps();
   const [run, setRun] = useState<RunView | null>(null);
   const [sheet, setSheet] = useState<"where" | "chest" | null>(null);
-  const [place, setPlace] = useState<string | null>(null);
+  /* the last place that was tapped in the sheet, which is saved */
+  const [hurt, setHurt] = useState<Tapped | null>(null);
 
   const [isUnread, setUnread] = useState(false);
 
@@ -104,13 +116,9 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
   const { session, steps, me } = running;
   const values = stepValues(step, session, me);
   const [main, ...more] = values;
-  /** A button that would change nothing now is not offered. */
-  const canNotch = (by: -1 | 1) => {
-    if (session.machine === "timer" || Math.abs(running.notch + by) > 4) return false;
-    const [changed, you] = adjust({ ...session, steps }, me, by);
-    const then = stepValues(changed.steps[steps.indexOf(step)]!, changed, you);
-    return then.map((v) => v.big).join() !== values.map((v) => v.big).join();
-  };
+  /** A button that would take no number its way now is not offered. */
+  const canNotch = (by: -1 | 1) =>
+    moves(running, notched(running, by, 0))[by < 0 ? "down" : "up"].length > 0;
   const [easierCan, harderCan] = [canNotch(-1), canNotch(1)];
   const now = values.map((v) => v.short || v.big).join(", ");
   /* A number fills the width, words wrap */
@@ -125,11 +133,37 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
       : session.machine === "climb" && !me.showSteps && !me.stairS
         ? NUMBERS.climb
         : null;
-  const easier = place && little({ ...session, steps }, place, steps.indexOf(step), me);
   const closeSheet = () => {
     setSheet(null);
-    setPlace(null);
+    setHurt(null);
   };
+  /** A tap on the place saves it. It never ends the workout, so that a wrong tap can be undone. */
+  const tapPlace = (area: string) =>
+    tap(async () => {
+      if (area === hurt?.area) return;
+      const then = eased(running, area, 0);
+      let undo: Undo | undefined;
+      await cardio.hurt(area, "little", (given) => (undo = given));
+      // A second place makes nothing easier again, so the button keeps its words
+      const down = !!hurt?.down || (!!then && moves(running, then).down.length > 0);
+      setHurt({ area, down, closed: !!hurt?.closed || !then, undo: undo!, before: hurt });
+    });
+  /** After a saved place, every way out of the sheet goes on, unless the machine is closed. */
+  const leaveWhere = async () => {
+    if (!hurt || hurt.closed) return closeSheet();
+    await tap(async () => {
+      await cardio.goOn();
+      closeSheet();
+    });
+  };
+  /** Takes the last place back. Without a place before it the workout goes on. */
+  const takeBack = (last: Tapped) =>
+    tap(async () => {
+      await last.undo.undo();
+      if (last.before) return setHurt(last.before);
+      await cardio.goOn();
+      closeSheet();
+    });
   const ink = { color: colors.ink };
   const timeLeft = (
     <View accessible style={styles.time}>
@@ -229,6 +263,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
               onPress={() => {
                 if (isTooSoon()) return;
                 wait();
+                setHurt(null);
                 setSheet("where");
               }}
             />
@@ -251,17 +286,13 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
       </View>
       <WhereSheet
         open={sheet === "where"}
-        onClose={closeSheet}
+        onClose={leaveWhere}
         more={[
           ["Head", "head"],
           ["Something else", "other"],
         ]}
-        chosen={place}
-        onPlace={(area) => {
-          if (isTooSoon()) return;
-          wait();
-          setPlace(area);
-        }}
+        chosen={hurt?.area}
+        onPlace={(area) => void tapPlace(area)}
         chips={
           <Chip
             label="Chest pain or pressure"
@@ -274,31 +305,28 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
           />
         }
       >
-        {easier && (
-          <Button
-            kind="soft"
-            label="Go on easier"
-            onPress={() =>
-              void tap(async () => {
-                await cardio.hurt(place!, "little");
-                await cardio.goOn();
-                closeSheet();
-              })
-            }
-          />
-        )}
-        {place && (
-          <Button
-            kind="soft"
-            label="Finish"
-            onPress={() =>
-              void tap(async () => {
-                await cardio.hurt(place, "worse");
-                // The clock is over now, so Finish opens with the next tick
-                closeSheet();
-              })
-            }
-          />
+        {hurt && (
+          <>
+            {!hurt.closed && (
+              <Button
+                kind="soft"
+                label={hurt.down ? "Go on easier" : "Go on"}
+                onPress={() => void leaveWhere()}
+              />
+            )}
+            <Button
+              kind="soft"
+              label="Finish"
+              onPress={() =>
+                void tap(async () => {
+                  await cardio.hurt(hurt.area, "worse");
+                  // The clock is over now, so Finish opens with the next tick
+                  closeSheet();
+                })
+              }
+            />
+            <Button kind="quiet" label="Undo" onPress={() => void takeBack(hurt)} />
+          </>
         )}
       </WhereSheet>
       <Sheet title="Stop" open={sheet === "chest"} onClose={closeSheet}>

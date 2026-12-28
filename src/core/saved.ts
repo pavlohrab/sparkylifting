@@ -2,6 +2,7 @@
  * What the screen after a save shows of a workout, and its picture. Nothing about a pain is in it,
  * and nothing that wasn't done.
  */
+import { ofMinutes } from "./overview";
 import { type Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
 import { swimParts } from "./pastSwims";
@@ -118,10 +119,14 @@ export function workedBy(amounts: Partial<Record<Muscle, number>>): Worked {
   );
 }
 
+/** As `workedBy`, without the muscles that Progress calls Nothing for so few minutes. */
+export function workedInMinutes(minutes: Partial<Record<Muscle, number>>): Worked {
+  return workedBy(Object.fromEntries(Object.entries(minutes).filter(([, m]) => ofMinutes(m) > 0)));
+}
+
 /** A swim has its muscles from its parts, by their minutes, as on Progress. */
 export function workedInSwim(parts: PoolPart[]): Worked {
-  const minutes = Object.entries(poolMinutes(parts, steadyPace(null)));
-  return workedBy(Object.fromEntries(minutes.filter(([, amount]) => amount > 0)));
+  return workedInMinutes(poolMinutes(parts, steadyPace(null)));
 }
 
 /** Of the working sets of a saved workout. */

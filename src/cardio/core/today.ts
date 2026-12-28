@@ -239,7 +239,9 @@ export function little(ses: Session, word: string, from: number, me: Me): Sessio
     const y: Step = { ...easy.steps[k]! };
     delete y.plus;
     if (y.speed !== undefined) {
-      y.speed = Math.min(cur.speed ?? Infinity, settings({ ...y }, me).speed ?? Infinity);
+      /* also no faster than this part was, which Easier may have set */
+      const own = settings(x, me).speed ?? Infinity;
+      y.speed = Math.min(cur.speed ?? Infinity, own, settings({ ...y }, me).speed ?? Infinity);
       y.inc = 0;
       y.run = false;
     }

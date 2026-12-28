@@ -104,7 +104,7 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
     change: (
       <View style={styles.buttons}>
         <View style={styles.half}>
-          <Button kind="soft" label="Cancel" onPress={() => open("show")} />
+          <Button kind="soft" label="Cancel" tall onPress={() => open("show")} />
         </View>
         <View style={styles.half}>
           <Button

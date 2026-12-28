@@ -8,7 +8,13 @@ import type { Svg } from "react-native-svg";
 import { muscles as cardioMinutes } from "../cardio/core/rules/muscles";
 import { momentOf } from "../core/body";
 import { sessionById } from "../cardio/core";
-import { type SavedSummary, summaryOf, workedBy, workedIn, type Worked } from "../core/saved";
+import {
+  type SavedSummary,
+  summaryOf,
+  workedIn,
+  workedInMinutes,
+  type Worked,
+} from "../core/saved";
 import { addLog } from "../log";
 import { cardioMuscles } from "../services/cardioTired";
 import type { LiftingStackParamList } from "../navigation";
@@ -84,7 +90,7 @@ export function Saved({
   useEffect(() => {
     if (!sessionId || !isCardio) return;
     cardio.get(sessionId).then(
-      (entry) => entry && setMuscles(workedBy(cardioMinutes(entry, cardioMuscles))),
+      (entry) => entry && setMuscles(workedInMinutes(cardioMinutes(entry, cardioMuscles))),
       (error: unknown) => failed("read the muscles of the workout", error),
     );
   }, [sessionId, isCardio, cardio]);

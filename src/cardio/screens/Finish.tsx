@@ -93,10 +93,12 @@ export function FinishCardio(p: {
   const { name, steps } = running.session;
   /* What was said in Pause stands and is not asked again */
   const where = running.hurt;
-  const label = [...PLACES, ["Head", "head"]].find(([, area]) => area === where)?.[0];
-  const names = label ? [{ key: where!, name: label }] : [];
+  /* The chips are the places, as after a swim */
+  const names = [...PLACES, ...(where === "head" ? [["Head", "head"]] : [])].map(
+    ([label, area]) => ({ key: area!, name: label! }),
+  );
   // "" is the key of "Something else" in the questions
-  const said = where === "other" ? [""] : names.map((one) => one.key);
+  const said = !where ? [] : [where === "other" ? "" : where];
   const short = done < 60;
   const chest = running.hurt === "chest-pain";
   const canBack = !run.over;
@@ -109,10 +111,18 @@ export function FinishCardio(p: {
     if (saving.current || isTooSoon()) return;
     saving.current = true;
     setState("saving");
-    const chosen = Object.entries(answer.chosen);
-    // A pain without a place is kept as "other", so that Save never waits
-    const hurt = chosen.length > 0 ? (chosen[0]![1] ?? "other") : null;
+    // A named place comes before "Something else", which is "" and may have none
+    const [hurt = null, ...more] = [
+      ...new Set(
+        Object.entries(answer.chosen)
+          .sort(([x], [y]) => y.length - x.length)
+          // A pain without a place is kept as "other", so that Save never waits
+          .map(([, area]) => area ?? "other"),
+      ),
+    ];
     try {
+      // The workout holds one place. The others go on the body first
+      for (const area of more) await cardio.hurt(area, "worse");
       const result = await cardio.finish(running.uid, { feel, hurt });
       if (result.state === "saved") {
         setState("saved");
@@ -175,6 +185,7 @@ export function FinishCardio(p: {
         {/* After chest pain nothing is asked */}
         {!short && !chest && (
           <FinishQuestions
+            water
             feel={feel}
             onFeel={(next) => say({ feel: next, answer })}
             names={names}

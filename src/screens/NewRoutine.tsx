@@ -412,6 +412,6 @@ const styles = StyleSheet.create({
   name: { fontFamily: FONT.semibold, fontSize: SIZE.h3 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 8 },
   heading: { marginTop: 18, marginBottom: 8, fontFamily: FONT.semibold, fontSize: SIZE.h3 },
 });

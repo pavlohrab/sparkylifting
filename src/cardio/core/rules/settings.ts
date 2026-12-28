@@ -26,7 +26,8 @@ export function settings(s: Step, me: Me = {}): Settings {
       }
     }
     /* plus: what Easier and Harder add */
-    out.speed = r1(s.plus ? Math.max(1.5, v + s.plus) : v);
+    /* Easier stops at 1.5, and never raises a speed that is under it */
+    out.speed = r1(s.plus ? Math.max(Math.min(1.5, v), v + s.plus) : v);
     out.inc = inc;
   }
   if (s.lvl !== undefined && s.rpm !== undefined) Object.assign(out, ride(s, s.lvl, s.rpm, me));

@@ -42,7 +42,6 @@ function SwimBar(p: Props) {
 }
 
 function CardioBar({ view, onHeight }: { view: RunView; onHeight: (height: number) => void }) {
-  const total = view.running.steps.reduce((sum, step) => sum + step.sec, 0);
   return (
     <Bar
       session={view.running.session}
@@ -50,7 +49,7 @@ function CardioBar({ view, onHeight }: { view: RunView; onHeight: (height: numbe
       screen="CardioRun"
       text={`part ${view.part} of ${view.parts}`}
     >
-      {view.paused ? "Paused" : `${restClock(Math.ceil(total - view.position))} left`}
+      {view.paused ? "Paused" : `${restClock(Math.ceil(view.left))} left`}
     </Bar>
   );
 }
