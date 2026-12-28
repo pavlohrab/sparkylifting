@@ -12,6 +12,8 @@ export interface ProgramServices {
    * has to be saved, and it is written too, so that the server gets the new start.
    */
   start(routineId: string, catalogId: string, bestFiveKg: number): Promise<void>;
+  /** Whether the lift has a start. A copy of a routine and a routine from a file have none. */
+  started(routineId: string, catalogId: string): Promise<boolean>;
   /**
    * The full sets of today by the program, before anything about the body. `workouts` are the
    * finished ones, so that a day with several program lifts reads them once.

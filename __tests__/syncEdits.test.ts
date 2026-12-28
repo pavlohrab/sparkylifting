@@ -7,8 +7,10 @@ import { ApiError } from "../src/sync/http";
 import type { PresetSessionResponse } from "../src/sync/serverTypes";
 import type { SyncServer } from "../src/sync/syncTypes";
 import { pushWorkouts } from "../src/sync/workouts";
-import { fakeServer } from "./helpers/fakeServer";
+import { allowMadeUpIds, fakeServer } from "./helpers/fakeServer";
 import { createRawTestDb } from "./helpers/testDb";
+
+allowMadeUpIds();
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("../src/catalog/media", () => ({ animationUri: jest.fn(async () => null) }));

@@ -25,6 +25,9 @@ export function mockReview(review: WeekReview | null = null): ReviewServices {
       return { undo: undoTo(before) };
     },
     lighter: async () => waiting,
+    dropLighter: async () => {
+      waiting = null;
+    },
     close: async () => {
       shown = null;
     },

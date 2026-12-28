@@ -5,6 +5,7 @@ import type { ProgramServices } from "./programsTypes";
 export function mockPrograms(overrides: Partial<ProgramServices> = {}): ProgramServices {
   return {
     start: async () => {},
+    started: async () => true,
     target: async (_, e) => {
       if (!e.program) throw new Error(`${e.name} has no program`);
       const sets = setsFor(e.program, startState(e.program, 100)).map(({ kg, reps, orMore }) => ({

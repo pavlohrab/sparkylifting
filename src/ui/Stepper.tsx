@@ -18,6 +18,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { typedNumber } from "../core/typedNumber";
 import { FONT, SIZE, SPRING, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { takeTyped, whileTyping } from "./typing";
@@ -41,7 +42,7 @@ type StepperProps = {
   /** What a typed number is held between. */
   min?: number;
   max?: number;
-  /** Stands after the number. "s" and "seconds" also take a time. */
+  /** Stands after the number. "s" and "seconds" also take a time, and "kg" takes decimals. */
   unit?: string;
   /** What a screen reader says in place of the value and the unit. */
   spoken?: string;
@@ -81,7 +82,7 @@ export function Stepper(p: StepperProps) {
               autoFocus
               selectTextOnFocus
               autoComplete="off"
-              keyboardType="number-pad"
+              keyboardType={p.unit === "kg" ? "decimal-pad" : "number-pad"}
               returnKeyType="done"
               style={[styles.field, { color: colors.ink, backgroundColor: colors.bg }]}
             />
@@ -205,12 +206,12 @@ function Step(p: {
   );
 }
 
-/** A whole number, or a time where one is meant. */
-function read(text: string, time: boolean): number | null {
+/** A time where one is meant, else a number, which is whole unless it can have decimals. */
+function read(text: string, time: boolean, decimals = false): number | null {
   const typed = text.trim();
-  if (/^\d+$/.test(typed)) return Number(typed);
   const clock = time ? /^(\d+):([0-5]\d)$/.exec(typed) : null;
-  return clock ? Number(clock[1]) * 60 + Number(clock[2]) : null;
+  if (clock) return Number(clock[1]) * 60 + Number(clock[2]);
+  return decimals || /^\d+$/.test(typed) ? typedNumber(typed) : null;
 }
 
 /** The open field. It takes its number once, however it is left. */
@@ -226,7 +227,7 @@ function useTyping({ value, unit, min = 0, max = Infinity, onType }: StepperProp
     if (!typed) return;
     draft.current = null;
     setTyping(false);
-    const number = typed.text === typed.from ? null : read(typed.text, inSeconds);
+    const number = typed.text === typed.from ? null : read(typed.text, inSeconds, unit === "kg");
     if (number !== null) onType?.(Math.min(max, Math.max(min, number)));
   };
   const latest = useLatest(take);

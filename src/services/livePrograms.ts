@@ -13,11 +13,11 @@ import type { ProgramStart, ProgramState } from "../core/programs";
 import type { ProgramLift, Routine, RoutineExercise } from "../core/routineTypes";
 import type { TargetSet } from "../core/targetTypes";
 import type { WorkoutRecord } from "../core/workoutTypes";
+import { idOf, startChange } from "./programStart";
 import type { ProgramServices } from "./programsTypes";
 import type { LocalStore } from "./store/storeTypes";
 import { hasTargets, isWorkout } from "./workoutRow";
 
-const idOf = (routineId: string, key: string): string => `${routineId}:${key}`;
 const keyOf = ({ catalogId, ownId }: RoutineExercise): string => catalogId ?? ownId ?? "";
 const liftsOf = (routine: Routine | null) => (routine?.sport === "lift" ? routine.exercises : []);
 
@@ -70,22 +70,15 @@ export function livePrograms(store: LocalStore): ProgramServices {
         const routine = row && !row.deleted ? (row.value as Routine) : null;
         const program = liftsOf(routine).find((e) => keyOf(e) === catalogId)?.program;
         if (!row || !program) throw new Error(`No program lift ${catalogId} in ${routineId}`);
-        // The person chooses the weight of a small lift in its first workout
-        const isWeight = bestFiveKg > 0 && Number.isFinite(bestFiveKg);
-        if (program.kind !== "t3" && !isWeight) {
-          throw new Error(`No best of five for ${catalogId}: ${bestFiveKg}`);
-        }
-        const value: ProgramStart = {
-          start: startState(program, bestFiveKg),
-          from: new Date().toISOString(),
-        };
         const isWritten = await store.write([
-          { kind: "program", id: idOf(routineId, catalogId), value },
+          startChange(routineId, catalogId, program, bestFiveKg),
           { kind: "routine", id: routineId, value: routine, ifChange: row.change },
         ]);
         if (isWritten) return;
       }
     },
+    started: async (routineId, catalogId) =>
+      (await store.get("program", idOf(routineId, catalogId))) !== null,
     target: async (routineId, e, workouts) => {
       const lift = e.program;
       if (!lift) throw new Error(`${e.name} has no program`);
@@ -98,7 +91,9 @@ export function livePrograms(store: LocalStore): ProgramServices {
       const done = history.findLast(({ sets }) => sets.length > 0)?.sets ?? [];
       const last = done.map(({ kg, reps, seconds }): TargetSet => ({ kg, reps, seconds }));
       // Without a start the lift has no program to follow, so it repeats the last time
-      if (!saved && last.length > 0) return { sets: last, last, why: "", from: "program" };
+      const why =
+        "The program hasn’t started. Edit the routine, tap this exercise and then tap Start the program.";
+      if (!saved && last.length > 0) return { sets: last, last, why, from: "program" };
 
       const ofRoutine = liftDays(
         all.filter((workout) => workout.routineId === routineId),
@@ -106,7 +101,7 @@ export function livePrograms(store: LocalStore): ProgramServices {
       );
       const now = saved
         ? stateNow(lift, saved, history, ofRoutine, isLowerBody(e))
-        : { state: startState(lift, 0), why: "" };
+        : { state: startState(lift, 0), why };
       // A small lift has no weight of its own before the first one that the person chose
       const kg = !saved ? 0 : now.state.kg || Math.max(0, ...last.map((set) => set.kg));
       const sets = setsFor(lift, { ...now.state, kg }).map((set): TargetSet => ({

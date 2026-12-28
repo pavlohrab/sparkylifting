@@ -43,7 +43,7 @@ import { TodayList } from "./TodayList";
 import { useMine } from "./useMine";
 import { useRunning, useSecondsSince } from "./useRunning";
 import { useSetPad } from "./useSetPad";
-import { type Why, WhySheet } from "./WhySheet";
+import { openSetHint, type Why, WhySheet } from "./WhySheet";
 import { clock } from "./words";
 import { WorkoutExercise } from "./WorkoutExercise";
 
@@ -232,12 +232,18 @@ export function Workout() {
             )}
             {session.exercises.map((exercise) => {
               const asRoutine = planned.find((e) => keyOf(e) === exercise.key);
-              const reason = reasonFor(running, exercise.key);
+              // Never after a pain
+              const orMore = running.hurt.some((one) => one.key === exercise.key)
+                ? undefined
+                : day.targets[exercise.key]?.sets.map((set) => !!set.orMore);
+              const hint = orMore?.includes(true) ? openSetHint(asRoutine) : "";
+              const reason = reasonFor(running, exercise.key) || hint;
               return (
                 <WorkoutExercise
                   key={exercise.entryId}
                   exercise={withName(exercise, own)}
                   planned={asRoutine}
+                  orMore={orMore}
                   reason={reason}
                   // Only the card that has it, so a tick doesn't redraw the rows of the others
                   nextId={exercise.sets.some((set) => set.id === nextId) ? nextId : undefined}
