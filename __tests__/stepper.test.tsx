@@ -198,6 +198,30 @@ describe("typing", () => {
     expect(typed).not.toHaveBeenCalled();
   });
 
+  test("a time is typed as plain seconds, with the unit behind it", () => {
+    const field = open({ value: "2:00", max: 600 }, "Sets, 2:00");
+    expect(field.props.value).toBe("120");
+    expect(screen.getByText("s", { includeHiddenElements: true })).toBeTruthy();
+    fireEvent.changeText(field, "90");
+    fireEvent(field, "submitEditing");
+    expect(typed.mock.calls).toEqual([[90]]);
+  });
+
+  test("a time that was only looked at stays", () => {
+    enter("120", { value: "2:00", max: 600 }, "Sets, 2:00");
+    expect(typed).not.toHaveBeenCalled();
+  });
+
+  test("a number has no unit behind the field", () => {
+    open();
+    expect(screen.queryByText("s", { includeHiddenElements: true })).toBeNull();
+  });
+
+  test("words of its own are said in place of the value", () => {
+    render(<Sets value="1:30" spoken="1 minute 30 seconds" />);
+    expect(number("Sets, 1 minute 30 seconds")).toBeTruthy();
+  });
+
   test("a unit is seen and heard, and seconds take a time", () => {
     enter("1:00", { unit: "s", max: 600 }, "Sets, 3 seconds");
     expect(typed.mock.calls).toEqual([[60]]);

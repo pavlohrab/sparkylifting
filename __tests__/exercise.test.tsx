@@ -345,15 +345,15 @@ describe("the longest name on a small phone", () => {
   };
   const scrolled = () => within(screen.UNSAFE_getByType(ScrollView));
 
-  test.each([1, 1.3])("is in the bar, on at most two lines, at a font scale of %d", (scale) => {
+  test.each([1, 1.3])("is whole in the bar at a font scale of %d", (scale) => {
     openAt(scale);
     once();
-    expect(screen.getByText(longest.name).props.numberOfLines).toBe(2);
+    expect(screen.getByText(longest.name).props.numberOfLines).toBeUndefined();
     expect(scrolled().queryByText(longest.name)).toBeNull();
   });
 
-  test("is whole, on the page that scrolls, with text of 200%", () => {
-    openAt(2);
+  test.each([1.4, 2])("is whole, on the page that scrolls, at a font scale of %d", (scale) => {
+    openAt(scale);
     once();
     expect(scrolled().getByRole("header", { name: longest.name })).toBeTruthy();
     for (const text of screen.getAllByText(/./)) {

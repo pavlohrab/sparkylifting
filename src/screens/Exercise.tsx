@@ -45,7 +45,7 @@ export function Exercise({ route, navigation }: Props) {
   );
   return (
     <Screen>
-      <BackBar title={large ? "" : exercise?.name} lines={2} onBack={navigation.goBack} />
+      <BackBar title={large ? "" : exercise?.name} onBack={navigation.goBack} />
       {exercise && (
         <ScrollView contentContainerStyle={styles.page}>
           {large && (

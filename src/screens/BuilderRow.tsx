@@ -21,10 +21,11 @@ const clock = (seconds: number) =>
 /** "1 set", "2 sets" */
 export const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
-function restSaid(seconds: number): string {
+/** "1 minute 30 seconds" */
+function timeSaid(seconds: number): string {
   const [minutes, left] = [Math.floor(seconds / 60), Math.floor(seconds % 60)];
   const parts = [minutes && counted(minutes, "minute"), left && counted(left, "second")];
-  return minutes || left ? `rest ${parts.filter(Boolean).join(" ")}` : "no rest";
+  return parts.filter(Boolean).join(" ") || "0 seconds";
 }
 
 const range = ({ repsMin, repsMax }: RoutineExercise, to: string) =>
@@ -34,7 +35,7 @@ const range = ({ repsMin, repsMax }: RoutineExercise, to: string) =>
 function schemeOf(exercise: RoutineExercise): { seen: string; said: string } {
   const { sets, timed, program, restSeconds, repsMin, repsMax } = exercise;
   const rest = `rest ${clock(restSeconds)}`;
-  const restWords = restSaid(restSeconds);
+  const restWords = restSeconds >= 1 ? `rest ${timeSaid(restSeconds)}` : "no rest";
   const count = counted(sets, "set");
   if (program) return { seen: `${count}, ${rest}`, said: `${count}, ${restWords}` };
   const unit = `${timed ? "second" : "rep"}${repsMin === 1 && repsMax === 1 ? "" : "s"}`;
@@ -50,7 +51,8 @@ export type BuilderRowProps = {
   letter: string | null;
   open: boolean;
   onToggle: () => void;
-  onChange: (exercise: RoutineExercise) => void;
+  /** Gets the exercise as it is by then, because a typed number may have come just before. */
+  onChange: (next: (exercise: RoutineExercise) => RoutineExercise) => void;
   onRemove: () => void;
   /** `null` when it can't. */
   onUp: (() => void) | null;
@@ -140,46 +142,71 @@ export function Still({ exercise }: { exercise: Pick<RoutineExercise, "catalogId
 
 function Edit(p: BuilderRowProps) {
   const { exercise, onChange } = p;
-  const { sets, restSeconds, repsMin, repsMax, timed, program } = exercise;
+  const { restSeconds, timed, program } = exercise;
   const large = useWindowDimensions().fontScale > LARGE_TEXT;
   const reps = timed ? SECONDS : REPS;
   const unit = timed ? "seconds" : "reps";
+  const seconds = timed ? { unit: "s" } : {};
   const cell = [styles.cell, large && styles.wide];
 
   const stepper = (
     label: string,
-    value: number,
+    valueOf: (exercise: RoutineExercise) => number,
     { least, most, step }: typeof SETS,
-    set: (value: number) => Partial<RoutineExercise>,
-    shown = String(value),
+    set: (value: number, exercise: RoutineExercise) => Partial<RoutineExercise>,
+    more?: { value?: string; unit?: string; spoken?: string },
   ) => {
+    const value = valueOf(exercise);
+    const to = (next: (value: number) => number) =>
+      onChange((now) => ({ ...now, ...set(next(valueOf(now)), now) }));
     // Something imported can be outside the range, and never jumps back into it the wrong way.
-    const to = (next: number) => () => onChange({ ...exercise, ...set(next) });
     return (
       <View style={cell}>
         <Stepper
           label={label}
-          value={shown}
-          onLess={value > least ? to(Math.max(least, value - step)) : null}
-          onMore={value < most ? to(Math.min(most, value + step)) : null}
+          value={String(value)}
+          min={least}
+          max={most}
+          onType={(typed) => to(() => typed)}
+          onLess={value > least ? () => to((old) => Math.max(least, old - step)) : null}
+          onMore={value < most ? () => to((old) => Math.min(most, old + step)) : null}
+          {...more}
         />
       </View>
     );
   };
   return (
     <Animated.View entering={FadeIn.duration(160)} style={styles.edit}>
-      {!program && stepper("Sets", sets, SETS, (value) => ({ sets: value }))}
-      {stepper("Rest", restSeconds, REST, (value) => ({ restSeconds: value }), clock(restSeconds))}
+      {!program &&
+        stepper(
+          "Sets",
+          ({ sets }) => sets,
+          SETS,
+          (sets) => ({ sets }),
+        )}
+      {stepper(
+        "Rest",
+        (each) => each.restSeconds,
+        REST,
+        (value) => ({ restSeconds: value }),
+        { value: clock(restSeconds), spoken: timeSaid(restSeconds) },
+      )}
       {!program && (
         <>
-          {stepper(`Fewest ${unit}`, repsMin, reps, (value) => ({
-            repsMin: value,
-            repsMax: Math.max(value, repsMax),
-          }))}
-          {stepper(`Most ${unit}`, repsMax, reps, (value) => ({
-            repsMax: value,
-            repsMin: Math.min(value, repsMin),
-          }))}
+          {stepper(
+            `Fewest ${unit}`,
+            ({ repsMin }) => repsMin,
+            reps,
+            (repsMin, { repsMax }) => ({ repsMin, repsMax: Math.max(repsMin, repsMax) }),
+            seconds,
+          )}
+          {stepper(
+            `Most ${unit}`,
+            ({ repsMax }) => repsMax,
+            reps,
+            (repsMax, { repsMin }) => ({ repsMax, repsMin: Math.min(repsMax, repsMin) }),
+            seconds,
+          )}
         </>
       )}
       <View style={cell}>

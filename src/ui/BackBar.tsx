@@ -6,13 +6,11 @@ import { Press } from "./Press";
 type Props = {
   title?: string;
   onBack: () => void;
-  /** The most lines the title gets. */
-  lines?: number;
   icon?: IconName;
 };
 
 /** The top of a screen that opens above the tabs. */
-export function BackBar({ title, onBack, lines, icon = "chevron-left" }: Props) {
+export function BackBar({ title, onBack, icon = "chevron-left" }: Props) {
   const { colors } = useTheme();
   return (
     <View style={styles.bar}>
@@ -20,11 +18,7 @@ export function BackBar({ title, onBack, lines, icon = "chevron-left" }: Props) 
         <Icon name={icon} />
       </Press>
       {!!title && (
-        <Text
-          accessibilityRole="header"
-          numberOfLines={lines}
-          style={[styles.title, { color: colors.ink }]}
-        >
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
           {title}
         </Text>
       )}

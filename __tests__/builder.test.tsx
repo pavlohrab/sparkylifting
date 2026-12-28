@@ -471,6 +471,145 @@ describe("the exercises", () => {
     expect(button("Less sets")).toBeDisabled();
   });
 
+  describe("a typed number", () => {
+    const curls = (more: Partial<RoutineExercise>) => [
+      { ...lift(CURL), restSeconds: 120, ...more },
+    ];
+    /** The field stays open, as when nothing on the phone has closed it. */
+    const typeIn = (label: string, text: string) => {
+      fireEvent.press(screen.getByRole("adjustable", { name: new RegExp(`^${label}, `) }));
+      fireEvent.changeText(screen.getByLabelText(label), text);
+    };
+    const editCurl = async (more: Partial<RoutineExercise> = {}) => {
+      await edit(routine([...curls(more), lift(PRESS), lift(RAISE)]));
+      await go(row(CURL));
+    };
+    const sets = async () =>
+      ((await drafts())[0] as Lifting | undefined)?.exercises.map((each) => each.sets);
+
+    test("is saved when Save is tapped at once", async () => {
+      await editCurl();
+      typeIn("Sets", "5");
+      await go("Save");
+      expect(isHome()).toBe(true);
+      expect(((await list())[0] as Lifting).exercises[0]!.sets).toBe(5);
+    });
+
+    test("is a change that Close asks about", async () => {
+      await editCurl();
+      typeIn("Sets", "5");
+      await go("Close");
+      expect(screen.getByText("Discard changes?")).toBeTruthy();
+      await go("Keep editing");
+      expect(screen.getByText("5 × 8–12, rest 2:00")).toBeTruthy();
+      await go("Close");
+      await go("Discard changes");
+      expect(isHome()).toBe(true);
+      expect(((await list())[0] as Lifting).exercises[0]!.sets).toBe(3);
+    });
+
+    test("that takes the change back lets Close go at once", async () => {
+      await editCurl();
+      await go("More sets");
+      typeIn("Sets", "3");
+      await go("Close");
+      expect(isHome()).toBe(true);
+      expect(await drafts()).toEqual([]);
+    });
+
+    test.each<[string, string | RegExp, number[]]>([
+      ["moving it", "Move down", [3, 5, 3]],
+      ["a superset", "Superset with next", [5, 3, 3]],
+      ["another number", "More rest", [5, 3, 3]],
+      ["another row", row(PRESS), [5, 3, 3]],
+      ["its own row", row(CURL), [5, 3, 3]],
+      ["the picture", `How to do ${nameOf(CURL)}`, [5, 3, 3]],
+      ["adding", "Add exercises", [5, 3, 3]],
+      ["a folder", "Gym", [5, 3, 3]],
+      ["a new folder", "New folder", [5, 3, 3]],
+      ["deleting", "Delete routine", [5, 3, 3]],
+    ])("is taken by %s", async (_what, name, expected) => {
+      await editCurl();
+      typeIn("Sets", "5");
+      await go(name);
+      expect(await sets()).toEqual(expected);
+      expect(screen.queryByLabelText("Sets")).toBeNull();
+    });
+
+    test("is taken before a suggested one is added", async () => {
+      await editCurl();
+      typeIn("Sets", "5");
+      const add = within(screen.getByTestId("suggested")).getAllByRole("button", { name: /^Add / });
+      fireEvent.press(add[0]!);
+      await settle();
+      expect((await sets())!.slice(0, 3)).toEqual([5, 3, 3]);
+      expect(names()).toHaveLength(4);
+    });
+
+    test("comes back with Undo after Remove", async () => {
+      await editCurl();
+      typeIn("Sets", "5");
+      await go("Remove");
+      expect(await sets()).toEqual([3, 3]);
+      await go("Undo");
+      expect(await sets()).toEqual([5, 3, 3]);
+    });
+
+    test("counts for the step on another number", async () => {
+      await editCurl({ repsMin: 8, repsMax: 12 });
+      typeIn("Fewest reps", "15");
+      await go("More most reps");
+      expect(screen.getByText("3 × 15–16, rest 2:00")).toBeTruthy();
+    });
+
+    test("is taken when another one is opened", async () => {
+      await editCurl();
+      typeIn("Sets", "5");
+      typeIn("Rest", "90");
+      await go("Save");
+      expect(((await list())[0] as Lifting).exercises[0]).toMatchObject({
+        sets: 5,
+        restSeconds: 90,
+      });
+    });
+
+    test("stays in the range, and the fewest never passes the most", async () => {
+      await editCurl();
+      typeIn("Sets", "99");
+      typeIn("Most reps", "6");
+      await go("Save");
+      expect(((await list())[0] as Lifting).exercises[0]).toMatchObject({
+        sets: 20,
+        repsMin: 6,
+        repsMax: 6,
+      });
+    });
+
+    test("of the rest is in seconds, seen as a time and said in words", async () => {
+      await editCurl();
+      expect(screen.getByRole("adjustable", { name: "Rest, 2 minutes" })).toBeTruthy();
+      typeIn("Rest", "90");
+      await go(row(PRESS));
+      await go(row(CURL));
+      const rest = screen.getByRole("adjustable", { name: "Rest, 1 minute 30 seconds" });
+      expect(within(rest).getByText("1:30")).toBeTruthy();
+    });
+  });
+
+  test("the body shows the muscles, strong from 3 sets on", async () => {
+    await edit(routine([lift(PRESS)]));
+    const body = within(screen.getByTestId("body", { includeHiddenElements: true }));
+    const fill = (name: string) =>
+      body.getByTestId(name, { includeHiddenElements: true }).props.fill.payload;
+    const none = fill("back calves");
+    const main = fill("front chest");
+    const helping = fill("back triceps");
+    expect(new Set([none, main, helping]).size).toBe(3);
+    await go(row(PRESS));
+    await go("Less sets");
+    expect(fill("front chest")).toBe(helping);
+  });
+
   test("a plank shows seconds and no weight", async () => {
     await open({ params: { start: routine([lift("plank")]) } });
     const plank = button("Plank, 3 sets of 30 to 60 seconds, rest 1 minute");

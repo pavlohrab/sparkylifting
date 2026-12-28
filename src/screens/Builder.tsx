@@ -37,6 +37,7 @@ import { isEmptyName } from "../services/exercisesTypes";
 import type { RoutineServices } from "../services/routinesTypes";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
+import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
@@ -44,6 +45,7 @@ import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { SheetInput } from "../ui/SheetInput";
+import { takeTyped } from "../ui/Stepper";
 import { useToast } from "../ui/Toast";
 import { useKeyboard } from "../ui/useKeyboard";
 import { BuilderRow, counted, Still } from "./BuilderRow";
@@ -86,6 +88,12 @@ const isLift = (routine: Routine | null | undefined): routine is LiftRoutine =>
 const same = (a: LiftRoutine, b: LiftRoutine) => JSON.stringify(a) === JSON.stringify(b);
 const failed = (what: string, error: unknown) =>
   addLog(`[Lifting] Could not ${what}: ${error}`, "ERROR");
+
+/** Before what another button does: a number that is being typed counts, and the keyboard goes. */
+const endTyping = () => {
+  takeTyped();
+  Keyboard.dismiss();
+};
 
 const keep = (routines: RoutineServices, routine: LiftRoutine) =>
   void routines.keepDraft(routine).catch((error: unknown) => failed("keep the draft", error));
@@ -223,6 +231,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
 
   usePreventRemove(!leave && !same(routine, before), ({ data }) => {
     if (busy.current) return;
+    takeTyped();
     waiting.current = () => navigation.dispatch(data.action);
     Keyboard.dismiss();
     setSheet("leave");
@@ -231,6 +240,15 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
   const goAway = (how: () => void) => {
     setSheet(null);
     setLeave(() => how);
+  };
+  const close = () => {
+    if (busy.current) return navigation.goBack();
+    takeTyped();
+    if (same(now.current, before)) return goAway(navigation.goBack);
+    // Asks here, because a number typed just now isn't drawn yet, and nothing holds the screen
+    waiting.current = navigation.goBack;
+    Keyboard.dismiss();
+    setSheet("leave");
   };
   const dropDraft = () =>
     routines.dropDraft(before.id).catch((error: unknown) => failed("forget the draft", error));
@@ -245,7 +263,8 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
 
   const save = async () => {
     if (busy.current) return;
-    if (isEmptyName(routine.name)) {
+    takeTyped();
+    if (isEmptyName(now.current.name)) {
       setNameless(true);
       scroll.current?.scrollTo({ y: 0 });
       field.current?.focus();
@@ -303,6 +322,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
     setRoom({ paddingTop: 0, minHeight: 0 });
   };
   const removeAt = (index: number) => {
+    takeTyped();
     const old = now.current.exercises;
     const removed = old[index];
     if (!removed) return;
@@ -333,16 +353,18 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
   };
   // Without broken groups, so that a move keeps each object
   const whole = addExercises(exercises, []);
-  const heightOf = (exercise: RoutineExercise) =>
-    heights.current.get(keys[whole.indexOf(exercise)]!) ?? 0;
-  const topOf = (list: RoutineExercise[], index: number) =>
-    list.slice(0, index).reduce((sum, exercise) => sum + heightOf(exercise), 0);
   const move = (index: number, by: -1 | 1) => {
-    const exercise = whole[index];
+    takeTyped();
+    const old = addExercises(now.current.exercises, []);
+    const heightOf = (exercise: RoutineExercise) =>
+      heights.current.get(keys[old.indexOf(exercise)]!) ?? 0;
+    const topOf = (list: RoutineExercise[], to: number) =>
+      list.slice(0, to).reduce((sum, exercise) => sum + heightOf(exercise), 0);
+    const exercise = old[index];
     if (!exercise) return;
-    const list = moveExercise(whole, index, by);
+    const list = moveExercise(old, index, by);
     const at = list.indexOf(exercise);
-    const moved = topOf(list, at) - topOf(whole, index);
+    const moved = topOf(list, at) - topOf(old, index);
     const y = scrolled.current - room.paddingTop + moved;
     follow.current = Math.max(0, y);
     setRoom({ paddingTop: Math.max(0, -y), minHeight: screen + follow.current });
@@ -358,9 +380,14 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
   const pair = (index: number) => {
     const list = toggleSuperset(exercises, index);
     const changes = list.some((each, at) => each.supersetGroup !== exercises[at]?.supersetGroup);
-    return changes ? () => setExercises(list) : null;
+    if (!changes) return null;
+    return () => {
+      takeTyped();
+      setExercises(toggleSuperset(now.current.exercises, index));
+    };
   };
   const addSuggested = (exercise: CatalogExercise) => {
+    takeTyped();
     const old = now.current.exercises;
     const list = addExercises(old, [routineExercise(exercise)]);
     const key = keysOf(list).at(-1)!;
@@ -380,7 +407,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
   const canSave = exercises.length > 0;
   return (
     <Screen>
-      <Bar title={isSaved ? "Edit routine" : "New routine"} onClose={navigation.goBack}>
+      <Bar title={isSaved ? "Edit routine" : "New routine"} onClose={close}>
         <Press
           label="Save"
           disabled={!canSave}
@@ -420,10 +447,13 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
               letter={letters[index] ?? null}
               open={openRow === index}
               onToggle={() => {
-                Keyboard.dismiss();
+                endTyping();
                 openOnly(openRow === index ? null : index);
               }}
-              onChange={(next) => setExercises(exercises.with(index, next))}
+              onChange={(next) => {
+                const list = now.current.exercises;
+                setExercises(list.with(index, next(list[index]!)));
+              }}
               onRemove={() => removeAt(index)}
               onUp={ifMoves(index, -1)}
               onDown={ifMoves(index, 1)}
@@ -431,7 +461,10 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
               onShow={
                 exercise.catalogId === null
                   ? null
-                  : () => navigation.navigate("Exercise", { id: exercise.catalogId! })
+                  : () => {
+                      endTyping();
+                      navigation.navigate("Exercise", { id: exercise.catalogId! });
+                    }
               }
               onPlace={({ y, height }) => {
                 heights.current.set(keys[index]!, height);
@@ -448,7 +481,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
             icon="plus"
             label="Add exercises"
             onPress={() => {
-              Keyboard.dismiss();
+              endTyping();
               navigation.navigate("ChooseExercise", {
                 returnTo: "Builder",
                 has: exercises.flatMap(({ catalogId, ownId }) => catalogId ?? ownId ?? []),
@@ -460,9 +493,12 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
         <Folders
           folder={routine.folder}
           others={[before.folder, ...opened.folders]}
-          onChange={(folder) => change({ folder })}
+          onChange={(folder) => {
+            takeTyped();
+            change({ folder });
+          }}
           onNew={() => {
-            Keyboard.dismiss();
+            endTyping();
             setSheet("folder");
           }}
         />
@@ -472,7 +508,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
               kind="danger"
               label="Delete routine"
               onPress={() => {
-                Keyboard.dismiss();
+                endTyping();
                 setSheet("delete");
               }}
             />
@@ -592,33 +628,48 @@ function NameField({
   );
 }
 
+/** From so many sets on, a muscle is a main one of the routine. */
+const MAIN_SETS = 3;
+
 function Volume({ exercises }: { exercises: RoutineExercise[] }) {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   const most = fontScale > 1.3 ? MUSCLES.largeText : MUSCLES.usual;
-  const sets = (Object.entries(setsPerMuscle(exercises)) as [Muscle, number][])
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, most);
+  // A letter in the name draws no new body
+  const { all, levels } = useMemo(() => {
+    const total = Object.entries(setsPerMuscle(exercises)) as [Muscle, number][];
+    const level = (count: number) => (count >= MAIN_SETS ? "main" : "helping");
+    return {
+      all: total.sort(([, a], [, b]) => b - a),
+      levels: Object.fromEntries(total.map(([m, count]) => [m, level(count)])) as BodyLevels,
+    };
+  }, [exercises]);
+  const sets = all.slice(0, most);
   const minutes = Math.max(5, Math.round(routineMinutes(exercises) / 5) * 5);
   return (
     <View style={styles.volume}>
-      <View style={styles.volumeHead}>
+      {/* The muscles beside it say the same. */}
+      <View importantForAccessibility="no-hide-descendants" style={styles.body}>
+        <BodyMap levels={levels} />
+      </View>
+      <View style={styles.muscles}>
         <Text accessibilityRole="header" style={[styles.small, { color: colors.ink }]}>
           Sets per muscle
         </Text>
-        <Text style={[styles.sub, { color: colors.ink2 }]}>{`about ${minutes} min`}</Text>
-      </View>
-      <View style={styles.muscles}>
         {sets.map(([muscle, count]) => (
-          <Text
+          <View
             key={muscle}
+            accessible
             accessibilityLabel={`${MUSCLE_NAME[muscle]}, ${counted(count, "set")}`}
-            style={[styles.sub, { color: colors.ink2 }]}
+            style={styles.muscle}
           >
-            {`${MUSCLE_NAME[muscle]} `}
-            <Text style={[styles.count, { color: colors.ink }]}>{count}</Text>
-          </Text>
+            <Text style={[styles.sub, styles.muscleName, { color: colors.ink2 }]}>
+              {MUSCLE_NAME[muscle]}
+            </Text>
+            <Text style={[styles.sub, styles.count, { color: colors.ink }]}>{count}</Text>
+          </View>
         ))}
+        <Text style={[styles.sub, { color: colors.ink2 }]}>{`about ${minutes} min`}</Text>
       </View>
     </View>
   );
@@ -742,16 +793,12 @@ const styles = StyleSheet.create({
   },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   problem: { marginTop: 8 },
-  volume: { gap: 4, marginTop: 14, marginBottom: 4 },
-  volumeHead: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    columnGap: 12,
-  },
+  volume: { flexDirection: "row", gap: 16, marginTop: 16, marginBottom: 4 },
+  body: { width: "44%", maxWidth: 168 },
   small: { fontFamily: FONT.semibold, fontSize: SIZE.h3 },
-  muscles: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 2 },
+  muscles: { flex: 1 },
+  muscle: { flexDirection: "row", gap: 8 },
+  muscleName: { flex: 1 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   count: { fontFamily: FONT.bold },
   add: { marginTop: 16 },

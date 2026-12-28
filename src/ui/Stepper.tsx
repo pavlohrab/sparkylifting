@@ -42,13 +42,26 @@ type StepperProps = {
   max?: number;
   /** Stands after the number. "s" and "seconds" also take a time. */
   unit?: string;
+  /** What a screen reader says in place of the value and the unit. */
+  spoken?: string;
 };
+
+/** Takes the number of the field that is open, if there is one. */
+let takeOpen: (() => void) | null = null;
+
+/**
+ * For a button outside the stepper: a tap on it leaves the field open. Call this first, and then
+ * read the values anew, because `onType` may just have changed them.
+ */
+export function takeTyped() {
+  takeOpen?.();
+}
 
 export function Stepper(p: StepperProps) {
   const { label, value, onLess, onMore, unit } = p;
   const { colors } = useTheme();
   const what = label.toLowerCase();
-  const { typing, text, open, write, take } = useTyping(p);
+  const { typing, text, inSeconds, open, write, take } = useTyping(p);
   const close = typing
     ? () => {
         Keyboard.dismiss();
@@ -67,24 +80,39 @@ export function Stepper(p: StepperProps) {
       <View style={[styles.bar, { backgroundColor: colors.soft }]}>
         <Step label={`Less ${what}`} icon="minus" onStep={onLess} onClose={close} />
         {typing ? (
-          <TextInput
-            accessibilityLabel={label}
-            value={text}
-            onChangeText={write}
-            onSubmitEditing={take}
-            onBlur={take}
-            autoFocus
-            selectTextOnFocus
-            autoComplete="off"
-            keyboardType="number-pad"
-            returnKeyType="done"
-            style={[styles.field, { color: colors.ink, backgroundColor: colors.bg }]}
-          />
+          <View style={styles.typing}>
+            <TextInput
+              accessibilityLabel={label}
+              accessibilityHint={inSeconds ? "Seconds" : undefined}
+              value={text}
+              onChangeText={write}
+              onSubmitEditing={take}
+              onBlur={take}
+              autoFocus
+              selectTextOnFocus
+              autoComplete="off"
+              keyboardType="number-pad"
+              returnKeyType="done"
+              style={[styles.field, { color: colors.ink, backgroundColor: colors.bg }]}
+            />
+            {inSeconds && (
+              <Text
+                accessible={false}
+                importantForAccessibility="no"
+                pointerEvents="none"
+                maxFontSizeMultiplier={1.3}
+                style={[styles.unit, { color: colors.ink2 }]}
+              >
+                s
+              </Text>
+            )}
+          </View>
         ) : (
           <Value
             label={label}
             value={value}
             unit={unit}
+            spoken={p.spoken}
             onPress={p.onType && open}
             onLess={onLess}
             onMore={onMore}
@@ -97,6 +125,7 @@ export function Stepper(p: StepperProps) {
 }
 
 function takeStep(step: () => void) {
+  takeTyped();
   step();
   // A phone without a motor still counts.
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -196,6 +225,7 @@ function read(text: string, time: boolean): number | null {
 
 /** The open field. It takes its number once, however it is left. */
 function useTyping({ value, unit, min = 0, max = Infinity, onType }: StepperProps) {
+  const inSeconds = unit === "s" || unit === "seconds" || value.includes(":");
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState(value);
   // Also read by listeners, which must not take a number twice.
@@ -206,14 +236,14 @@ function useTyping({ value, unit, min = 0, max = Infinity, onType }: StepperProp
     if (!typed) return;
     draft.current = null;
     setTyping(false);
-    const time = unit === "s" || unit === "seconds" || value.includes(":");
-    const number = typed.text === typed.from ? null : read(typed.text, time);
+    const number = typed.text === typed.from ? null : read(typed.text, inSeconds);
     if (number !== null) onType?.(Math.min(max, Math.max(min, number)));
   };
   const latest = useLatest(take);
   useEffect(() => {
     if (!typing) return;
     const leave = () => latest.current();
+    takeOpen = leave;
     // Back hides the keyboard and leaves the cursor in the field.
     const hidden = Keyboard.addListener("keyboardDidHide", leave);
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -222,6 +252,7 @@ function useTyping({ value, unit, min = 0, max = Infinity, onType }: StepperProp
     });
     const off = navigation?.addListener("blur", leave);
     return () => {
+      if (takeOpen === leave) takeOpen = null;
       hidden.remove();
       back.remove();
       off?.();
@@ -237,9 +268,13 @@ function useTyping({ value, unit, min = 0, max = Infinity, onType }: StepperProp
   return {
     typing,
     text,
+    inSeconds,
     open: () => {
-      draft.current = { from: value, text: value };
-      setText(value);
+      takeTyped();
+      // The number keys have no colon.
+      const from = String((inSeconds ? read(value, true) : null) ?? value);
+      draft.current = { from, text: from };
+      setText(from);
       setTyping(true);
     },
     write: (next: string) => {
@@ -255,6 +290,7 @@ function Value(p: {
   label: string;
   value: string;
   unit: string | undefined;
+  spoken: string | undefined;
   onPress: ComponentProps<typeof Pressable>["onPress"] | undefined;
   onLess: (() => void) | null;
   onMore: (() => void) | null;
@@ -271,12 +307,13 @@ function Value(p: {
       scale.set(withSequence(withTiming(1.18, { duration: 70 }), withSpring(1, SPRING)));
   }, [reduced, scale, value]);
   const moving = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  const said = unit === "s" ? "seconds" : unit;
+  const unitSaid = unit === "s" ? "seconds" : unit;
+  const said = p.spoken ?? (unitSaid ? `${value} ${unitSaid}` : value);
   return (
     <Pressable
       accessible
       accessibilityRole="adjustable"
-      accessibilityLabel={`${label}, ${value}${said ? ` ${said}` : ""}`}
+      accessibilityLabel={`${label}, ${said}`}
       accessibilityLiveRegion="polite"
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
       onAccessibilityAction={({ nativeEvent }) => {
@@ -307,9 +344,9 @@ const styles = StyleSheet.create({
     fontSize: SIZE.text,
     fontVariant: ["tabular-nums"],
   },
+  typing: { flex: 1, justifyContent: "center" },
+  unit: { position: "absolute", right: 8, fontFamily: FONT.medium, fontSize: SIZE.small },
   field: {
-    flex: 1,
-    minWidth: 0,
     minHeight: 46,
     padding: 0,
     borderRadius: SIZE.fieldRadius,
