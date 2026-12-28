@@ -5,6 +5,8 @@ import { waitText } from "../core/poolReady";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
 import { cardsOf, type SwimCard, ticked } from "../core/swimCards";
 import { type SwimPlan, swimNow, swum } from "../core/swimNow";
+import { swimBack } from "../core/swimBreak";
+import type { WorkoutRecord } from "../core/workoutTypes";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
 import { swimFinisher } from "./finishSwim";
@@ -30,12 +32,18 @@ const SHORTEST: SwimLevel = 25;
 export function swimmerFrom(
   settings: () => Promise<SwimSettings>,
   bodies: Pick<BodyServices, "read">,
+  store: Pick<LocalStore, "list">,
 ): Pick<SwimServices, "swimmer" | "show"> {
   const swimmer: SwimServices["swimmer"] = async (today) => {
-    const [body, { level, pace, poolMeters }] = await Promise.all([bodies.read(today), settings()]);
+    const [body, { level, pace, poolMeters }, log] = await Promise.all([
+      ...([bodies.read(today), settings()] as const),
+      store.list<WorkoutRecord>("workout"),
+    ]);
     const comeback = null;
     const rows = rowsNow(comeback, [], body);
-    return { body, comeback, rows, level: level ?? SHORTEST, pace, poolMeters };
+    const back = swimBack(log, today);
+    const known = { body, comeback, rows, level: level ?? SHORTEST, pace, poolMeters };
+    return back ? { ...known, back } : known;
   };
   return {
     swimmer,
@@ -56,7 +64,7 @@ export function runningSwim(
   SwimServices,
   "start" | "running" | "tick" | "notHere" | "keep" | "takeBack" | "finish" | "preview"
 > {
-  const { swimmer } = swimmerFrom(settings, bodies);
+  const { swimmer } = swimmerFrom(settings, bodies, store);
   const finisher = swimFinisher(store, swimmer, async () => (await settings()).noBallOn);
   /** One change after another, because each one starts from the rows that the one before left. */
   let last: Promise<unknown> = Promise.resolve();
@@ -173,6 +181,12 @@ export function runningSwim(
             const { [index]: _, ...others } = now.accepted;
             return { ...now, accepted: before ? { ...others, [index]: before } : others };
           };
+        } else if (card.eased) {
+          await change(session.id, (now) => ({
+            ...now,
+            unbroken: [...(now.unbroken ?? []), index],
+          }));
+          undo = (now) => ({ ...now, unbroken: now.unbroken?.filter((i) => i !== index) });
         } else return nothing;
         return { undo: () => inTurn(() => change(session.id, undo)) };
       }),
@@ -209,7 +223,7 @@ export function liveSwims(
   };
   return {
     settings,
-    ...swimmerFrom(settings, bodies),
+    ...swimmerFrom(settings, bodies, store),
     ...runningSwim(settings, bodies, workout, store),
     set: (next) =>
       inTurn(async () => {

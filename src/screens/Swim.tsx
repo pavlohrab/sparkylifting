@@ -129,7 +129,9 @@ export function Swim() {
                   isNext={i === next}
                   canKeep={
                     card.ticked === 0 &&
-                    (!!card.ask || (card.lacks.length > 0 && !plan.asPlanned.includes(i)))
+                    (!!card.ask ||
+                      !!card.eased ||
+                      (card.lacks.length > 0 && !plan.asPlanned.includes(i)))
                   }
                   canSayNoCorner={plan.noCornerFrom === null || i < plan.noCornerFrom}
                   onTick={(repeats) => tick(i, repeats)}
