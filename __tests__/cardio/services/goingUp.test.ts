@@ -115,8 +115,21 @@ test("a tapped length holds until the next saved workout there", async () => {
   await t.cardio.discard();
   expect(await t.suggested("tread")).toBe(30);
   await t.train("tread", "ok");
-  expect((await t.cardio.you()).len.tread).toMatchObject({ len: 30, own: 1 });
+  expect((await t.cardio.you()).len).toEqual({});
   await t.cardio.setLength("tread", 10);
+  expect(await t.suggested("tread")).toBe(10);
+});
+
+test("a deleted workout does not bring a tapped length back, also after a pain", async () => {
+  const t = setup();
+  await t.train("tread", "ok");
+  await t.cardio.setLength("tread", 30);
+  const started = await t.cardio.start({ id: "tread-walk-10m" }, t.today());
+  if (started.state !== "started") throw new Error(started.state);
+  t.later(1);
+  await t.cardio.finish(started.uid, { hurt: "knee" });
+  expect(await t.suggested("tread")).toBe(10);
+  await t.cardio.remove(started.uid);
   expect(await t.suggested("tread")).toBe(10);
 });
 
