@@ -39,6 +39,7 @@ import { written } from "./livePlan";
 import { nextDay, nextTime } from "./nextTime";
 import { restAlarm } from "./restAlarm";
 import type { RestAlarm } from "./restAlarm";
+import { snapshotRow, takeBack } from "./takeBack";
 import type { Change as RowChange, LocalStore } from "./store/storeTypes";
 import { hasTargets, isRepeat, isWorkout } from "./workoutRow";
 import type {
@@ -193,6 +194,8 @@ export function liveWorkout(
   const inBothTurns = <T>(work: () => Promise<T>): Promise<T> =>
     inTurn(() => inBodyTurn(store, work));
 
+  const remove = takeBack(store, inBothTurns);
+
   /** `next` with its marks becomes the running workout, and all of it is saved in one write. */
   async function take(
     next: Running,
@@ -296,6 +299,7 @@ export function liveWorkout(
       const now = { day: today, at: new Date().toISOString() };
       const { record, holds, marks } = finishWorkout(value, a, bodyNow, now);
       const repeats = await holdRows(store, holds);
+      const snapshot = await snapshotRow(store, record, repeats, marks);
       const ended = await replacing(store, null);
       // A tick or a weight came in while we read
       if (current !== value) continue;
@@ -307,6 +311,7 @@ export function liveWorkout(
         ...markRows(),
         ...markChanges(marks),
         ...ended.changes,
+        snapshot,
       ]);
       if (!saved) throw new Error("The running workout has changed");
       marksToSave.clear();
@@ -505,6 +510,13 @@ export function liveWorkout(
       return inBothTurns(() => finishNow(a, today));
     },
     saved: () => last,
+    remove: (id) =>
+      inBothTurns(async () => {
+        const running = current ?? (await savedRunning(store))?.value ?? null;
+        const undo = await remove(id, running);
+        if (last?.sessionId === id) last = again = null;
+        return undo;
+      }),
     discard: () =>
       inTurn(async () => {
         const value = current ?? (await savedRunning(store))?.value;

@@ -142,6 +142,9 @@ const next = async (day: number, routine: Routine) => {
   return (await service().prepare(routine, dateOf(day), [])).targets;
 };
 const kgs = (target: { sets: TargetSet[] } | undefined) => target?.sets.map(({ kg }) => kg);
+/** The copies of rows that couldn't be read, without the snapshot of the finish. */
+const copies = async () =>
+  (await store.rows()).filter((r) => r.kind === "snapshot" && r.id.startsWith("unreadable-"));
 const workoutsIn = async () =>
   (await store.list<WorkoutRecord>("workout")).filter(({ id }) => id !== "before");
 
@@ -506,8 +509,8 @@ describe("a finish that stops", () => {
     await history(routine, { [BENCH]: sets(60, 12, 12, 12) });
     await store.write([{ kind: "hold", id: BENCH, value: { old: "text" } }]);
     await train(3, routine);
-    const [copy] = await store.list<{ value: unknown }>("snapshot");
-    expect(copy!.value).toEqual({ old: "text" });
+    const [copy] = await copies();
+    expect((copy!.value as { value: unknown }).value).toEqual({ old: "text" });
   });
 
   it("copies a hold that the store can't read", async () => {
@@ -518,7 +521,7 @@ describe("a finish that stops", () => {
     );
     expect(await store.unreadable(["hold"])).toHaveLength(1);
     await train(3, routine);
-    const [copy] = await store.list<{ text: string }>("snapshot");
-    expect(copy!.text).toBe("{broken");
+    const [copy] = await copies();
+    expect((copy!.value as { text: string }).text).toBe("{broken");
   });
 });
