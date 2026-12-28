@@ -343,12 +343,17 @@ export function swimSize(
   pace: number | null,
 ): { meters: number; minutes: number } {
   const parts = swum(rows);
-  const steady = steadyPace(pace);
-  const seconds = parts.map((part) => secondsOf(part, steady) + part.repeats * part.restSeconds);
   return {
     meters: parts.reduce((sum, { repeats, meters = 0 }) => sum + repeats * meters, 0),
-    minutes: Math.max(1, Math.round(seconds.reduce((sum, each) => sum + each, 0) / 60)),
+    minutes: minutesOf(parts, pace),
   };
+}
+
+/** With the rests, and at least 1. */
+export function minutesOf(parts: PoolPart[], pace: number | null): number {
+  const steady = steadyPace(pace);
+  const seconds = parts.map((part) => secondsOf(part, steady) + part.repeats * part.restSeconds);
+  return Math.max(1, Math.round(seconds.reduce((sum, each) => sum + each, 0) / 60));
 }
 
 /** What is swum, in order. */
