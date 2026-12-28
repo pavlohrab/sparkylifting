@@ -8,6 +8,7 @@ import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 import { ReminderSwitch } from "./ReminderSwitch";
+import { SwimRows } from "./SwimRows";
 
 /** The height of a line in our font, for a size of 1. */
 const LINE = 1.303;
@@ -32,6 +33,7 @@ export function Settings() {
           Settings
         </Text>
         <ReminderSwitch />
+        <SwimRows />
         <View>
           <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
             About

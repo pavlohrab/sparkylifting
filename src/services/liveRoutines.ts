@@ -7,7 +7,7 @@ import type { RoutineServices } from "./routinesTypes";
 import type { Change, Kind, LocalStore } from "./store/storeTypes";
 
 /** A row has no time of its own, so `at` says when the draft was kept. */
-type Draft = { at: number; routine: Routine };
+export type Draft = { at: number; routine: Routine };
 
 /** The last write of each store. Two services on one share their turns. */
 const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
