@@ -126,13 +126,16 @@ describe("with-release-key.sh", () => {
     expect(result.stdout).toBe("[]\n");
   });
 
-  test.each(["RELEASE_KEYSTORE", "RELEASE_PASSWORD"])("without %s it stops and names it", (name) => {
-    const result = run(["echo", "built"], { [name]: "" });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`The secret ${name} is missing.`);
-    expect(result.stdout).toBe("");
-    expect(existsSync(signing)).toBe(false);
-  });
+  test.each(["RELEASE_KEYSTORE", "RELEASE_PASSWORD"])(
+    "without %s it stops and names it",
+    (name) => {
+      const result = run(["echo", "built"], { [name]: "" });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`The secret ${name} is missing.`);
+      expect(result.stdout).toBe("");
+      expect(existsSync(signing)).toBe(false);
+    },
+  );
 
   test("a keystore that is not base64 stops it, and is not printed", () => {
     const result = run(["echo", "built"], { RELEASE_KEYSTORE: "not*base64" });

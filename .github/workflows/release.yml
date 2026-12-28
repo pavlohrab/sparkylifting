@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      # Asked first, because the media and the build take long.
+      # Asked first, because the build takes long.
       - name: Check that the secrets are there
         env:
           HAS_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE != '' }}
@@ -50,34 +50,8 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
 
-      # GitHub gives a tag the caches of its own and of main, so a run by hand on main fills this
-      # one for the tags. It drops a cache that nothing has used for 7 days.
-      - name: Get the finished media
-        id: media
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: |
-            assets/a
-            assets/t
-            src/catalog/mediaFiles.ts
-          key: media-ubuntu-24.04-${{ hashFiles('scripts/build-media.mjs', 'scripts/dataset.mjs', 'scripts/builtStamp.mjs', 'src/catalog/catalog.json') }}
-      - name: Build the media
-        if: steps.media.outputs.cache-hit != 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg
-          node scripts/build-media.mjs
-          # The build needs the room.
-          rm -rf scripts/dataset
-      - name: Keep the media
-        if: steps.media.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: |
-            assets/a
-            assets/t
-            src/catalog/mediaFiles.ts
-          key: ${{ steps.media.outputs.cache-primary-key }}
+      - name: Get the exercise media
+        run: scripts/get-media.sh
 
       - name: Build the signed APK
         env:

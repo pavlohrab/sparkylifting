@@ -5,9 +5,7 @@ import { version } from "./package.json";
 /** The number by which Android tells that an APK is newer, so each version needs a higher one. */
 export function versionCodeOf(version: string): number {
   const found = /^(\d+)\.(\d{1,2})\.(\d{1,2})$/.exec(version);
-  const code = found
-    ? Number(found[1]) * 10_000 + Number(found[2]) * 100 + Number(found[3])
-    : 0;
+  const code = found ? Number(found[1]) * 10_000 + Number(found[2]) * 100 + Number(found[3]) : 0;
   if (code === 0) {
     throw new Error(
       `The version ${version} in package.json has to be like 1.2.3, with numbers up to 99 after the first.`,

@@ -43,19 +43,21 @@ pnpm install
 pnpm test
 ```
 
-The tests of the exercise media are skipped until you have built the media.
+The tests of the exercise media are skipped until you have the media.
 
 ## Build the app
 
-To build the APK you also need git, ffmpeg and the Android SDK. Accept its licenses with `~/Android/Sdk/cmdline-tools/latest/bin/sdkmanager --licenses`, and Gradle downloads the parts that are missing. The build script looks for the SDK in `~/Android/Sdk`, unless `ANDROID_HOME` is set. If your SDK is elsewhere, change `~/Android/Sdk` in that command too.
+To build the APK you also need git and the Android SDK. Accept its licenses with `~/Android/Sdk/cmdline-tools/latest/bin/sdkmanager --licenses`, and Gradle downloads the parts that are missing. The build script looks for the SDK in `~/Android/Sdk`, unless `ANDROID_HOME` is set. If your SDK is elsewhere, change `~/Android/Sdk` in that command too.
 
 ### Get the exercise media
 
-You only need this step to build the app yourself. The exercise animations take up 89 MB in the app and are not in the repository. This command makes them from the original GIFs, which it downloads once (518 MB):
+You only need this step to build the app yourself. The exercise animations take up 89 MB in the app and are not in the repository. This command downloads them from [their release](https://github.com/pavlohrab/sparkylifting/releases/tag/animations-1):
 
 ```bash
-node scripts/build-media.mjs
+scripts/get-media.sh
 ```
+
+To change the animations, make them from the original GIFs with `node scripts/build-media.mjs`, which needs git and ffmpeg and downloads 518 MB once.
 
 ### Make your signing key
 
@@ -104,7 +106,7 @@ git push origin v1.2.3
 
 The release appears as a draft with the APK and its SHA-256, and you publish it on GitHub.
 
-You can also start the `release` workflow by hand, on the Actions page. It makes no release and keeps the APK with the run. A run on `main` also saves the exercise media for the next tag, and GitHub drops them after 7 days without use.
+You can also start the `release` workflow by hand, on the Actions page. It makes no release and keeps the APK with the run.
 
 ## SparkyFitness
 
