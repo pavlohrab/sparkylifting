@@ -4,7 +4,10 @@ import type { Kind } from "./storeTypes";
 type Shaped = (object & { then?: never }) | string | number | boolean | null | undefined;
 
 export type Steps = {
-  /** `sql[0]` makes version 1, `sql[1]` makes version 2 from it. */
+  /**
+   * `sql[0]` makes version 1, `sql[1]` makes version 2 from it. A copy of an older version only goes
+   * through `shapes`, so a step here never changes a value.
+   */
   sql: string[][];
   /**
    * The first function of a kind makes shape 2 from shape 1. A new function

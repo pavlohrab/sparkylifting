@@ -1,4 +1,5 @@
 import { liveRoutines } from "./liveRoutines";
+import { mockBackup } from "./mockBackup";
 import { mockBody } from "./mockBody";
 import { mockConnection } from "./mockConnection";
 import { mockExercises } from "./mockExercises";
@@ -18,6 +19,7 @@ export function mockServices(overrides: Partial<LiftingServices> = {}): LiftingS
   const store = mockStore();
   const body = overrides.body ?? mockBody();
   return {
+    backup: mockBackup(),
     body,
     connection: mockConnection(),
     exercises: mockExercises(),

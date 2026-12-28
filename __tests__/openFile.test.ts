@@ -106,3 +106,17 @@ it("takes a write back that does not fit", async () => {
   ).toBe(false);
   expect(await store.rows()).toEqual([]);
 });
+
+it("gives a new store on the same file when it is opened again", async () => {
+  mockOpen.mockResolvedValue(expoDatabase());
+  const { openDb, openFile } = startApp();
+  const first = await openFile();
+  await first.write([{ kind: "routine", id: "a", value: 1 }]);
+  const db = await openDb();
+  const again = await openFile(true);
+  expect(again).not.toBe(first);
+  expect(await again.list("routine")).toEqual([1]);
+  expect(await openFile()).toBe(again);
+  expect(await openDb()).toBe(db);
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+});
