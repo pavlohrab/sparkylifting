@@ -1,9 +1,10 @@
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
 import { useEffect } from "react";
+import * as ReactNative from "react-native";
 import { AccessibilityInfo, StyleSheet } from "react-native";
 import * as Reanimated from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import { Circle, Path, Rect } from "react-native-svg";
+import { Circle, LinearGradient, Path, Rect, Stop, Svg } from "react-native-svg";
 import { Bands } from "../src/ui/Bands";
 import { Button } from "../src/ui/Button";
 import { Icon, ICONS, type IconName } from "../src/ui/Icon";
@@ -166,6 +167,51 @@ test.each([false, true])("Bands draws five lines, reduced motion %s", (reduced) 
     "#fbd13d",
     "#f39a2e",
   ]);
+});
+
+describe("Bands behind the status bar", () => {
+  const bands = (top: number) => {
+    render(
+      <SafeAreaInsetsContext.Provider value={{ top, bottom: 0, left: 0, right: 0 }}>
+        <Bands height={114} />
+      </SafeAreaInsetsContext.Provider>,
+    );
+    const svg = screen.UNSAFE_getByType(Svg);
+    const fade = screen.UNSAFE_getByType(Rect);
+    const dp = 114 / 120;
+    const from = Number(styleOf(svg).marginTop ?? 0);
+    const stops = screen
+      .UNSAFE_getAllByType(Stop)
+      .map(({ props }) => [from + props.offset * fade.props.height * dp, props.stopOpacity]);
+    return { svg, fade, from, stops };
+  };
+
+  test.each([
+    ["light", "#a9d8ef"],
+    ["dark", "#1c5270"],
+  ] as const)("fade into the color of the screen, %s", (scheme, now) => {
+    jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
+    const { svg, fade } = bands(24);
+    const colors = screen.UNSAFE_getAllByType(Stop).map(({ props }) => props.stopColor);
+    expect(new Set(colors)).toEqual(new Set([now]));
+    expect(fade.props.fill).toBe(`url(#${screen.UNSAFE_getByType(LinearGradient).props.id})`);
+    // What is drawn last lies on top.
+    const drawn = svg.findAll(({ type }) => type === Path || type === Rect);
+    expect(drawn).toHaveLength(6);
+    expect(drawn[5]).toBe(fade);
+    expect(fade.props).toMatchObject({ width: 210 });
+  });
+
+  test.each([0, 24, 48])("the fade follows a status bar of %i", (top) => {
+    const { from, stops } = bands(top);
+    // Above the drawing is only the plain color. The bands move down with a higher status bar.
+    expect(from).toBe(Math.max(0, top - 24));
+    expect(stops.map(([, opacity]) => opacity)).toEqual([1, 0.75, 0]);
+    const [start, bar, end] = stops.map(([y]) => y);
+    expect(start).toBe(from);
+    expect(bar).toBeCloseTo(top);
+    expect(end).toBeCloseTo(top + 28);
+  });
 });
 
 test("Icon has the 32 names of the prototype", () => {
