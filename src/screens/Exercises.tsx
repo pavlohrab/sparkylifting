@@ -2,7 +2,9 @@ import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import {
   type CompositeNavigationProp,
   type NavigationProp,
+  type RouteProp,
   useNavigation,
+  useRoute,
 } from "@react-navigation/native";
 import {
   type ComponentRef,
@@ -28,9 +30,10 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import type { CatalogExercise } from "../catalog/types";
-import { type Filters, prepareSearch, search, searchOwn } from "../core/search";
+import { CATALOG, type CatalogExercise, type Muscle } from "../catalog/types";
+import { asCatalog, type Filters, prepareSearch, search, searchOwn } from "../core/search";
 import { addLog } from "../log";
+import { isEmptyName } from "../services/exercisesTypes";
 import type { LiftingStackParamList, LiftingTabParamList } from "../navigation";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -42,9 +45,11 @@ import { Screen } from "../ui/Screen";
 import { useKeyboard } from "../ui/useKeyboard";
 import { counted, FilterSheet, MuscleSheet } from "./ExerciseFilters";
 import { chosen, NO_FILTERS, QUICK } from "./filterOptions";
+import { comparable, type Made, NewExerciseSheet } from "./NewExerciseSheet";
+import { type Mine, useMine } from "./useMine";
 
 type Navigation = CompositeNavigationProp<
-  BottomTabNavigationProp<LiftingTabParamList>,
+  BottomTabNavigationProp<LiftingTabParamList, "Exercises">,
   NavigationProp<LiftingStackParamList>
 >;
 
@@ -58,6 +63,7 @@ type RowActions = {
   marked?: ReadonlySet<string> | undefined;
   /** The ids of the exercises that are in the routine already. */
   has?: ReadonlySet<string>;
+  favorites?: ReadonlySet<string>;
 };
 
 const NOTHING = "Nothing found.";
@@ -104,6 +110,11 @@ export function Exercises() {
   const navigation = useNavigation<Navigation>();
   const cramped = useCramped();
   const field = useRef<Field>(null);
+  const muscle = useRoute<RouteProp<LiftingTabParamList, "Exercises">>().params?.muscle;
+  // It is taken by now, and the same muscle can come again.
+  useEffect(() => {
+    if (muscle) navigation.setParams({ muscle: undefined });
+  }, [muscle, navigation]);
   useEffect(
     () =>
       navigation.addListener("tabPress", () => {
@@ -120,6 +131,8 @@ export function Exercises() {
     },
     [navigation],
   );
+  const mine = useMine();
+  const made = useCallback(({ id }: Made) => navigation.navigate("Exercise", { id }), [navigation]);
   return (
     <Screen>
       {/* A screen reader needs a header, also where the title has no room. */}
@@ -134,7 +147,10 @@ export function Exercises() {
       )}
       <ExerciseFinder
         field={field}
+        muscle={muscle}
+        mine={mine}
         onPress={open}
+        onMade={made}
         title={
           // The tab has the name too, and here the title would stand below the field.
           !cramped && (
@@ -152,37 +168,81 @@ export function Exercises() {
   );
 }
 
-const NONE: CatalogExercise[] = [];
-
 /** The field, the filters and the list, for the tab and for choosing. */
 export function ExerciseFinder({
   title,
   above = 12,
   field,
-  own = NONE,
+  mine,
+  onMade,
   keepsFree,
+  muscle,
   ...rows
 }: RowActions & {
   title: ReactNode;
   /** The space over the title. */
   above?: number;
   field: RefObject<Field | null>;
-  /** From `asCatalog`, and `null` until they are read. */
-  own?: CatalogExercise[] | null;
+  mine: Mine & { reload: () => Promise<void> };
+  /** An exercise that was made here, or the one that has its name. */
+  onMade: (made: Made) => void;
   /** The screen ends the list above the keyboard itself. */
   keepsFree?: boolean;
+  /** When it comes, it takes the place of what was typed and picked. */
+  muscle?: Muscle | undefined;
 }) {
   const [typed, setTyped] = useState("");
   // What is typed is kept apart, so that a letter doesn't draw the chips again.
   const [picked, setPicked] = useState(NO_FILTERS);
   const filters = useMemo(() => ({ ...picked, q: typed }), [picked, typed]);
   const [sheet, setSheet] = useState<"muscle" | "filters" | null>(null);
+  const [taken, setTaken] = useState<Muscle>();
+  if (muscle !== taken) {
+    setTaken(muscle);
+    if (muscle) {
+      setTyped("");
+      setPicked({ ...NO_FILTERS, muscles: [muscle] });
+    }
+  }
   // A letter or a chip is drawn first, and the search follows.
   const late = useDeferredValue<Filters | null>(filters, null);
   // Without a word the search is quick, and old results would stand under the empty field.
   const wanted = late?.q && !typed ? filters : late;
   const [findKept] = useState(findOnce);
-  const found = useMemo(() => wanted && own && findKept(wanted, own), [findKept, own, wanted]);
+  const own = useMemo(() => mine.own.map(asCatalog), [mine.own]);
+  const found = useMemo(() => wanted && findKept(wanted, own), [findKept, own, wanted]);
+  const favorites = useMemo(() => new Set(mine.favorites), [mine.favorites]);
+  const sorted = useMemo(
+    () =>
+      found && favorites.size
+        ? [
+            ...found.filter(({ id }) => favorites.has(id)),
+            ...found.filter(({ id }) => !favorites.has(id)),
+          ]
+        : found,
+    [favorites, found],
+  );
+  /** The name in the sheet for a new exercise. */
+  const [making, setMaking] = useState<string | null>(null);
+  const create = useCallback((name: string) => {
+    Keyboard.dismiss();
+    setMaking(name.trim());
+  }, []);
+  const names = useMemo(
+    () => new Set([...CATALOG, ...mine.own].map(({ name }) => comparable(name))),
+    [mine.own],
+  );
+  /** What was typed, when no exercise has exactly that name. */
+  const fresh =
+    wanted && !isEmptyName(wanted.q) && !names.has(comparable(wanted.q)) ? wanted.q.trim() : null;
+  async function made(exercise: Made) {
+    await mine.reload();
+    setMaking(null);
+    // The list shows it when the person is back.
+    setTyped(exercise.name);
+    setPicked(NO_FILTERS);
+    onMade(exercise);
+  }
 
   useEffect(() => measured("Index", prepareSearch), []);
   useSay(found && (found.length ? counted(found.length) : NOTHING));
@@ -234,15 +294,20 @@ export function ExerciseFinder({
     onChange: setPicked,
     onClose: () => setSheet(null),
     count: found?.length ?? 0,
+    shown: wanted ?? filters,
   };
   return (
     <View style={[styles.screen, { paddingTop: cramped ? 12 : above }]}>
       {!cramped && title}
       <SearchField ref={field} value={typed} onChange={setTyped} />
       {!cramped && chips}
-      {found && wanted && (
+      {sorted && found && wanted && (
         <Results
-          found={found}
+          found={sorted}
+          searched={found}
+          favorites={favorites}
+          fresh={fresh}
+          onCreate={create}
           typed={wanted.q}
           filtered={chosen(wanted).length > 0}
           onClear={clear}
@@ -253,6 +318,7 @@ export function ExerciseFinder({
       )}
       <MuscleSheet {...sheetProps} open={sheet === "muscle"} />
       <FilterSheet {...sheetProps} open={sheet === "filters"} />
+      <NewExerciseSheet name={making} onClose={() => setMaking(null)} onMade={made} />
     </View>
   );
 }
@@ -341,19 +407,24 @@ type ResultsProps = RowActions & {
   typed: string;
   filtered: boolean;
   onClear: () => void;
+  /** `found` before the favorites came first. A new one scrolls to the top. */
+  searched: CatalogExercise[];
+  /** A name that can be made. */
+  fresh: string | null;
+  onCreate: (name: string) => void;
   /** What scrolls away with the list. */
   top: ReactNode;
   keepsFree: boolean | undefined;
 };
 
 const Results = memo(function Results(p: ResultsProps) {
-  const { found, typed, onPress, onHowTo, marked, has } = p;
+  const { found, searched, typed, onPress, onHowTo, marked, has, favorites } = p;
   const { colors } = useTheme();
   const keyboard = useKeyboard();
   const list = useRef<FlatList<CatalogExercise>>(null);
   useLayoutEffect(() => {
     list.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [found]);
+  }, [searched]);
   const row = useCallback(
     ({ item }: { item: CatalogExercise }) => (
       <ExerciseRow
@@ -363,9 +434,10 @@ const Results = memo(function Results(p: ResultsProps) {
         onHowTo={onHowTo}
         marked={marked?.has(item.id)}
         inRoutine={has?.has(item.id)}
+        favorite={favorites?.has(item.id)}
       />
     ),
-    [has, marked, onHowTo, onPress, typed],
+    [favorites, has, marked, onHowTo, onPress, typed],
   );
   return (
     <FlatList
@@ -395,6 +467,17 @@ const Results = memo(function Results(p: ResultsProps) {
           <Text style={[styles.nothingText, { color: colors.ink }]}>{NOTHING}</Text>
           {p.filtered && <Button kind="soft" label="Clear filters" onPress={p.onClear} />}
         </View>
+      }
+      ListFooterComponent={
+        p.fresh === null ? undefined : (
+          <View style={styles.nothing}>
+            <Button
+              kind="soft"
+              label={`Create “${p.fresh}”`}
+              onPress={() => p.onCreate(p.fresh!)}
+            />
+          </View>
+        )
       }
     />
   );

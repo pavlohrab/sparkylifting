@@ -490,6 +490,25 @@ describe("filters", () => {
     expect(field().props.value).toBe("curl");
   });
 
+  test("Clear and the number on the button change together", () => {
+    press("Filters");
+    press("Barbell");
+    const seen: [boolean, boolean][] = [];
+    const real = jest.requireActual("../src/core/search").search;
+    // What is on the screen while the list is searched again
+    jest.mocked(Search.search).mockImplementationOnce((filters) => {
+      const all = screen.queryByRole("button", { name: `Show ${ALL}` }) !== null;
+      const off = Boolean(button("Clear").props.accessibilityState?.disabled);
+      seen.push([all, off]);
+      return real(filters);
+    });
+    press("Clear");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]![0]).toBe(seen[0]![1]);
+    expect(button(`Show ${ALL}`)).toBeTruthy();
+    expect(button("Clear")).toBeDisabled();
+  });
+
   test("every muscle and joint action can be chosen", () => {
     const muscles = Labels.REGIONS.flatMap((region) => region.muscles);
     expect(muscles.toSorted()).toEqual(MUSCLES.toSorted());
@@ -549,11 +568,12 @@ describe("filters", () => {
 });
 
 describe("nothing found", () => {
-  test("is one line, and no button when no filter is on", () => {
+  test("is one line, and the only button makes the exercise", () => {
     type("zzzz");
     expect(screen.getByText("Nothing found.")).toBeTruthy();
     expect(screen.queryByText("0 exercises")).toBeNull();
-    expect(within(list()).queryAllByRole("button")).toHaveLength(0);
+    expect(within(list()).getAllByRole("button")).toHaveLength(1);
+    expect(within(list()).getByRole("button", { name: "Create “zzzz”" })).toBeTruthy();
   });
 
   test("Clear filters is there with a filter, and keeps what was typed", () => {

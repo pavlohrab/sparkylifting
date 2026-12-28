@@ -315,6 +315,20 @@ describe("prepare", () => {
     expect(addLog).toHaveBeenCalledWith("[Lifting] Could not read workout broken", "ERROR");
   });
 
+  it.each([
+    ["the sets that were asked for", { asked: undefined }],
+    ["a full target", { full: {} }],
+    ["a weight", { sets: [{ ...doneSet({ kg: 40, reps: 10, seconds: null }), kg: undefined }] }],
+  ])("leaves out a workout without %s, also after a pain", async (_name, broken) => {
+    const hurt = workout({ date: "2026-12-20", hurt: true });
+    const view = await prepare([hurt, workout(broken as unknown as Day)]);
+    expect(view.bench).toMatchObject({ sets: at(35, 10, 9, 9), full: at40, from: "pain" });
+    expect(addLog).toHaveBeenCalledWith(
+      `[Lifting] Could not read workout workout ${LAST}`,
+      "ERROR",
+    );
+  });
+
   it("throws for a swim", async () => {
     const swim: Routine = { id: "s", name: "Swim", folder: null, sport: "swim", parts: [] };
     await expect(service().prepare(swim, TODAY, [])).rejects.toThrow("swim");

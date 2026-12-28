@@ -179,23 +179,31 @@ const RANK_SCORE = 0.4;
  * At most `count` compound lifts that add something to a routine. A movement that it doesn't have
  * comes first, then a lift for `watched` muscles that nothing in it trains. A pull-up can be one of
  * them, because the person chooses here.
+ *
+ * With `targets`, the muscles that the routine is for, only exercises that mainly train one of them
+ * come, and those of one joint too.
  */
 export function suggest(
   ids: string[],
   watched: Muscle[],
   count: number,
   body: Body,
+  targets: Muscle[] = [],
 ): CatalogExercise[] {
   const routine = ids.map(byId).filter((each) => each !== undefined);
   const trained = new Set(routine.flatMap(({ primary, secondary }) => [...primary, ...secondary]));
   const score = ({ primary, secondary, rank }: CatalogExercise): number => {
     const added = [...primary, ...secondary].filter(
-      (muscle) => watched.includes(muscle) && !trained.has(muscle),
+      (muscle) => (targets.length ? targets : watched).includes(muscle) && !trained.has(muscle),
     );
     return added.length * NEW_MUSCLE_SCORE + rank * RANK_SCORE;
   };
   const lifts = COMMON.filter(
-    (each) => each.mechanic === "compound" && placeOf(each) === BIG_LIFT && fitsBody(each, body),
+    (each) =>
+      fitsBody(each, body) &&
+      (targets.length
+        ? !ids.includes(each.id) && each.primary.some((muscle) => targets.includes(muscle))
+        : each.mechanic === "compound" && placeOf(each) === BIG_LIFT),
   ).sort((a, b) => score(b) - score(a));
 
   const found: CatalogExercise[] = [];

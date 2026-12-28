@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 import { liveBody } from "./liveBody";
 import { liveConnection } from "./liveConnection";
 import { liveExercises } from "./liveExercises";
+import { liveHistory } from "./liveHistory";
 import { livePlan } from "./livePlan";
 import { liveRoutines } from "./liveRoutines";
 import { liveSettings } from "./liveSettings";
@@ -21,6 +22,7 @@ export function LiveServices(p: { store: LocalStore; children: ReactNode }): Rea
       body,
       connection: liveConnection(store),
       exercises,
+      history: liveHistory(store, exercises),
       plan: livePlan(store),
       routines: liveRoutines(store),
       settings: liveSettings(store),

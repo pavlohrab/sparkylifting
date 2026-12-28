@@ -14,6 +14,8 @@ import { Exercise } from "./screens/Exercise";
 import { Exercises } from "./screens/Exercises";
 import { License } from "./screens/License";
 import { Placeholder } from "./screens/Placeholder";
+import { Plans } from "./screens/Plans";
+import { Progress } from "./screens/Progress";
 import { Settings } from "./screens/Settings";
 import { Train } from "./screens/Train";
 import { Welcome } from "./screens/Welcome";
@@ -123,6 +125,7 @@ function Screens({ store }: { store: LocalStore }) {
             <Stack.Screen name="ChooseExercise" component={ChooseExercise} />
             <Stack.Screen name="License" component={License} />
             <Stack.Screen name="Builder" component={Builder} />
+            <Stack.Screen name="Plans" component={Plans} />
           </Stack.Navigator>
         </BehindSheet>
       </SheetHost>
@@ -152,6 +155,8 @@ function Tabs() {
   }, []);
   return (
     <Tab.Navigator
+      // Back goes to the tab before, so from a muscle's exercises to Progress.
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarInactiveTintColor: colors.ink2,
@@ -182,6 +187,11 @@ function Tabs() {
           lazy: !ready,
           tabBarIcon: ({ color }) => <Icon name="search" color={color} />,
         }}
+      />
+      <Tab.Screen
+        name="Progress"
+        component={Progress}
+        options={{ tabBarIcon: ({ color }) => <Icon name="chart-column" color={color} /> }}
       />
       <Tab.Screen
         name="Settings"
