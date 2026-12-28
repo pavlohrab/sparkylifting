@@ -27,7 +27,8 @@ export type LiftingStackParamList = {
   /** `id`: one ready plan. `readyOnly`: without your plan. */
   Plans: { id?: string; readyOnly?: boolean } | undefined;
   ImportPlan: undefined;
-  YourBody: undefined;
+  /** `hurts`: a tap on the body marks a pain, and not soreness. */
+  YourBody: { hurts: boolean } | undefined;
 };
 
 export type LiftingTabParamList = {

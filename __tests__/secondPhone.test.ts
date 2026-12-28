@@ -3,6 +3,7 @@ import { musclesOf } from "../src/core/body";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import type { BodyServices } from "../src/services/bodyTypes";
 import { liveBody } from "../src/services/liveBody";
+import { toFeedback } from "../src/sync/workouts";
 import { mockExercises } from "../src/services/mockExercises";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import { fakeServer } from "./helpers/fakeServer";
@@ -11,6 +12,7 @@ import {
   closeAll,
   CORE,
   day,
+  lift,
   newPhone,
   PLANK,
   PRESS,
@@ -152,4 +154,35 @@ test("after the injury was added through the card, the bench is the old phone's"
 
   const before = numbers(await targetsOn(old, 9, UPPER), BENCH);
   expect(numbers(await targetsOn(phone, 9, UPPER), BENCH)).toEqual(before);
+});
+
+test("a pain elsewhere never brings the heavier weight of another routine", async () => {
+  const exercises = [lift(BENCH), lift(PRESS)];
+  const light = { ...UPPER, exercises };
+  const heavy = { ...UPPER, id: "r3", name: "Heavy", exercises };
+  const { phone } = await twoPhones(async (store) => {
+    await store.write([
+      { kind: "routine", id: heavy.id, value: heavy },
+      {
+        kind: "plan",
+        id: "current",
+        value: {
+          ...{ start: day(1), order: [light.id, heavy.id], daysPerWeek: 2 },
+          ...{ mode: "fixed", weekday: { [light.id]: 1, [heavy.id]: 4 } },
+        },
+      },
+    ]);
+    await train(store, 2, light, {}, () => ({ kg: 40 }));
+    await train(store, 5, heavy, { hurt: [{ key: PRESS, area: "shoulder" }] }, () => ({ kg: 60 }));
+  });
+  const routines = await phone.list<typeof UPPER>("routine");
+  const mine = routines.find((r) => r.name === light.name)!;
+  const kg = numbers(await targetsOn(phone, 9, mine), BENCH).map((set) => set.kg);
+  expect(kg).toEqual([40, 40, 40]);
+});
+
+test("sends a pain that came before the first set of its exercise", () => {
+  const pain = { after: 0, bar: [] };
+  const record = { feel: null, pain: false, exercises: [{ pain, sets: [] }] };
+  expect(toFeedback(record as unknown as WorkoutRecord, [])?.session?.pain).toBe(true);
 });

@@ -83,7 +83,10 @@ export function toFeedback(
   entryIds: string[],
 ): UpdateWorkoutSessionFeedbackRequest | null {
   const difficulty = w.feel === null ? null : DIFFICULTY[w.feel];
-  const session = difficulty !== null || w.pain ? { difficulty, pain: w.pain } : null;
+  // An exercise without a set isn't sent. When no sent one has the pain, the workout says it
+  const isUnsent = !sentOf(w).some((e) => e.pain) && w.exercises.some((e) => e.pain);
+  const pain = w.pain || isUnsent;
+  const session = difficulty !== null || pain ? { difficulty, pain } : null;
   const exercises = sentOf(w).flatMap((e, index) =>
     e.pain === null ? [] : [{ exercise_entry_id: entryIds[index]!, difficulty: null, pain: true }],
   );

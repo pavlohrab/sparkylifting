@@ -7,6 +7,7 @@ import { byId } from "../src/catalog/types";
 import { INJURY_QUESTION, momentOf } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
 import { Train } from "../src/screens/Train";
+import { YourBody } from "../src/screens/YourBody";
 import { liveBody } from "../src/services/liveBody";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { liveWorkout } from "../src/services/liveWorkout";
@@ -110,4 +111,19 @@ test("comes while Train is open, when the workouts arrive", async () => {
   listeners.forEach((f) => f());
   await moment();
   expect(screen.getByText(ASKS)).toBeOnTheScreen();
+});
+
+test("there a tap on the body marks a pain and not soreness", async () => {
+  await pulled();
+  const body = liveBody(store, mockExercises());
+  const sync = {
+    now: async () => {},
+    status: () => ({ state: "done" as const, sent: 0, total: 0 }),
+    onChange: () => () => {},
+  };
+  const services = { body, sync, routines: liveRoutines(store), workout: liveWorkout(store, body) };
+  drawScreen(Train, { YourBody }, services);
+  await moment();
+  await press(YES);
+  expect(screen.getByRole("button", { name: "It hurts here" })).toBeSelected();
 });

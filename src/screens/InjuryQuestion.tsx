@@ -59,7 +59,7 @@ export function InjuryQuestion() {
       <Text style={[styles.sub, { color: colors.ink2 }]}>
         Your workouts are here. Injuries stay on the phone where you added them.
       </Text>
-      <Button kind="main" label="Yes, add it" onPress={() => navigation.navigate("YourBody")} />
+      <Button kind="main" label="Yes, add it" onPress={() => navigation.navigate("YourBody", { hurts: true })} />
       <Button kind="soft" label="No" onPress={() => void no()} />
     </View>
   );

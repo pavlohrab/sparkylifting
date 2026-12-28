@@ -1,5 +1,5 @@
 /** Your body today: sore and hurting muscles to mark, and the injuries. */
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { type RouteProp, useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MUSCLE_NAME } from "../catalog/labels";
@@ -7,6 +7,7 @@ import { type Muscle, MUSCLES } from "../catalog/types";
 import { type Body, momentOf, musclesOf, partOf } from "../core/body";
 import { AREA_OF } from "../core/bodyState";
 import { addLog } from "../log";
+import type { LiftingStackParamList } from "../navigation";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
@@ -48,7 +49,8 @@ export function YourBody() {
   const { body: service } = useServices();
   const { show } = useToast();
   const [read, setRead] = useState<Read>(null);
-  const [mode, setMode] = useState<Kind>("sore");
+  const { params } = useRoute<RouteProp<LiftingStackParamList, "YourBody">>();
+  const [mode, setMode] = useState<Kind>(params?.hurts ? "hurt" : "sore");
   const [open, setOpen] = useState(false);
   const turn = useRef(Promise.resolve());
 

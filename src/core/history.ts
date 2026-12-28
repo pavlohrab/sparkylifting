@@ -67,6 +67,8 @@ export function pastSets(
   all: WorkoutRecord[],
   key: string,
   routineId: string | null,
+  /** As if nothing had hurt in a workout from elsewhere, so what would be asked without that. */
+  asIfAway = false,
 ): ExerciseRecentSessionSet[][] {
   const history = liftDays(all, key);
   const withSets = sessionsOf(all, key)
@@ -74,7 +76,7 @@ export function pastSets(
       const [day] = liftDays([{ ...workout, exercises: [done] }], key);
       return {
         ...{ routineId: workout.routineId, date: workout.date, less: wasLess(done) },
-        counts: !!day && whyKept(history, day) === null,
+        counts: !!day && whyKept(history, asIfAway ? { ...day, hurtAway: false } : day) === null,
         sets: setsWithValues(done.sets),
       };
     })
