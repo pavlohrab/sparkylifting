@@ -58,3 +58,8 @@ export function shorten(
   for (const each of short) if (supersetOf(each, short).length === 1) each.supersetGroup = null;
   return short;
 }
+
+/** For a lighter workout. Program lifts and exercises with 2 sets stay as they are. */
+export function oneSetLess(exercises: RoutineExercise[]): RoutineExercise[] {
+  return exercises.map((each) => ({ ...each, sets: canLoseSet(each) ? each.sets - 1 : each.sets }));
+}
