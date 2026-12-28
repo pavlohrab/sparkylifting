@@ -1,4 +1,5 @@
 /** What the clock shows for one part, and what Easier and Harder move. */
+import { up } from "./rules/numbers";
 import { settings } from "./rules/settings";
 import type { Me, Session, Step } from "./types";
 import { CLOCK, EFFORT_WORDS } from "./words";
@@ -104,13 +105,13 @@ export function stepValues(st: Step, ses: Session, me: Me): StepValue[] {
  */
 export function adjust(ses: Session, me: Me, n: number): [Session, Me] {
   if (!n || ses.machine === "timer") return [ses, me];
-  if (ses.machine === "ellip") return [ses, { ...me, S: Math.max(1, (me.S ?? 5) + n) }];
+  const start = (levels?: number) => up((levels || 20) * 0.25);
+  if (ses.machine === "ellip")
+    return [ses, { ...me, S: Math.max(1, (me.S ?? start(me.levels)) + n) }];
   if (ses.machine === "bike")
     return [
       ses,
-      me.knob
-        ? me
-        : { ...me, bikeS: Math.max(1, (me.bikeS ?? Math.round((me.bikeLevels || 20) * 0.25)) + n) },
+      me.knob ? me : { ...me, bikeS: Math.max(1, (me.bikeS ?? start(me.bikeLevels)) + n) },
     ];
   if (ses.machine === "climb")
     return [
@@ -131,7 +132,12 @@ export function adjust(ses: Session, me: Me, n: number): [Session, Me] {
     const incline = x.inc ?? 0;
     const inc =
       ses.hill && x.effort > 1 && incline > 0 ? Math.max(0, Math.min(15, incline + n)) : null;
-    if (inc !== null && inc !== incline) return { ...x, inc };
+    if (inc !== null && inc !== incline) {
+      /* the speed stays as it was at the old incline, or it would rise as the incline falls */
+      const { speed } = x;
+      const kept = typeof speed === "object" ? { ...speed, at: speed.at ?? incline } : speed;
+      return { ...x, inc, speed: kept };
+    }
     return { ...x, plus: (x.plus ?? 0) + (x.run ? 0.5 : 0.2) * n };
   });
   return [{ ...ses, steps }, me];

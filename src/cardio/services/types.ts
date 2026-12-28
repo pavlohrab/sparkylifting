@@ -135,6 +135,8 @@ export type Running = {
   notch: number;
   eased: boolean;
   hurt: string | null;
+  /** The second of the clock at which a pain made it easier. */
+  easedAt?: number;
   over: boolean;
   marked?: Marked;
   /** What was answered on Finish so far, so that leaving or a stopped app loses nothing. */

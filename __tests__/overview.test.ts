@@ -1,4 +1,5 @@
 import { levelIn, overview } from "../src/core/overview";
+import { workedInMinutes } from "../src/core/saved";
 
 test.each([
   [0, 0],
@@ -29,4 +30,8 @@ test("Everything shows the higher one and never adds them", () => {
   expect(levelIn("lift", lats)).toBe(1);
   expect(levelIn("pool", lats)).toBe(3);
   expect(levelIn("all", abs)).toBe(0);
+});
+
+test("Finish shows no muscle that Progress calls Nothing", () => {
+  expect(workedInMinutes({ calves: 0.6, quads: 0.27 })).toEqual({ calves: "main" });
 });

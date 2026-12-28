@@ -85,3 +85,29 @@ test("Something else today has a tab Cardio with the machines", async () => {
   await press("Rower");
   expect(await cardio.running()).toBeNull();
 });
+
+test("the bar shows the time of the part, as the workout does", async () => {
+  const { cardio } = await draw(true);
+  const view = (await cardio.running())!;
+  const sec = Math.ceil(view.left);
+  const left = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  expect(view.left).toBeLessThan(view.running.steps.reduce((a, s) => a + s.sec, 0) - 60);
+  expect(await screen.findByText(`${left} left`, { includeHiddenElements: true })).toBeTruthy();
+});
+
+test.each([
+  ["Go on easier", {}],
+  ["Go on", { easy: 1.5, steady: 1.5 }],
+])('after a pain in the knee the button says "%s"', async (label, levels) => {
+  const { cardio } = await draw(true);
+  await cardio.discard();
+  await cardio.setLevels(levels);
+  await cardio.start({ machine: "tread" }, "2026-12-28");
+  await press(/^Back to /);
+  /* a second tap that comes too soon is not taken */
+  for (const name of ["Pause", "It hurts", /Knee/]) {
+    await new Promise((done) => setTimeout(done, 600));
+    await press(name);
+  }
+  expect(await screen.findByRole("button", { name: label })).toBeTruthy();
+});

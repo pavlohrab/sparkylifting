@@ -12,7 +12,7 @@ export type Levels = { lift: Level; pool: Level; cardio?: Level; both?: Level };
 export type View = "all" | "lift" | "pool" | "cardio";
 
 const ofSets = (sets: number): Level => (!sets ? 0 : sets < 5 ? 1 : sets < 10 ? 2 : 3);
-const ofMinutes = (minutes: number): Level =>
+export const ofMinutes = (minutes: number): Level =>
   minutes < 0.3 ? 0 : minutes < 12 ? 1 : minutes < 30 ? 2 : 3;
 
 export function overview(

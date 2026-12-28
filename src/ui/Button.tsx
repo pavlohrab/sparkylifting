@@ -20,6 +20,8 @@ export function Button(p: {
   kind: Kind;
   disabled?: boolean;
   icon?: IconName;
+  /** As high as the main button beside it. */
+  tall?: boolean;
 }) {
   const { colors } = useTheme();
   const { ink, back, minHeight } = LOOK[p.kind];
@@ -30,7 +32,7 @@ export function Button(p: {
       disabled={p.disabled}
       style={{
         ...styles.button,
-        minHeight,
+        minHeight: p.tall ? SIZE.mainButton : minHeight,
         backgroundColor: back && colors[back],
         opacity: p.disabled ? 0.45 : 1,
       }}

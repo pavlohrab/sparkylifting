@@ -161,7 +161,7 @@ test("the chest gives the stop card and closes cardio", async () => {
 
 test("Save keeps the workout without an answer about pain, once", async () => {
   await toRunning();
-  await wait(90_000);
+  await wait(560_000); // long enough for the muscles
   await press("Pause");
   await press("Finish");
   expect(screen.getByText("Muscles you worked")).toBeOnTheScreen();
@@ -486,7 +486,6 @@ test("how it felt and where it hurt are saved", async () => {
   await press("Finish");
   await press("Too hard");
   await press("Did something hurt?");
-  await press("Something else");
   await press("Knee");
   await press("Save workout");
   const saved = (await cardio.list())[0]!;
@@ -585,4 +584,67 @@ test("a workout under a minute can be discarded from its Finish", async () => {
   await press("Discard workout");
   await press("Discard workout");
   expect(await cardio.running()).toBeNull();
+});
+
+/** The pains on the body and the numbers of the workout, after a tap on the knee. */
+const afterKnee = async () => {
+  jest.spyOn(BackHandler, "addEventListener");
+  const hurt = jest.spyOn(cardio, "hurt");
+  await toPaused(90_000);
+  await press("It hurts");
+  await press("Knee");
+  return hurt;
+};
+
+test.each([
+  ["its button", () => press("Close")],
+  ["Back", () => phoneBack(jest.mocked(BackHandler.addEventListener))],
+])("a tapped place is saved, also when the sheet is closed by %s", async (_, close) => {
+  const hurt = await afterKnee();
+  expect((await cardio.running())?.running.hurt).toBe("knee");
+  await close();
+  await wait();
+  expect(hurt).toHaveBeenCalledTimes(1);
+  expect((await cardio.running())?.paused).toBe(false);
+  expect((await cardio.running())?.running).toMatchObject({ hurt: "knee", eased: true });
+});
+
+test("a tapped place is saved, also when the app is stopped", async () => {
+  const hurt = await afterKnee();
+  screen.unmount();
+  expect(hurt).toHaveBeenCalledTimes(1);
+  expect((await cardio.running())?.running).toMatchObject({ hurt: "knee", eased: true });
+});
+
+test("a second tap on a place does not make the workout easier again", async () => {
+  await afterKnee();
+  const steps = (await cardio.running())!.running.steps;
+  await press("Shoulder");
+  expect((await cardio.running())!.running.steps).toEqual(steps);
+});
+
+test("where the machine is closed for the place, only finishing is left", async () => {
+  await toPaused(90_000);
+  await press("It hurts");
+  await press("Head");
+  await wait();
+  expect((await cardio.running())?.over).toBe(true);
+  expect(screen.getByRole("button", { name: "Save workout" })).toBeOnTheScreen();
+});
+
+test("Finish asks where at once, and keeps every place", async () => {
+  const hurt = jest.spyOn(cardio, "hurt");
+  await toPaused(90_000);
+  await press("Finish");
+  await press("Did something hurt?");
+  await press("Knee");
+  await press("Shoulder");
+  expect(screen.getByRole("button", { name: "Something else" })).toBeOnTheScreen();
+  await press("Save workout");
+  expect(
+    hurt.mock.calls
+      .map(([area]) => area)
+      .concat((await cardio.list())[0]!.hurt!)
+      .sort(),
+  ).toEqual(["knee", "shoulder"]);
 });
