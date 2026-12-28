@@ -228,6 +228,41 @@ test("a program is followed with one tap and can be stopped", async () => {
   expect((await cardio.you()).plan).toBeNull();
 });
 
+test("another program and Stop this plan each say so and can be taken back", async () => {
+  const listeners = new Set<() => void>();
+  cardio.onChange = (f) => (listeners.add(f), () => void listeners.delete(f));
+  const [one, two] = Object.values(PROGRAMS).filter((p) => p.machine === "ellip");
+  await cardio.follow(one!.id);
+  await cardio.follow(two!.id);
+  await cardio.follow(one!.id);
+  await draw();
+  await press("Elliptical");
+  await press("Ready-made plans");
+  await press(`${two!.name}, ${two!.weeks.length} weeks`);
+  await press("Use this plan");
+  expect(screen.getByText(`${two!.name} is your plan now.`)).toBeOnTheScreen();
+  await press("Undo");
+  expect((await cardio.you()).plan?.id).toBe(one!.id);
+  await press("Ready-made plans");
+  await press(`${one!.name}, Your plan`);
+  await press("Stop this plan");
+  expect(screen.getByText("Plan stopped.")).toBeOnTheScreen();
+  await press("Undo");
+  expect((await cardio.you()).plan?.id).toBe(one!.id);
+  await act(async () => listeners.forEach((tell) => tell()));
+  expect(screen.getByRole("button", { name: "Stop this plan" })).toBeOnTheScreen();
+});
+
+test("a plan that can't be saved says so", async () => {
+  jest.spyOn(cardio, "follow").mockRejectedValue(new Error("full"));
+  await draw();
+  await press("Elliptical");
+  await press("Ready-made plans");
+  await press(`${PROGRAMS["ellip-1"]!.name}, ${PROGRAMS["ellip-1"]!.weeks.length} weeks`);
+  await press("Use this plan");
+  expect(screen.getByText("The plan couldn’t be saved. Try again.")).toBeOnTheScreen();
+});
+
 test("Saved shows the minutes of the cardio workout", async () => {
   drawScreen(Home, { Cardio, CardioRun, Saved }, { cardio });
   await wait();

@@ -10,6 +10,7 @@ import { WHY } from "../core/words";
 import { dayNumber } from "../services/record";
 import type { PlanView } from "../services/types";
 import { Note, Page, Row } from "./parts";
+import { usePlanChange } from "./usePlanChange";
 import { today } from "./words";
 
 export function Programs(p: {
@@ -71,6 +72,7 @@ export function ProgramPage(p: {
 }) {
   const { cardio } = useServices();
   const { isTooSoon, wait } = useTaps();
+  const plans = usePlanChange();
   const [plan, setPlan] = useState<PlanView | null | undefined>(undefined);
   const [open, setOpen] = useState(true);
   const program = programById(p.id);
@@ -90,18 +92,22 @@ export function ProgramPage(p: {
     setPlan(found.plan);
   }, []);
   const read = () => load().then(set);
-  useEffect(() => void load().then(set), [load, set]);
+  useEffect(() => {
+    const look = () => void load().then(set);
+    look();
+    return cardio.onChange(look);
+  }, [cardio, load, set]);
 
   /** A finished plan offers the one after it. It is never taken without a tap. */
   const after = plan?.over && plan.then ? programById(plan.then) : undefined;
   const rows = plan?.workouts ?? program.weeks[0]!.s.map((id) => ({ id, done: false }));
   /** The button changes under the finger, so the second of two taps would take it back. */
-  const tap = (work: () => Promise<unknown>, then: () => unknown) => {
+  const tap = (work: () => void) => {
     if (isTooSoon()) return;
     wait();
-    void work().then(then);
+    work();
   };
-  const follow = (id: string) => tap(() => cardio.follow(id), p.onUsed);
+  const follow = (id: string) => tap(() => plans.follow(id, p.onUsed));
   const needs =
     program.needs?.text ??
     sessionById(program.weeks[0]!.s[0]!).needs?.text ??
@@ -122,7 +128,7 @@ export function ProgramPage(p: {
               <Button
                 kind="soft"
                 label="Stop this plan"
-                onPress={() => tap(() => cardio.stopPlan(), read)}
+                onPress={() => tap(() => plans.stop(read))}
               />
             </>
           ) : (

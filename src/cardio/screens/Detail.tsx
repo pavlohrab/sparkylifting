@@ -12,6 +12,9 @@ import { useToast } from "../../ui/Toast";
 import type { Record_, Undo } from "../services/types";
 import { Shape } from "./parts";
 
+/** More minutes than this are a slip, such as 4500 for 45. */
+const MOST = 600;
+
 type Shown = "show" | "delete" | "change";
 
 /** `onDone` also after an Undo, so that the list is read again. */
@@ -101,7 +104,7 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
           <Button
             kind="main"
             label="Save changes"
-            disabled={!(typed >= 1) || typed === done}
+            disabled={!(typed >= 1 && typed <= MOST) || typed === done}
             onPress={() =>
               void run(
                 () => cardio.setMinutes(p.uid, typed),

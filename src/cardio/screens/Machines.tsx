@@ -22,6 +22,7 @@ import {
 import { WHY } from "../core/words";
 import type { CardioServices, Offer, PlanView, StartWhat } from "../services/types";
 import { Note, Page, Row, Shape } from "./parts";
+import { usePlanChange } from "./usePlanChange";
 import { machineName, today } from "./words";
 
 export function Machines(p: { onBack: () => void; onMachine: (machine: Machine) => void }) {
@@ -64,6 +65,7 @@ export function MachinePage(p: {
   const [asking, setAsking] = useState(false);
   const { show } = useToast();
   const { isTooSoon, wait } = useTaps();
+  const plans = usePlanChange();
   const load = useCallback(async (): Promise<Shown> => {
     const [offer, plan] = await Promise.all([cardio.today(today(), machine), cardio.plan(today())]);
     const done = plan?.over && programById(plan.id).machine === machine ? plan : null;
@@ -79,7 +81,12 @@ export function MachinePage(p: {
     return { offer, id, len, done };
   }, [cardio, machine, p.id]);
   const read = () => load().then(setShown);
-  useEffect(() => void load().then(setShown), [load]);
+  // Also after an Undo in a toast
+  useEffect(() => {
+    const look = () => void load().then(setShown);
+    look();
+    return cardio.onChange(look);
+  }, [cardio, load]);
 
   const offer = shown?.offer;
   const session =
@@ -144,7 +151,7 @@ export function MachinePage(p: {
               <Button
                 kind="soft"
                 label="Use this plan"
-                onPress={() => tap(() => void cardio.follow(done.then!).then(read))}
+                onPress={() => tap(() => plans.follow(done.then!, read))}
               />
             )}
           </>
