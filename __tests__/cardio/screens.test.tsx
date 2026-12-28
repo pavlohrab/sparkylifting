@@ -59,7 +59,7 @@ test("a machine opens its workout and Start goes straight to the clock", async (
   await draw();
   await press("Treadmill");
   expect(screen.getByRole("button", { name: "10 min" })).toBeSelected();
-  expect(screen.getByRole("button", { name: "Programs" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Ready-made plans" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "All workouts" })).toBeOnTheScreen();
   await press("Start");
   expect(screen.getByRole("button", { name: "Pause" })).toBeOnTheScreen();
@@ -214,7 +214,7 @@ test("the hardware back goes from a machine to the machines", async () => {
 test("a program is followed with one tap and can be stopped", async () => {
   await draw();
   await press("Elliptical");
-  await press("Programs");
+  await press("Ready-made plans");
   const name = "ellip-1";
   const { PROGRAMS } = require("../../src/cardio/core");
   await press(`${PROGRAMS[name].name}, ${PROGRAMS[name].weeks.length} weeks`);
@@ -222,7 +222,7 @@ test("a program is followed with one tap and can be stopped", async () => {
   expect((await cardio.you()).plan?.id).toBe(name);
   // On to the workout of the plan, where Start is
   expect(screen.getByRole("button", { name: "Start" })).toBeOnTheScreen();
-  await press("Programs");
+  await press("Ready-made plans");
   await press(`${PROGRAMS[name].name}, Your plan`);
   await press("Stop this plan");
   expect((await cardio.you()).plan).toBeNull();
@@ -308,7 +308,7 @@ test("a second tap on a row opens nothing more", async () => {
   await draw();
   fireEvent.press(screen.getByRole("button", { name: "Treadmill" }));
   await wait(50);
-  fireEvent.press(screen.getByRole("button", { name: "Programs" }));
+  fireEvent.press(screen.getByRole("button", { name: "Ready-made plans" }));
   await wait();
   expect(isThere("10 min")).toBe(true);
 });
@@ -316,7 +316,7 @@ test("a second tap on a row opens nothing more", async () => {
 test("a second tap on Back goes back once", async () => {
   await draw();
   await press("Treadmill");
-  await press("Programs");
+  await press("Ready-made plans");
   fireEvent.press(screen.getByRole("button", { name: "Back" }));
   await wait(50);
   fireEvent.press(screen.getByRole("button", { name: "Back" }));
@@ -337,10 +337,10 @@ test("a second tap on Start starts once", async () => {
 test("a second tap on the plan button does not take it back", async () => {
   await draw();
   await press("Elliptical");
-  await press("Programs");
+  await press("Ready-made plans");
   await press(`${PROGRAMS["ellip-1"]!.name}, ${PROGRAMS["ellip-1"]!.weeks.length} weeks`);
   await press("Use this plan");
-  await press("Programs");
+  await press("Ready-made plans");
   await press(`${PROGRAMS["ellip-1"]!.name}, Your plan`);
   fireEvent.press(screen.getByRole("button", { name: "Stop this plan" }));
   await wait(50);
@@ -369,7 +369,7 @@ test("a finished program offers the next one and takes it only on the tap", asyn
   });
   await draw();
   await press("Elliptical");
-  await press("Programs");
+  await press("Ready-made plans");
   await press(`${first.name}, Your plan`);
   expect((await cardio.you()).plan?.id).toBe("ellip-1");
   await press("Use this plan");
@@ -384,7 +384,7 @@ test("a program that is not open can't be used", async () => {
   const shut = Object.values(PROGRAMS).find((p) => !planOpen(p.id, opening))!;
   const names = { tread: "Treadmill", bike: "Bike", ellip: "Elliptical", row: "Rower" };
   await press({ ...names, run: "Run", climb: "Stair climber" }[shut.machine]);
-  await press("Programs");
+  await press("Ready-made plans");
   await press(`${shut.name}, Not open yet`);
   expect(screen.getByRole("button", { name: "Use this plan" })).toBeDisabled();
   await press("Use this plan");

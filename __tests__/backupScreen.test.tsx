@@ -119,7 +119,7 @@ describe("in Settings", () => {
 
   test.each([
     ["newer" as const, "Update SparkyLifting to open this copy."],
-    ["broken" as const, "This file isn't a copy from SparkyLifting."],
+    ["broken" as const, "This file isn’t a copy from SparkyLifting."],
   ])("a file that is %s is said, and nothing is asked", async (problem, text) => {
     drawScreen(Settings, {}, { backup: mockBackup({ problem }) });
     await press("Bring a copy back");
@@ -162,7 +162,7 @@ describe("in Settings", () => {
     const backup = { ...mockBackup(), save: () => Promise.reject(new Error("disk is full")) };
     drawScreen(Settings, {}, { backup });
     await press("Save a copy");
-    expect(toast().getByText("The copy couldn't be saved. Try again.")).toBeTruthy();
+    expect(toast().getByText("The copy couldn’t be saved. Try again.")).toBeTruthy();
   });
 
   test("both can be tapped on at least 48", () => {
@@ -251,7 +251,7 @@ describe("in the app", () => {
     };
     await press("Replace");
     await moment();
-    expect(toast().getByText("The copy couldn't be brought back. Try again.")).toBeTruthy();
+    expect(toast().getByText("The copy couldn’t be brought back. Try again.")).toBeTruthy();
     expect(await store.rows()).toEqual(before);
   });
 

@@ -169,7 +169,7 @@ export function MachinePage(p: {
         )}
         {shown && !p.id && (
           <View>
-            <Row label="Programs" onPress={p.onPrograms} />
+            <Row label="Ready-made plans" onPress={p.onPrograms} />
             <Row label="All workouts" onPress={p.onAll} />
           </View>
         )}

@@ -38,7 +38,7 @@ export function Strength() {
       <Text style={[styles.sub, { color: colors.ink2 }]}>
         {lines.length
           ? "Best set each week, last 8 weeks"
-          : "A line shows here after you do an exercise in two weeks."}
+          : "Do an exercise in two different weeks to see its line."}
       </Text>
       {lines.map((line) => (
         <Line key={line.key} name={line.name} help={line.help} kgs={line.kgs} />

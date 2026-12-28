@@ -111,7 +111,7 @@ export function explain(input: Input): Explanation {
 
   // A time over the top comes down to it, which is not the same and not a reason for more
   if (tooHard && isSameKg && timed)
-    return after("same", "It felt too hard, so do not hold longer than before.");
+    return after("same", "It felt too hard, so don’t hold it longer than before.");
 
   const reachedTop = done.length >= planned && done.every((set) => amount(set) >= high);
   if (isHeavier && !isLighter) {

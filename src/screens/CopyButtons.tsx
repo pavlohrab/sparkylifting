@@ -13,7 +13,7 @@ import { counted } from "./words";
 
 const PROBLEM = {
   newer: "Update SparkyLifting to open this copy.",
-  broken: "This file isn't a copy from SparkyLifting.",
+  broken: "This file isn’t a copy from SparkyLifting.",
 };
 
 const isWorkout = (kind: string) => kind === "workout" || kind === "cardio";
@@ -46,7 +46,7 @@ export function CopyButtons() {
     }
   };
 
-  const save = () => run(backup.save, "The copy couldn't be saved. Try again.");
+  const save = () => run(backup.save, "The copy couldn’t be saved. Try again.");
 
   const pick = () =>
     run(async () => {
@@ -54,7 +54,7 @@ export function CopyButtons() {
       if (!picked) return;
       if ("problem" in picked) show(PROBLEM[picked.problem]);
       else setCopy(picked);
-    }, "The file couldn't be opened. Try again.");
+    }, "The file couldn’t be opened. Try again.");
 
   const replace = (chosen: Backup) =>
     run(async () => {
@@ -63,7 +63,7 @@ export function CopyButtons() {
       } finally {
         setCopy(null);
       }
-    }, "The copy couldn't be brought back. Try again.");
+    }, "The copy couldn’t be brought back. Try again.");
 
   const close = () => {
     if (!isBusy) setCopy(null);

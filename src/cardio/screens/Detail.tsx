@@ -42,7 +42,7 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
         undo: () =>
           void undo().then(p.onDone, (error: unknown) => {
             addLog(`[Cardio] Could not undo: ${error}`, "ERROR");
-            show("Undo did not work. Look at the workout again.");
+            show("That couldn’t be undone. Check the workout in the list.");
           }),
       });
     } catch (error) {
@@ -85,7 +85,7 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
               void run(
                 () => cardio.remove(p.uid),
                 "Workout deleted",
-                "The workout was not deleted. Try again.",
+                "The workout couldn’t be deleted. Try again.",
               )
             }
           />
@@ -106,7 +106,7 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
               void run(
                 () => cardio.setMinutes(p.uid, typed),
                 "Workout changed",
-                "The change was not saved. Try again.",
+                "The change couldn’t be saved. Try again.",
               )
             }
           />

@@ -25,7 +25,7 @@ it("asks for an update when the file is newer", async () => {
 
 it("says that the workouts did not open, and logs why", async () => {
   render(<StoreGate open={() => Promise.reject(new Error("disk I/O error"))}>{never}</StoreGate>);
-  await screen.findByText("Your workouts didn't open. Close SparkyLifting and open it again.");
+  await screen.findByText("Your workouts didn’t open. Close SparkyLifting and open it again.");
   expect(addLog).toHaveBeenCalledTimes(1);
   expect(addLog).toHaveBeenCalledWith(expect.stringContaining("disk I/O error"), "ERROR");
 });

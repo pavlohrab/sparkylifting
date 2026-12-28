@@ -383,7 +383,7 @@ describe("Train", () => {
     const draft = lifting("p", "Pushes");
     await start({ routines: [lifting("p", "Push")], drafts: [draft] });
     await go("More for Push");
-    await go("Change");
+    await go("Edit");
     builderIsOpen("Edit routine");
     await go("Close");
     await go("Discard changes");

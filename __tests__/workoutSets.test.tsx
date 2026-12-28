@@ -183,7 +183,7 @@ test("unknown muscles during an injury show their reason above the sets", async 
   const own = { ...lift(BENCH), catalogId: null, ownId: "own-1", name: "Cable thing" };
   await draw(routineOf({ ...own, muscles: null }), { injuries: [shoulder] });
   await start();
-  expect(screen.getByRole("button", { name: /^We don't know which muscles/ })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: /^We don’t know which muscles/ })).toBeOnTheScreen();
 });
 
 test("two lighter exercises each say only that", async () => {

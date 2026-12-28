@@ -151,8 +151,7 @@ export function ProgressMuscles({
           <View style={styles.wave}>
             <Wave color={colors.onNow2} />
             <Text style={[...sub, styles.words]}>
-              A wave means that you also used the muscle in the pool. That is a rough guess, so it
-              never counts as sets.
+              A wave means that you also used the muscle in the pool. It doesn’t count as sets.
             </Text>
           </View>
         )}

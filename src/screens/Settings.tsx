@@ -28,7 +28,7 @@ export function Settings() {
   const open = (url: string) => {
     Linking.openURL(url).catch((error: unknown) => {
       addLog(`[Lifting] Could not open ${url}: ${error}`, "ERROR");
-      show("Your phone couldn't open this page. Check that you have a browser.");
+      show("Your phone couldn’t open this page. Check that you have a browser.");
     });
   };
   return (

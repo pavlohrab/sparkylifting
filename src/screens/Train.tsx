@@ -303,7 +303,7 @@ export function Train() {
       <StartSheets starting={starting} onOther={() => setOther(true)} />
       <ShortSheet routine={short} onClose={() => setShort(null)} start={start} />
       <Sheet title={menu?.name ?? ""} open={menu !== null} onClose={() => setMenu(null)}>
-        <Action icon="pencil" label="Change" onPress={fromMenu(open)} />
+        <Action icon="pencil" label="Edit" onPress={fromMenu(open)} />
         {menu && menu.routine.sport !== "cardio" && starter(menu) && (
           <Action
             icon="timer"

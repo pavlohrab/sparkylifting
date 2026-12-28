@@ -109,7 +109,9 @@ test("3:40 and 7:36 give a pace of 1:58 per 100 m", async () => {
 test("a 400 m time that is not more than twice the 200 m time is not used", async () => {
   const { swims } = await settingsWith({ level: 400 });
   await times("3:40", "7:20");
-  expect(screen.getByText("400 m takes more than twice your 200 m time.")).toBeTruthy();
+  expect(
+    screen.getByText("Your 400 m time has to be more than twice your 200 m time."),
+  ).toBeTruthy();
   expect((await swims.settings()).pace).toBeNull();
 });
 

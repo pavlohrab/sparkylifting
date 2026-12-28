@@ -137,7 +137,7 @@ test("says that the history can't be read, offers it again, and then shows the f
   fireEvent.press(await screen.findByRole("button", { name: "Import from Hevy" }));
   await moment();
   screen.getByText(
-    "Your history on the server couldn't be read. Check the connection and try again.",
+    "Your history on the server couldn’t be read. Check the connection and try again.",
   );
   expect(screen.queryByRole("button", { name: /^Import \d/ })).toBeNull();
   const again = screen.getByRole("button", { name: "Try again" });

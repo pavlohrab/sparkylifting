@@ -37,7 +37,7 @@ export function SetRow(p: Props) {
   const { colors, dark } = useTheme();
   const done = set.completedAt !== null;
   const amount = timed ? set.seconds : set.reps;
-  const unit = timed ? "seconds" : "reps";
+  const unit = `${timed ? "second" : "rep"}${amount === 1 ? "" : "s"}`;
   // What was done is a number of its own
   const more = p.orMore && !done && amount !== null;
   const said = number === "W" ? "warm-up" : `set ${number}`;

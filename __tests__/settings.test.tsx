@@ -33,7 +33,7 @@ const SPARKY = "SparkyFitness";
 const SPARKY_LICENSE = "SparkyFitness license";
 const SPARKY_URL = "https://github.com/CodeWithCJ/SparkyFitness";
 const FULL_TEXT = readFileSync(join(__dirname, "..", "LICENSE"), "utf8");
-const NO_BROWSER = "Your phone couldn't open this page. Check that you have a browser.";
+const NO_BROWSER = "Your phone couldn’t open this page. Check that you have a browser.";
 
 let db: ReturnType<typeof createRawTestDb>;
 let openURL: jest.SpyInstance;

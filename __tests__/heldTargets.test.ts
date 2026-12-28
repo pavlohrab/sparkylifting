@@ -618,6 +618,6 @@ describe("a muscle that isn't rested", () => {
     await trainTired(4);
     const kept = await next(6);
     expect(kept.item.kind).toBe("hold");
-    expect(kept.why).toBe("Your chest may not be rested yet, so we don't add weight today.");
+    expect(kept.why).toBe("Your chest may not be rested yet, so we don’t add weight today.");
   });
 });

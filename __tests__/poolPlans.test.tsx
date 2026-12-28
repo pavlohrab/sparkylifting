@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react-native";
 import { affected, loadedBy } from "../src/core/poolSubstitute";
 import type { Muscle } from "../src/catalog/types";
 import { rowsNow } from "../src/core/allowed";
-import type { Body, InjuryArea, Side } from "../src/core/body";
+import { momentOf, type Body, type InjuryArea, type Side } from "../src/core/body";
 import { PARTS } from "../src/core/poolParts";
 import { lacking } from "../src/core/poolPlace";
 import { READY, readyRoutine, waitText } from "../src/core/poolReady";
@@ -25,7 +25,8 @@ jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
 jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
 
-const TODAY = "2026-12-28";
+// The screens ask the clock, so this is the real day
+const TODAY = momentOf(new Date()).day;
 const from = { day: "2026-12-01", at: "2026-12-01T10:00:00.000Z" };
 const injured = (area: InjuryArea, side: Side | null = null): Partial<Body> => ({
   injuries: [{ id: "injury-1", area, side, cleared: null, from, to: null }],

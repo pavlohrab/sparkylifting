@@ -46,7 +46,7 @@ export function Programs(p: {
   }, [cardio, p.machine]);
   return (
     <>
-      <BackBar title="Programs" onBack={p.onBack} />
+      <BackBar title="Ready-made plans" onBack={p.onBack} />
       <Page>
         <View>
           {rows.map((row) => (

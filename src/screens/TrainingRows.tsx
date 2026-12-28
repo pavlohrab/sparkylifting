@@ -21,7 +21,7 @@ import { useToast } from "../ui/Toast";
 import { ReminderSwitch } from "./ReminderSwitch";
 
 const EFFORT: [Effort, string, string][] = [
-  ["words", "Reps you had left", "0 means you could not do one more."],
+  ["words", "Reps you had left", "0 means that you couldn’t do one more."],
   ["rir", "RIR", "Reps in reserve. The same number under its short name."],
   [
     "rpe",
@@ -59,7 +59,7 @@ export function TrainingRows() {
       await work();
     } catch (error) {
       addLog(`[Lifting] Could not save the training settings: ${error}`, "ERROR");
-      show("It couldn’t be saved. Try again.");
+      show("That couldn’t be saved. Try again.");
     }
     await read();
   };
@@ -143,7 +143,7 @@ export function TrainingRows() {
         "effort",
         "Effort after a set",
         <>
-          {note("You can note how many more reps you could have done. It is optional.")}
+          {note("You can note how many more reps you could have done.")}
           {EFFORT.map(([key, name, text]) => (
             <Press
               key={key}
@@ -190,7 +190,7 @@ export function TrainingRows() {
             onMore={week.goal < MAX_GOAL ? () => void goal(week.goal + 1) : null}
           />
           {note(
-            "More weekly sets build more muscle, but each extra set adds less (Pelland et al., 2026). The American College of Sports Medicine recommends 10 or more sets a week for growth (Currier et al., 2026). When time is short, do at least 4 (Iversen et al., 2021).",
+            "For more muscle, 10 or more sets a week are recommended (Currier et al., 2026). When time is short, do at least 4 (Iversen et al., 2021).",
           )}
         </>,
       )}

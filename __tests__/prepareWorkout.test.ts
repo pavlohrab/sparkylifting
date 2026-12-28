@@ -262,7 +262,7 @@ describe("the target after a pain", () => {
 
 it("doesn't go up while the chest is sore", async () => {
   const view = await prepare([workout()], { mark: sore });
-  const why = "Your chest is sore, so we don't add weight today.";
+  const why = "Your chest is sore, so we don’t add weight today.";
   expect(view.bench).toEqual({ sets: at40, full: next40, why, from: "day", pains: 0 });
   expect(view.changes).toEqual([{ key: BENCH, name: lift(BENCH).name, kind: "hold", why }]);
 });

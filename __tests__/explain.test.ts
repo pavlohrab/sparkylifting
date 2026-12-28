@@ -129,7 +129,7 @@ describe("explain", () => {
     const hard = { ...inPlank, tooHard: true };
     expect(why(plank(70, 70, 70), goal(60, 60, 60), hard)).toEqual({
       kind: "same",
-      text: "Last time you did 70, 70, 70 seconds. It felt too hard, so do not hold longer than before.",
+      text: "Last time you did 70, 70, 70 seconds. It felt too hard, so don’t hold it longer than before.",
     });
   });
 
