@@ -1,5 +1,6 @@
 /**
- * What a routine is like today with your body as it is: what is left out, what is lighter, and why.
+ * What a routine is like today with your body as it is: what is left out, what is lighter, what gets
+ * no more weight, and why.
  * Nothing here changes the routine or its targets.
  */
 import { MUSCLE_NAME } from "../catalog/labels";
@@ -8,125 +9,16 @@ import type { Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
 import { daysBetween, musclesOf, NO_BODY, partOf } from "./body";
 import type { Body, Injury, InjuryArea, Mark } from "./body";
-import { lastOver, sidesOf } from "./bodyState";
+import { lastOver, sidesOf, stateOf } from "./bodyState";
 import type { BodyState } from "./bodyState";
-import {
-  BACK_LIGHT,
-  BACK_OUT,
-  BAR_ON_BACK,
-  CARE,
-  GRIP,
-  KNEE_LIGHT,
-  SHOULDER_LIGHT,
-  SHOULDER_OUT,
-  SHRUGS,
-  WRIST,
-} from "./dayPlanLists";
+import { BAR_ON_BACK } from "./dayPlanLists";
+import { badOf, decide, SHOULDER } from "./dayPlanRules";
+import type { Bad, Decision } from "./dayPlanRules";
 import { EMPTY_BAR_KG, lighterKg, nearEmptyBar } from "./loads";
 import type { Routine, RoutineExercise } from "./routineTypes";
 import type { Change, DayItem, Lift, TargetSet } from "./targetTypes";
 
 export * from "./dayPlanLists";
-
-const SHOULDER = musclesOf("shoulder");
-const KNEE = musclesOf("knee");
-/** Pain in the elbow or the wrist is marked here. */
-const FOREARMS: Muscle[] = ["forearms"];
-/** Traps that hurt count as the back too. An injured back is only the other two. */
-const BACK: Muscle[] = ["lower-back", "upper-back", "traps"];
-
-type Bad = { state: "injury" | "hurt"; muscle: Muscle };
-/** `care`: a light shoulder exercise that stays. */
-type Decision = Bad & { kind: "out" | "light"; care?: true };
-
-const isInjured = (muscle: Muscle, body: Body): boolean =>
-  body.injuries.some(({ area }) => musclesOf(area).includes(muscle));
-const isHurting = (muscle: Muscle, body: Body): boolean =>
-  body.marks.some((mark) => mark.kind === "hurt" && mark.muscle === muscle);
-
-/** The first of the muscles that is injured, or else the first that hurts. */
-function badOf(muscles: Muscle[], body: Body): Bad | null {
-  const injured = muscles.find((muscle) => isInjured(muscle, body));
-  if (injured) return { state: "injury", muscle: injured };
-  const hurting = muscles.find((muscle) => isHurting(muscle, body));
-  return hurting ? { state: "hurt", muscle: hurting } : null;
-}
-
-/** The rules, from strong to weak. The first one that fits decides. `null`: as planned. */
-function decide({ catalogId, muscles }: Lift, body: Body): Decision | null {
-  if (!muscles) return null;
-  const { main, helping } = muscles;
-  // An own exercise has no pattern and no equipment here, so only its muscles count
-  const known = catalogId ? byId(catalogId) : undefined;
-  const isCare = !!known && CARE.includes(known.id);
-  const shoulder = badOf(SHOULDER, body);
-  const back = badOf(BACK, body);
-  const lowerBack: Bad | null = back && { ...back, muscle: "lower-back" };
-
-  // 0. A light shoulder exercise is left out when the shoulder hurts. With only an injury it stays,
-  // unless another main muscle is bad.
-  if (isCare && shoulder) {
-    const hurting = SHOULDER.find((muscle) => isHurting(muscle, body));
-    if (hurting) return { kind: "out", state: "hurt", muscle: hurting };
-    const other = badOf(
-      main.filter((muscle) => !SHOULDER.includes(muscle)),
-      body,
-    );
-    if (other) return { kind: "out", ...other };
-    return { kind: "light", state: "injury", muscle: "rotator-cuff", care: true };
-  }
-
-  // 1. A main muscle. An injured knee allows the hinges where it hardly bends, unless the muscle
-  // itself hurts. Those go on to rule 4.
-  const spared = main.filter(
-    (muscle) =>
-      !!known && KNEE_LIGHT.includes(known.id) && KNEE.includes(muscle) && !isHurting(muscle, body),
-  );
-  const mainBad = badOf(
-    main.filter((muscle) => !spared.includes(muscle)),
-    body,
-  );
-  if (mainBad) return { kind: "out", ...mainBad };
-
-  // 2. Pressing over your head, dips, hanging and the rest of the list, with a bad shoulder
-  const strainsShoulder =
-    !!known && (SHOULDER_OUT.includes(known.id) || known.pattern === "vertical-push");
-  if (shoulder && strainsShoulder) return { kind: "out", ...shoulder };
-
-  // 3. Bending or throwing with a bad back
-  const usesLowerBack = [...main, ...helping].includes("lower-back");
-  const bendsBack =
-    !!known && (BACK_OUT.includes(known.id) || (known.pattern === "hinge" && usesLowerBack));
-  if (lowerBack && bendsBack) return { kind: "out", ...lowerBack };
-
-  // 4. A helping muscle, a knee that hardly bends, any part of a shoulder that works or that the
-  // data leaves out, a back that holds up the weight, or an elbow and a wrist that pull, hold or
-  // carry it. An injury comes before a pain.
-  const usesShoulder =
-    [...main, ...helping].some((muscle) => SHOULDER.includes(muscle)) ||
-    (!!known && SHOULDER_LIGHT.includes(known.id));
-  const holdsWeight =
-    known?.pattern === "carry" ||
-    (known?.pattern === "squat" && known.equipment.includes("barbell")) ||
-    (!!known && (BACK_LIGHT.includes(known.id) || SHRUGS.includes(known.id)));
-  const usesForearms =
-    main.includes("biceps") ||
-    main.includes("triceps") ||
-    known?.pattern === "horizontal-pull" ||
-    known?.pattern === "vertical-pull" ||
-    known?.pattern === "carry" ||
-    known?.pattern === "horizontal-push" ||
-    known?.pattern === "vertical-push" ||
-    (!!known && (GRIP.includes(known.id) || WRIST.includes(known.id)));
-  const helpers = [
-    badOf([...helping, ...spared], body),
-    usesShoulder ? shoulder : null,
-    holdsWeight ? lowerBack : null,
-    usesForearms ? badOf(FOREARMS, body) : null,
-  ];
-  const helper = helpers.find((bad) => bad?.state === "injury") ?? helpers.find((bad) => bad);
-  return helper ? { kind: "light", ...helper } : null;
-}
 
 /** The body as if this pain or injury were the only thing wrong. */
 const onlyWith = (entry: Mark | Injury): Body =>
@@ -144,9 +36,28 @@ export function firstTimeBack(e: Lift, body: Body): Mark | Injury | null {
   return lastOver(body, trainedAt, (entry) => decide(e, onlyWith(entry)) !== null);
 }
 
-/** The state that decides about this exercise, `null` when it goes as planned. */
+type Held = { state: "sore" | "tired"; muscle: Muscle };
+
+/**
+ * 6. The last rule: the first main muscle that is sore, or else the first that isn't rested. A
+ * muscle that only helps doesn't count.
+ */
+function heldBy({ muscles }: Lift, body: Body, today: string): Held | null {
+  for (const state of ["sore", "tired"] as const) {
+    const muscle = muscles?.main.find((each) => stateOf(each, body, today) === state);
+    if (muscle) return { state, muscle };
+  }
+  return null;
+}
+
+/**
+ * The state of the body that decides about this exercise, or `null`. It doesn't know about programs
+ * or about what you do as planned.
+ */
 export function stateToday(e: Lift, body: Body, today: string): BodyState {
-  return decide(e, body)?.state ?? (firstTimeBack(e, body) ? "back" : null);
+  const open = decide(e, body);
+  if (open) return open.state;
+  return firstTimeBack(e, body) ? "back" : (heldBy(e, body, today)?.state ?? null);
 }
 
 /** Without known muscles it is never left out. */
@@ -275,7 +186,7 @@ const turnsBadArm = ({ catalogId }: Lift, body: Body): boolean =>
   !!catalogId && BAR_ON_BACK.includes(catalogId) && badOf(SHOULDER, body) !== null;
 const canTakeInstead = (body: Body): boolean => !!INSTEAD && !badOf(INSTEAD.primary, body);
 
-/** For the first time back with a bar on the back and a bad shoulder. It stands before the rest. */
+/** For a bar on the back with a bad shoulder, when the first time back or rule 6 has its own `why`. */
 const barHurts = (body: Body): string =>
   canTakeInstead(body) ? `If ${BAR_HURTS}, take the leg press.` : `Stop if ${BAR_HURTS}.`;
 
@@ -302,34 +213,56 @@ const lighterSet = (e: RoutineExercise, { orMore: _, ...set }: TargetSet): Targe
   kg: lighterKg(e, set.kg),
 });
 
-function itemOf(e: RoutineExercise, body: Body, today: string, target: TargetSet[]): DayItem {
-  const open = decide(e, body);
-  const back = firstTimeBack(e, body);
-  const decision = open ?? (back && decide(e, onlyWith(back)));
-  const item: DayItem = {
+function holdWhy(e: Lift, { state, muscle }: Held, body: Body): string {
+  const part = partOf(muscle);
+  const is = isMany(part) ? "are" : "is";
+  const what = state === "sore" ? `${is} sore` : "may not be rested yet";
+  const why = `Your ${part} ${what}, so we don't add weight today.`;
+  return turnsBadArm(e, body) ? `${barHurts(body)} ${why}` : why;
+}
+
+function itemOf(
+  e: RoutineExercise,
+  body: Body,
+  today: string,
+  target: TargetSet[],
+  isAsPlanned: boolean,
+): DayItem {
+  const planned: DayItem = {
     key: keyOf(e),
     kind: "planned",
-    muscle: decision?.muscle ?? null,
-    why: "",
+    muscle: null,
+    why: plannedWhy(e, body),
     because: null,
     sets: null,
     ask: null,
   };
-  if (!decision) return { ...item, why: plannedWhy(e, body) };
-  if (open?.kind === "out") return { ...item, kind: "out", ...outOf(open, body) };
+  if (isAsPlanned) return planned;
+  const open = decide(e, body);
+  const back = firstTimeBack(e, body);
+  const decision = open ?? (back && decide(e, onlyWith(back)));
+  if (!decision) {
+    // GZCLP and 5/3/1 set their own weights
+    const held = e.program ? null : heldBy(e, body, today);
+    if (!held) return planned;
+    return { ...planned, kind: "hold", muscle: held.muscle, why: holdWhy(e, held, body) };
+  }
+  const { muscle } = decision;
+  if (open?.kind === "out") return { ...planned, kind: "out", muscle, ...outOf(open, body) };
   let because = `${ALSO_WORKS} ${placeOf(decision, body)}`;
   if (back) {
     because = backBecause(e, back, decision, body, today);
     if (turnsBadArm(e, body)) because = `${barHurts(body)} ${because}`;
   } else if (decision.care) because = KEEP_LIGHT;
   const sets = e.stepKg === 0 ? null : target.map((set) => lighterSet(e, set));
-  return { ...item, kind: "light", because, sets, why: lightWhy(because, e, sets) };
+  return { ...planned, kind: "light", muscle, because, sets, why: lightWhy(because, e, sets) };
 }
 
 /**
  * Every exercise of a routine of lifts, in its order, and what isn't as planned. `targets` has the
  * full target of each key, before anything about the body, so a weight goes down once.
- * `asPlanned` doesn't count yet. A swim goes through `swimNow`.
+ * `asPlanned` has the keys that you do as planned, whatever your body is like. A `hold` item has no
+ * sets, because the last workout decides its weight. A swim goes through `swimNow`.
  */
 export function dayPlan(
   r: Routine,
@@ -343,7 +276,7 @@ export function dayPlan(
   const changes: Change[] = [];
   for (const e of r.exercises) {
     const key = keyOf(e);
-    const item = itemOf(e, body, today, targets[key] ?? []);
+    const item = itemOf(e, body, today, targets[key] ?? [], asPlanned.includes(key));
     items.push(item);
     if (item.kind !== "planned")
       changes.push({ key, name: e.name, kind: item.kind, why: item.why });
