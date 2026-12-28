@@ -364,7 +364,7 @@ describe("the target that comes", () => {
     const { result } = await train(3, routine, hurtIn("chest"));
     expect(result.targets[BENCH]).toMatchObject({
       sets: [{ kg: 55 }, { kg: 55 }, { kg: 55 }],
-      why: "It hurt, so next time it is lighter: 55 kg. If it hurts again, swap it.",
+      why: "It hurt, so next time it is lighter: 55 kg.",
     });
   });
 });

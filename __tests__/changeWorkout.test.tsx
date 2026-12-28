@@ -244,7 +244,7 @@ describe("Add exercise", () => {
     expect(screen.queryByText("Not today. It loads your left shoulder.")).toBeNull();
   });
 
-  it("does not ask a second time for a chest that hurts", async () => {
+  it("asks nothing for a chest that hurts", async () => {
     await draw([CURL]);
     const at = new Date().toISOString();
     await store.write(
@@ -258,31 +258,6 @@ describe("Add exercise", () => {
     await search(nameOf(BENCH));
     await check(row(nameOf(BENCH)));
     await press(/^Add 1/);
-    expect(screen.getByText("Not today. It loads your chest.")).toBeOnTheScreen();
-    later();
-    await press("Do as planned");
-    expect(keys()).toEqual([CURL, BENCH]);
-  });
-
-  it("answers only one question with two quick taps", async () => {
-    await draw([CURL]);
-    const at = new Date().toISOString();
-    await store.write(
-      musclesOf("chest").map((muscle) => ({
-        kind: "mark" as const,
-        id: muscle,
-        value: { id: muscle, muscle, kind: "hurt", from: { day: today(), at }, to: null },
-      })),
-    );
-    await press("Add exercise");
-    await search("Barbell");
-    await check(row(nameOf(BENCH)));
-    await check(row(nameOf("barbell-incline-bench-press")));
-    await press(/^Add 2/);
-    later();
-    fireEvent.press(screen.getByRole("button", { name: "Do as planned" }));
-    fireEvent.press(screen.getByRole("button", { name: "Do as planned" }));
-    await moment();
     expect(keys()).toEqual([CURL, BENCH]);
   });
 });

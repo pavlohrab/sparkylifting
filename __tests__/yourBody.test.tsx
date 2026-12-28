@@ -185,7 +185,7 @@ describe("marks", () => {
   });
 
   test("a muscle whose pain is over shows as just healed", async () => {
-    await draw({ marks: [hurting("chest")] });
+    await draw({ marks: [{ ...hurting("chest"), from: NOW }] });
     await press("It hurts here");
     await press("Chest");
     expect(await marks()).toEqual([]);
