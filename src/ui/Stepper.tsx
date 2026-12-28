@@ -1,6 +1,16 @@
-import { useEffect, useRef } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { NavigationContext } from "@react-navigation/native";
+import * as Haptics from "expo-haptics";
+import {
+  type ComponentProps,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -10,7 +20,14 @@ import Animated, {
 } from "react-native-reanimated";
 import { FONT, SIZE, SPRING, useTheme } from "../theme";
 import { Icon } from "./Icon";
-import { Press } from "./Press";
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/** A held button: the first repeat, the next ones, and from the tenth step on. */
+const WAIT = 400;
+const EVERY = 90;
+const FASTER = 45;
+const FASTER_AFTER = 10;
 
 type StepperProps = {
   label: string;
@@ -18,11 +35,26 @@ type StepperProps = {
   /** `null` at the end of the range. */
   onLess: (() => void) | null;
   onMore: (() => void) | null;
+  /** With it, a tap on the number opens a field. A time such as "2:00" comes as seconds. */
+  onType?: (value: number) => void;
+  /** What a typed number is held between. */
+  min?: number;
+  max?: number;
+  /** Stands after the number. "s" and "seconds" also take a time. */
+  unit?: string;
 };
 
-export function Stepper({ label, value, onLess, onMore }: StepperProps) {
+export function Stepper(p: StepperProps) {
+  const { label, value, onLess, onMore, unit } = p;
   const { colors } = useTheme();
   const what = label.toLowerCase();
+  const { typing, text, open, write, take } = useTyping(p);
+  const close = typing
+    ? () => {
+        Keyboard.dismiss();
+        take();
+      }
+    : null;
   return (
     <View style={styles.stepper}>
       <Text
@@ -33,30 +65,201 @@ export function Stepper({ label, value, onLess, onMore }: StepperProps) {
         {label}
       </Text>
       <View style={[styles.bar, { backgroundColor: colors.soft }]}>
-        <Step label={`Less ${what}`} icon="minus" onPress={onLess} />
-        <Value label={`${label}, ${value}`} value={value} />
-        <Step label={`More ${what}`} icon="plus" onPress={onMore} />
+        <Step label={`Less ${what}`} icon="minus" onStep={onLess} onClose={close} />
+        {typing ? (
+          <TextInput
+            accessibilityLabel={label}
+            value={text}
+            onChangeText={write}
+            onSubmitEditing={take}
+            onBlur={take}
+            autoFocus
+            selectTextOnFocus
+            autoComplete="off"
+            keyboardType="number-pad"
+            returnKeyType="done"
+            style={[styles.field, { color: colors.ink, backgroundColor: colors.bg }]}
+          />
+        ) : (
+          <Value
+            label={label}
+            value={value}
+            unit={unit}
+            onPress={p.onType && open}
+            onLess={onLess}
+            onMore={onMore}
+          />
+        )}
+        <Step label={`More ${what}`} icon="plus" onStep={onMore} onClose={close} />
       </View>
     </View>
   );
 }
 
-function Step(p: { label: string; icon: "minus" | "plus"; onPress: (() => void) | null }) {
+function takeStep(step: () => void) {
+  step();
+  // A phone without a motor still counts.
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+}
+
+/** The newest of a callback, for timers and listeners that outlive a render. */
+function useLatest<T>(value: T) {
+  const latest = useRef(value);
+  useLayoutEffect(() => {
+    latest.current = value;
+  });
+  return latest;
+}
+
+/** Steps again and again while held. */
+function useHold(onStep: (() => void) | null) {
+  const latest = useLatest(onStep);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The hold has stepped, so the release adds nothing. */
+  const repeated = useRef(false);
+  const navigation = useContext(NavigationContext);
+  const stop = () => clearTimeout(timer.current);
+  useEffect(() => {
+    const off = navigation?.addListener("blur", () => clearTimeout(timer.current));
+    return () => {
+      off?.();
+      clearTimeout(timer.current);
+    };
+  }, [navigation]);
+  function repeat(after: number, taken: number) {
+    timer.current = setTimeout(() => {
+      if (!latest.current) return;
+      repeated.current = true;
+      takeStep(latest.current);
+      repeat(taken + 1 < FASTER_AFTER ? EVERY : FASTER, taken + 1);
+    }, after);
+  }
+  return {
+    start: () => {
+      stop();
+      repeat(WAIT, 0);
+    },
+    stop,
+    touch: () => {
+      repeated.current = false;
+    },
+    tap: () => {
+      if (!repeated.current && latest.current) takeStep(latest.current);
+      repeated.current = false;
+    },
+  };
+}
+
+function Step(p: {
+  label: string;
+  icon: "minus" | "plus";
+  onStep: (() => void) | null;
+  /** While a number is typed, a press only takes it. */
+  onClose: (() => void) | null;
+}) {
+  const reduced = useReducedMotion();
+  const scale = useSharedValue(1);
+  const moving = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const hold = useHold(p.onStep);
   return (
-    <Press
-      label={p.label}
-      disabled={!p.onPress}
-      onPress={() => p.onPress?.()}
-      scale={0.85}
-      style={{ ...styles.step, opacity: p.onPress ? 1 : 0.35 }}
+    <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={p.label}
+      // The number between them goes up and down for a screen reader.
+      importantForAccessibility="no"
+      disabled={!p.onStep}
+      onTouchStart={hold.touch}
+      onPressIn={() => {
+        if (!reduced)
+          scale.set(withTiming(0.85, { duration: 80, easing: Easing.out(Easing.quad) }));
+        if (!p.onClose) hold.start();
+      }}
+      onPressOut={() => {
+        scale.set(withSpring(1, SPRING));
+        hold.stop();
+      }}
+      onPress={p.onClose ?? hold.tap}
+      style={[styles.step, { opacity: p.onStep ? 1 : 0.35 }, moving]}
     >
       <Icon name={p.icon} size={18} />
-    </Press>
+    </AnimatedPressable>
   );
 }
 
+/** A whole number, or a time where one is meant. */
+function read(text: string, time: boolean): number | null {
+  const typed = text.trim();
+  if (/^\d+$/.test(typed)) return Number(typed);
+  const clock = time ? /^(\d+):([0-5]\d)$/.exec(typed) : null;
+  return clock ? Number(clock[1]) * 60 + Number(clock[2]) : null;
+}
+
+/** The open field. It takes its number once, however it is left. */
+function useTyping({ value, unit, min = 0, max = Infinity, onType }: StepperProps) {
+  const [typing, setTyping] = useState(false);
+  const [text, setText] = useState(value);
+  // Also read by listeners, which must not take a number twice.
+  const draft = useRef<{ from: string; text: string } | null>(null);
+  const navigation = useContext(NavigationContext);
+  const take = () => {
+    const typed = draft.current;
+    if (!typed) return;
+    draft.current = null;
+    setTyping(false);
+    const time = unit === "s" || unit === "seconds" || value.includes(":");
+    const number = typed.text === typed.from ? null : read(typed.text, time);
+    if (number !== null) onType?.(Math.min(max, Math.max(min, number)));
+  };
+  const latest = useLatest(take);
+  useEffect(() => {
+    if (!typing) return;
+    const leave = () => latest.current();
+    // Back hides the keyboard and leaves the cursor in the field.
+    const hidden = Keyboard.addListener("keyboardDidHide", leave);
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      leave();
+      return true;
+    });
+    const off = navigation?.addListener("blur", leave);
+    return () => {
+      hidden.remove();
+      back.remove();
+      off?.();
+    };
+  }, [typing, navigation, latest]);
+  // A field that goes with its screen takes nothing: its owner may be gone too.
+  useEffect(
+    () => () => {
+      draft.current = null;
+    },
+    [],
+  );
+  return {
+    typing,
+    text,
+    open: () => {
+      draft.current = { from: value, text: value };
+      setText(value);
+      setTyping(true);
+    },
+    write: (next: string) => {
+      if (draft.current) draft.current.text = next;
+      setText(next);
+    },
+    take,
+  };
+}
+
 /** A new value jumps a little. */
-function Value({ label, value }: { label: string; value: string }) {
+function Value(p: {
+  label: string;
+  value: string;
+  unit: string | undefined;
+  onPress: ComponentProps<typeof Pressable>["onPress"] | undefined;
+  onLess: (() => void) | null;
+  onMore: (() => void) | null;
+}) {
+  const { label, value, unit } = p;
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const scale = useSharedValue(1);
@@ -68,16 +271,27 @@ function Value({ label, value }: { label: string; value: string }) {
       scale.set(withSequence(withTiming(1.18, { duration: 70 }), withSpring(1, SPRING)));
   }, [reduced, scale, value]);
   const moving = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const said = unit === "s" ? "seconds" : unit;
   return (
-    <Animated.View style={[styles.value, moving]}>
-      <Text
-        accessibilityLabel={label}
-        accessibilityLiveRegion="polite"
-        style={[styles.number, { color: colors.ink }]}
-      >
-        {value}
-      </Text>
-    </Animated.View>
+    <Pressable
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={`${label}, ${value}${said ? ` ${said}` : ""}`}
+      accessibilityLiveRegion="polite"
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={({ nativeEvent }) => {
+        const step = nativeEvent.actionName === "increment" ? p.onMore : p.onLess;
+        if (step) takeStep(step);
+      }}
+      onPress={p.onPress}
+      style={styles.value}
+    >
+      <Animated.View style={moving}>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.number, { color: colors.ink }]}>
+          {unit ? `${value} ${unit}` : value}
+        </Text>
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -86,6 +300,22 @@ const styles = StyleSheet.create({
   label: { fontFamily: FONT.medium, fontSize: SIZE.small },
   bar: { flexDirection: "row", alignItems: "center", borderRadius: 24 },
   step: { width: 48, minHeight: 46, alignItems: "center", justifyContent: "center" },
-  value: { flex: 1 },
-  number: { textAlign: "center", fontFamily: FONT.bold, fontSize: SIZE.text },
+  value: { flex: 1, minHeight: 46, justifyContent: "center" },
+  number: {
+    textAlign: "center",
+    fontFamily: FONT.bold,
+    fontSize: SIZE.text,
+    fontVariant: ["tabular-nums"],
+  },
+  field: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 46,
+    padding: 0,
+    borderRadius: SIZE.fieldRadius,
+    textAlign: "center",
+    fontFamily: FONT.bold,
+    fontSize: SIZE.text,
+    fontVariant: ["tabular-nums"],
+  },
 });
