@@ -29,6 +29,10 @@ export type ProgramState = {
   missedRounds: number;
 };
 
+/** Where a lift began in its program, and since when. `from` is a time such as
+ * `2026-12-27T18:00:00.000Z`. */
+export type ProgramStart = { start: ProgramState; from: string };
+
 /** Which steps count: legs and deadlifts, or the upper body. */
 type Body = "lower" | "upper";
 type Advance = { state: ProgramState; why: string };
