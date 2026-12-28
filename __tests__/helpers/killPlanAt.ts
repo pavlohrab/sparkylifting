@@ -31,6 +31,9 @@ for (const name of ["run", "all", "get"]) killBefore(StatementSync.prototype, na
 const ready = {
   id: "two",
   name: "Two days",
+  place: "gym" as const,
+  level: "beginner" as const,
+  note: "",
   mode: "in-order" as const,
   daysPerWeek: 2,
   routines: ["One", "Two"].map((name) => ({

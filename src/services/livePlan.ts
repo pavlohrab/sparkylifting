@@ -29,6 +29,8 @@ const USUAL_DAYS = [
 ];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
+const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 const isDay = (value: unknown) => typeof value === "string" && !Number.isNaN(Date.parse(value));
 
 function isPlan(value: unknown): value is Plan {
@@ -96,9 +98,7 @@ export async function written(store: LocalStore, changes: Change[]): Promise<boo
   } catch (error) {
     // All are saved or none, so one tells
     const row = await store.row(first.kind, first.id);
-    const isSaved =
-      row?.change === (first.ifChange ?? 0) + 1 &&
-      JSON.stringify(row.value) === JSON.stringify(first.value);
+    const isSaved = row?.change === (first.ifChange ?? 0) + 1 && isSame(row.value, first.value);
     if (isSaved) return true;
     throw error;
   }
@@ -140,6 +140,15 @@ function toExercise({ id, program, ...reps }: ReadyPlan["routines"][number]["exe
   return program ? { ...exercise, restSeconds: REST_SECONDS[program.kind] } : exercise;
 }
 
+/** `name`, or with " 2", " 3" and so on when a folder has it already. */
+async function freeFolder(store: LocalStore, name: string): Promise<string> {
+  const routines = await store.list<Routine | null>("routine");
+  const taken = new Set(routines.map((routine) => routine?.folder));
+  let free = name;
+  for (let number = 2; taken.has(free); number++) free = `${name} ${number}`;
+  return free;
+}
+
 /** The last write of each store. Two services on one share their turns. */
 const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
 
@@ -179,18 +188,29 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
     return now?.change === change + 1 ? [{ ...key, value, ifChange: now.change }] : [];
   }
 
-  /** `ids` are the routines that came with the plan. */
-  async function takeBack(ids: string[], plan: Found, choice: Found | null): Promise<Change[]> {
-    const planBack = await backTo(PLAN, plan);
-    const now = await store.get<unknown>(PLAN.kind, PLAN.id);
-    const kept = planBack.length === 0 && isPlan(now) ? now.order : [];
-    const rows = await Promise.all(ids.map((id) => store.row("routine", id)));
-    const added = rows.filter((row) => row?.change === 1 && !kept.includes(row.id));
+  /**
+   * `used` and `added` are what `use` wrote. They count as unchanged when they are the same again,
+   * such as after an undo of a removal or of a newer plan.
+   */
+  async function takeBack(
+    used: Plan,
+    added: Routine[],
+    old: Found,
+    choice: Found | null,
+  ): Promise<Change[]> {
+    const now = await store.row(PLAN.kind, PLAN.id);
+    const isBack = now !== null && isSame(now.value, used);
+    const kept = !isBack && isPlan(now?.value) ? now.value.order : [];
+    const rows = await Promise.all(
+      added.map(async (value) => ({ value, row: await store.row("routine", value.id) })),
+    );
     return [
-      ...planBack,
-      ...(planBack.length > 0 && choice ? await backTo(CHOICE, choice) : []),
-      ...added.flatMap((row): Change[] =>
-        row ? [{ kind: "routine", id: row.id, value: null, ifChange: 1 }] : [],
+      ...(isBack ? [{ ...PLAN, value: old.value, ifChange: now.change }] : []),
+      ...(isBack && choice ? await backTo(CHOICE, choice) : []),
+      ...rows.flatMap(({ value, row }): Change[] =>
+        row && isSame(row.value, value) && !kept.includes(row.id)
+          ? [{ kind: "routine", id: row.id, value: null, ifChange: row.change }]
+          : [],
       ),
     ];
   }
@@ -213,19 +233,19 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
       );
     },
     use: async (ready, today) => {
-      const { name: folder, mode, daysPerWeek, routines } = structuredClone(ready);
-      const lifts = routines.map(({ name, exercises }) => ({
-        name,
-        folder,
+      const { name, mode, daysPerWeek, routines } = structuredClone(ready);
+      const lifts = routines.map((routine) => ({
+        name: routine.name,
         sport: "lift" as const,
-        exercises: exercises.map(toExercise),
+        exercises: routine.exercises.map(toExercise),
       }));
       return inTurn(async () => {
         for (;;) {
           const old = await find(PLAN);
           const oldInUse = plansInUse.get(store);
           const choice = await find(CHOICE);
-          const added = lifts.map((lift): Routine => ({ id: newId(), ...lift }));
+          const folder = await freeFolder(store, name);
+          const added = lifts.map((lift): Routine => ({ id: newId(), folder, ...lift }));
           const order = added.map(({ id }) => id);
           const plan = withDays({ start: today, order, daysPerWeek, mode, weekday: {} });
           const hasChoice = choice.value !== null;
@@ -246,7 +266,7 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
           const undo = async () => {
             let isBack = false;
             await writeFitting(async () => {
-              const changes = await takeBack(order, old, hasChoice ? choice : null);
+              const changes = await takeBack(plan, added, old, hasChoice ? choice : null);
               isBack = changes.some(({ kind }) => kind === PLAN.kind);
               return changes;
             });

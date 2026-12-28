@@ -52,6 +52,9 @@ const inOrder: Plan = { ...old, mode: "in-order", weekday: {} };
 const ready: ReadyPlan = {
   id: "two",
   name: "Two days",
+  place: "gym",
+  level: "beginner",
+  note: "",
   mode: "in-order",
   daysPerWeek: 2,
   routines: [
@@ -123,17 +126,97 @@ describe("the ready plans", () => {
     ).toEqual([]);
   });
 
-  it("start with nothing that needs a pull-up or a dip", () => {
-    const hard = /pull-up|chin-up|dip$|push-up|ab-wheel|hanging|inverted/;
-    expect(all.filter(({ id }) => hard.test(id))).toEqual([]);
+  it("have a pull-up only in the 5/3/1 plans, which are known for it", () => {
+    const hard = /pull-up|chin-up|dip$|ab-wheel|hanging|inverted/;
+    const withHard = READY_PLANS.filter(({ routines }) =>
+      routines.some(({ exercises }) => exercises.some(({ id }) => hard.test(id))),
+    );
+    expect(withHard.map(({ id }) => id)).toEqual(["w531", "bbb"]);
+  });
+
+  const exercisesOf = (id: string) =>
+    READY_PLANS.find((plan) => plan.id === id)!.routines.map(({ exercises }) =>
+      exercises.map((one) => (one.program ? one.id : `${one.id} ${one.sets}x${one.repsMax}`)),
+    );
+
+  it("have the exercises of 5/3/1 for beginners", () => {
+    expect(exercisesOf("w531")).toEqual([
+      [
+        "barbell-back-squat",
+        "barbell-bench-press",
+        "hanging-leg-raise 5x10",
+        "chin-up 5x10",
+        "push-up 5x15",
+      ],
+      [
+        "barbell-deadlift",
+        "barbell-overhead-press",
+        "triceps-dip 5x10",
+        "inverted-row 5x10",
+        "dumbbell-bulgarian-split-squat 5x10",
+      ],
+      [
+        "barbell-bench-press",
+        "barbell-back-squat",
+        "hanging-leg-raise 5x10",
+        "pull-up 5x10",
+        "push-up 5x15",
+      ],
+    ]);
+  });
+
+  it("have the exercises of Boring But Big", () => {
+    expect(exercisesOf("bbb")).toEqual([
+      ["barbell-overhead-press", "chin-up 5x10", "barbell-lying-triceps-extension 5x10"],
+      ["barbell-deadlift", "dumbbell-curl 5x10", "hanging-leg-raise 5x10"],
+      ["barbell-bench-press", "dumbbell-single-arm-row 5x10", "dumbbell-hammer-curl 5x10"],
+      ["barbell-back-squat", "lying-leg-curl 5x10", "ab-wheel-rollout 5x10"],
+    ]);
   });
 
   it("at home need dumbbells and a bench only", () => {
-    const home = READY_PLANS.filter(({ name }) => name.endsWith("at home"));
+    const home = READY_PLANS.filter(({ place }) => place === "home");
     const gear = home.flatMap(({ routines }) =>
       routines.flatMap(({ exercises }) => exercises.flatMap(({ id }) => byId(id)!.equipment)),
     );
     expect([...new Set(gear)].sort()).toEqual(["adjustable-bench", "bench", "dumbbell"]);
+  });
+
+  it('have "at home" in the name only next to a plan at the gym with that name', () => {
+    const atGym = READY_PLANS.filter(({ place }) => place === "gym").map(({ name }) => name);
+    for (const { name, place } of READY_PLANS) {
+      const [short, rest] = name.split(" at home");
+      expect(rest !== undefined).toBe(place === "home" && atGym.includes(short!));
+    }
+  });
+
+  it("say which ones are hard", () => {
+    const trained = READY_PLANS.filter(({ level }) => level === "trained");
+    expect(trained.map(({ id }) => id)).toEqual([
+      "w531",
+      "bbb",
+      "push_pull_legs_6",
+      "phul",
+      "body_part_5",
+    ]);
+    expect(READY_PLANS.filter(({ level }) => level === "beginner")).toHaveLength(9);
+  });
+
+  it("say who 5/3/1 for beginners is for", () => {
+    expect(READY_PLANS.find(({ id }) => id === "w531")!.note).toBe(
+      "For people who have lifted for a few months, with pull-ups or chin-ups in two of three workouts.",
+    );
+  });
+
+  it("have pull-ups or chin-ups in two workouts of 5/3/1 for beginners, as its note says", () => {
+    const withThem = exercisesOf("w531").filter((exercises) =>
+      exercises.some((one) => /^(pull|chin)-up /.test(one)),
+    );
+    expect(withThem).toHaveLength(2);
+  });
+
+  it("have a note of one sentence or none", () => {
+    for (const { note } of READY_PLANS) expect(note).toMatch(/^([A-Z][^.]*\.)?$/);
   });
 
   it("have as many sets of a program lift as the program gives", () => {
@@ -201,11 +284,58 @@ describe.each(["live", "mock"])("the %s plan", (kind) => {
     });
   });
 
-  it("gives new ids each time", async () => {
+  it("gives new ids and a folder of its own each time", async () => {
+    const folders = async () => [
+      ...new Set((await routines.list()).map(({ folder: name }) => name ?? "none")),
+    ];
     await plan.use(ready, today);
+    const second = await plan.use(ready, today);
     await plan.use(ready, today);
     const ids = (await routines.list()).map(({ id }) => id);
-    expect(new Set(ids).size).toBe(7);
+    expect(new Set(ids).size).toBe(9);
+    expect((await folders()).sort()).toEqual(["Two days", "Two days 2", "Two days 3", "none"]);
+
+    // The routines of the second one stay out of the newest plan, so they can go
+    await second.undo();
+    expect((await folders()).sort()).toEqual(["Two days", "Two days 3", "none"]);
+    await plan.use(ready, today);
+    expect((await folders()).sort()).toEqual(["Two days", "Two days 2", "Two days 3", "none"]);
+  });
+
+  it("keeps a value as JSON does", async () => {
+    const rows = kind === "live" ? store : mockStore();
+    const key = { kind: "setting" as const, id: "odd" };
+    await rows.write([
+      { ...key, value: { number: Number.NaN, gone: undefined, list: [undefined] } },
+    ]);
+    expect(await rows.get(key.kind, key.id)).toStrictEqual({ number: null, list: [null] });
+    await expect(rows.write([{ ...key, value: Number.NaN }])).rejects.toThrow("has no JSON");
+    await expect(rows.write([{ ...key, value: undefined }])).rejects.toThrow("has no JSON");
+    expect((await rows.row(key.kind, key.id))!.change).toBe(1);
+  });
+
+  it("goes back two plans with two undos", async () => {
+    await plan.write(old);
+    const list = await routines.list();
+    const first = await plan.use(ready, today);
+    const second = await plan.use(ready, today);
+    await second.undo();
+    await first.undo();
+    expect(await plan.read()).toEqual(old);
+    expect(await routines.list()).toEqual(list);
+  });
+
+  it("goes back after its routines were deleted and came back", async () => {
+    await plan.write(old);
+    const list = await routines.list();
+    const { undo } = await plan.use(ready, today);
+    const { order } = (await plan.read())!;
+    const undos = [];
+    for (const id of order) undos.push((await routines.remove(id)).undo);
+    for (const back of undos) await back();
+    await undo();
+    expect(await plan.read()).toEqual(old);
+    expect(await routines.list()).toEqual(list);
   });
 
   it.each([
@@ -492,6 +622,13 @@ describe("in a file", () => {
     expect(await routines.list()).toHaveLength(1);
     await livePlan(store).write(old);
     expect(await livePlan(store).read()).toEqual(old);
+  });
+
+  it("a routine with the text null doesn't stop a plan", async () => {
+    await liveRoutines(store).save(routine("push"));
+    await db.run("UPDATE store_rows SET value = 'null' WHERE kind = 'routine'");
+    await livePlan(store).use(ready, today);
+    expect((await livePlan(store).read())!.order).toHaveLength(2);
   });
 
   it("a broken choice is none", async () => {

@@ -4,8 +4,13 @@ import type { Plan, TodayChoice } from "../core/week";
 
 export type ReadyPlan = {
   id: string;
-  /** Also the name of the folder of its routines. */
+  /** Also the name of the folder of its routines, with " 2" when there is one with this name. */
   name: string;
+  place: "gym" | "home";
+  /** `trained` is for someone who has lifted for a while. */
+  level: "beginner" | "trained";
+  /** One sentence, or empty. */
+  note: string;
   mode: Plan["mode"];
   daysPerWeek: number;
   routines: {
