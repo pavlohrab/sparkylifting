@@ -5,14 +5,15 @@
  */
 import type { RoutineExercise } from "./routineTypes";
 
-/** The same list, without the groups that aren't exactly two neighbors. An import can bring them. */
+/** The same list, with every group as two neighbors. An import can bring others: of three, the first two stay. */
 function onlyPairs(list: RoutineExercise[]): RoutineExercise[] {
   return list.map((exercise, index) => {
     const group = exercise.supersetGroup;
     if (group === null) return exercise;
-    const members = list.flatMap((other, at) => (other.supersetGroup === group ? [at] : []));
-    const [first = 0, second] = members;
-    const isPair = members.length === 2 && second === first + 1;
+    const [first = 0, second] = list.flatMap((other, at) =>
+      other.supersetGroup === group ? [at] : [],
+    );
+    const isPair = second === first + 1 && index <= second;
     return isPair ? exercise : { ...exercise, supersetGroup: null };
   });
 }
@@ -56,7 +57,8 @@ export function moveExercise(
   const exercise = pairs[index];
   if (!exercise) return list;
   const blocks = blocksOf(pairs);
-  const from = blocks.findIndex((block) => block.includes(exercise));
+  let end = 0;
+  const from = blocks.findIndex((block) => (end += block.length) > index);
   const block = blocks[from];
   const passed = blocks[from + by];
   if (block && passed) {

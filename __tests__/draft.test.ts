@@ -96,12 +96,18 @@ describe("an imported list", () => {
   it.each([
     ["a group of one", [named("A", 7), named("B"), named("C")]],
     ["a pair that does not stand together", [named("A", 7), named("B"), named("C", 7)]],
-    ["a group of three", [named("A", 7), named("B", 7), named("C", 7)]],
   ])("loses %s", (_, imported) => {
     expect(groups(moveExercise(imported, 0, -1))).toEqual([null, null, null]);
     expect(groups(removeExercise(imported, 1))).toEqual([null, null]);
     expect(groups(addExercises(imported, []))).toEqual([null, null, null]);
     expect(groups(toggleSuperset(imported, 2))).toEqual([null, null, null]);
+  });
+
+  it("keeps the first two of a group of three as a pair", () => {
+    const three = [named("A", 7), named("B", 7), named("C", 7)];
+    expect(groups(addExercises(three, []))).toEqual([7, 7, null]);
+    expect(groups(moveExercise(three, 2, -1))).toEqual([null, 7, 7]);
+    expect(groups(removeExercise(three, 0))).toEqual([null, null]);
   });
 });
 
@@ -180,4 +186,10 @@ it("keeps every exercise and every pair through 5,000 random edits", () => {
     }
     current = next;
   }
+});
+
+it("moves the right one of an object that is in the list twice", () => {
+  const twice = named("A");
+  const list = [twice, named("B"), twice];
+  expect(moveExercise(list, 2, -1)).toEqual([twice, twice, list[1]]);
 });
