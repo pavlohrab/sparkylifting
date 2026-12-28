@@ -58,6 +58,10 @@ const IN_AREA: Record<TodayArea, (muscle: Muscle) => boolean> = {
   pull: (muscle) =>
     !PUSH.includes(muscle) && !LOWER_BODY.includes(muscle) && !CORE.includes(muscle),
 };
+/** So much of the screen the two bodies take, and all three questions fit under them. */
+const BODY_HEIGHT = 0.21;
+/** Their width for 1 of height. */
+const BODY_SHAPE = 535 / 462;
 /** From this text size on, "Dumbbells" is wider than a third of a small screen. */
 const LARGE_TEXT = 1.15;
 
@@ -215,6 +219,7 @@ function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
   const [time, setTime] = useState<keyof typeof TIMES>("45 min");
   const [kit, setKit] = useState<keyof typeof KITS>("Gym");
   const body = useBody(open);
+  const { height } = useWindowDimensions();
   /** Why there is no routine. */
   const [problem, setProblem] = useState("");
   const levels = useMemo(
@@ -255,7 +260,12 @@ function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
         </>
       }
     >
-      <BodyMap levels={levels} onPress={toggle} />
+      <View
+        testID="figures"
+        style={[styles.figures, { maxWidth: Math.round(height * BODY_HEIGHT * BODY_SHAPE) }]}
+      >
+        <BodyMap levels={levels} onPress={toggle} />
+      </View>
       <View testID="muscles" style={styles.chips}>
         {/* A tap on the body can choose a muscle that isn't one of the large ones. */}
         {[...new Set([...WATCHED, ...muscles])].map((muscle) => (
@@ -375,6 +385,7 @@ function Choice<Name extends string>(p: {
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
+  figures: { width: "100%", alignSelf: "center" },
   way: {
     flexDirection: "row",
     alignItems: "center",

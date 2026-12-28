@@ -17,9 +17,11 @@ type SheetProps = {
   onChange: Change;
   /** How many exercises the filters leave. */
   count: number;
+  /** The filters that `count` belongs to. It comes a moment after a tap. */
+  shown: Filters;
 };
 
-export function MuscleSheet({ open, onClose, filters, onChange, count }: SheetProps) {
+export function MuscleSheet({ open, onClose, filters, onChange, count, shown }: SheetProps) {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   const [out, setOut] = useState(false);
@@ -35,7 +37,9 @@ export function MuscleSheet({ open, onClose, filters, onChange, count }: SheetPr
       title="Muscle"
       open={open}
       onClose={close}
-      footer={<Footer filters={filters} onChange={onChange} count={count} onClose={close} />}
+      footer={
+        <Footer filters={filters} onChange={onChange} count={count} shown={shown} onClose={close} />
+      }
     >
       <View style={[styles.tabs, { backgroundColor: colors.soft }]}>
         {[false, true].map((it) => {
@@ -100,14 +104,22 @@ export function MuscleSheet({ open, onClose, filters, onChange, count }: SheetPr
 
 const HELPING = "Include exercises where it helps";
 
-export function FilterSheet({ open, onClose, filters, onChange, count }: SheetProps) {
+export function FilterSheet({ open, onClose, filters, onChange, count, shown }: SheetProps) {
   const { colors } = useTheme();
   return (
     <Sheet
       title="Filters"
       open={open}
       onClose={onClose}
-      footer={<Footer filters={filters} onChange={onChange} count={count} onClose={onClose} />}
+      footer={
+        <Footer
+          filters={filters}
+          onChange={onChange}
+          count={count}
+          shown={shown}
+          onClose={onClose}
+        />
+      }
     >
       {SECTIONS.map(({ title, options }) => (
         <View key={title} style={styles.section}>
@@ -130,14 +142,14 @@ export function FilterSheet({ open, onClose, filters, onChange, count }: SheetPr
   );
 }
 
-function Footer({ filters, onChange, count, onClose }: Omit<SheetProps, "open">) {
+function Footer({ filters, onChange, count, shown, onClose }: Omit<SheetProps, "open">) {
   const { fontScale } = useWindowDimensions();
   return (
     <View style={styles.footer}>
       <Button
         kind="soft"
         label="Clear"
-        disabled={!chosen(filters).length}
+        disabled={!chosen(shown).length}
         onPress={() => onChange({ ...NO_FILTERS, q: filters.q })}
       />
       <View style={[styles.show, { flexBasis: 180 * fontScale }]}>
