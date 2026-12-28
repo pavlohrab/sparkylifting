@@ -168,6 +168,11 @@ test.each([false, true])("Bands draws five lines, reduced motion %s", (reduced) 
     "#fbd13d",
     "#f39a2e",
   ]);
+  // A touch goes through them.
+  expect(screen.UNSAFE_getByType(Svg).props.pointerEvents).toBe("none");
+  // With reduced motion they are all there at once.
+  if (reduced)
+    expect(lines.map((line) => line.props.animatedProps.strokeDashoffset)).toEqual([0, 0, 0, 0, 0]);
 });
 
 describe("Bands under the status bar", () => {

@@ -234,6 +234,16 @@ describe("typing", () => {
     await go("Exercises");
     expect(calls).toEqual(["blur", "focus"]);
   });
+
+  test("Clear search leaves the field first too", () => {
+    type("row");
+    const { instance } = screen.UNSAFE_getByType(TextInput);
+    const calls: string[] = [];
+    jest.spyOn(instance, "blur").mockImplementation(() => void calls.push("blur"));
+    jest.spyOn(instance, "focus").mockImplementation(() => void calls.push("focus"));
+    press("Clear search");
+    expect(calls).toEqual(["blur", "focus"]);
+  });
 });
 
 describe("filters", () => {

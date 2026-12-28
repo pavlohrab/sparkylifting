@@ -1,6 +1,6 @@
 import { NavigationContainer } from "@react-navigation/native";
 import { render, screen } from "@testing-library/react-native";
-import { readdirSync, readFileSync } from "fs";
+import { readFileSync } from "fs";
 import { join } from "path";
 import type { ReactElement } from "react";
 import * as ReactNative from "react-native";
@@ -83,7 +83,10 @@ describe.each(["light", "dark"] as const)("the status bar in %s", (scheme) => {
   });
 });
 
-const SCREENS = join(__dirname, "..", "src", "screens");
-test.each(readdirSync(SCREENS))("%s is in a Screen", (file) => {
-  expect(readFileSync(join(SCREENS, file), "utf8")).toMatch(/<Screen[ />]/);
+// Only what App.tsx shows as a screen. The other files of the folder are parts of one.
+const APP = readFileSync(join(__dirname, "..", "src", "App.tsx"), "utf8");
+const SCREENS = [...new Set([...APP.matchAll(/component=\{(\w+)\}/g)].map(([, name]) => name!))];
+test.each(SCREENS.filter((name) => name !== "Tabs"))("%s is in a Screen", (name) => {
+  const file = join(__dirname, "..", "src", "screens", `${name}.tsx`);
+  expect(readFileSync(file, "utf8")).toMatch(/<Screen[ />]/);
 });

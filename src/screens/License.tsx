@@ -10,7 +10,6 @@ export function License({
   route,
   navigation,
 }: NativeStackScreenProps<LiftingStackParamList, "License">) {
-  const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const paragraphs = route.params.text.trim().split(/\n{2,}/);
   return (

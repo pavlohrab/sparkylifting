@@ -28,7 +28,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CatalogExercise } from "../catalog/types";
 import { type Filters, prepareSearch, search } from "../core/search";
 import { addLog } from "../log";
@@ -39,6 +38,7 @@ import { Chip } from "../ui/Chip";
 import { ExerciseRow } from "../ui/ExerciseRow";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
+import { Screen } from "../ui/Screen";
 import { useKeyboard } from "../ui/useKeyboard";
 import { counted, FilterSheet, MuscleSheet } from "./ExerciseFilters";
 import { chosen, NO_FILTERS, QUICK } from "./filterOptions";
@@ -71,7 +71,6 @@ function find(filters: Filters): CatalogExercise[] {
 
 export function Exercises() {
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
   const navigation = useNavigation<Navigation>();
   const [typed, setTyped] = useState("");
@@ -90,9 +89,7 @@ export function Exercises() {
       navigation.addListener("tabPress", () => {
         // The field is far from the thumb, and the open tab is near it.
         if (!navigation.isFocused()) return;
-        // Back closes the keyboard and stays in the field, and focus alone then does nothing.
-        field.current?.blur();
-        field.current?.focus();
+        bringKeyboard(field);
       }),
     [navigation],
   );
@@ -166,23 +163,25 @@ export function Exercises() {
     count: found?.length ?? 0,
   };
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + 12 }]}>
-      {!cramped && <View style={styles.head}>{title}</View>}
-      <SearchField ref={field} value={typed} onChange={setTyped} />
-      {!cramped && chips}
-      {found && wanted && (
-        <Results
-          found={found}
-          typed={wanted.q}
-          filtered={chosen(wanted).length > 0}
-          onOpen={open}
-          onClear={clear}
-          top={top}
-        />
-      )}
-      <MuscleSheet {...sheetProps} open={sheet === "muscle"} />
-      <FilterSheet {...sheetProps} open={sheet === "filters"} />
-    </View>
+    <Screen>
+      <View style={[styles.screen, { paddingTop: 12 }]}>
+        {!cramped && <View style={styles.head}>{title}</View>}
+        <SearchField ref={field} value={typed} onChange={setTyped} />
+        {!cramped && chips}
+        {found && wanted && (
+          <Results
+            found={found}
+            typed={wanted.q}
+            filtered={chosen(wanted).length > 0}
+            onOpen={open}
+            onClear={clear}
+            top={top}
+          />
+        )}
+        <MuscleSheet {...sheetProps} open={sheet === "muscle"} />
+        <FilterSheet {...sheetProps} open={sheet === "filters"} />
+      </View>
+    </Screen>
   );
 }
 
@@ -201,6 +200,12 @@ function useSay(text: string | null) {
     }, SAY_AFTER);
     return () => clearTimeout(soon);
   }, [text]);
+}
+
+/** Back closes the keyboard and stays in the field, and focus alone then does nothing. */
+function bringKeyboard(field: RefObject<ComponentRef<typeof TextInput> | null>) {
+  field.current?.blur();
+  field.current?.focus();
 }
 
 function SearchField({
@@ -244,7 +249,7 @@ function SearchField({
           label="Clear search"
           onPress={() => {
             onChange("");
-            ref.current?.focus();
+            bringKeyboard(ref);
           }}
           scale={0.88}
           style={styles.clear}
