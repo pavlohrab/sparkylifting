@@ -1,15 +1,22 @@
+import { liveRoutines } from "./liveRoutines";
 import { mockBody } from "./mockBody";
 import { mockExercises } from "./mockExercises";
-import { mockRoutines } from "./mockRoutines";
+import { mockPlan } from "./mockPlan";
 import { mockSettings } from "./mockSettings";
+import { mockStore } from "./store/mockStore";
 import type { LiftingServices } from "./types";
 
-/** A mock for every domain. A test gives the ones that it looks at. */
+/**
+ * A mock for every domain. A test gives the ones that it looks at. The plan and the routines have
+ * one store, so a test that looks at both gives both on one.
+ */
 export function mockServices(overrides: Partial<LiftingServices> = {}): LiftingServices {
+  const store = mockStore();
   return {
     body: mockBody(),
     exercises: mockExercises(),
-    routines: mockRoutines(),
+    plan: mockPlan({}, store),
+    routines: liveRoutines(store),
     settings: mockSettings(),
     ...overrides,
   };
