@@ -425,3 +425,61 @@ test("it hurts in the water is saved in one write and survives a stop of the app
   await app.swims.finish(OK, dayOf(0));
   expect((await log())[0]).toMatchObject({ pain: true });
 });
+
+test("a swim that is discarded keeps its pain, said in the water or at Finish", async () => {
+  await swim(plain);
+  await app.workout.hurts("", "shoulder", dayOf(0));
+  await app.workout.discard();
+  expect(await store.list("lost-pain")).toMatchObject([{ sport: "swim", pain: true }]);
+
+  goTo(1);
+  await swim(plain, 1);
+  await app.workout.change((r) => ({
+    ...r,
+    atFinish: { feel: null, answer: { no: false, chosen: { knee: "knee" } }, repeat: [] },
+  }));
+  await app.workout.discard();
+  expect(await store.list("lost-pain")).toMatchObject([{ pain: true }, { pain: true }]);
+  expect(await log()).toEqual([]);
+});
+
+test("deleting the lift of the morning keeps what hurts in the running swim", async () => {
+  await save(lift);
+  await app.workout.start(lift, dayOf(0), []);
+  const { id } = app.workout.running()!.session.exercises[0]!.sets[0]!;
+  await app.workout.change((r) => ({
+    ...r,
+    session: {
+      ...r.session,
+      exercises: r.session.exercises.map((e) => ({
+        ...e,
+        sets: e.sets.map((set) =>
+          set.id === id ? { ...set, kg: 40, completedAt: at().toISOString() } : set,
+        ),
+      })),
+    },
+  }));
+  const { sessionId } = await app.workout.finish(SHOULDER_HURT, dayOf(0));
+  goTo(0, 60);
+  await swim(plain);
+  await app.workout.hurts("", "shoulder", dayOf(0));
+  await app.workout.remove(sessionId);
+  expect(await openMarks()).not.toEqual([]);
+});
+
+test("a yes from before the pain no longer keeps the part, and Undo gives it back", async () => {
+  await swim(plain);
+  await app.workout.hurts("", "shoulder", dayOf(0));
+  await app.workout.discard();
+
+  goTo(1);
+  await save(fly);
+  await app.swims.start(fly, dayOf(1), false);
+  await app.swims.keep(1);
+  const flyOf = async () => (await app.swims.running(dayOf(1)))![1]!.now?.part;
+  expect(await flyOf()).toBe("fly");
+  const { undo } = await app.workout.hurts("", "shoulder", dayOf(1));
+  expect(await flyOf()).not.toBe("fly");
+  await undo();
+  expect(await flyOf()).toBe("fly");
+});

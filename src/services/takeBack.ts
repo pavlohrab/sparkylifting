@@ -70,9 +70,10 @@ async function marksBack(
       hadPain(w),
   );
   const stillHurts = new Set<Muscle>(
-    (running?.hurt ?? []).flatMap(({ area, areasBefore = [] }) =>
-      [area, ...areasBefore].flatMap(musclesOf),
-    ),
+    [
+      ...(running?.hurt ?? []).flatMap(({ area, areasBefore = [] }) => [area, ...areasBefore]),
+      ...(running?.pool?.hurt ?? []).map(({ area }) => area),
+    ].flatMap(musclesOf),
   );
   const today = momentOf(new Date()).day;
   const all = await store.list<Mark>("mark");

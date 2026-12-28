@@ -282,10 +282,7 @@ export function liveWorkout(
     const said = lift?.now ?? { id: newUuid(), area };
     const next = lift
       ? lighterNow(lift.running, lift.now.key, liftDays(all, lift.now.key), today)
-      : {
-          ...before,
-          pool: { ...before.pool!, hurt: [...(before.pool!.hurt ?? []), said as Water] },
-        };
+      : withWater(before, said as Water);
     const now = { day: today, at: new Date().toISOString() };
     const marks = withMark(open, musclesOf(area), "hurt", now);
     const rows = markChanges(marks).map(({ value }) => value as Mark);
@@ -329,7 +326,7 @@ export function liveWorkout(
     if (now?.session.id !== before.session.id || !saidIn(now).some(({ id }) => id === said.id))
       return;
     const back = now.pool
-      ? { ...now, pool: { ...now.pool, hurt: now.pool.hurt!.filter(({ id }) => id !== said.id) } }
+      ? withoutWater(now, before, next, said.id!)
       : takenBack(now, before, next, said as SaidNow);
     const stillHurts = saidIn(back).flatMap(({ area, areasBefore = [] }) =>
       [area, ...areasBefore].flatMap(musclesOf),
@@ -700,6 +697,25 @@ type Said = { id?: string; area: InjuryArea; areasBefore?: InjuryArea[] };
 
 /** What was said to hurt during the workout, of every sport. */
 const saidIn = (r: Running): Said[] => (r.pool ? (r.pool.hurt ?? []) : r.hurt);
+
+/** A yes to "Do it anyway" that was given before this pain no longer counts. */
+function withWater(r: Running, said: Water): Running {
+  const pool = r.pool!;
+  const accepted = Object.fromEntries(
+    Object.entries(pool.accepted).filter(([, loads]) => !loads.some((l) => l.area === said.area)),
+  );
+  return { ...r, pool: { ...pool, accepted, hurt: [...(pool.hurt ?? []), said] } };
+}
+
+/** `now` without the pain, and with the choices that it took away when it made `next`. */
+function withoutWater(now: Running, before: Running, next: Running, id: string): Running {
+  const pool = now.pool!;
+  const dropped = Object.entries(before.pool!.accepted).filter(
+    ([i]) => !(i in next.pool!.accepted),
+  );
+  const accepted = { ...Object.fromEntries(dropped), ...pool.accepted };
+  return { ...now, pool: { ...pool, accepted, hurt: pool.hurt!.filter((one) => one.id !== id) } };
+}
 
 /** The running workout as a day for the rule. Throws when nothing was done and nothing hurt. */
 export function runningDay(r: Running, key: string): LiftDay {
