@@ -1,0 +1,313 @@
+/** Your plan and the ready-made plans, and one ready-made plan before it is used. */
+import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MUSCLE_NAME } from "../catalog/labels";
+import { byId } from "../catalog/types";
+import { momentOf, NO_BODY, type Body } from "../core/body";
+import { dayPlan } from "../core/dayPlan";
+import { type Routine, routineExercise } from "../core/routineTypes";
+import { missingMuscles, plannedWeek, type Plan } from "../core/week";
+import { addLog } from "../log";
+import type { LiftingStackParamList } from "../navigation";
+import { READY_PLANS, type ReadyPlan } from "../services/planTypes";
+import { useServices } from "../services/types";
+import { FONT, SIZE, useTheme } from "../theme";
+import { BackBar } from "../ui/BackBar";
+import { type BodyLevels, BodyMap } from "../ui/BodyMap";
+import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
+import { Press } from "../ui/Press";
+import { Screen } from "../ui/Screen";
+import { Stepper } from "../ui/Stepper";
+import { Tabs } from "../ui/Tabs";
+import { useToast } from "../ui/Toast";
+import { WATCHED } from "./Builder";
+import { counted, Still } from "./BuilderRow";
+import { useBody } from "./useBody";
+import { setsText } from "./YourPlan";
+
+// A program needs starting weights, which aren't asked for yet (Task 17c removes this)
+const PLANS = READY_PLANS.filter((plan) =>
+  plan.routines.every(({ exercises }) => exercises.every(({ program }) => !program)),
+);
+const PLACES = { Gym: "gym", Home: "home" } as const;
+const LEVEL = { beginner: "Beginner", trained: "Some experience" };
+/** The sets a week that each watched muscle should get. */
+const MIN_SETS = 4;
+
+type Navigation = NativeStackNavigationProp<LiftingStackParamList>;
+const daysText = (days: number) => `${counted(days, "day")} a week`;
+const listed = (names: string[]) =>
+  names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join();
+const failed = (what: string, error: unknown) =>
+  addLog(`[Lifting] Could not ${what}: ${error}`, "ERROR");
+
+export function Plans() {
+  const { params } = useRoute<RouteProp<LiftingStackParamList, "Plans">>();
+  const ready = PLANS.find(({ id }) => id === params?.id);
+  return ready ? <OnePlan ready={ready} /> : <AllPlans readyOnly={params?.readyOnly} />;
+}
+
+function AllPlans({ readyOnly }: { readyOnly: boolean | undefined }) {
+  const { colors } = useTheme();
+  const { plan: plans, routines } = useServices();
+  const { show } = useToast();
+  const navigation = useNavigation<Navigation>();
+  const insets = useSafeAreaInsets();
+  const [place, setPlace] = useState<keyof typeof PLACES>("Gym");
+  const [yours, setYours] = useState<{ plan: Plan; routines: Routine[] } | null>(null);
+
+  // An Undo in a toast can change the plan while this screen is open
+  useEffect(() => {
+    if (readyOnly) return;
+    let last = 0;
+    const update = () => {
+      const now = ++last;
+      Promise.all([plans.read(), routines.list()]).then(
+        ([plan, saved]) => {
+          if (now !== last) return;
+          const isUsed = plan?.order.some((id) => saved.some((each) => each.id === id));
+          setYours(plan && isUsed ? { plan, routines: saved } : null);
+        },
+        (error: unknown) => failed("read your plan", error),
+      );
+    };
+    update();
+    const stops = [plans.onChange(update), routines.onChange(update)];
+    return () => {
+      last = -1;
+      stops.forEach((stop) => stop());
+    };
+  }, [plans, routines, readyOnly]);
+
+  const setDays = (daysPerWeek: number) => {
+    if (!yours) return;
+    const plan = { ...yours.plan, daysPerWeek };
+    setYours({ ...yours, plan });
+    plans.write(plan).catch((error: unknown) => {
+      failed("save the days", error);
+      show("The days couldn’t be saved. Try again.");
+    });
+  };
+  const days = yours?.plan.daysPerWeek ?? 0;
+
+  return (
+    <Screen>
+      <BackBar title={yours ? "Your plan" : "Ready-made plans"} onBack={navigation.goBack} />
+      <ScrollView contentContainerStyle={[styles.inside, { paddingBottom: 24 + insets.bottom }]}>
+        {yours && (
+          <>
+            {yours.plan.mode === "in-order" && (
+              <Stepper
+                label="Days a week"
+                value={`${days}`}
+                onLess={days > 1 ? () => setDays(days - 1) : null}
+                onMore={days < 7 ? () => setDays(days + 1) : null}
+              />
+            )}
+            <WeekSets plan={yours.plan} routines={yours.routines} />
+            <Heading text="Ready-made plans" />
+          </>
+        )}
+        <Tabs
+          names={Object.keys(PLACES) as (keyof typeof PLACES)[]}
+          open={place}
+          onOpen={setPlace}
+        />
+        {PLANS.filter((each) => each.place === PLACES[place]).map((each) => {
+          const text = `${daysText(each.daysPerWeek)}, ${LEVEL[each.level].toLowerCase()}`;
+          return (
+            <Press
+              key={each.id}
+              label={`${each.name}, ${text}`}
+              onPress={() => navigation.push("Plans", { id: each.id })}
+              style={{ ...styles.row, borderColor: colors.line }}
+            >
+              <View style={styles.grow}>
+                <Text style={[styles.name, { color: colors.ink }]}>{each.name}</Text>
+                <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>
+              </View>
+              <Icon name="chevron-right" />
+            </Press>
+          );
+        })}
+      </ScrollView>
+    </Screen>
+  );
+}
+
+/** The routines of a ready-made plan as they would be, with their names as ids. */
+const routinesOf = (ready: ReadyPlan) =>
+  ready.routines.map((routine) => ({
+    id: routine.name,
+    name: routine.name,
+    folder: null,
+    sport: "lift" as const,
+    exercises: routine.exercises.map(({ id, program, ...reps }) => ({
+      ...routineExercise(byId(id)!),
+      ...reps,
+      program,
+    })),
+  }));
+
+/** What the open injuries leave out of these routines, by name. */
+function leftOutOf(routines: Routine[], body: Body, today: string): string[] {
+  const injured = { ...NO_BODY, injuries: body.injuries };
+  const names = routines.flatMap((routine) => {
+    if (routine.sport !== "lift") return [];
+    const { items } = dayPlan(routine, injured, today, {}, []);
+    return routine.exercises.filter((_, i) => items[i]?.kind === "out").map(({ name }) => name);
+  });
+  return [...new Set(names)];
+}
+
+function OnePlan({ ready }: { ready: ReadyPlan }) {
+  const { colors } = useTheme();
+  const { plan: plans } = useServices();
+  const { show } = useToast();
+  const navigation = useNavigation<Navigation>();
+  const insets = useSafeAreaInsets();
+  const body = useBody();
+  const busy = useRef(false);
+  const today = momentOf(new Date()).day;
+  const routines = useMemo(() => routinesOf(ready), [ready]);
+  const { daysPerWeek, mode } = ready;
+  const order = routines.map(({ id }) => id);
+  const out = body ? leftOutOf(routines, body, today) : [];
+
+  const use = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const { undo } = await plans.use(ready, today);
+      navigation.popTo("Tabs");
+      show(`${ready.name} is your plan now.`, {
+        undo: () =>
+          void undo().catch((error: unknown) => {
+            failed("bring the old plan back", error);
+            show("Your old plan couldn’t be brought back.");
+          }),
+      });
+    } catch (error) {
+      busy.current = false;
+      failed("use the plan", error);
+      show("The plan couldn’t be saved. Try again.");
+    }
+  };
+
+  return (
+    <Screen>
+      <BackBar title={ready.name} onBack={navigation.goBack} />
+      <ScrollView contentContainerStyle={styles.inside}>
+        <Text style={[styles.text, { color: colors.ink2 }]}>{daysText(daysPerWeek)}</Text>
+        {ready.note !== "" && (
+          <Text style={[styles.text, { color: colors.ink }]}>{ready.note}</Text>
+        )}
+        {out.length > 0 && (
+          <Text style={[styles.text, { color: colors.redInk }]}>
+            While you are injured, we leave out {listed(out)}.
+          </Text>
+        )}
+        <WeekSets
+          plan={{ start: today, order, daysPerWeek, mode, weekday: {} }}
+          routines={routines}
+        />
+        {routines.map((routine) => (
+          <View key={routine.id}>
+            <Heading text={routine.name} />
+            {routine.exercises.map((exercise, i) => (
+              <View key={i} style={[styles.row, { borderColor: colors.line }]}>
+                <Still catalogId={exercise.catalogId} name={exercise.name} />
+                <Text style={[styles.text, styles.grow, { color: colors.ink }]}>
+                  {exercise.name}
+                </Text>
+                <Text style={[styles.sub, { color: colors.ink2 }]}>{setsText(exercise)}</Text>
+              </View>
+            ))}
+          </View>
+        ))}
+      </ScrollView>
+      <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
+        <Button kind="main" label="Use this plan" onPress={() => void use()} />
+      </View>
+    </Screen>
+  );
+}
+
+/** The counted sets of an average week, and the muscles that get too few. */
+function WeekSets({ plan, routines }: { plan: Plan; routines: Routine[] }) {
+  const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const week = plannedWeek(plan, routines);
+  const missing = missingMuscles(plan, routines, WATCHED, MIN_SETS);
+  const levels = Object.fromEntries(
+    WATCHED.map((muscle) => [muscle, missing.includes(muscle) ? "low" : "ok"]),
+  ) as BodyLevels;
+  const names = missing.map((muscle) => MUSCLE_NAME[muscle].toLowerCase());
+  return (
+    <View style={styles.week}>
+      <Heading text="Sets a week" />
+      {/* The list under it says the same. */}
+      <View importantForAccessibility="no-hide-descendants" style={styles.body}>
+        <BodyMap levels={levels} />
+      </View>
+      <View style={styles.muscles}>
+        {WATCHED.map((muscle) => {
+          const sets = week[muscle] ?? 0;
+          const color = missing.includes(muscle) ? colors.redInk : colors.ink;
+          return (
+            <View
+              key={muscle}
+              accessible
+              accessibilityLabel={`${MUSCLE_NAME[muscle]}, ${counted(sets, "set")}`}
+              style={[styles.muscle, fontScale > 1.3 && styles.wide]}
+            >
+              <Text style={[styles.sub, styles.grow, { color }]}>{MUSCLE_NAME[muscle]}</Text>
+              <Text style={[styles.sub, { color }]}>{sets}</Text>
+            </View>
+          );
+        })}
+      </View>
+      {names.length > 0 && (
+        <Text style={[styles.text, { color: colors.redInk }]}>
+          Fewer than {MIN_SETS} sets a week: {names.join(", ")}.
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function Heading({ text }: { text: string }) {
+  const { colors } = useTheme();
+  return (
+    <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+      {text}
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  inside: { paddingHorizontal: SIZE.gutter, paddingBottom: 24, gap: 10 },
+  grow: { flex: 1 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 72,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+  },
+  name: { fontFamily: FONT.bold, fontSize: 18 },
+  text: { fontFamily: FONT.medium, fontSize: SIZE.text },
+  sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
+  heading: { marginTop: 12, fontFamily: FONT.bold, fontSize: SIZE.h2 },
+  week: { gap: 8 },
+  body: { width: "100%", maxWidth: 280, alignSelf: "center" },
+  muscles: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 2 },
+  muscle: { flexDirection: "row", gap: 8, width: "47%" },
+  wide: { width: "100%" },
+  foot: { paddingHorizontal: SIZE.gutter, paddingTop: 12 },
+});

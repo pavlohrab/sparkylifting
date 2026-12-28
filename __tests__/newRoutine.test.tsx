@@ -100,16 +100,17 @@ describe("New routine", () => {
     await go(way);
   };
 
-  test("has three ways to start, and says nothing of SparkyFitness", async () => {
+  test("has four ways to start, and says nothing of SparkyFitness", async () => {
     await start();
     await go("New routine");
     const ways = within(screen.getByTestId("ways")).getAllByRole("button");
     expect(ways.map(({ props }) => props.accessibilityLabel)).toEqual([
+      "Use a ready-made plan",
       "Choose muscles and time",
       "Compound lifts, You need a gym for these.",
       "Start with an empty routine",
     ]);
-    expect(words().join("\n")).not.toMatch(/SparkyFitness|ready-made/);
+    expect(words().join("\n")).not.toMatch(/SparkyFitness/);
   });
 
   test("Choose muscles and time opens the builder with the built routine", async () => {
