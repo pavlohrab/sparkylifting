@@ -110,7 +110,7 @@ export function eased(given: Running, hurt: string, now: number): Running | null
     baseMe: r.me,
     eased: true,
     hurt,
-    session: { ...r.session, name: easy.name },
+    session: { ...r.session, name: r.named ? r.session.name : easy.name },
   };
 }
 

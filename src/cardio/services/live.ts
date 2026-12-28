@@ -476,11 +476,14 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         if (row.value)
           return { changes: [], result: { state: "running", name: row.value.session.name } };
         const uid = newId();
+        // On another machine the workout is another one, and its own name says which
+        const named = c.kind === "swap" ? undefined : what.name;
         const plain: Running = {
           uid,
           asked: c.id,
           startedAt: new Date(now()).toISOString(),
-          session: what.name ? { ...c.ses, name: what.name } : c.ses,
+          session: named ? { ...c.ses, name: named } : c.ses,
+          ...(named && { named: true }),
           steps: c.ses.steps,
           me: a.you.me,
           at: 0,

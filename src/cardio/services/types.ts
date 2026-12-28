@@ -121,6 +121,8 @@ export type Running = {
   asked?: string;
   startedAt: string;
   session: Session;
+  /** The session has the name of the routine, which stays. */
+  named?: boolean;
   steps: RunStep[];
   me: Me;
   /** `me` before Easier or Harder. */
