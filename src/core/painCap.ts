@@ -90,7 +90,7 @@ export function allDone(d: LiftDay): boolean {
  * The days that count today. A date after today comes from a phone that went back over a time zone.
  * A pain counts all the same, and a day without one waits for its date.
  */
-const daysUntil = (history: LiftDay[], today: string): LiftDay[] =>
+export const daysUntil = (history: LiftDay[], today: string): LiftDay[] =>
   history.filter(({ pain, date }) => pain !== null || date <= today);
 
 /** How many workouts in a row it hurt, up to the last one. An exercise can come twice in one. */
@@ -278,7 +278,7 @@ function harder(e: Capped, unit: Cap["unit"], a: number | null, b: number | null
 }
 
 /** The hardest set, by its weight or by its reps or seconds. `null` when no set has any. */
-function hardest(e: Capped, unit: Cap["unit"], sets: AnySet[]): number | null {
+export function hardest(e: Capped, unit: Cap["unit"], sets: AnySet[]): number | null {
   const found = unit === "kg" ? sets.map(({ kg }) => kg).filter((kg) => kg > 0) : amounts(sets, e);
   return found.reduce<number | null>((a, b) => harder(e, unit, a, b), null);
 }
