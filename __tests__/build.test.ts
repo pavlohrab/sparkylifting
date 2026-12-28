@@ -375,12 +375,19 @@ describe("buildRoutine", () => {
     expect(ids(buildRoutine(["lats"], 45, "gym").exercises)).toContain("lat-pulldown");
   });
 
-  test("a muscle that helped in a movement gets another movement next", () => {
-    // The straight-arm pulldown moves one joint and trains the chest too, so no fly comes next
-    const { exercises } = buildRoutine(["lats", "chest", "upper-back"], 45, "gym");
-    expect(ids(exercises)).toContain("cable-straight-arm-pulldown");
-    expect(ids(exercises)).toContain("push-up");
-    expect(ids(exercises)).not.toContain("pec-deck-fly");
+  test("has at most two exercises that bend at the hip for the back of the body", () => {
+    const BENDS = /deadlift|swing|back-extension|good-morning/;
+    const backs: Muscle[][] = [
+      ["hamstrings", "lower-back"],
+      ["glutes", "hamstrings", "lower-back"],
+      ["lower-back", "hamstrings", "glutes"],
+    ];
+    const routines = [
+      ...everyRoutine(),
+      ...backs.flatMap((muscles) => KITS.map((kit) => buildRoutine(muscles, 60, kit))),
+    ];
+    const bending = routines.map(({ exercises }) => ids(exercises).filter((id) => BENDS.test(id)));
+    expect(bending.filter((found) => found.length > 2)).toEqual([]);
   });
 
   test("legs get another lift before an exercise for the trunk", () => {

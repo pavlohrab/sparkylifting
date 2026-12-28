@@ -16,6 +16,7 @@ const ROUNDS = 4;
 
 /** The lower back and the shoulders get enough from this many in one workout. */
 const MOST_DEADLIFTS = 1;
+const MOST_HIP_BENDS = 2;
 const MOST_LUNGES = 1;
 const MOST_PRESSES = 3;
 
@@ -38,6 +39,9 @@ const BACK_SQUAT = "barbell-back-squat";
 const ROMANIAN_DEADLIFT = "romanian deadlift";
 /** Of any kind, because the names of these families all end in it. */
 const isDeadlift = ({ id }: CatalogExercise): boolean => !!familyOf(id)?.endsWith("deadlift");
+/** A deadlift, swing, back extension or good morning. A hip thrust spares the lower back. */
+const isHipBend = ({ pattern, primary, secondary }: CatalogExercise): boolean =>
+  pattern === "hinge" && [...primary, ...secondary].includes("lower-back");
 /** Split squats have this pattern too. */
 const isLunge = ({ pattern }: CatalogExercise): boolean => pattern === "lunge";
 /** Dips and push-ups count too. */
@@ -46,6 +50,7 @@ const isPress = ({ pattern }: CatalogExercise): boolean =>
 
 const LIMITS: [kind: (exercise: CatalogExercise) => boolean, most: number][] = [
   [isDeadlift, MOST_DEADLIFTS],
+  [isHipBend, MOST_HIP_BENDS],
   [isLunge, MOST_LUNGES],
   [isPress, MOST_PRESSES],
 ];
@@ -120,10 +125,7 @@ export function buildRoutine(
     const fitting = usable.filter((each) => trains(each, muscle) && canAdd(each));
     const lifts = fitting.filter((each) => placeOf(each) !== TRUNK);
     const choices = lifts.length ? lifts : fitting;
-    // A straight-arm pulldown for the lats is also one for the chest, so helping counts here
-    const done = picked
-      .filter((each) => [...each.primary, ...each.secondary].includes(muscle))
-      .map((each) => each.pattern);
+    const done = picked.filter((each) => each.primary.includes(muscle)).map((each) => each.pattern);
     return (
       (round === 0 && choices.find((each) => placeOf(each) === BIG_LIFT)) ||
       choices.find((each) => !done.includes(each.pattern)) ||
