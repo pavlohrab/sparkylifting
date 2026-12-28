@@ -76,6 +76,9 @@ export const BACK_OUT: readonly string[] = [
   "medicine-ball-squat-throw-to-wall",
   "medicine-ball-rotational-throw",
   "battle-rope-slam",
+  // Rollouts on the feet: the back has to hold the whole body straight
+  "ab-wheel-standing-rollout",
+  "barbell-standing-rollout",
 ];
 
 /**
@@ -253,6 +256,17 @@ export const SHOULDER_OUT: readonly string[] = [
   "plyometric-push-up",
   "kettlebell-plyometric-push-up",
   "superman-push-up",
+  // Throws from the chest or the hip: the arm moves fast, and a lighter ball only flies faster
+  "medicine-ball-chest-pass",
+  "medicine-ball-lying-chest-throw",
+  "medicine-ball-rotational-throw",
+  // Push-ups where one arm carries nearly the whole body
+  "single-arm-push-up",
+  "archer-push-up",
+  // Raises to a Y with a weight or a band, as the cable one, and a sit-up that ends overhead
+  "dumbbell-incline-y-raise",
+  "band-y-raise",
+  "barbell-press-sit-up",
 ];
 
 /**
@@ -356,6 +370,7 @@ export const SHOULDER_LIGHT: readonly string[] = [
   "suspension-triceps-extension",
   // Planks: the shoulders hold up the body
   "plank",
+  "kneeling-plank",
   "high-plank",
   "weighted-plank",
   "plank-jack",
@@ -373,6 +388,7 @@ export const SHOULDER_LIGHT: readonly string[] = [
   "captains-chair-knee-raise",
   "captains-chair-leg-raise",
   // The arms reach overhead against a weight or hold the body from there
+  "band-press-sit-up",
   "band-v-up",
   "band-alternating-v-up",
   "medicine-ball-v-up",
@@ -456,6 +472,12 @@ export const BACK_LIGHT: readonly string[] = [
   "kettlebell-bottoms-up-press",
   "kettlebell-double-overhead-press",
   "kettlebell-single-arm-overhead-press",
+  // Rollouts on the knees and fallouts: the back has to stay straight on a long lever
+  "ab-wheel-rollout",
+  "band-assisted-ab-wheel-rollout",
+  "barbell-rollout",
+  "ring-fallout",
+  "suspension-fallout",
 ];
 
 /** An injured back is lighter here, as with the carries. Traps that hurt leave them out. */
@@ -552,7 +574,7 @@ export const GRIP: readonly string[] = [
 
 /**
  * These bend or load the wrist, or hang a weight from the hands. They are lighter when the forearms
- * are bad. Horizontal presses and push-ups aren't here, because their pattern does that.
+ * are bad. Presses aren't here, because their pattern does that.
  */
 export const WRIST: readonly string[] = [
   // Front squats: the weight rests on the shoulders and the wrist bends back to hold it there
@@ -600,10 +622,21 @@ export const WRIST: readonly string[] = [
   "straddle-planche",
   "reverse-plank",
   "reverse-plank-with-leg-lift",
+  // A weight that is pressed or held overhead, without the pattern of a press
+  "barbell-thruster",
+  "dumbbell-thruster",
+  "kettlebell-thruster",
+  "dumbbell-devil-press",
+  "dumbbell-cuban-press",
+  "barbell-press-sit-up",
+  "barbell-overhead-squat",
+  "barbell-snatch-balance",
+  "kettlebell-turkish-get-up",
+  "kettlebell-windmill",
+  "kettlebell-double-windmill",
   // Lunges, split squats and step-ups with dumbbells or kettlebells: the hands hold the weight
   "dumbbell-bulgarian-split-squat",
   "dumbbell-contralateral-forward-lunge",
-  "dumbbell-cossack-squat",
   "dumbbell-curtsy-lunge",
   "dumbbell-forward-lunge",
   "dumbbell-lateral-lunge",

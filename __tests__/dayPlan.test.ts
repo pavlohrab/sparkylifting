@@ -701,7 +701,6 @@ describe("forearms that hurt, for an elbow or a wrist", () => {
     expect(pulls.length).toBeGreaterThan(150);
     // Nothing to pull or to hold on to
     expect(pulls.filter((id) => planOf(lift(id), FOREARMS).item.kind === "planned")).toEqual([
-      "barbell-snatch-balance",
       "bodyweight-single-leg-deadlift",
       "front-to-back-leg-swing",
       "side-to-side-leg-swing",
@@ -815,6 +814,69 @@ describe("what a sore shoulder or wrist makes lighter", () => {
     const shrugs = CATALOG.filter(({ id }) => /shrug$/.test(id)).map(({ id }) => id);
     expect(shrugs.filter((id) => planOf(lift(id), BACK).item.kind !== "light")).toEqual([]);
     expect(SHRUGS).toEqual(expect.arrayContaining(shrugs));
+  });
+});
+
+describe("what is too heavy for a bad place, and what stays", () => {
+  const FOREARMS = hurts("forearms");
+
+  it.each([
+    ...["single-arm-push-up", "archer-push-up", "barbell-press-sit-up"],
+    ...["medicine-ball-chest-pass", "medicine-ball-lying-chest-throw"],
+    ...["medicine-ball-rotational-throw", "dumbbell-incline-y-raise", "band-y-raise"],
+  ])("leaves out %s with a bad shoulder", (id) => {
+    for (const on of [LEFT, ...musclesOf("shoulder").map((muscle) => hurts(muscle))])
+      expect(leftOut(lift(id), on)).toBe(true);
+  });
+
+  it.each(["kneeling-plank", "band-press-sit-up"])("makes %s lighter with a bad shoulder", (id) =>
+    expect(planOf(lift(id), LEFT).item.kind).toBe("light"),
+  );
+
+  it("makes every press overhead lighter when the forearms hurt", () => {
+    const presses = CATALOG.filter(({ pattern }) => pattern === "vertical-push");
+    expect(presses.length).toBeGreaterThan(50);
+    const ids = [
+      ...presses.map(({ id }) => id),
+      ...["barbell-thruster", "dumbbell-thruster", "kettlebell-thruster", "dumbbell-devil-press"],
+      ...["barbell-overhead-squat", "barbell-snatch-balance", "kettlebell-turkish-get-up"],
+      ...["kettlebell-windmill", "kettlebell-double-windmill"],
+      ...["dumbbell-cuban-press", "barbell-press-sit-up"],
+    ];
+    expect(ids.filter((id) => planOf(lift(id), FOREARMS).item.kind === "planned")).toEqual([]);
+    expect(planOf(lift("barbell-overhead-press"), FOREARMS).item.kind).toBe("light");
+  });
+
+  it.each([
+    ...["dumbbell-goblet-squat", "kettlebell-goblet-squat", "dumbbell-squat"],
+    ...["dumbbell-sumo-squat", "dumbbell-pistol-squat", "dumbbell-cossack-squat"],
+  ])("leaves %s as planned when the forearms hurt", (id) => {
+    expect(planOf(lift(id), FOREARMS).item.kind).toBe("planned");
+  });
+
+  it("makes every lunge and step-up with a weight in the hands lighter when they hurt", () => {
+    const ids = CATALOG.filter(({ id }) =>
+      /^(dumbbell|kettlebell)-.*(lunge|split-squat|step-up)/.test(id),
+    ).map(({ id }) => id);
+    expect(ids.length).toBeGreaterThan(10);
+    expect(ids.filter((id) => planOf(lift(id), FOREARMS).item.kind === "planned")).toEqual([]);
+  });
+
+  it("makes rollouts on the knees lighter with a bad back, and leaves out the standing ones", () => {
+    for (const id of ["ab-wheel-rollout", "barbell-rollout", "suspension-fallout"])
+      expect(planOf(lift(id), BACK).item.kind).toBe("light");
+    for (const id of ["ab-wheel-standing-rollout", "barbell-standing-rollout"])
+      expect(leftOut(lift(id), BACK)).toBe(true);
+  });
+
+  it("names no squat or leg press that is left out itself", () => {
+    const on = body({ ...LEFT, marks: [mark("hurt", "quads")] });
+    expect(leftOut(lift("dumbbell-goblet-squat"), on)).toBe(true);
+    expect(leftOut(lift("leg-press"), on)).toBe(true);
+    expect(planOf(lift("barbell-good-morning"), on).item).toMatchObject({
+      kind: "planned",
+      why: "The bar turns your arm back. Stop if that hurts.",
+    });
   });
 });
 

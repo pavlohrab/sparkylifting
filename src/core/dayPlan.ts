@@ -115,6 +115,7 @@ function decide({ catalogId, muscles }: Lift, body: Body): Decision | null {
     known?.pattern === "vertical-pull" ||
     known?.pattern === "carry" ||
     known?.pattern === "horizontal-push" ||
+    known?.pattern === "vertical-push" ||
     (!!known && (GRIP.includes(known.id) || WRIST.includes(known.id)));
   const helpers = [
     badOf([...helping, ...spared], body),
@@ -200,13 +201,21 @@ function outOf(decision: Decision, body: Body): Pick<DayItem, "why" | "ask"> {
   };
 }
 
+/** What replaces a bar on the back. Both work the quads and the glutes, so they go together. */
+const INSTEAD = byId("leg-press");
+
 /**
  * For an exercise as planned. It only says something when we can't check it, or when a bar on the
  * back turns the arm of a bad shoulder. Less weight wouldn't change that.
  */
 function plannedWhy({ catalogId, muscles }: RoutineExercise, body: Body): string {
-  if (catalogId && BAR_ON_BACK.includes(catalogId) && badOf(SHOULDER, body))
-    return "The bar turns your arm back. If that hurts, take a goblet squat or the leg press.";
+  if (catalogId && BAR_ON_BACK.includes(catalogId) && badOf(SHOULDER, body)) {
+    const instead =
+      INSTEAD && !badOf(INSTEAD.primary, body)
+        ? "If that hurts, take a goblet squat or the leg press."
+        : "Stop if that hurts.";
+    return `The bar turns your arm back. ${instead}`;
+  }
   if (muscles || body.injuries.length === 0) return "";
   const areas = [...new Set(body.injuries.map(({ area }) => area))];
   const places = listOf(areas.map((area) => injuredPlace(area, body)));
