@@ -1,6 +1,5 @@
 /** A workout of SparkyFitness as one of ours, for those that were made elsewhere. */
-import { isWarmupOrDropSetType } from "../core/history";
-import type { DoneExercise, DoneSet, Feel, WorkoutRecord } from "../core/workoutTypes";
+import type { DoneExercise, DoneSet, Feel, PainSaid, WorkoutRecord } from "../core/workoutTypes";
 import type { ExerciseSessionResponse, WorkoutSessionFeedbackResponse } from "./serverTypes";
 
 const METERS_PER_KM = 1000;
@@ -46,6 +45,16 @@ function feelOf(f: WorkoutSessionFeedbackResponse | null): Feel | null {
   return f?.exercises.some((e) => e.difficulty === "too_hard") ? "hard" : null;
 }
 
+/**
+ * As at a finish in this app: the drop sets count, and with no working set done, those that were
+ * there to do come with the pain, so that the next weight goes down from them.
+ */
+function painOf(done: DoneSet[], all: ServerSet[]): PainSaid {
+  const after = done.filter((set) => !set.warmup).length;
+  const open = after ? [] : all.map(toSet).filter((set) => !set.warmup);
+  return { after, bar: open.map(({ kg, reps, seconds }) => ({ kg, reps, seconds })) };
+}
+
 /** `later`: not finished yet. `null`: nothing to show. */
 export function fromSession(
   s: ExerciseSessionResponse,
@@ -56,19 +65,16 @@ export function fromSession(
   if (s.type === "preset" && (s.status === "planned" || s.status === "in_progress")) return "later";
   const entries: Entry[] = s.type === "preset" ? s.exercises : [s];
   const all = entries.flatMap((e) => e.sets);
-  if (!all.length) return null;
+  const hurt = new Set(f?.exercises.filter((e) => e.pain).map((e) => e.exercise_entry_id));
+  // A pain without any set still keeps the weight from going up
+  if (!all.length && !hurt.size) return null;
 
   // When sets were checked off, the others weren't done. An import checks none off.
   const checked = all.some((set) => set.completed_at);
-  const hurt = new Set(f?.exercises.filter((e) => e.pain).map((e) => e.exercise_entry_id));
   const exercises = entries.flatMap((e): DoneExercise[] => {
-    const sets = [...e.sets]
-      .sort((a, b) => a.set_number - b.set_number)
-      .filter((set) => !checked || set.completed_at)
-      .map(toSet);
-    const pain = hurt.has(e.id)
-      ? { after: sets.filter((set) => !isWarmupOrDropSetType(set.setType)).length, bar: [] }
-      : null;
+    const ordered = [...e.sets].sort((a, b) => a.set_number - b.set_number);
+    const sets = ordered.filter((set) => !checked || set.completed_at).map(toSet);
+    const pain = hurt.has(e.id) ? painOf(sets, ordered) : null;
     if (!sets.length && !pain) return [];
     const name = e.exercise_snapshot?.name ?? (s.type === "individual" ? s.name : null) ?? "";
     const key = e.exercise_id === null ? null : keyOf(e.exercise_id);

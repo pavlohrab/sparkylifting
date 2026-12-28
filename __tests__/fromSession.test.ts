@@ -332,7 +332,7 @@ describe("fromSession", () => {
     expect(done(workout(), felt(null, [hard])).feel).toBe("hard");
   });
 
-  test("warm-ups and drop sets don't count for the pain", () => {
+  test("warm-ups don't count for the pain, and drop sets do, as at a finish here", () => {
     const sets = [
       set(1, { set_type: "Warm-up", weight: 20 }),
       set(2),
@@ -340,7 +340,7 @@ describe("fromSession", () => {
       set(4, { set_type: "Drop Set", weight: 40 }),
     ];
     const record = done(workout({ exercises: [entry({ sets })] }), felt(null, [pain]));
-    expect(record.exercises[0]!.pain).toEqual({ after: 2, bar: [] });
+    expect(record.exercises[0]!.pain).toEqual({ after: 3, bar: [] });
     expect(record.exercises[0]!.sets.map((s) => [s.warmup, s.setType, s.kg])).toEqual([
       [true, "Warm-up", 20],
       [false, null, 60],
@@ -356,6 +356,30 @@ describe("fromSession", () => {
       felt(null, [{ exercise_entry_id: "e2", difficulty: null, pain: true }]),
     );
     expect(record.exercises[1]).toMatchObject({ pain: { after: 0, bar: [] }, sets: [] });
+  });
+
+  const hurtE2 = { exercise_entry_id: "e2", difficulty: null, pain: true };
+
+  test("hurt before a set was checked off, the sets that were asked for come with the pain", () => {
+    const open = { completed_at: null };
+    const sets = [set(4, { ...open, set_type: "Warm-up", weight: 20 }), set(5, open), set(6, open)];
+    const record = done(
+      workout({ exercises: [entry(), entry({ id: "e2", sets })] }),
+      felt(null, [hurtE2]),
+    );
+    const asked = { kg: 60, reps: 8, seconds: null };
+    expect(record.exercises[1]).toMatchObject({
+      pain: { after: 0, bar: [asked, asked] },
+      sets: [],
+    });
+  });
+
+  test("a pain in a workout without any set isn't lost", () => {
+    const hurt = entry({ id: "e2", sets: [] });
+    const record = done(workout({ exercises: [hurt] }), felt(null, [hurtE2]));
+    expect(record.exercises.map((e) => [e.entryId, e.pain])).toEqual([
+      ["e2", { after: 0, bar: [] }],
+    ]);
   });
 
   test("pain of the workout, or of an entry that isn't there, isn't lost", () => {
