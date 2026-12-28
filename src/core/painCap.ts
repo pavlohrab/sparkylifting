@@ -61,12 +61,13 @@ export function liftDays(all: WorkoutRecord[], key: string): LiftDay[] {
     const hard = workout.feel === "hard";
     return workout.exercises
       .filter((done) => done.key === key)
-      .map(({ pain, program, planned, asked, full, state, left, sets }) => ({
+      .map(({ pain, program, planned, asked, full, state, left, otherSkipped, sets }) => ({
         ...{ key, pain, program, asked, full, state, left },
         planned: planned - (left ?? 0),
         date: workout.date,
         at: workout.startedAt,
-        good: !hurt && !hard,
+        // With one of the two left out, fewer sets were done than the routine has
+        good: !hurt && !hard && !otherSkipped,
         hard,
         hurtAway: hurt && asked === null,
         sets: sets.filter(({ warmup }) => !warmup),
@@ -254,7 +255,7 @@ function setsThatHurt(day: LiftDay, e: Capped, before: Cap | null): AnySet[] {
 }
 
 /** With a weight hung on the body, 0 kg is a set without it. Anywhere else nobody noted the weight. */
-export const isWeightMissing = ({ kg }: AnySet, e: Capped): boolean =>
+export const isWeightMissing = ({ kg }: AnySet, e: Loaded): boolean =>
   kg === 0 && e.stepKg > 0 && !isHungOn(e);
 
 /** The weight asked for in this set, or the one of the plan, and at most the cap. 0 without any. */
