@@ -29,7 +29,7 @@ import {
   View,
 } from "react-native";
 import type { CatalogExercise } from "../catalog/types";
-import { type Filters, prepareSearch, search } from "../core/search";
+import { type Filters, prepareSearch, search, searchOwn } from "../core/search";
 import { addLog } from "../log";
 import type { LiftingStackParamList, LiftingTabParamList } from "../navigation";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -48,11 +48,26 @@ type Navigation = CompositeNavigationProp<
   NavigationProp<LiftingStackParamList>
 >;
 
+type Field = ComponentRef<typeof TextInput>;
+/** Keep the functions the same between renders, so that only changed rows are drawn. */
+type RowActions = {
+  onPress: (exercise: CatalogExercise) => void;
+  /** With it each row has a button of its own for the page, and `onPress` chooses. */
+  onHowTo?: (exercise: CatalogExercise) => void;
+  /** The ids of the marked rows. Leave it out when nothing can be marked. */
+  marked?: ReadonlySet<string> | undefined;
+};
+
 const NOTHING = "Nothing found.";
 /** The number is said when it has stayed the same for this long. */
 const SAY_AFTER = 700;
 /** With fewer lines of text than this fit, only the field stays above the list. */
 const ROOM = 500;
+
+export function useCramped(): boolean {
+  const { height, fontScale } = useWindowDimensions();
+  return height / fontScale < ROOM;
+}
 
 /** The time is in the log of a build that is made with EXPO_PUBLIC_MEASURE=1. */
 function measured<T>(what: string, run: () => T): T {
@@ -63,27 +78,16 @@ function measured<T>(what: string, run: () => T): T {
   return result;
 }
 
-function find(filters: Filters): CatalogExercise[] {
+function find(filters: Filters, own: CatalogExercise[]): CatalogExercise[] {
   const names = chosen(filters).map(({ label }) => label);
   const what = [`Search "${filters.q}"`, ...names].join(", ");
-  return measured(what, () => search(filters));
+  return measured(what, () => [...searchOwn(own, filters), ...search(filters)]);
 }
 
 export function Exercises() {
   const { colors } = useTheme();
-  const { height, fontScale } = useWindowDimensions();
   const navigation = useNavigation<Navigation>();
-  const [typed, setTyped] = useState("");
-  // What is typed is kept apart, so that a letter doesn't draw the chips again.
-  const [picked, setPicked] = useState(NO_FILTERS);
-  const filters = useMemo(() => ({ ...picked, q: typed }), [picked, typed]);
-  const [sheet, setSheet] = useState<"muscle" | "filters" | null>(null);
-  const field = useRef<ComponentRef<typeof TextInput>>(null);
-  // A letter or a chip is drawn first, and the search follows.
-  const wanted = useDeferredValue<Filters | null>(filters, null);
-  const found = useMemo(() => wanted && find(wanted), [wanted]);
-
-  useEffect(() => measured("Index", prepareSearch), []);
+  const field = useRef<Field>(null);
   useEffect(
     () =>
       navigation.addListener("tabPress", () => {
@@ -93,8 +97,6 @@ export function Exercises() {
       }),
     [navigation],
   );
-  useSay(found && (found.length ? counted(found.length) : NOTHING));
-
   const open = useCallback(
     ({ id }: CatalogExercise) => {
       Keyboard.dismiss();
@@ -102,23 +104,62 @@ export function Exercises() {
     },
     [navigation],
   );
+  return (
+    <Screen>
+      <ExerciseFinder
+        field={field}
+        onPress={open}
+        title={
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={1.5}
+            style={[styles.title, { color: colors.ink }]}
+          >
+            Exercises
+          </Text>
+        }
+      />
+    </Screen>
+  );
+}
+
+const NONE: CatalogExercise[] = [];
+
+/** The field, the filters and the list, for the tab and for choosing. */
+export function ExerciseFinder({
+  title,
+  above = 12,
+  field,
+  own = NONE,
+  keepsFree,
+  ...rows
+}: RowActions & {
+  title: ReactNode;
+  /** The space over the title. */
+  above?: number;
+  field: RefObject<Field | null>;
+  /** From `asCatalog`, and `null` until they are read. */
+  own?: CatalogExercise[] | null;
+  /** The screen ends the list above the keyboard itself. */
+  keepsFree?: boolean;
+}) {
+  const [typed, setTyped] = useState("");
+  // What is typed is kept apart, so that a letter doesn't draw the chips again.
+  const [picked, setPicked] = useState(NO_FILTERS);
+  const filters = useMemo(() => ({ ...picked, q: typed }), [picked, typed]);
+  const [sheet, setSheet] = useState<"muscle" | "filters" | null>(null);
+  // A letter or a chip is drawn first, and the search follows.
+  const wanted = useDeferredValue<Filters | null>(filters, null);
+  const found = useMemo(() => wanted && own && find(wanted, own), [own, wanted]);
+
+  useEffect(() => measured("Index", prepareSearch), []);
+  useSay(found && (found.length ? counted(found.length) : NOTHING));
+
   const clear = useCallback(() => setPicked(NO_FILTERS), []);
 
-  const cramped = height / fontScale < ROOM;
+  const cramped = useCramped();
   // It follows the search, so that the first letter changes the chips and the results at once.
   const quick = !wanted?.q;
-  const title = useMemo(
-    () => (
-      <Text
-        accessibilityRole="header"
-        maxFontSizeMultiplier={1.5}
-        style={[styles.title, { color: colors.ink }]}
-      >
-        Exercises
-      </Text>
-    ),
-    [colors],
-  );
   const chips = useMemo(() => {
     const active = chosen(picked);
     const openSheet = (name: "muscle" | "filters") => {
@@ -130,7 +171,7 @@ export function Exercises() {
         horizontal
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        style={[styles.chips, cramped && styles.chipsInList]}
+        style={[styles.chips, cramped && styles.inList]}
         contentContainerStyle={styles.chipsInside}
       >
         <Chip label="Muscle" icon="person-standing" onPress={() => openSheet("muscle")} />
@@ -150,7 +191,7 @@ export function Exercises() {
     () =>
       cramped && (
         <>
-          {title}
+          <View style={styles.inList}>{title}</View>
           {chips}
         </>
       ),
@@ -163,25 +204,24 @@ export function Exercises() {
     count: found?.length ?? 0,
   };
   return (
-    <Screen>
-      <View style={[styles.screen, { paddingTop: 12 }]}>
-        {!cramped && <View style={styles.head}>{title}</View>}
-        <SearchField ref={field} value={typed} onChange={setTyped} />
-        {!cramped && chips}
-        {found && wanted && (
-          <Results
-            found={found}
-            typed={wanted.q}
-            filtered={chosen(wanted).length > 0}
-            onOpen={open}
-            onClear={clear}
-            top={top}
-          />
-        )}
-        <MuscleSheet {...sheetProps} open={sheet === "muscle"} />
-        <FilterSheet {...sheetProps} open={sheet === "filters"} />
-      </View>
-    </Screen>
+    <View style={[styles.screen, { paddingTop: cramped ? 12 : above }]}>
+      {!cramped && title}
+      <SearchField ref={field} value={typed} onChange={setTyped} />
+      {!cramped && chips}
+      {found && wanted && (
+        <Results
+          found={found}
+          typed={wanted.q}
+          filtered={chosen(wanted).length > 0}
+          onClear={clear}
+          top={top}
+          keepsFree={keepsFree}
+          {...rows}
+        />
+      )}
+      <MuscleSheet {...sheetProps} open={sheet === "muscle"} />
+      <FilterSheet {...sheetProps} open={sheet === "filters"} />
+    </View>
   );
 }
 
@@ -203,7 +243,7 @@ function useSay(text: string | null) {
 }
 
 /** Back closes the keyboard and stays in the field, and focus alone then does nothing. */
-function bringKeyboard(field: RefObject<ComponentRef<typeof TextInput> | null>) {
+function bringKeyboard(field: RefObject<Field | null>) {
   field.current?.blur();
   field.current?.focus();
 }
@@ -213,7 +253,7 @@ function SearchField({
   value,
   onChange,
 }: {
-  ref: RefObject<ComponentRef<typeof TextInput> | null>;
+  ref: RefObject<Field | null>;
   value: string;
   onChange: (text: string) => void;
 }) {
@@ -261,16 +301,18 @@ function SearchField({
   );
 }
 
-const Results = memo(function Results(p: {
+type ResultsProps = RowActions & {
   found: CatalogExercise[];
   typed: string;
   filtered: boolean;
-  onOpen: (exercise: CatalogExercise) => void;
   onClear: () => void;
   /** What scrolls away with the list. */
   top: ReactNode;
-}) {
-  const { found, typed, onOpen } = p;
+  keepsFree: boolean | undefined;
+};
+
+const Results = memo(function Results(p: ResultsProps) {
+  const { found, typed, onPress, onHowTo, marked } = p;
   const { colors } = useTheme();
   const keyboard = useKeyboard();
   const list = useRef<FlatList<CatalogExercise>>(null);
@@ -279,9 +321,15 @@ const Results = memo(function Results(p: {
   }, [found]);
   const row = useCallback(
     ({ item }: { item: CatalogExercise }) => (
-      <ExerciseRow exercise={item} typed={typed} onPress={onOpen} />
+      <ExerciseRow
+        exercise={item}
+        typed={typed}
+        onPress={onPress}
+        onHowTo={onHowTo}
+        marked={marked?.has(item.id)}
+      />
     ),
-    [onOpen, typed],
+    [marked, onHowTo, onPress, typed],
   );
   return (
     <FlatList
@@ -294,7 +342,10 @@ const Results = memo(function Results(p: {
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       style={styles.list}
-      contentContainerStyle={[styles.listInside, { paddingBottom: 24 + keyboard }]}
+      contentContainerStyle={[
+        styles.listInside,
+        { paddingBottom: 24 + (p.keepsFree ? 0 : keyboard) },
+      ]}
       ListHeaderComponent={
         <>
           {p.top}
@@ -315,8 +366,13 @@ const Results = memo(function Results(p: {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  head: { paddingHorizontal: SIZE.gutter },
-  title: { marginBottom: 8, fontFamily: FONT.bold, fontSize: SIZE.title, letterSpacing: -1 },
+  title: {
+    marginBottom: 8,
+    paddingHorizontal: SIZE.gutter,
+    fontFamily: FONT.bold,
+    fontSize: SIZE.title,
+    letterSpacing: -1,
+  },
   field: {
     flexDirection: "row",
     alignItems: "center",
@@ -337,7 +393,7 @@ const styles = StyleSheet.create({
   clear: { width: SIZE.touch, height: SIZE.touch, alignItems: "center", justifyContent: "center" },
   chips: { flexGrow: 0, flexShrink: 0 },
   // In the list, which has a gutter of its own.
-  chipsInList: { marginHorizontal: -SIZE.gutter },
+  inList: { marginHorizontal: -SIZE.gutter },
   chipsInside: { gap: 8, paddingVertical: 10, paddingHorizontal: SIZE.gutter },
   list: { flex: 1 },
   listInside: { paddingHorizontal: SIZE.gutter },

@@ -7,6 +7,7 @@
 import { CATALOG } from "../catalog/types";
 import type { CatalogExercise, Mechanic, Muscle, Pattern } from "../catalog/types";
 import { biomech } from "./biomech";
+import type { OwnExercise } from "./routineTypes";
 import type { Biomech, Force, JointAction, Plane, Position } from "./biomech";
 
 export type EquipmentGroup =
@@ -425,4 +426,32 @@ export function search(f: Filters): CatalogExercise[] {
   const finished = finishShortForm(f.q);
   const short = finished ? ranked(entries, readQuery(finished), false) : [];
   return short.length ? short : ranked(entries, query, true);
+}
+
+/** An own exercise in the form of the catalog, for the filters and the rows of the list. */
+export function asCatalog({ id, name, muscles, equipment, metric }: OwnExercise): CatalogExercise {
+  return {
+    id,
+    name,
+    aliases: [],
+    equipment,
+    primary: muscles?.main ?? [],
+    secondary: muscles?.helping ?? [],
+    pattern: null,
+    mechanic: null,
+    laterality: null,
+    category: "strength",
+    metrics: [metric],
+    steps: [],
+    tips: [],
+    rank: 0,
+  };
+}
+
+/** Those of `own`, from `asCatalog`, that pass the filters and have `q` in the name. */
+export function searchOwn(own: CatalogExercise[], f: Filters): CatalogExercise[] {
+  const q = f.q.trim().toLowerCase();
+  return own.filter(
+    (exercise) => exercise.name.toLowerCase().includes(q) && passes(entryOf(exercise), f),
+  );
 }
