@@ -131,8 +131,12 @@ function PaceTest(p: { open: boolean; onClose: () => void; onPace: (pace: number
     const t400 = seconds(long);
     if (!t200 || !t400) return setProblem("Write each time like 3:40.");
     if (t400 <= 2 * t200) return setProblem("400 m takes more than twice your 200 m time.");
+    const pace = steadyPace(t200, t400);
+    // Nobody holds 100 m under 50 s or over 5 minutes, so one of the times is a slip
+    if (pace < 50 || pace > 300)
+      return setProblem("These two times don’t fit together. Check them.");
     setProblem("");
-    p.onPace(steadyPace(t200, t400));
+    p.onPace(pace);
   };
 
   return (

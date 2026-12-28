@@ -105,6 +105,23 @@ test("a 400 m time that is not more than twice the 200 m time is not used", asyn
   expect((await swims.settings()).pace).toBeNull();
 });
 
+test("two times that give a pace nobody swims are not used", async () => {
+  const { swims } = await settingsWith({ level: 400 });
+  await times("3:40", "17:36");
+  expect(screen.getByText("These two times don’t fit together. Check them.")).toBeTruthy();
+  expect((await swims.settings()).pace).toBeNull();
+});
+
+test("an unsaved pool routine gets shorter too", async () => {
+  const { routines } = await settingsWith({ level: 400 });
+  await routines.keepDraft(swim);
+  await go(/^Your level/);
+  await go("50 m");
+  await go("Make them shorter");
+  const [draft] = await routines.drafts();
+  expect(draft).toMatchObject({ parts: [{ part: "steady", meters: 25 }] });
+});
+
 test("with swimming off, Train skips a pool routine that would be next", async () => {
   const store = mockStore();
   const plan = mockPlan({}, store);
