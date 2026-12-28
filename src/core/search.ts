@@ -70,6 +70,7 @@ const SHORT_FORMS = new Map(
     bicep: "biceps",
     bss: "bulgarian split squat",
     bw: "bodyweight",
+    carries: "carry",
     cgbp: "close grip bench press",
     chinup: "chin up",
     chinups: "chin up",

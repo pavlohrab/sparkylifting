@@ -104,6 +104,11 @@ test.each<[string, (exercise: (typeof CATALOG)[number]) => boolean]>([
   expect(CATALOG.filter((exercise) => isKind(exercise) && !found.includes(exercise))).toEqual([]);
 });
 
+test("carries finds what carry finds, as the filter calls it", () => {
+  expect(names("carry").length).toBeGreaterThan(0);
+  expect(names("carries")).toEqual(names("carry"));
+});
+
 test("vertical pull finds every one, though pull is also in other names", () => {
   const found = find({ q: "vertical pull" });
   expect(found[0]?.pattern).toBe("vertical-pull");

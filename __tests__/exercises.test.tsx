@@ -172,8 +172,7 @@ test("the tab is made soon after the start, before anyone opens it", async () =>
   await startApp({ open: false });
   expect(Search.prepareSearch).not.toHaveBeenCalled();
   await waitFor(() => expect(Search.search).toHaveBeenCalledTimes(1));
-  // Made to the end. A tap before that goes first, and the tab is then drawn again.
-  await screen.findByText(ALL, { includeHiddenElements: true });
+  // The list may not be drawn yet. The tap goes first, and what was found is kept.
   await go("Exercises");
   expect(names()[0]).toBe(FIRST);
   expect(Search.search).toHaveBeenCalledTimes(1);

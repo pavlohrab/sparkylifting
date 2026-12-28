@@ -86,6 +86,19 @@ function find(filters: Filters, own: CatalogExercise[]): CatalogExercise[] {
   return measured(what, () => [...searchOwn(own, filters), ...search(filters)]);
 }
 
+/**
+ * `find` that keeps its last answer. A tap while the list is drawn makes React start that again,
+ * and the search would run a second time.
+ */
+function findOnce(): typeof find {
+  let last: { filters: Filters; own: CatalogExercise[]; found: CatalogExercise[] } | null = null;
+  return (filters, own) => {
+    if (last?.filters !== filters || last.own !== own)
+      last = { filters, own, found: find(filters, own) };
+    return last.found;
+  };
+}
+
 export function Exercises() {
   const { colors } = useTheme();
   const navigation = useNavigation<Navigation>();
@@ -166,10 +179,10 @@ export function ExerciseFinder({
   const [sheet, setSheet] = useState<"muscle" | "filters" | null>(null);
   // A letter or a chip is drawn first, and the search follows.
   const late = useDeferredValue<Filters | null>(filters, null);
-  // Without a word the search is quick, and old results would stand under the empty field. In one
-  // step it also runs once, where a change of the focus would start a search that follows again.
+  // Without a word the search is quick, and old results would stand under the empty field.
   const wanted = late?.q && !typed ? filters : late;
-  const found = useMemo(() => wanted && own && find(wanted, own), [own, wanted]);
+  const [findKept] = useState(findOnce);
+  const found = useMemo(() => wanted && own && findKept(wanted, own), [findKept, own, wanted]);
 
   useEffect(() => measured("Index", prepareSearch), []);
   useSay(found && (found.length ? counted(found.length) : NOTHING));
