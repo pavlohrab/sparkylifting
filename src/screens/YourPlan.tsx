@@ -38,7 +38,7 @@ function planLine(plan: Plan, routines: Routine[]): string {
 
 export function YourPlan() {
   const { colors } = useTheme();
-  const { plan: plans, routines } = useServices();
+  const { plan: plans, routines, swims } = useServices();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const focused = useIsFocused();
   const body = useBody();
@@ -49,11 +49,14 @@ export function YourPlan() {
     if (!focused) return;
     let last = 0;
     const readAll = async (): Promise<Read> => {
-      const [plan, saved, choice] = await Promise.all([
+      const [plan, all, choice, { on }] = await Promise.all([
         plans.read(),
         routines.list(),
         plans.choice(today),
+        swims.settings(),
       ]);
+      // With swimming off, a pool routine is as if it weren't there
+      const saved = on ? all : all.filter(({ sport }) => sport === "lift");
       if (!plan) return { line: "", next: null };
       // A fixed day that is done today counts even when the plan starts later
       const history = await plans.done(plan.start < today ? plan.start : today);
@@ -83,7 +86,7 @@ export function YourPlan() {
       last = -1;
       stops.forEach((stop) => stop());
     };
-  }, [focused, plans, routines, today]);
+  }, [focused, plans, routines, swims, today]);
 
   // Without a plan, the way to the ready-made ones is in New routine
   if (!read?.line) return null;

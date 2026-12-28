@@ -8,11 +8,11 @@ import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
 import { mockPlan } from "../src/services/mockPlan";
-import { mockSettings } from "../src/services/mockSettings";
+import { mockSwims } from "../src/services/mockSwims";
 import type { PlanServices } from "../src/services/planTypes";
 import type { RoutineServices } from "../src/services/routinesTypes";
-import type { SettingsServices } from "../src/services/settingsTypes";
 import { mockStore } from "../src/services/store/mockStore";
+import type { SwimServices } from "../src/services/swimsTypes";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
@@ -81,12 +81,12 @@ const gym = (() => {
 
 let plan: PlanServices;
 let routines: RoutineServices;
-let settings: SettingsServices;
+let swimming: SwimServices;
 const draw = async (body?: Partial<Body>) => {
   const store = mockStore();
   plan = mockPlan({}, store);
   routines = liveRoutines(store);
-  settings = mockSettings();
+  swimming = mockSwims();
   await routines.save(old);
   await plan.write({
     start: "2026-12-01",
@@ -95,7 +95,7 @@ const draw = async (body?: Partial<Body>) => {
     mode: "in-order",
     weekday: {},
   });
-  drawScreen(Train, { ImportPlan }, { plan, routines, settings, body: mockBody(body) });
+  drawScreen(Train, { ImportPlan }, { plan, routines, swims: swimming, body: mockBody(body) });
   await moment();
   await go("New routine");
   await go("Import a plan");
@@ -174,7 +174,7 @@ test("a swim in the file asks how far you can swim before it is used", async () 
   expect(screen.getByRole("button", { name: "Use this plan" })).toBeDisabled();
   await go("100 m");
   await go("Use this plan");
-  expect(await settings.swimLevel()).toBe(100);
+  expect((await swimming.settings()).level).toBe(100);
   expect((await plan.read())?.order).toHaveLength(1);
 });
 

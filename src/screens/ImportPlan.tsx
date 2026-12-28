@@ -28,19 +28,12 @@ import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
-import { Chip } from "../ui/Chip";
+import { LEVEL_QUESTION, LevelAnswers } from "../ui/LevelQuestion";
 import { Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 import { useBody } from "./useBody";
 import { setsText } from "./YourPlan";
 
-const LEVELS: [SwimLevel, string][] = [
-  [25, "25 m"],
-  [50, "50 m"],
-  [100, "100 m"],
-  [200, "200 m"],
-  [400, "400 m or more"],
-];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 /** An injury of these holds back throwing until a doctor or physiotherapist said yes. */
 const NO_THROWS: InjuryArea[] = ["shoulder", "arm", "head", "other"];
@@ -52,7 +45,7 @@ const failed = (what: string, error: unknown) =>
 type Yours = { plan: Plan; routines: Routine[] };
 
 export function ImportPlan() {
-  const { plan: plans, routines, history, settings } = useServices();
+  const { plan: plans, routines, history, swims: swimming } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const insets = useSafeAreaInsets();
@@ -70,13 +63,8 @@ export function ImportPlan() {
   const written = useRef(false);
   useEffect(() => {
     if (!body || written.current) return;
-    Promise.all([
-      plans.read(),
-      routines.list(),
-      history.lastSets(today),
-      settings.swimLevel(),
-    ]).then(
-      ([plan, saved, lastSets, swim]) => {
+    Promise.all([plans.read(), routines.list(), history.lastSets(today), swimming.settings()]).then(
+      ([plan, saved, lastSets, { level: swim }]) => {
         if (written.current) return;
         written.current = true;
         const inPlan = (plan?.order ?? []).flatMap((id) => saved.find((r) => r.id === id) ?? []);
@@ -97,7 +85,7 @@ export function ImportPlan() {
       },
       (error: unknown) => failed("read what About me needs", error),
     );
-  }, [body, plans, routines, history, settings, today]);
+  }, [body, plans, routines, history, swimming, today]);
 
   // Back goes from the preview to the text
   useEffect(() => {
@@ -126,7 +114,7 @@ export function ImportPlan() {
     if (busy.current || !read) return;
     busy.current = true;
     try {
-      if (swims && level) await settings.setSwimLevel(level);
+      if (swims && level) await swimming.set({ level });
       const { undo } = await plans.bringIn(read.routines, read.plan, today);
       navigation.popTo("Tabs");
       show(read.plan ? `${read.plan.name} is your plan now.` : "Routines added.", {
@@ -281,18 +269,9 @@ function LevelQuestion(p: { level: SwimLevel | null; onChoose: (level: SwimLevel
   return (
     <View>
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
-        How far can you swim without stopping?
+        {LEVEL_QUESTION}
       </Text>
-      <View style={styles.chips}>
-        {LEVELS.map(([level, label]) => (
-          <Chip
-            key={level}
-            label={label}
-            on={p.level === level}
-            onPress={() => p.onChoose(level)}
-          />
-        ))}
-      </View>
+      <LevelAnswers level={p.level} onChoose={p.onChoose} />
     </View>
   );
 }
@@ -356,6 +335,5 @@ const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: 12 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   foot: { paddingHorizontal: SIZE.gutter, paddingTop: 12, gap: 8 },
 });

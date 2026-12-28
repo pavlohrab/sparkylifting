@@ -8,6 +8,7 @@ import { livePlan } from "./livePlan";
 import { liveReminders } from "./liveReminders";
 import { liveRoutines } from "./liveRoutines";
 import { liveSettings } from "./liveSettings";
+import { liveSwims } from "./liveSwims";
 import { liveWorkout } from "./liveWorkout";
 import type { LocalStore } from "./store/storeTypes";
 import { ServicesContext } from "./types";
@@ -29,6 +30,7 @@ export function LiveServices(p: { store: LocalStore; children: ReactNode }): Rea
       reminders: liveReminders(store, history, body),
       routines: liveRoutines(store),
       settings: liveSettings(store),
+      swims: liveSwims(store),
       workout: liveWorkout(store, body),
     };
   }, [store]);
