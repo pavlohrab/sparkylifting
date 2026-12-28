@@ -1,0 +1,138 @@
+/**
+ * A person's steady pace, and how the next swim of a pool routine gets a little longer or faster,
+ * ported from our prototype. A comeback swim never goes through `nextPool`, because its stage says
+ * what it is.
+ */
+import { PARTS, type SwimLevel } from "./poolParts";
+import type { PoolPart, PoolPartId } from "./poolTypes";
+import type { Feel } from "./workoutTypes";
+
+export type DonePart = PoolPart & { done: number; ok: boolean };
+export type SwimResult = {
+  feel: Feel | null;
+  hurt: string | null;
+  metersDone: number;
+  longestIn30Days: number;
+  level: SwimLevel;
+};
+export type NextPool = { parts: PoolPart[]; kind: "up" | "same" | "less"; why: string };
+
+/** A medley swims each stroke for a set length, so it never gets longer repeats. */
+const MEDLEYS: PoolPartId[] = [
+  "strokes",
+  "medley",
+  "medley2",
+  "mednofly",
+  "medfree",
+  "mednobr",
+  "mednoleg",
+];
+
+/**
+ * Seconds per 100 m, from a 200 m and a 400 m swum as fast as you can, both in seconds
+ * (Wakayoshi 1993).
+ */
+export function steadyPace(t200: number, t400: number): number {
+  return Math.round((t400 - t200) / 2);
+}
+
+function amount({ part, meters, seconds, reps }: PoolPart): string {
+  if (reps) {
+    const word: Partial<Record<PoolPartId, string>> = {
+      lunge: "lunges",
+      easythrow: "throws",
+      shoot: "shots",
+      pickup: "pickups",
+      fake: "rises",
+      pass: "passes",
+    };
+    return `${reps} ${word[part] ?? "jumps"}`;
+  }
+  if (seconds) return seconds % 60 ? `${seconds} s` : `${seconds / 60} min`;
+  return `${meters} m`;
+}
+
+const times = (part: PoolPart) => (part.repeats > 1 ? `${part.repeats} × ` : "") + amount(part);
+
+const name = (part: PoolPart) => PARTS[part.part].name.toLowerCase();
+
+/** One change for each swim: more repeats, then less rest, then longer repeats. */
+function grown(parts: PoolPart[], level: SwimLevel): NextPool {
+  const next = parts.map((part) => ({ ...part }));
+  const up = (why: string): NextPool => ({ parts: next, kind: "up", why });
+  const hard = next.filter((part) => !PARTS[part.part].fixed);
+
+  for (const part of hard) {
+    // At most 1.6 times the usual repeats.
+    if (part.repeats < Math.ceil(PARTS[part.part].usual.repeats * 1.6)) {
+      part.repeats++;
+      return up(`You finished everything, so ${name(part)} gets one more: ${times(part)}.`);
+    }
+  }
+  for (const part of hard) {
+    // At least half of the usual rest, and never under 10 seconds.
+    const least = Math.max(10, Math.round(PARTS[part.part].usual.restSeconds / 2 / 5) * 5);
+    if (part.restSeconds > least) {
+      part.restSeconds -= 5;
+      return up(
+        `You finished everything, so you rest ${part.restSeconds} seconds in ${name(part)}.`,
+      );
+    }
+  }
+  if (level < 400) {
+    for (const part of hard) {
+      const { meters, seconds } = part;
+      if (!meters || seconds || meters >= level) continue;
+      if (PARTS[part.part].group !== "Swimming" || MEDLEYS.includes(part.part)) continue;
+      part.repeats = Math.max(2, Math.floor(part.repeats / 2));
+      part.meters = meters * 2;
+      part.restSeconds = 30;
+      return up(
+        `You need little rest now, so ${name(part)} gets longer repeats: ${times(part)}, with 30 seconds of rest again.`,
+      );
+    }
+  }
+  return {
+    parts: next,
+    kind: "same",
+    why: "This routine is as long as it gets. Choose a harder one, or do the pace test.",
+  };
+}
+
+/** The routine for next time, from what was swum this time. */
+export function nextPool(parts: PoolPart[], done: DonePart[], result: SwimResult): NextPool {
+  const same = (why: string): NextPool => ({
+    parts: parts.map((part) => ({ ...part })),
+    kind: "same",
+    why,
+  });
+
+  if (result.hurt) {
+    const where = result.hurt.toLowerCase();
+    return {
+      parts: parts.map((part) =>
+        PARTS[part.part].fixed
+          ? { ...part }
+          : {
+              ...part,
+              repeats: Math.min(part.repeats, Math.max(2, Math.floor(part.repeats * 0.7))),
+            },
+      ),
+      kind: "less",
+      why: `Your ${where === "something else" ? "body" : where} hurt, so the hard parts are shorter next time. Stop if it hurts again.`,
+    };
+  }
+  if (done.some((part) => !part.ok || part.done < part.repeats)) {
+    return same("You did not finish every part, so the routine stays the same.");
+  }
+  if (result.feel === "hard") return same("It felt too hard, so the routine stays the same.");
+
+  // No study of this limit in swimmers. It is borrowed from runners (Schuster Brandt Frandsen 2025).
+  const { metersDone, longestIn30Days: longest } = result;
+  if (longest > 0 && metersDone > longest * 1.1 && metersDone - longest > 50) {
+    return same(
+      "This was clearly your longest swim in 30 days, so do it once more before we add anything.",
+    );
+  }
+  return grown(parts, result.level);
+}
