@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { ReactElement, ReactNode } from "react";
+import { liveBackup } from "./liveBackup";
 import { liveBody } from "./liveBody";
 import { liveConnection } from "./liveConnection";
 import { liveExercises } from "./liveExercises";
@@ -15,13 +16,19 @@ import { ServicesContext } from "./types";
 import type { LiftingServices } from "./types";
 
 /** Makes every live service once for each store. */
-export function LiveServices(p: { store: LocalStore; children: ReactNode }): ReactElement {
-  const { store, children } = p;
+export function LiveServices(p: {
+  store: LocalStore;
+  /** Opens the store again and draws every screen anew, after a copy has replaced everything. */
+  openAgain: () => Promise<void>;
+  children: ReactNode;
+}): ReactElement {
+  const { store, openAgain, children } = p;
   const services = useMemo<LiftingServices>(() => {
     const exercises = liveExercises(store);
     const body = liveBody(store, exercises);
     const history = liveHistory(store, exercises);
     return {
+      backup: liveBackup(store, openAgain),
       body,
       connection: liveConnection(store),
       exercises,
@@ -33,6 +40,6 @@ export function LiveServices(p: { store: LocalStore; children: ReactNode }): Rea
       swims: liveSwims(store),
       workout: liveWorkout(store, body),
     };
-  }, [store]);
+  }, [store, openAgain]);
   return <ServicesContext.Provider value={services}>{children}</ServicesContext.Provider>;
 }

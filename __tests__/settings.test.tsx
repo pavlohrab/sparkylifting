@@ -97,6 +97,8 @@ test("About names what comes from others, with authors, licenses and our changes
     [
       "Settings",
       "Remind me about missed muscles",
+      "Save a copy",
+      "Bring a copy back",
       "About",
       NAME,
       "Laurent Wu",

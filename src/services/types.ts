@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { BackupServices } from "./backupTypes";
 import type { BodyServices } from "./bodyTypes";
 import type { ConnectionServices } from "./connectionTypes";
 import type { ExerciseServices } from "./exercisesTypes";
@@ -12,6 +13,7 @@ import type { WorkoutServices } from "./workoutTypes";
 
 /** All that the screens can ask for, one key for each domain. */
 export interface LiftingServices {
+  backup: BackupServices;
   body: BodyServices;
   connection: ConnectionServices;
   exercises: ExerciseServices;

@@ -91,8 +91,8 @@ const linking: typeof LINKING = {
 };
 
 /** The splash screen would hide the text of StoreGate. */
-const open = () =>
-  openFile().catch((error: unknown) => {
+const open = (again?: boolean) =>
+  openFile(again).catch((error: unknown) => {
     void SplashScreen.hideAsync();
     throw error;
   });
@@ -106,9 +106,9 @@ export function App() {
         <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
         <ToastProvider>
           <StoreGate open={open}>
-            {(store) => (
-              <LiveServices store={store}>
-                <Screens store={store} />
+            {(store, openAgain, count) => (
+              <LiveServices store={store} openAgain={openAgain}>
+                <Screens store={store} linking={count === 1 ? LINKING : LATER_LINKING} />
               </LiveServices>
             )}
           </StoreGate>
@@ -118,10 +118,13 @@ export function App() {
   );
 }
 
+/** The link that started the app was for its first start, so it opens nothing again. */
+const LATER_LINKING = { ...LINKING, getInitialURL: () => null };
+
 /** The app opens without the running workout then, and gets it when it is read. */
 const LONGEST_WAIT = 5000;
 
-function Screens({ store }: { store: LocalStore }) {
+function Screens({ store, linking }: { store: LocalStore; linking: typeof LINKING }) {
   const { dark, colors } = useTheme();
   const { workout } = useServices();
   const [started, setStarted] = useState<boolean | "failed" | null>(null);

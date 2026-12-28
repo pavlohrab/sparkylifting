@@ -118,7 +118,7 @@ function toTextLink({ account, kind, id, link }: LinkChange): TextLink {
   return { account, kind, id, link: { ...link, original } };
 }
 
-const newestShape = ({ shapes }: Steps, kind: Kind) => 1 + (shapes[kind]?.length ?? 0);
+export const newestShape = ({ shapes }: Steps, kind: Kind) => 1 + (shapes[kind]?.length ?? 0);
 
 function toRow({ kind, id, value, shape, change }: StoredRow, steps: Steps): Row {
   if (value === null) {
@@ -194,29 +194,37 @@ function isPlain(value: unknown): boolean {
   return true;
 }
 
+/** The text in the newest shape. Null, with a line in the log, when a function can't make it. */
+export function reshaped(steps: Steps, row: Omit<Unreadable, "change" | "link">): string | null {
+  const { kind, id, shape } = row;
+  let { text } = row;
+  try {
+    for (const change of steps.shapes[kind]?.slice(shape - 1) ?? []) {
+      // From the text, so a removed key is gone for the next function.
+      const value: unknown = change(JSON.parse(text));
+      // Null would look like a delete.
+      if (value === null || !isPlain(value)) throw noJson(id);
+      text = JSON.stringify(value);
+    }
+    return text;
+  } catch {
+    // Without the message, which can quote the value.
+    addLog(`[Lifting] Could not bring ${kind} ${id} to shape ${newestShape(steps, kind)}`, "ERROR");
+    return null;
+  }
+}
+
 /** One row that can't get its new shape keeps its text, and the others go on. */
-async function reshape(tx: Db, kind: Kind, functions: ((old: unknown) => unknown)[]) {
-  const shape = 1 + functions.length;
+async function reshape(tx: Db, kind: Kind, steps: Steps) {
+  const shape = newestShape(steps, kind);
   await tx.run("UPDATE store_rows SET shape = ? WHERE kind = ? AND value IS NULL", [shape, kind]);
   const old = await tx.all<{ id: string; value: string; shape: number }>(
     "SELECT id, value, shape FROM store_rows WHERE kind = ? AND shape < ? ORDER BY id",
     [kind, shape],
   );
   for (const row of old) {
-    let text = row.value;
-    try {
-      for (const change of functions.slice(row.shape - 1)) {
-        // From the text, so a removed key is gone for the next function.
-        const value = change(JSON.parse(text));
-        // Null would look like a delete.
-        if (value === null || !isPlain(value)) throw noJson(row.id);
-        text = JSON.stringify(value);
-      }
-    } catch {
-      // Without the message, which can quote the value.
-      addLog(`[Lifting] Could not bring ${kind} ${row.id} to shape ${shape}`, "ERROR");
-      continue;
-    }
+    const text = reshaped(steps, { kind, id: row.id, shape: row.shape, text: row.value });
+    if (text === null) continue;
     await tx.run("UPDATE store_rows SET value = ?, shape = ? WHERE kind = ? AND id = ?", [
       text,
       shape,
@@ -242,9 +250,7 @@ async function update(db: Db, steps: Steps): Promise<void> {
     const found = await versionOf(tx, newest);
     if (found === newest) return;
     for (const sql of steps.sql.slice(found).flat()) await tx.exec(sql);
-    for (const [kind, functions] of Object.entries(steps.shapes)) {
-      await reshape(tx, kind as Kind, functions);
-    }
+    for (const kind of Object.keys(steps.shapes)) await reshape(tx, kind as Kind, steps);
     await tx.exec(`PRAGMA user_version = ${newest}`);
   });
 }
@@ -295,7 +301,7 @@ const lastWrites = new WeakMap<Db, Promise<unknown>>();
  * SQLite takes one writer at a time and refuses a second with "database is
  * locked", so writes take turns. One that fails doesn't stop the next.
  */
-function inTurn<T>(db: Db, write: () => Promise<T>): Promise<T> {
+export function inTurn<T>(db: Db, write: () => Promise<T>): Promise<T> {
   const run = (lastWrites.get(db) ?? Promise.resolve()).then(write);
   lastWrites.set(
     db,
@@ -306,6 +312,10 @@ function inTurn<T>(db: Db, write: () => Promise<T>): Promise<T> {
 
 /** How often workouts were written to each database. Two stores on one share it. */
 const workoutWrites = new WeakMap<Db, number>();
+
+export function countWorkoutWrite(db: Db): void {
+  workoutWrites.set(db, (workoutWrites.get(db) ?? 0) + 1);
+}
 
 /** Without the index everything works, only slower. */
 async function indexDays(db: Db): Promise<void> {
@@ -371,9 +381,7 @@ export async function openStore(db: Db, steps: Steps = STEPS): Promise<LocalStor
         throw error;
       } finally {
         // Also after an error, because the write may still be saved.
-        if (texts.some(({ kind }) => kind === "workout")) {
-          workoutWrites.set(db, (workoutWrites.get(db) ?? 0) + 1);
-        }
+        if (texts.some(({ kind }) => kind === "workout")) countWorkoutWrite(db);
       }
     },
     link: async (account, kind, id) => {
