@@ -425,8 +425,8 @@ describe("level and status", () => {
     expect(biomech("barbell-back-squat").level).toBeNull();
   });
 
-  it("has 268 levels, all for exercises of the catalog", () => {
-    expect(CATALOG.filter((e) => biomech(e.id).level !== null)).toHaveLength(268);
+  it("has 269 levels, all for exercises of the catalog", () => {
+    expect(CATALOG.filter((e) => biomech(e.id).level !== null)).toHaveLength(269);
   });
 
   it("marks every answer as derived", () => {

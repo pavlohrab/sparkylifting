@@ -1,5 +1,6 @@
 import { byId, CATALOG, MUSCLES } from "../src/catalog/types";
 import type { CatalogExercise, Muscle } from "../src/catalog/types";
+import { biomech } from "../src/core/biomech";
 import { buildRoutine } from "../src/core/build";
 import { routineExercise } from "../src/core/routineTypes";
 import type { OwnExercise, RoutineExercise } from "../src/core/routineTypes";
@@ -32,6 +33,12 @@ const CHOICES: Muscle[][] = [
   ["triceps", "chest"],
   ["lats", "upper-back", "biceps"],
   ["quads", "glutes", "hamstrings"],
+  ["hamstrings", "glutes"],
+  ["hamstrings", "quads"],
+  ["adductors", "quads"],
+  ["adductors", "hamstrings"],
+  ["chest", "triceps", "front-delts"],
+  ["chest", "front-delts", "side-delts", "triceps"],
   ["abs", "side-delts", "chest"],
   ["chest", "lats", "quads", "hamstrings", "side-delts", "biceps", "triceps", "calves", "abs"],
 ];
@@ -253,6 +260,64 @@ describe("buildRoutine", () => {
     expect(noExercise).toEqual([]);
     expect(exercises.some((each) => each.primary.includes("biceps"))).toBe(false);
     expect(buildRoutine(muscles, 60, "gym").noTime).toEqual([]);
+  });
+
+  test("has at most one deadlift, and the Romanian one with a back squat", () => {
+    for (const { exercises } of everyRoutine()) {
+      const deadlifts = ids(exercises).filter((id) => id.includes("deadlift"));
+      expect(deadlifts.length).toBeLessThanOrEqual(1);
+      if (ids(exercises).includes("barbell-back-squat")) {
+        expect(deadlifts.filter((id) => !id.includes("romanian"))).toEqual([]);
+      }
+    }
+    expect(ids(buildRoutine(["hamstrings"], 45, "gym").exercises)).toContain("barbell-deadlift");
+    expect(ids(buildRoutine(["hamstrings", "quads"], 45, "gym").exercises)).toEqual(
+      expect.arrayContaining(["barbell-romanian-deadlift", "barbell-back-squat"]),
+    );
+  });
+
+  test("a hinge is no exercise for the quads", () => {
+    for (const minutes of MINUTES) {
+      const { exercises } = buildRoutine(["quads"], minutes, "gym");
+      expect(exercises.filter(({ pattern }) => pattern === "hinge")).toEqual([]);
+    }
+    expect(ids(buildRoutine(["quads"], 45, "gym").exercises)).toEqual([
+      "barbell-back-squat",
+      "leg-press",
+      "dumbbell-bulgarian-split-squat",
+      "leg-extension",
+    ]);
+  });
+
+  test("has nothing that only an expert can do", () => {
+    expect(biomech("nordic-hamstring-curl").level).toBe("expert");
+    const used = everyRoutine().flatMap(({ exercises }) => ids(exercises));
+    expect(used.filter((id) => biomech(id).level === "expert")).toEqual([]);
+    expect(buildRoutine(["hamstrings"], 45, "none")).toEqual({
+      exercises: [],
+      noTime: [],
+      noExercise: ["hamstrings"],
+    });
+  });
+
+  test("has at most one lunge and three presses", () => {
+    for (const { exercises } of everyRoutine()) {
+      const patterns = exercises.map(({ pattern }) => pattern);
+      expect(patterns.filter((each) => each === "lunge").length).toBeLessThanOrEqual(1);
+      expect(patterns.filter((each) => each?.endsWith("-push")).length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  test("one muscle gets four exercises when there is time", () => {
+    expect(buildRoutine(["chest"], 60, "gym").exercises).toHaveLength(4);
+  });
+
+  test("a muscle that the lift of another one trains waits for the second round", () => {
+    expect(ids(buildRoutine(["quads", "glutes", "chest"], 30, "gym").exercises)).toEqual([
+      "barbell-bench-press",
+      "barbell-back-squat",
+      "leg-extension",
+    ]);
   });
 
   test("a muscle is trained, out of time or without an exercise, and only one of them", () => {

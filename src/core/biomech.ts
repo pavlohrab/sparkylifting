@@ -470,7 +470,7 @@ const IDS_BY_LEVEL: Record<Level, string> = {
   expert: `
     barbell-front-squat barbell-press-sit-up barbell-seated-overhead-triceps-extension
     dumbbell-push-press handstand hanging-leg-raise kettlebell-bent-press kettlebell-double-snatch
-    kettlebell-pistol-squat sissy-squat weighted-sissy-squat`,
+    kettlebell-pistol-squat nordic-hamstring-curl sissy-squat weighted-sissy-squat`,
 };
 
 const LEVELS = new Map(
