@@ -8,7 +8,7 @@ import { explain } from "../core/explain";
 import {
   heldAgain,
   isWarmupOrDropSetType,
-  pastSets,
+  pastSetsBoth,
   sameSets,
   signal,
   waiting,
@@ -16,6 +16,7 @@ import {
 } from "../core/history";
 import { isEasierAfter, liftDays, painsInRow } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
+import { isRepeatOver } from "../core/repeatEnds";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
 import {
   addExercise,
@@ -26,7 +27,7 @@ import {
   stopRest,
 } from "../core/running";
 import type { LiveExercise, LiveSession, LiveSet } from "../core/running";
-import { baseTarget, fullTarget, nextTarget, timedTarget } from "../core/targets";
+import { baseTarget, fullTarget, lighterBase, nextTarget, timedTarget } from "../core/targets";
 import type { BaseTarget, Hold } from "../core/targets";
 import type { Change, DayItem, LoggedSet, TargetSet, TargetView } from "../core/targetTypes";
 import type { FinishAnswers, WorkoutRecord } from "../core/workoutTypes";
@@ -490,19 +491,22 @@ export function liveWorkout(
   const services: WorkoutServices = {
     prepare: async (routine, today, asPlanned) => {
       if (routine.sport !== "lift") throw new Error("prepare is for lifts and not for a swim");
-      const [all, bodyNow, repeats] = await Promise.all([
+      const [all, bodyNow, repeats, snapshots] = await Promise.all([
         known(),
         body.read(today),
         Promise.all(routine.exercises.map((e) => repeatOf(keyOf(e)))),
+        store.list("snapshot"),
       ]);
 
       const full: Record<string, TargetSet[]> = {};
       const starts = await Promise.all(
         routine.exercises.map(async (e, index): Promise<Start> => {
+          const held = repeats[index] ?? null;
+          const isOver = held !== null && isRepeatOver(all, snapshots, keyOf(e));
           // A program sets its own weights, so nothing is held for it
           const start = e.program
             ? { base: await programs.target(routine.id, e, all), hold: null }
-            : startOf(e, all, routine.id, today, repeats[index] ?? null);
+            : startOf(e, all, routine.id, today, isOver ? null : held, isOver);
           full[keyOf(e)] = fullTarget(start.base, start.hold);
           return start;
         }),
@@ -1008,9 +1012,10 @@ function startOf(
   routineId: string,
   today: string,
   repeat: Hold | null,
+  isOver: boolean,
 ): Start {
   const key = keyOf(e);
-  const past = pastSets(all, key, routineId);
+  const [past, anywhere] = pastSetsBoth(all, key, routineId);
   const history = liftDays(all, key);
   const wait = waiting(history);
   // While it waits, only what was known on the first of those days counts. Later the answers to the
@@ -1024,7 +1029,10 @@ function startOf(
   const lastDay = liftDays(known, key).at(-1)?.date ?? today;
   const answers = signal(known, key, lastDay, wasHeldTired);
 
-  const base = e.timed ? timedTarget(e, lastSets(past), answers) : baseTarget(e, past, answers);
+  const baseOf = (from: typeof past) =>
+    e.timed ? timedTarget(e, lastSets(from), answers) : baseTarget(e, from, answers);
+  // The routine's own history can be older than the workout that ended the repeat
+  const base = isOver ? lighterBase(e, baseOf(past), baseOf(anywhere)) : baseOf(past);
   if (repeat) return { base, hold: { ...repeat, sets: sameSets(repeat.sets, e.sets) } };
   const again = heldAgain(history, e);
   if (again) return { base, hold: { ...again, sets: sameSets(again.sets, e.sets) } };
@@ -1049,7 +1057,7 @@ function noMoreThanHurt(sets: TargetSet[], days: LiftDay[]): TargetSet[] {
 }
 
 /** The last time with a working set, as `timedTarget` wants it. */
-function lastSets(past: ReturnType<typeof pastSets>): LoggedSet[] {
+function lastSets(past: ReturnType<typeof pastSetsBoth>[number]): LoggedSet[] {
   const working = past.map((sets) => sets.filter(({ setType }) => !isWarmupOrDropSetType(setType)));
   return (working.find((sets) => sets.length > 0) ?? []).map(({ weight, reps, duration }) => ({
     ...{ kg: weight ?? 0, reps, seconds: duration ?? null, warmup: false },

@@ -215,7 +215,7 @@ describe("a corrected workout that is repeated", () => {
   };
 
   /** A finished workout of the app where the person chose to repeat the sets. */
-  async function repeated(store: LocalStore, kg: number) {
+  async function repeated(store: LocalStore, kg: number, repeat = [BENCH]) {
     const workouts = liveWorkout(store, liveBody(store, mockExercises()), {
       set: async () => {},
       exact: async () => true,
@@ -230,7 +230,7 @@ describe("a corrected workout that is repeated", () => {
         r.session,
       ),
     }));
-    const { sessionId } = await workouts.finish({ feel: "ok", hurt: "no", repeat: [BENCH] }, TODAY);
+    const { sessionId } = await workouts.finish({ feel: "ok", hurt: "no", repeat }, TODAY);
     // Some days later, when the muscles are rested and nothing else holds the weight
     const next = async () =>
       (await workouts.prepare(ROUTINE, ago(-4), [])).targets[BENCH]!.sets.map((s) => s.kg);
@@ -261,6 +261,33 @@ describe("a corrected workout that is repeated", () => {
     record.exercises.push(done(HELPED, [set(20, 8)]));
     await store.write(rows(record));
     await correct(store, sessionId, null);
+    expect(await store.get("hold", BENCH)).toBeNull();
+  });
+
+  /** Removes all sets of the bench press, in a workout that has another exercise too. */
+  async function removeAll(store: LocalStore, id: string) {
+    const record = (await read(store, id))!;
+    record.exercises.push(done(HELPED, [set(20, 8)]));
+    await store.write(rows(record));
+    return correct(store, id, null);
+  }
+
+  it("has the older repeat again when a later one without it loses its sets", async () => {
+    const store = await openStore(createRawTestDb());
+    await repeated(store, 100);
+    const later = await repeated(store, 40, []);
+    const { undo } = await removeAll(store, later.sessionId);
+    expect(await store.get("hold", BENCH)).toMatchObject({ sets: [{ kg: 100 }, {}, {}] });
+    await undo();
+    expect(await store.get("hold", BENCH)).toBeNull();
+  });
+
+  it("repeats nothing of a deleted workout after a later one lost its sets", async () => {
+    const store = await openStore(createRawTestDb());
+    const first = await repeated(store, 100);
+    const later = await repeated(store, 200);
+    await removeAll(store, later.sessionId);
+    await first.workouts.remove(first.sessionId);
     expect(await store.get("hold", BENCH)).toBeNull();
   });
 

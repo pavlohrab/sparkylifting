@@ -52,7 +52,7 @@ const warmUp = doneSet({ kg: 20, reps: 10, seconds: null }, "warmup");
 type Day = Partial<Pick<DoneExercise, "key" | "asked" | "full" | "sets">> & {
   date?: string;
   hurt?: boolean;
-  routineId?: string;
+  routineId?: string | null;
 };
 
 /** A workout with one exercise. Left out, it is bench press at 40 kg for 10, 9 and 9. */
@@ -342,5 +342,92 @@ describe("prepare", () => {
   it("is the same in the mock", async () => {
     const { targets } = await mockWorkout().prepare(upper, TODAY, []);
     expect(targets[BENCH]?.sets).toEqual(at(0, 8, 8, 8));
+  });
+});
+
+describe("a weight to repeat, after a workout from elsewhere", () => {
+  const at100 = at(100, 8, 8, 8);
+  const full = { sets: at100.map((set) => doneSet(set)), asked: at100, full: at100 };
+  const here = workout({ date: "2026-12-20", ...full });
+  /** Made on the web, so it asked for nothing. */
+  const there = (changes: Day = {}) => workout({ asked: null, full: null, ...changes });
+  const moved = (record: WorkoutRecord, time: string): WorkoutRecord => ({
+    ...record,
+    id: `${record.id} ${time}`,
+    startedAt: `${record.date}T${time}:00.000Z`,
+    finishedAt: `${record.date}T${time}:30.000Z`,
+  });
+
+  /** As a finish on this phone leaves them: the repeat, and the snapshot that knows the workout. */
+  const repeatLeftBy = ({ id, finishedAt }: WorkoutRecord) =>
+    store.write([
+      { kind: "hold", id: BENCH, value: { sets: at100, reason: "repeat" } },
+      {
+        ...{ kind: "snapshot" as const, id },
+        value: {
+          ...{ sessionId: id, finishedAt, holds: { [BENCH]: null } },
+          ...{ marks: { opened: [], closed: [] }, choice: null, parts: null },
+        },
+      },
+    ]);
+  const kgs = async (workouts: WorkoutRecord[]) =>
+    (await prepare(workouts)).bench?.sets.map(({ kg }) => kg);
+
+  beforeEach(() => repeatLeftBy(here));
+
+  it("is over once a newer one did the exercise, and the history decides", async () => {
+    const view = await prepare([here, there()]);
+    expect(view.bench).toMatchObject({ sets: next40, full: next40, from: "rule" });
+  });
+
+  it("stays while the workout that left it is the newest", async () => {
+    expect(await kgs([here])).toEqual([100, 100, 100]);
+  });
+
+  it("is over after a later one of the same day, and stays after an earlier one", async () => {
+    const earlier = moved(there({ date: here.date }), "08:00");
+    expect(await kgs([here, earlier])).toEqual([100, 100, 100]);
+    const later = moved(there({ date: here.date }), "18:00");
+    expect(await kgs([later])).toEqual([40, 40, 40]);
+  });
+
+  it("starts from the newer one also when it isn't of this routine", async () => {
+    const view = await prepare([here, there({ routineId: null })]);
+    expect(view.bench).toMatchObject({ sets: next40, full: next40 });
+  });
+
+  it("keeps the routine's own history when a newer one elsewhere was heavier", async () => {
+    const heavy = there({ routineId: null, sets: at(120, 8, 8, 8).map((set) => doneSet(set)) });
+    expect(await kgs([here, heavy])).toEqual([100, 100, 100]);
+  });
+
+  it("stays after one that began during it and finished first", async () => {
+    const during = moved(there({ date: here.date }), "10:30");
+    expect((await prepare([here, during])).bench).toMatchObject({ sets: at100, from: "hold" });
+  });
+
+  it("stays after a newer one with warm-ups only", async () => {
+    expect(await kgs([here, there({ sets: [warmUp] })])).toEqual([100, 100, 100]);
+  });
+
+  it("is there again when the newer one is deleted", async () => {
+    const newer = there();
+    expect(await kgs([here, newer])).toEqual([40, 40, 40]);
+    await store.write([{ kind: "workout", id: newer.id, value: null }]);
+    expect(await kgs([])).toEqual([100, 100, 100]);
+  });
+
+  it("stays when an older one comes in later", async () => {
+    expect(await kgs([here, there({ date: "2026-12-13" })])).toEqual([100, 100, 100]);
+  });
+
+  it("stays when its own workout was corrected", async () => {
+    const corrected = { ...here, exercises: there({ date: here.date }).exercises };
+    expect(await kgs([corrected])).toEqual([100, 100, 100]);
+  });
+
+  it("gives the cap of a pain in the newer one", async () => {
+    const view = await prepare([here, there({ hurt: true })]);
+    expect(view.bench).toMatchObject({ sets: at(35, 9, 9, 9), from: "pain" });
   });
 });
