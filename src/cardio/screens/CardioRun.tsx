@@ -30,7 +30,6 @@ export function CardioRun() {
         big: { value: Math.round(entry.done / 60), unit: "minutes" },
         facts:
           entry.kind === "timer" ? [] : [{ label: "Machine", value: machineName(entry.machine) }],
-        equipment: [],
         parts: [],
         next: "",
       },

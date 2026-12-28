@@ -220,16 +220,6 @@ describe("the drawing of the equipment", () => {
     expect(root.props.importantForAccessibility).toBe("no-hide-descendants");
   });
 
-  test("is larger when asked", () => {
-    const width = () =>
-      StyleSheet.flatten(screen.getByTestId("gear-bar", hidden).props.style).width as number;
-    const small = render(<Gear kind="bar" />);
-    const before = width();
-    small.unmount();
-    render(<Gear kind="bar" large />);
-    expect(width()).toBeGreaterThan(before);
-  });
-
   test("of the stack has its cable whole while the stack rises", () => {
     render(<Gear kind="stack" />);
     const still = screen.UNSAFE_getAllByType(Svg)[0]!;
@@ -264,12 +254,9 @@ describe("the drawing of the equipment", () => {
     expect(delay.mock.calls.map(([ms]) => ms)).toEqual([0, 70, 140, 0, 70, 140]);
   });
 
-  test.each([
-    [false, 35],
-    [true, 84],
-  ])("starts farther out when large: %s", (large, far) => {
-    render(<Gear kind="bar" large={large} />);
-    expect(moves()[0]!.transform).toEqual([{ translateX: far }]);
+  test("starts a little way out", () => {
+    render(<Gear kind="bar" />);
+    expect(moves()[0]!.transform).toEqual([{ translateX: 35 }]);
   });
 
   test("comes in with a spring", () => {

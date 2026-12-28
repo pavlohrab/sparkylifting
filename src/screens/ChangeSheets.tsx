@@ -8,7 +8,7 @@ import type { LiveExercise } from "../core/running";
 import { otherMovement } from "../core/similar";
 import { removableSet } from "../core/takeOut";
 import { addLog } from "../log";
-import { takeExerciseOut, takeSetOut } from "../services/takeOut";
+import { swapOut, takeExerciseOut, takeSetOut } from "../services/takeOut";
 import { type LiftingServices, useServices } from "../services/types";
 import type { AddResult, Running, WorkoutServices } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -154,7 +154,12 @@ export function ChangeSheets(p: Props) {
     if (!from || isTooSoon()) return;
     onSwapping(null);
     const to = routineExercise(p.own.find((one) => one.id === chosen.id) ?? byId(chosen.id)!);
-    void bring(to, (asPlanned) => workout.swap(from, to, today(), asPlanned));
+    void bring(to, async (asPlanned) => {
+      const result = await swapOut(workout, from, to, today(), asPlanned);
+      const said = result.kept ? "Swapped. Your finished sets stay." : "Swapped for today.";
+      if (result.undo) show(said, { undo: result.undo });
+      return result;
+    });
   };
 
   const hurts = async (place: InjuryArea) => {

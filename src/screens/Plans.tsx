@@ -110,6 +110,11 @@ function AllPlans({ readyOnly }: { readyOnly: boolean | undefined }) {
               />
             )}
             <TwoDays days={hardDaysInARow(yours.plan, yours.routines)} />
+            <Exercises
+              routines={yours.plan.order.flatMap(
+                (id) => yours.routines.find((each) => each.id === id) ?? [],
+              )}
+            />
             <WeekSets plan={yours.plan} routines={yours.routines} />
             <Heading text="Ready-made plans" />
           </>
@@ -220,24 +225,11 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
             While you are injured, we leave out {listed(out)}.
           </Text>
         )}
+        <Exercises routines={routines} />
         <WeekSets
           plan={{ start: today, order, daysPerWeek, mode, weekday: {} }}
           routines={routines}
         />
-        {routines.map((routine) => (
-          <View key={routine.id}>
-            <Heading text={routine.name} />
-            {routine.exercises.map((exercise, i) => (
-              <View key={i} style={[styles.row, { borderColor: colors.line }]}>
-                <Still catalogId={exercise.catalogId} name={exercise.name} />
-                <Text style={[styles.text, styles.grow, { color: colors.ink }]}>
-                  {exercise.name}
-                </Text>
-                <Text style={[styles.sub, { color: colors.ink2 }]}>{setsText(exercise)}</Text>
-              </View>
-            ))}
-          </View>
-        ))}
       </ScrollView>
       <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
         <Button
@@ -256,6 +248,25 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
         />
       )}
     </Screen>
+  );
+}
+
+/** Each routine of a plan with its exercises. A swim has parts, and stays out. */
+function Exercises({ routines }: { routines: Routine[] }) {
+  const { colors } = useTheme();
+  return routines.map((routine) =>
+    routine.sport !== "lift" ? null : (
+      <View key={routine.id}>
+        <Heading text={routine.name} />
+        {routine.exercises.map((exercise, i) => (
+          <View key={i} style={[styles.row, { borderColor: colors.line }]}>
+            <Still catalogId={exercise.catalogId} name={exercise.name} />
+            <Text style={[styles.text, styles.grow, { color: colors.ink }]}>{exercise.name}</Text>
+            <Text style={[styles.sub, { color: colors.ink2 }]}>{setsText(exercise)}</Text>
+          </View>
+        ))}
+      </View>
+    ),
   );
 }
 

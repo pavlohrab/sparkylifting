@@ -126,7 +126,8 @@ test("a lift shows its kg lifted and the next workout", async () => {
   expect(picture()).toContain("Gym A, 28 December");
   expect(picture()).toContain("Time 48 min, Sets 2, Bench press 2 × 100 kg");
   expect(screen.getByText("Gym B is next")).toBeTruthy();
-  expect(screen.getByTestId("gear-bar", { includeHiddenElements: true })).toBeTruthy();
+  // The picture has its own plates, and nothing is drawn below it
+  expect(screen.queryByTestId(/^gear-/, { includeHiddenElements: true })).toBeNull();
   expect(screen.queryByText(/phone|SparkyFitness|server|offline/i)).toBeNull();
 });
 

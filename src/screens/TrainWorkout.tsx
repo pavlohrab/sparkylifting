@@ -1,13 +1,12 @@
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import type { StartWhat } from "../cardio/services/types";
 import { momentOf } from "../core/body";
 import { keyOf, notToday } from "../core/dayPlan";
 import { waitText } from "../core/poolReady";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
-import type { LiveSession } from "../core/running";
 import { EASY, swum } from "../core/swimNow";
 import type { Change, DayItem } from "../core/targetTypes";
 import { addLog } from "../log";
@@ -21,9 +20,8 @@ import { counted } from "./BuilderRow";
 import { placeOf, planOf } from "./poolWords";
 import { TodayList } from "./TodayList";
 import { useCardioRun } from "./useCardioRun";
-import { useRunning, useSecondsSince } from "./useRunning";
-import { partsText, useSwim } from "./useSwim";
-import { clock } from "./words";
+import { useRunning } from "./useRunning";
+import { useSwim } from "./useSwim";
 
 type Navigation = NativeStackNavigationProp<LiftingStackParamList>;
 type LeftOut = { changes: Change[]; items: DayItem[] };
@@ -304,48 +302,6 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   );
 }
 
-/** The workout or the swim that is going on, and the way back to it. */
-export function RunningCard() {
-  const running = useRunning();
-  if (!running) return null;
-  const Shown = running.pool ? SwimRunning : LiftRunning;
-  return <Shown session={running.session} />;
-}
-
-function LiftRunning({ session }: { session: LiveSession }) {
-  const sets = session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup);
-  const done = sets.filter((set) => set.completedAt !== null).length;
-  return <Card session={session} screen="Workout" text={`${done} of ${sets.length} sets`} />;
-}
-
-function SwimRunning({ session }: { session: LiveSession }) {
-  const { cards } = useSwim();
-  return <Card session={session} screen="Swim" text={cards ? partsText(cards, "parts ") : ""} />;
-}
-
-function Card(p: {
-  session: Pick<LiveSession, "name" | "startedAt">;
-  screen: "Workout" | "Swim";
-  text: string;
-}) {
-  const { colors } = useTheme();
-  const navigation = useNavigation<Navigation>();
-  const seconds = useSecondsSince(p.session.startedAt);
-  const { name } = p.session;
-  return (
-    <View style={[styles.card, { backgroundColor: colors.soft }]}>
-      <Text accessibilityRole="header" style={[styles.name, { color: colors.ink }]}>
-        {name} is running
-      </Text>
-      <Text style={[styles.sub, { color: colors.ink2 }]}>{`${clock(seconds)}, ${p.text}`}</Text>
-      <Button kind="main" label={`Back to ${name}`} onPress={() => navigation.navigate(p.screen)} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  card: { padding: SIZE.gutter, borderRadius: SIZE.sheetRadius, gap: 8, marginBottom: 16 },
-  name: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
-  sub: { fontFamily: FONT.medium, fontSize: SIZE.small, fontVariant: ["tabular-nums"] },
 });

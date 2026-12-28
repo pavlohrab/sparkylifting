@@ -51,6 +51,47 @@ function inOrder(first: string[], second: string[]): string[] {
 }
 
 /**
+ * The pain of the server's exercise, for the sets that the phone has of it. With none of them left
+ * it comes with the sets that hurt, so that the next weight goes down from them.
+ */
+function placedPain({ pain, sets }: DoneExercise, mine: DoneSet[]): DoneExercise["pain"] {
+  if (!pain) return null;
+  const after = Math.min(pain.after, mine.filter((set) => !set.warmup).length);
+  if (after || !pain.after) return { ...pain, after };
+  const hurt = sets.filter((set) => !set.warmup).slice(0, pain.after);
+  return { after, bar: hurt.map(({ kg, reps, seconds }) => ({ kg, reps, seconds })) };
+}
+
+/**
+ * Adds the feel and the pain that only the server has, and nothing else. With `base` an exercise
+ * that hurt and was removed here comes back without sets, as `base` names it.
+ */
+export function withFeedback<T extends Snapshot>(mine: T, theirs: Snapshot, base?: Snapshot): T {
+  const there = byId(theirs.exercises);
+  const exercises = byId(
+    mine.exercises.map((e) => {
+      const t = there.get(e.entryId);
+      return e.pain || !t?.pain ? e : { ...e, pain: placedPain(t, e.sets) };
+    }),
+  );
+  for (const t of base ? theirs.exercises : []) {
+    if (!t.pain || exercises.has(t.entryId)) continue;
+    const known = base!.exercises.find((e) => e.entryId === t.entryId) ?? t;
+    exercises.set(t.entryId, { ...known, sets: [], pain: placedPain(t, []) });
+  }
+  const order = inOrder(
+    mine.exercises.map((e) => e.entryId),
+    theirs.exercises.map((e) => e.entryId).filter((id) => exercises.has(id)),
+  );
+  return {
+    ...mine,
+    feel: mine.feel ?? theirs.feel,
+    pain: mine.pain || theirs.pain,
+    exercises: order.map((id) => exercises.get(id)!),
+  };
+}
+
+/**
  * `theirs` is the server's copy, read as `fromSession` reads it. `sent` are versions that the server
  * may have from us, after an answer that never came: they are no change of the web.
  */
@@ -73,18 +114,21 @@ export function merge(
         (one) => one && t && sameExercise(one, t),
       ) ?? before.get(id);
     // A pain is never taken away by the web
-    const pain = p?.pain ?? (b?.pain ? null : (t?.pain ?? null));
+    const added = b?.pain || !t ? null : t.pain;
     const isPhone = !sameExercise(p, b);
     const isWeb = !sameExercise(t, b);
     if (!isPhone && isWeb) {
       if (!t) return p?.pain ? { ...p, sets: [] } : null;
       if (!p) return t;
       const name = t.key === p.key ? p.name : t.name;
+      const pain = p.pain ?? added;
       return { ...p, key: t.key, name, supersetGroup: t.supersetGroup, sets: t.sets, pain };
     }
-    if (p) return { ...p, pain };
+    if (p) return { ...p, pain: p.pain ?? (added && placedPain(t!, p.sets)) };
     // Removed here and changed on the web
-    return isPhone && isWeb ? (t ?? null) : null;
+    if (isPhone && isWeb) return t ?? null;
+    // Removed here before its pain was known
+    return added ? { ...t!, sets: [], pain: placedPain(t!, []) } : null;
   };
 
   const phoneIds = w.exercises.map((e) => e.entryId);

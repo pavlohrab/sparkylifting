@@ -211,6 +211,28 @@ button {
 .btn:focus-visible {
   outline-color: var(--ink);
 }
+.btn:disabled {
+  border: 0;
+  background: rgb(18 52 77 / 0.14);
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: not-allowed;
+}
+@media (prefers-color-scheme: dark) {
+  .btn:disabled {
+    background: rgb(255 255 255 / 0.14);
+  }
+}
+.get {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.get small {
+  flex-basis: 100%;
+  font-size: 1rem;
+}
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -282,13 +304,13 @@ html:not(.paused) .pause .off,
   width: 20px;
   height: 20px;
 }
-.btn:active,
+.btn:not(:disabled):active,
 .chip:active,
 .pause:active {
   transform: scale(0.96);
 }
 @media (hover: hover) and (pointer: fine) {
-  .btn:hover {
+  .btn:not(:disabled):hover {
     text-decoration: underline;
   }
   .chip[aria-pressed="false"]:hover {
@@ -1310,7 +1332,7 @@ h1 {
     visibility: hidden;
   }
   .saved:not(.both) .srv,
-  .btn:active,
+  .btn:not(:disabled):active,
   .chip:active,
   .pause:active {
     transform: none;

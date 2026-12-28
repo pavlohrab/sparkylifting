@@ -175,6 +175,8 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
   let lastGood: string | null = null;
 
   const days = daysUntil(history, today);
+  /** The sets of the last day that had any. */
+  let lifted: LoggedSet[] = [];
   const wasGoodDay = (date: string) =>
     days
       .filter((day) => day.date === date)
@@ -182,8 +184,10 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
       .every((day) => day.good && allDone(day) && !isShort(day));
 
   for (const day of days) {
+    const before = lifted;
+    if (day.sets.length) lifted = day.sets;
     if (day.pain) {
-      const sets = setsThatHurt(day, e, cap);
+      const sets = setsThatHurt(day, e, cap, before);
       const next = capAfterPain(sets, day.program, e, cap);
       if (!next) continue;
       const known = next.unit === cap?.unit ? goal : null;
@@ -244,10 +248,18 @@ function capAfterPain(
   return before?.unit === "kg" ? easierCap(e, before, next) : next;
 }
 
-/** The sets before the pain, each with its weight. With none done, those that were asked for then. */
-function setsThatHurt(day: LiftDay, e: Capped, before: Cap | null): AnySet[] {
+/**
+ * The sets before the pain, each with its weight. With none done, those that were asked for then.
+ * A pain from another phone before any set has neither, so it counts for the sets of the day before,
+ * at most at the weight of an earlier pain.
+ */
+function setsThatHurt(day: LiftDay, e: Capped, before: Cap | null, lifted: LoggedSet[]): AnySet[] {
   const { pain, sets, asked } = day;
-  const options = [sets.slice(0, pain?.after ?? 0), pain?.bar ?? [], sets, asked ?? []];
+  const held =
+    before?.unit === "kg"
+      ? lifted.map((set) => ({ ...set, kg: easier(e, set.kg, before.most) }))
+      : lifted;
+  const options = [sets.slice(0, pain?.after ?? 0), pain?.bar ?? [], sets, asked ?? [], held];
   const hurt = options.find((option) => option.length > 0) ?? [];
   return hurt.map((set, index) =>
     isWeightMissing(set, e) ? { ...set, kg: missingKg(day, index, e, before) } : set,

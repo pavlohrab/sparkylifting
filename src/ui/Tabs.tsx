@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -9,6 +9,8 @@ import { FONT, SHEET_SPRING, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Press } from "./Press";
 
 const PAD = 4;
+/** A letter of a name is about this wide, in dp at the usual text size. */
+const LETTER = 9;
 
 /** Two or more views of one thing. The light part slides to the open one. */
 export function Tabs<Name extends string>({
@@ -22,6 +24,10 @@ export function Tabs<Name extends string>({
 }) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
+  const { width, fontScale } = useWindowDimensions();
+  const room = (width - 2 * SIZE.gutter - 2 * PAD) / names.length;
+  const fits = (name: string) =>
+    name.split(" ").every((word) => word.length * LETTER * fontScale <= room);
   const at = useSharedValue(names.indexOf(open));
   const sliding = useAnimatedStyle(() => ({ transform: [{ translateX: `${at.value * 100}%` }] }));
   return (
@@ -48,7 +54,12 @@ export function Tabs<Name extends string>({
           }}
           style={styles.tab}
         >
-          <Text style={[styles.name, { color: name === open ? colors.ink : colors.ink2 }]}>
+          {/* With no room for a word it gets smaller, with a line for each, and is never cut */}
+          <Text
+            numberOfLines={fits(name) ? undefined : name.split(" ").length}
+            adjustsFontSizeToFit={!fits(name)}
+            style={[styles.name, { color: name === open ? colors.ink : colors.ink2 }]}
+          >
             {name}
           </Text>
         </Press>

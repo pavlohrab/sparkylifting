@@ -1,5 +1,5 @@
 import type { ComponentRef, RefObject } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { type StyleProp, StyleSheet, Text, type TextStyle, View } from "react-native";
 import { isWeightMissing } from "../core/painCap";
 import type { LiveExercise, LiveSet } from "../core/running";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -37,10 +37,10 @@ export function SetTable({ exercise, nextId, onTick, typing, orMore }: Props) {
   return (
     <View style={styles.table}>
       <View style={styles.row}>
-        <Text style={[head, COLUMNS.number, styles.center]}>Set</Text>
-        <Text style={[head, COLUMNS.last]}>Previous</Text>
-        {weighted && <Text style={[head, COLUMNS.field, styles.center]}>kg</Text>}
-        <Text style={[head, COLUMNS.field, styles.center]}>{timed ? "Sec" : "Reps"}</Text>
+        <Head style={[head, COLUMNS.number, styles.center]}>Set</Head>
+        <Head style={[head, COLUMNS.last]}>Previous</Head>
+        {weighted && <Head style={[head, COLUMNS.field, styles.center]}>kg</Head>}
+        <Head style={[head, COLUMNS.field, styles.center]}>{timed ? "Sec" : "Reps"}</Head>
         <View style={styles.check}>
           <Icon name="check" size={18} color={colors.ink2} />
         </View>
@@ -67,6 +67,15 @@ export function SetTable({ exercise, nextId, onTick, typing, orMore }: Props) {
         );
       })}
     </View>
+  );
+}
+
+/** One word, which gets smaller instead of being cut when large text has no room for it. */
+function Head(p: { style: StyleProp<TextStyle>; children: string }) {
+  return (
+    <Text numberOfLines={1} adjustsFontSizeToFit style={p.style}>
+      {p.children}
+    </Text>
   );
 }
 

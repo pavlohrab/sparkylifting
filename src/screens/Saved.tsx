@@ -14,7 +14,6 @@ import { sharePicture } from "../services/sharePicture";
 import { useServices } from "../services/types";
 import { FONT, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { Gear } from "../ui/Gear";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
@@ -24,9 +23,6 @@ import { upNext } from "./upNext";
 
 const failed = (what: string, error: unknown) =>
   addLog(`[Lifting] Could not ${what}: ${error}`, "ERROR");
-
-/** More of them would push what comes next far down. */
-const DRAWINGS = 3;
 
 export function Saved({
   navigation,
@@ -139,13 +135,6 @@ export function Saved({
           summary && (
             <>
               <SavedPicture summary={{ ...summary, next }} muscles={muscles} svg={picture} />
-              {summary.equipment.length > 0 && (
-                <View style={styles.gear}>
-                  {summary.equipment.slice(0, DRAWINGS).map((kind) => (
-                    <Gear key={kind} kind={kind} />
-                  ))}
-                </View>
-              )}
             </>
           )
         )}
@@ -174,7 +163,6 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontFamily: FONT.bold, fontSize: SIZE.h2 },
   close: { width: SIZE.touch, height: SIZE.touch, alignItems: "center", justifyContent: "center" },
   content: { gap: 12, paddingHorizontal: SIZE.gutter, paddingBottom: 16 },
-  gear: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 },
   next: { textAlign: "center", fontFamily: FONT.bold, fontSize: SIZE.text },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   footer: { gap: 10, borderTopWidth: 1, paddingTop: 10, paddingHorizontal: SIZE.gutter },
