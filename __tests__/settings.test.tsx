@@ -20,6 +20,7 @@ const NAME = "Open Exercises Dataset";
 const LICENSE = "CC BY 4.0";
 const URL = "https://github.com/laurentwu/open-exercises-dataset";
 const LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
+const NO_BROWSER = "Your phone couldn't open this page. Check that you have a browser.";
 
 let db: ReturnType<typeof createRawTestDb>;
 let openURL: jest.SpyInstance;
@@ -93,7 +94,7 @@ test.each([
   expect(openURL.mock.calls).toEqual([[url]]);
 });
 
-test("a page that doesn't open is logged", async () => {
+test("a page that doesn't open is logged and said in a toast", async () => {
   openURL.mockRejectedValue(new Error("no browser"));
   fireEvent.press(screen.getByRole("link", { name: NAME }));
   await waitFor(() =>
@@ -102,4 +103,5 @@ test("a page that doesn't open is logged", async () => {
       "ERROR",
     ),
   );
+  expect(within(screen.getByTestId("toast")).getByText(NO_BROWSER)).toBeTruthy();
 });

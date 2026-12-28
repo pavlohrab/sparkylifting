@@ -4,6 +4,7 @@ import { CREDITS } from "../catalog/credits";
 import { addLog } from "../log";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "../ui/Press";
+import { useToast } from "../ui/Toast";
 
 export function Settings() {
   const { colors } = useTheme();
@@ -32,6 +33,7 @@ export function Settings() {
 
 function Link({ label, url, size }: { label: string; url: string; size: number }) {
   const { colors } = useTheme();
+  const { show } = useToast();
   return (
     <Press
       role="link"
@@ -39,6 +41,7 @@ function Link({ label, url, size }: { label: string; url: string; size: number }
       onPress={() => {
         Linking.openURL(url).catch((error: unknown) => {
           addLog(`[Lifting] Could not open ${url}: ${error}`, "ERROR");
+          show("Your phone couldn't open this page. Check that you have a browser.");
         });
       }}
       style={styles.link}
