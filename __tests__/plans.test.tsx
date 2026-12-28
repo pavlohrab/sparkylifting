@@ -61,7 +61,6 @@ const FULL_BODY = /^Full body, 3 days/;
 test("a ready plan shows its counted sets and the muscles under 4 before it is used", async () => {
   await draw();
   await openPlans();
-  expect(screen.queryByText(/GZCLP|5\/3\/1/)).toBeNull();
   await go(FULL_BODY);
   expect(screen.getByRole("header", { name: "Sets a week" })).toBeTruthy();
   expect(screen.getByLabelText(`${MUSCLE_NAME.chest}, 9 sets`)).toBeTruthy();

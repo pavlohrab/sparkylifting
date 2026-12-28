@@ -26,13 +26,10 @@ import { Tabs } from "../ui/Tabs";
 import { useToast } from "../ui/Toast";
 import { WATCHED } from "./Builder";
 import { counted, Still } from "./BuilderRow";
+import { liftsToAsk, StartWeights } from "./StartWeights";
 import { useBody } from "./useBody";
 import { setsText } from "./YourPlan";
 
-// A program needs starting weights, which aren't asked for yet (Task 17c removes this)
-const PLANS = READY_PLANS.filter((plan) =>
-  plan.routines.every(({ exercises }) => exercises.every(({ program }) => !program)),
-);
 const PLACES = { Gym: "gym", Home: "home" } as const;
 const LEVEL = { beginner: "Beginner", trained: "Some experience" };
 /** The sets a week that each watched muscle should get. */
@@ -47,7 +44,7 @@ const failed = (what: string, error: unknown) =>
 
 export function Plans() {
   const { params } = useRoute<RouteProp<LiftingStackParamList, "Plans">>();
-  const ready = PLANS.find(({ id }) => id === params?.id);
+  const ready = READY_PLANS.find(({ id }) => id === params?.id);
   return ready ? <OnePlan ready={ready} /> : <AllPlans readyOnly={params?.readyOnly} />;
 }
 
@@ -117,7 +114,7 @@ function AllPlans({ readyOnly }: { readyOnly: boolean | undefined }) {
           open={place}
           onOpen={setPlace}
         />
-        {PLANS.filter((each) => each.place === PLACES[place]).map((each) => {
+        {READY_PLANS.filter((each) => each.place === PLACES[place]).map((each) => {
           const text = `${daysText(each.daysPerWeek)}, ${LEVEL[each.level].toLowerCase()}`;
           return (
             <Press
@@ -177,12 +174,14 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
   const { daysPerWeek, mode } = ready;
   const order = routines.map(({ id }) => id);
   const out = body ? leftOutOf(routines, body, today) : [];
+  const lifts = useMemo(() => liftsToAsk(routines), [routines]);
+  const [asking, setAsking] = useState(false);
 
-  const use = async () => {
+  const use = async (bestFiveKg?: Record<string, number>) => {
     if (busy.current) return;
     busy.current = true;
     try {
-      const { undo } = await plans.use(ready, today);
+      const { undo } = await plans.use(ready, today, bestFiveKg);
       navigation.popTo("Tabs");
       show(`${ready.name} is your plan now.`, {
         undo: () =>
@@ -236,8 +235,21 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
         ))}
       </ScrollView>
       <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
-        <Button kind="main" label="Use this plan" onPress={() => void use()} />
+        <Button
+          kind="main"
+          label="Use this plan"
+          onPress={() => (lifts.length ? setAsking(true) : void use())}
+        />
       </View>
+      {lifts.length > 0 && (
+        <StartWeights
+          open={asking}
+          lifts={lifts}
+          button="Use this plan"
+          onClose={() => setAsking(false)}
+          onUse={(best) => void use(best)}
+        />
+      )}
     </Screen>
   );
 }

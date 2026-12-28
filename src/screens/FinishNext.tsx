@@ -17,7 +17,7 @@ export const doneSets = ({ sets }: LiveExercise) =>
   sets.filter((set) => !set.warmup && set.completedAt !== null);
 
 /** "40 kg × 10, 9, 9", or each set when the weights differ. */
-function brief(sets: (LoggedSet | TargetSet)[]) {
+export function brief(sets: (LoggedSet | TargetSet)[]) {
   const amount = (set: LoggedSet | TargetSet) => set.seconds ?? set.reps ?? 0;
   const unit = sets[0]?.seconds != null ? " s" : "";
   const kg = sets[0]?.kg ?? 0;

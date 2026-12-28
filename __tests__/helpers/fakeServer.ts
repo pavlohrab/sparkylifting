@@ -29,6 +29,15 @@ const refuse = (status: number): never => {
   throw new ApiError(status, "");
 };
 
+let isKnownChecked = true;
+/** For the tests of one part, which link ids that the server doesn't list. */
+export const allowMadeUpIds = () => void (isKnownChecked = false);
+
+/** The database refuses a row that names one that isn't there, or that has a taken id. */
+const check = (holds: boolean, status: number, body = "") => {
+  if (isKnownChecked && !holds) throw new ApiError(status, body);
+};
+
 /** The item with this id, or a 404. */
 function indexOf(items: { id: string | number }[], id: string): number {
   const index = items.findIndex((item) => String(item.id) === id);
@@ -66,8 +75,15 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
     return answer;
   }
 
+  const exerciseOf = (id: string | null | undefined) => data.exercises.find((x) => x.id === id);
+  const hasPreset = (id: string | number) => data.presets.some((p) => p.id === Number(id));
+  /** The time of a new workout, which orders the history of one day. */
+  let made = 0;
+  const createdAt = () => new Date(Date.UTC(2026, 0, 1, 0, 0, ++made)).toISOString();
+
   const toEntry = (e: SentExercise): PresetSessionResponse["exercises"][number] => {
-    const known = data.exercises.find((x) => x.id === e.exercise_id);
+    const known = exerciseOf(e.exercise_id);
+    check(known !== undefined, 404, '{"error":"Exercise not found."}');
     return {
       id: e.id ?? uuid(),
       exercise_id: e.exercise_id,
@@ -114,6 +130,10 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
       call("savePreset", () => {
         const index = serverId === null ? data.presets.length : indexOf(data.presets, serverId);
         const before = data.presets[index];
+        check(
+          (body.exercises ?? []).every((e) => exerciseOf(e.exercise_id)),
+          500,
+        );
         const preset: WorkoutPreset = {
           ...body,
           id: before?.id ?? ++presetIds,
@@ -132,7 +152,14 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
       }),
     removePreset: (serverId) =>
       call("removePreset", () => {
-        data.presets.splice(indexOf(data.presets, serverId), 1);
+        const [gone] = data.presets.splice(indexOf(data.presets, serverId), 1);
+        // As the database does: the days of a plan go with it, and a workout forgets it
+        for (const plan of data.plans) {
+          plan.assignments = plan.assignments?.filter((a) => a.workout_preset_id !== gone!.id);
+        }
+        for (const w of data.workouts) {
+          if (w.type === "preset" && w.workout_preset_id === gone!.id) w.workout_preset_id = null;
+        }
       }),
     plans: () => call("plans", () => data.plans),
     activePlans: (today) =>
@@ -144,11 +171,21 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
     savePlan: (serverId, body) =>
       call("savePlan", () => {
         const index = serverId === null ? data.plans.length : indexOf(data.plans, serverId);
+        for (const a of body.assignments) {
+          const id = a.workout_preset_id;
+          check(id == null ? a.exercise_id != null : hasPreset(id), 500);
+        }
+        // A new plan gets new ids, and an update of a day that isn't there changes nothing
+        const days = new Set(data.plans[index]?.assignments?.map((a) => a.id));
+        const kept =
+          serverId === null
+            ? body.assignments.map((a) => ({ ...a, id: undefined }))
+            : body.assignments.filter((a) => a.id === undefined || days.has(Number(a.id)));
         const plan: WorkoutPlanTemplate = {
           ...body,
           id: data.plans[index]?.id ?? ++planIds,
           user_id: USER,
-          assignments: body.assignments.map((a) => ({
+          assignments: kept.map((a) => ({
             ...a,
             id: Number(a.id ?? ++dayIds),
             workout_preset_id: a.workout_preset_id == null ? null : Number(a.workout_preset_id),
@@ -168,6 +205,8 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
         const presetId = body.workout_preset_id ?? null;
         if (presetId !== null) indexOf(data.presets, String(presetId));
         const exercises = (body.exercises ?? []).map(toEntry);
+        const entries = data.workouts.flatMap((w) => (w.type === "preset" ? w.exercises : [w]));
+        check(!exercises.some((e) => entries.some((other) => other.id === e.id)), 409);
         const workout: PresetSessionResponse = {
           type: "preset",
           id: body.id ?? uuid(),
@@ -180,6 +219,7 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
           status: body.finished_at ? "completed" : "in_progress",
           finished_at: body.finished_at ?? null,
           revision: 1,
+          created_at: createdAt(),
           total_duration_minutes: minutes(exercises),
           exercises,
         };

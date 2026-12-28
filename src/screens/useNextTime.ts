@@ -8,6 +8,10 @@ import type { Running } from "../services/workoutTypes";
 type Targets = Record<string, TargetView>;
 const NONE: Targets = {};
 
+/** If `finish` reads the same in both. What is said on its screen comes with the answers. */
+const isSameWorkout = (a: Running, b: Running) =>
+  a.session === b.session && a.hurt === b.hurt && a.day === b.day;
+
 /**
  * What `finish` with these answers would give, by key. `answers` is `null` while they aren't whole.
  * The answer to an older question never shows, and no weight from before a pain does.
@@ -28,5 +32,6 @@ export function useNextTime(running: Running | null, answers: FinishAnswers | nu
       gone = true;
     };
   }, [running, asked, workout]);
-  return got && got.running === running && got.pain === pain ? got.targets : NONE;
+  const isForThis = !!got && !!running && isSameWorkout(got.running, running);
+  return isForThis && got.pain === pain ? got.targets : NONE;
 }
