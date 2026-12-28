@@ -26,6 +26,13 @@ const MISSING = "The exercise media are missing. Run node scripts/build-media.mj
 // A fresh clone has no media, and its test run stays green.
 if (!present) console.warn(MISSING);
 const describeMedia = present ? describe : describe.skip;
+/** The built media can be there without the dataset they were built from. */
+const GIF = path.join(project, "scripts/dataset/media/barbell-bench-press.gif");
+const dataset = fs.existsSync(GIF);
+const NO_DATASET = "The GIF of the dataset is missing. Run node scripts/build-media.mjs.";
+if (present && !dataset) console.warn(NO_DATASET);
+const itWithDataset = dataset ? it : it.skip;
+const stillTest = "keeps the whole picture in the still, 128 px at the longest side";
 
 /** Loaded on demand, because it imports the generated file. */
 const media = () => require("../src/catalog/media") as typeof import("../src/catalog/media");
@@ -89,9 +96,9 @@ describeMedia(title, () => {
     expect(total).toBeLessThan(95_000_000);
   });
 
-  it("keeps the whole picture in the still, 128 px at the longest side", () => {
+  itWithDataset(dataset ? stillTest : `${stillTest} (skipped: ${NO_DATASET})`, () => {
     const id = "barbell-bench-press";
-    const [width, height] = shape(path.join(project, `scripts/dataset/media/${id}.gif`));
+    const [width, height] = shape(GIF);
     const still = shape(path.join(assets, `t/${id}.webp`));
     expect(Math.max(...still)).toBe(128);
     const scale = 128 / Math.max(width, height);

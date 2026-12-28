@@ -21,7 +21,26 @@ import { Press } from "./Press";
 type Message = { id: number; text: string; undo: (() => void) | undefined };
 type Show = (text: string, options?: { undo?: () => void }) => void;
 
+const TIME = 4500;
 const ToastContext = createContext<{ show: Show } | null>(null);
+
+/** The heights kept free below the toast, by footers and the bar of the tabs. The last one wins. */
+const AboveContext = createContext<((change: (old: Foot[]) => Foot[]) => void) | null>(null);
+type Foot = { height: number };
+
+/**
+ * Lifts the toast above a footer of this height, for as long as it isn't 0. With `under`, every
+ * other footer wins over this one.
+ */
+export function useToastAbove(height: number, under = false) {
+  const change = useContext(AboveContext);
+  useEffect(() => {
+    if (!change || !height) return;
+    const foot = { height };
+    change((old) => (under ? [foot, ...old] : [...old, foot]));
+    return () => change((old) => old.filter((other) => other !== foot));
+  }, [change, height, under]);
+}
 
 export function useToast(): { show: Show } {
   const toast = useContext(ToastContext);
@@ -31,6 +50,7 @@ export function useToast(): { show: Show } {
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<Message | null>(null);
+  const [feet, setFeet] = useState<Foot[]>([]);
   const count = useRef(0);
   const toast = useMemo(() => {
     const show: Show = (text, options) => {
@@ -42,20 +62,43 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     if (!message) return;
-    const timer = setTimeout(() => setMessage(null), 4500);
-    return () => clearTimeout(timer);
+    const close = () => setMessage(null);
+    let timer = setTimeout(close, TIME);
+    let gone = false;
+    // Android gives more time to a person who asked for it in its settings.
+    void AccessibilityInfo.getRecommendedTimeoutMillis(TIME).then((time) => {
+      if (gone || time <= TIME) return;
+      clearTimeout(timer);
+      timer = setTimeout(close, time);
+    });
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
   }, [message]);
   return (
     <ToastContext.Provider value={toast}>
       <View style={styles.app}>
-        {children}
-        {message && <Toast key={message.id} {...message} onClose={() => setMessage(null)} />}
+        <AboveContext.Provider value={setFeet}>{children}</AboveContext.Provider>
+        {message && (
+          <Toast
+            key={message.id}
+            {...message}
+            foot={feet.at(-1)?.height}
+            onClose={() => setMessage(null)}
+          />
+        )}
       </View>
     </ToastContext.Provider>
   );
 }
 
-function Toast({ text, undo, onClose }: Message & { onClose: () => void }) {
+function Toast({
+  text,
+  undo,
+  foot,
+  onClose,
+}: Message & { foot: number | undefined; onClose: () => void }) {
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -67,7 +110,7 @@ function Toast({ text, undo, onClose }: Message & { onClose: () => void }) {
   return (
     <Animated.View
       testID="toast"
-      style={[styles.toast, { bottom: bottom + 12, backgroundColor: colors.ink }, rising]}
+      style={[styles.toast, { bottom: (foot ?? bottom) + 12, backgroundColor: colors.ink }, rising]}
     >
       <Text style={[styles.text, styles.message, { color: colors.bg }]}>{text}</Text>
       {undo && (

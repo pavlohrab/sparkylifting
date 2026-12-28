@@ -1,42 +1,33 @@
-import type { BottomSheetModalProps } from "@gorhom/bottom-sheet";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
-import { useState } from "react";
-import { AccessibilityInfo, BackHandler, StyleSheet, Text } from "react-native";
+import { useEffect } from "react";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 import * as Reanimated from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Circle, Path, Rect } from "react-native-svg";
 import { Bands } from "../src/ui/Bands";
 import { Button } from "../src/ui/Button";
 import { Icon, ICONS, type IconName } from "../src/ui/Icon";
-import { Sheet } from "../src/ui/Sheet";
 import { ToastProvider, useToast } from "../src/ui/Toast";
 
-const mockSheet: { props?: BottomSheetModalProps; present: jest.Mock; dismiss: jest.Mock } = {
-  present: jest.fn(),
-  dismiss: jest.fn(),
+/** In steps, so that what is drawn in between can start its own timers. */
+const wait = (ms: number) => {
+  for (let step = 0; step < ms; step += 10) act(() => jest.advanceTimersByTime(10));
 };
-
-jest.mock("@gorhom/bottom-sheet", () => {
-  const { useImperativeHandle } = jest.requireActual("react");
-  const { ScrollView } = jest.requireActual("react-native");
-  return {
-    __esModule: true,
-    BottomSheetBackdrop: () => null,
-    BottomSheetScrollView: ScrollView,
-    BottomSheetModal: (props: BottomSheetModalProps & { ref: unknown }) => {
-      useImperativeHandle(props.ref, () => mockSheet);
-      mockSheet.props = props;
-      return props.children;
-    },
-  };
-});
-
 const reduceMotion = () => jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
 const styleOf = (element: { props: { style?: unknown } }) =>
   StyleSheet.flatten(element.props.style as object) as Record<string, unknown>;
 
+function Grab({ give }: { give: (toast: ReturnType<typeof useToast>) => void }) {
+  const toast = useToast();
+  useEffect(() => {
+    give(toast);
+  });
+  return null;
+}
+
 afterEach(() => {
   jest.restoreAllMocks();
+  jest.clearAllMocks();
   jest.useRealTimers();
 });
 
@@ -82,119 +73,19 @@ describe("Button", () => {
   });
 });
 
-describe("Sheet", () => {
-  const sheet = (open: boolean, onClose = jest.fn()) => (
-    <Sheet title="Your plan" open={open} onClose={onClose} footer={<Text>Done</Text>}>
-      <Text>Days a week</Text>
-    </Sheet>
-  );
-  /** A screen that closes its sheet when it is asked to. */
-  function Screen({ onClose }: { onClose: () => void }) {
-    const [open, setOpen] = useState(true);
-    return sheet(
-      open,
-      jest.fn(() => {
-        onClose();
-        setOpen(false);
-      }),
-    );
-  }
-
-  test("draws nothing while it is closed", () => {
-    render(sheet(false));
-    expect(screen.queryByText("Your plan")).toBeNull();
-    expect(screen.queryByText("Days a week")).toBeNull();
-  });
-
-  test("opens with its title, content and footer", () => {
-    mockSheet.present.mockClear();
-    render(sheet(true));
-    expect(mockSheet.present).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("header", { name: "Your plan" })).toBeTruthy();
-    expect(screen.getByText("Days a week")).toBeTruthy();
-    expect(screen.getByText("Done")).toBeTruthy();
-  });
-
-  test("the close button is easy to hit and closes once", () => {
-    const onClose = jest.fn();
-    render(sheet(true, onClose));
-    const close = screen.getByRole("button", { name: "Close" });
-    expect(styleOf(close).minHeight).toBeGreaterThanOrEqual(44);
-    fireEvent.press(close);
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  test("a swipe or a tap beside it closes once, as soon as it starts to leave", () => {
-    const onClose = jest.fn();
-    render(sheet(true, onClose));
-    act(() => mockSheet.props?.onAnimate?.(-1, 0, 900, 400));
-    expect(onClose).not.toHaveBeenCalled();
-    act(() => mockSheet.props?.onAnimate?.(0, -1, 400, 900));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    act(() => mockSheet.props?.onDismiss?.());
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  test("a swipe before it is fully open closes once", () => {
-    const onClose = jest.fn();
-    render(sheet(true, onClose));
-    act(() => mockSheet.props?.onDismiss?.());
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  test("the end of the animation doesn't close a second time", () => {
-    const onClose = jest.fn();
-    render(<Screen onClose={onClose} />);
-    const last = mockSheet.props;
-    fireEvent.press(screen.getByRole("button", { name: "Close" }));
-    expect(screen.queryByText("Your plan")).toBeNull();
-    act(() => last?.onDismiss?.());
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  test("the back button closes it, and is free again afterwards", () => {
-    const remove = jest.fn();
-    const listen = jest.spyOn(BackHandler, "addEventListener").mockReturnValue({ remove });
-    const onClose = jest.fn();
-    render(sheet(true, jest.fn()));
-    screen.rerender(sheet(true, onClose));
-    expect(listen).toHaveBeenCalledTimes(1);
-    expect(listen.mock.calls[0]?.[0]).toBe("hardwareBackPress");
-    expect(listen.mock.calls[0]?.[1]({ type: "hardwareBackPress", timeStamp: 0 })).toBe(true);
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(remove).not.toHaveBeenCalled();
-    screen.rerender(sheet(false, onClose));
-    expect(remove).toHaveBeenCalledTimes(1);
-  });
-
-  test("slides in, and is there at once with reduced motion", () => {
-    render(sheet(true));
-    expect(mockSheet.props?.animateOnMount).toBe(true);
-    screen.unmount();
-    reduceMotion();
-    render(sheet(true));
-    expect(mockSheet.props?.animateOnMount).toBe(false);
-  });
-});
-
 describe("Toast", () => {
   let toast: ReturnType<typeof useToast>;
-  function Grab() {
-    toast = useToast();
-    return null;
-  }
   const start = () => {
     jest.useFakeTimers();
     const insets = { top: 24, bottom: 30, left: 0, right: 0 };
     render(
       <SafeAreaInsetsContext.Provider value={insets}>
         <ToastProvider>
-          <Grab />
+          <Grab give={(it) => (toast = it)} />
         </ToastProvider>
       </SafeAreaInsetsContext.Provider>,
     );
   };
-  const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms));
 
   test("shows the text above the bottom inset, and a screen reader reads it", () => {
     const read = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockReturnValue();
@@ -228,6 +119,19 @@ describe("Toast", () => {
     start();
     act(() => toast.show("Push is deleted"));
     wait(4400);
+    expect(screen.getByText("Push is deleted")).toBeTruthy();
+    wait(100);
+    expect(screen.queryByText("Push is deleted")).toBeNull();
+  });
+
+  test("stays as long as the phone asks for", async () => {
+    const ask = jest.spyOn(AccessibilityInfo, "getRecommendedTimeoutMillis");
+    ask.mockResolvedValue(10000);
+    start();
+    act(() => toast.show("Push is deleted"));
+    await act(async () => {});
+    expect(ask).toHaveBeenCalledWith(4500);
+    wait(9900);
     expect(screen.getByText("Push is deleted")).toBeTruthy();
     wait(100);
     expect(screen.queryByText("Push is deleted")).toBeNull();

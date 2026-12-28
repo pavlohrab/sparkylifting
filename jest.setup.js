@@ -22,7 +22,3 @@ jest.mock(
   "react-native-safe-area-context",
   () => require("react-native-safe-area-context/jest/mock").default,
 );
-jest.mock("@gorhom/bottom-sheet", () => ({
-  __esModule: true,
-  ...require("@gorhom/bottom-sheet/mock"),
-}));
