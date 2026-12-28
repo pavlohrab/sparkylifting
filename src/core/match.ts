@@ -25,7 +25,7 @@ export type ServerExercise = {
 export type Match = { kind: "linked" | "exact"; serverId: string } | { kind: "none" };
 
 /** The `source` of the exercises that we made on a server. */
-const OUR_SOURCE = "sparkylifting";
+export const OUR_SOURCE = "sparkylifting";
 
 /** Lower case, without hyphens, double spaces and plural s. Brackets are words of their own. */
 const comparable = (text: string): string =>
