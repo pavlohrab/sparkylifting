@@ -113,8 +113,8 @@ export function strengthOf(all: WorkoutRecord[], today: string): StrengthLine[] 
 
 /** A change that can't be made. The message is for the person. */
 export class NothingLeft extends Error {
-  constructor() {
-    super("One set has to stay. To remove everything, delete the workout.");
+  constructor(message = "One set has to stay. To remove everything, delete the workout.") {
+    super(message);
   }
 }
 

@@ -113,7 +113,7 @@ function Exercise({
   );
 }
 
-function Field(p: {
+export function Field(p: {
   label: string;
   unit: string;
   value: string;

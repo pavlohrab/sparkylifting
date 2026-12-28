@@ -1,6 +1,7 @@
 /** One past workout: what was done, and how to correct or delete it. */
 import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { swimParts } from "../core/pastSwims";
 import { NothingLeft } from "../core/pastWorkouts";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
@@ -11,6 +12,7 @@ import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { ChangeSets, changesOf, type Edits } from "./ChangeSets";
 import { dayText, setText } from "./pastWords";
+import { ChangeSwim, swimChanges, SwimDone } from "./SwimSheetParts";
 
 type View_ = "show" | "delete" | "change";
 
@@ -32,7 +34,12 @@ export function WorkoutSheet({
   const [failure, setFailure] = useState<string | null>(null);
   const busy = useRef(false);
   const { id, name, date, sport, exercises } = workout;
-  const changes = view === "change" ? changesOf(workout, edits) : null;
+  const lift = sport === "lift";
+  const what = lift ? "workout" : "swim";
+  const What = lift ? "Workout" : "Swim";
+  const changes = view === "change" && lift ? changesOf(workout, edits) : null;
+  const parts = view === "change" && !lift ? swimChanges(workout, edits) : null;
+  const canSave = lift ? !!changes?.length : Array.isArray(parts);
 
   async function run(act: () => Promise<{ undo(): Promise<void> }>, said: string, failed: string) {
     if (busy.current) return;
@@ -58,13 +65,16 @@ export function WorkoutSheet({
   const remove = () =>
     run(
       () => services.workout.remove(id),
-      "Workout deleted",
-      "The workout was not deleted. Try again.",
+      `${What} deleted`,
+      `The ${what} was not deleted. Try again.`,
     );
   const save = () =>
     run(
-      () => services.history.change(id, changes!),
-      "Workout changed",
+      () =>
+        lift
+          ? services.history.change(id, changes!)
+          : services.history.changeSwim(id, parts as Exclude<typeof parts, "wrong" | null>),
+      `${What} changed`,
       "The change was not saved. Try again.",
     );
   const open = (next: View_) => {
@@ -78,12 +88,16 @@ export function WorkoutSheet({
     show: (
       <View style={styles.buttons}>
         <Half>
-          <Button kind="danger" label="Delete workout" onPress={() => open("delete")} />
+          <Button kind="danger" label={`Delete ${what}`} onPress={() => open("delete")} />
         </Half>
-        {/* Also empty, so that Delete workout is as wide as Keep it after it */}
+        {/* Also empty, so that Delete is as wide as Keep it after it */}
         <Half>
-          {sport === "lift" && (
-            <Button kind="soft" label="Change sets" onPress={() => open("change")} />
+          {(lift || swimParts(exercises).length > 0) && (
+            <Button
+              kind="soft"
+              label={lift ? "Change sets" : "Change swim"}
+              onPress={() => open("change")}
+            />
           )}
         </Half>
       </View>
@@ -94,7 +108,7 @@ export function WorkoutSheet({
           <Button kind="soft" label="Keep it" onPress={() => open("show")} />
         </Half>
         <Half>
-          <Button kind="danger" label="Delete workout" onPress={() => void remove()} />
+          <Button kind="danger" label={`Delete ${what}`} onPress={() => void remove()} />
         </Half>
       </View>
     ),
@@ -107,25 +121,33 @@ export function WorkoutSheet({
           <Button
             kind="main"
             label="Save changes"
-            disabled={!changes?.length}
+            disabled={!canSave}
             onPress={() => void save()}
           />
         </Half>
       </View>
     ),
   }[view];
-  const title = { show: name, delete: "Delete this workout?", change: "Change sets" }[view];
+  const change = lift ? "Change sets" : "Change swim";
+  const title = { show: name, delete: `Delete this ${what}?`, change }[view];
 
   return (
     <Sheet title={title} open onClose={onClose} footer={footer}>
       {failure && <Text style={[styles.text, { color: colors.redInk }]}>{failure}</Text>}
-      {view === "change" && <ChangeSets workout={workout} edits={edits} onEdit={setEdits} />}
+      {view === "change" && lift && (
+        <ChangeSets workout={workout} edits={edits} onEdit={setEdits} />
+      )}
+      {view === "change" && !lift && (
+        <ChangeSwim workout={workout} edits={edits} onEdit={setEdits} />
+      )}
       {view !== "change" && (
         <>
           <Text style={[styles.text, { color: colors.ink2 }]}>
             {view === "delete" ? `${name}, ${dayText(date)}` : dayText(date)}
           </Text>
+          {view === "show" && !lift && <SwimDone workout={workout} />}
           {view === "show" &&
+            lift &&
             exercises.map((exercise) => (
               <View key={exercise.entryId} style={styles.exercise}>
                 <Text style={[styles.name, { color: colors.ink }]}>{exercise.name}</Text>

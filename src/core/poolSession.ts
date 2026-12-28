@@ -77,18 +77,24 @@ export function poolPartOf(sourceId: string): PoolPartId | null {
   return id !== undefined && Object.hasOwn(PARTS, id) ? (id as PoolPartId) : null;
 }
 
+/** What `fromPoolSession` needs of an exercise. */
+type StoredEntry = {
+  exercise: Pick<PoolExercise, "sourceId">;
+  sets: Pick<PoolSet, "meters" | "seconds" | "reps" | "restSeconds">[];
+};
+
 const doseOf = ({
   meters,
   seconds,
   reps,
-}: PoolSet): Pick<PoolPart, "meters" | "seconds" | "reps"> =>
+}: StoredEntry["sets"][number]): Pick<PoolPart, "meters" | "seconds" | "reps"> =>
   meters ? { meters } : { ...(seconds && { seconds }), ...(reps && { reps }) };
 
 /**
  * The parts of a visit, also one that was changed on the server. Sets that differ become parts of
  * their own. Repeats that weren't done were never stored, so every part comes back as finished.
  */
-export function fromPoolSession(entries: PoolEntry[]): DonePart[] {
+export function fromPoolSession(entries: StoredEntry[]): DonePart[] {
   return entries.flatMap(({ exercise, sets }) => {
     const part = poolPartOf(exercise.sourceId);
     const parts: DonePart[] = [];
