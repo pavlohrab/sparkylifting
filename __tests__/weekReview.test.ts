@@ -630,6 +630,31 @@ describe("a lighter workout", () => {
     expect(await review.read(TODAY)).toMatchObject(PULL_LIGHTER);
   });
 
+  it("is dropped without its Undo, and then the review offers it again", async () => {
+    await made();
+    // Another start of the app, which has no Undo of the tap
+    const { review } = services();
+    await review.dropLighter();
+    expect(await review.lighter()).toBeNull();
+    expect(await review.read(TODAY)).toMatchObject(PULL_LIGHTER);
+  });
+
+  it("stays closed when it is dropped after Done", async () => {
+    const { review } = await made();
+    await review.close(["lighter"], TODAY);
+    await review.dropLighter();
+    expect(await review.lighter()).toBeNull();
+    expect(await review.read(TODAY)).toBeNull();
+  });
+
+  it("keeps the answer of Done when it is dropped in the next week", async () => {
+    const { review } = await made();
+    await review.close(["lighter"], TODAY);
+    const later = services(NEXT_MONDAY).review;
+    await later.dropLighter();
+    expect(await later.read(NEXT_MONDAY)).toBeNull();
+  });
+
   it("is null with a line in the log when it can't be read", async () => {
     const { review } = await made();
     store.workoutsSince = () => Promise.reject(new Error("broken"));
