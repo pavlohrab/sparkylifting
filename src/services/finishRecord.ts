@@ -95,11 +95,24 @@ export function finishWorkout(r: Running, a: FinishAnswers, body: Body, now: Mom
       ...{ name, sport: r.sport, routineId: r.routineId, feel: a.feel },
       // A pain in an exercise that nobody knows is still a pain
       pain: said.some(({ key }) => !isNamed(key)),
-      exercises,
+      exercises: withSkipped(exercises, r),
     },
     holds: holdsOf(exercises, r, a),
     marks,
   };
+}
+
+/** Marks an exercise that the routine has more often than the record. */
+function withSkipped(done: DoneExercise[], { day }: Running): DoneExercise[] {
+  const { routine } = day;
+  if (routine.sport !== "lift") return done;
+  const times = (list: (string | null | undefined)[], key: string) =>
+    list.filter((one) => one === key).length;
+  const planned = routine.exercises.map(({ catalogId, ownId }) => catalogId ?? ownId);
+  const kept = done.map(({ key }) => key);
+  return done.map((one) =>
+    times(planned, one.key) > times(kept, one.key) ? { ...one, otherSkipped: true } : one,
+  );
 }
 
 function bodyWith(body: Body, { opened, closed }: Finished["marks"]): Body {

@@ -254,7 +254,9 @@ describe("which workouts come in", () => {
     const next = watched(server);
     expect(await pull(next.server)).toEqual({ added: 1, more: false });
     expect(next.pages).toEqual([1, 2]);
-    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(0) });
+    // It has no feel and pain yet, so they are asked for again
+    const open = [{ id: "new", date: daysAgo(1), since: daysAgo(0) }];
+    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(0), open });
   });
 
   test("when complete, a pass that stops half way leaves none out", async () => {
@@ -380,7 +382,10 @@ describe("what comes in", () => {
     server.data.workouts = [preset("run", 1), open, ...many(100, 0, "n")];
     await pullAll(server);
     expect(await ids()).toContain("run");
-    expect(await state()).toEqual({ complete: true, later: ["open"], day: daysAgo(0) });
+    // Those without feel and pain are asked for again
+    const asked = expect.any(Array);
+    const after = { complete: true, later: ["open"], day: daysAgo(0), open: asked };
+    expect(await state()).toEqual(after);
   });
 
   test("a finished one that no page shows any more is asked for by its id", async () => {
@@ -690,11 +695,12 @@ describe("one workout that always fails", () => {
       id === "a" ? refuse(500)() : server.readFeedback(id);
     expect((await pullAll({ ...server, readFeedback })).added).toBe(1);
     expect(await ids()).toEqual(["b"]);
-    expect(await state()).toEqual({ complete: true, later: ["a"], day: daysAgo(0) });
+    const open = [{ id: "b", date: daysAgo(4), since: daysAgo(0) }];
+    expect(await state()).toEqual({ complete: true, later: ["a"], day: daysAgo(0), open });
     server.data.feedback["a"] = { session: { difficulty: "too_hard", pain: true } };
     expect((await pull(server)).added).toBe(1);
     expect((await store.get<WorkoutRecord>("workout", "a"))!.pain).toBe(true);
-    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(0) });
+    expect(await state()).toEqual({ complete: true, later: [], day: daysAgo(0), open });
   });
 
   test("a waiting one that no quick pass reaches is asked for by its id", async () => {

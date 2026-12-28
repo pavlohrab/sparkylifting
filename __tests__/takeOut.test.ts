@@ -297,6 +297,20 @@ describe("an exercise that was taken out", () => {
     expect(setsOf(w)).toHaveLength(3);
   });
 
+  it("gives its ticked sets back when it was added again before Undo", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    const [first] = setsOf(w);
+    await tickSet(w, first!.id);
+    const taken = takeExerciseOut(w, liveOf(w).entryId)!;
+    await w.add(lift(BENCH), dateOf(3), false);
+    const added = setsOf(w).length;
+    taken.undo();
+    taken.undo();
+    expect(setsOf(w)).toHaveLength(added + 1);
+    expect(setsOf(w)[0]).toMatchObject({ id: first!.id, completedAt: expect.anything() });
+  });
+
   it("does not put its Undo into another workout", async () => {
     await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
     const w = await startOn(3, routine);
@@ -305,5 +319,40 @@ describe("an exercise that was taken out", () => {
     await w.start(routineOf(lift(CURL)), dateOf(3), []);
     taken.undo();
     expect(w.running()!.session.exercises.map((e) => e.key)).toEqual([CURL]);
+  });
+});
+
+describe("fewer sets by the person's choice never count as all of them", () => {
+  const twice = routineOf(lift(BENCH), lift(PRESS), lift(BENCH));
+  const one = routineOf(lift(BENCH));
+
+  it("keeps the limit after a pain when one of the two of an exercise is taken out", async () => {
+    await history(twice, { [BENCH]: sets(60, 10, 10, 10) });
+    const hurt = await startOn(3, twice);
+    await hurt.hurts(BENCH, "shoulder", dateOf(3));
+    await tickAll(hurt);
+    await finishOn(hurt, 3);
+    for (const mark of await store.list<{ id: string; muscle: Muscle }>("mark"))
+      await store.write([{ kind: "mark", id: mark.id, value: null }]);
+    const limit = Math.max(...kgs((await next(6, twice))[BENCH]!.sets));
+    for (const day of [6, 9, 12, 15]) {
+      const w = await startOn(day, twice);
+      takeExerciseOut(w, w.running()!.session.exercises[2]!.entryId);
+      await tickAll(w);
+      await finishOn(w, day);
+    }
+    expect(Math.max(...kgs((await next(18, twice))[BENCH]!.sets))).toBeLessThanOrEqual(limit);
+  });
+
+  it("does not forget a taken set when the exercise is swapped", async () => {
+    await history(one, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, one);
+    takeSetOut(w, liveOf(w).entryId);
+    await w.swap(liveOf(w).entryId, lift(PRESS), dateOf(3), true);
+    expect(setsOf(w, PRESS)).toHaveLength(2);
+    await tickAll(w);
+    await finishOn(w, 3);
+    const saved = (await store.list<WorkoutRecord>("workout")).find((r) => r.id !== "before")!;
+    expect(saved.exercises.find((e) => e.key === PRESS)!.planned).toBe(3);
   });
 });

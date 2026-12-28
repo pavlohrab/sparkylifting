@@ -138,9 +138,9 @@ describe("the numbers", () => {
     );
     expect(numbers).toMatchObject({ workouts: 2, sets: 2 });
     expect(numbers.weeks).toHaveLength(8);
-    expect(numbers.weeks[0]).toEqual({ monday: "2026-01-26", kg: 0 });
-    expect(numbers.weeks[6]).toEqual({ monday: "2026-03-09", kg: 100 });
-    expect(numbers.weeks[7]).toEqual({ monday: "2026-03-16", kg: 1200 });
+    expect(numbers.weeks[0]).toEqual({ monday: "2026-01-26", kg: 0, meters: 0 });
+    expect(numbers.weeks[6]).toEqual({ monday: "2026-03-09", kg: 100, meters: 0 });
+    expect(numbers.weeks[7]).toEqual({ monday: "2026-03-16", kg: 1200, meters: 800 });
   });
 
   it("counts the weeks in a row, and waits for the end of this week", () => {

@@ -20,9 +20,8 @@ import { Tabs } from "../ui/Tabs";
 import { PastWorkouts } from "./PastWorkouts";
 import { ProgressMuscles } from "./ProgressMuscles";
 import { Strength } from "./Strength";
-import { SwimProgress } from "./SwimProgress";
 
-const PARTS = ["Muscles", "Strength", "Swim", "Workouts"] as const;
+const PARTS = ["Muscles", "Strength", "Workouts"] as const;
 
 function readWeek(history: HistoryServices): Promise<Week> {
   const now = new Date();
@@ -75,9 +74,6 @@ export function Progress() {
         addLog(`[Lifting] Could not save the goal: ${String(error)}`, "ERROR"),
       );
   };
-  const names = PARTS.filter((name) => name !== "Swim" || swimming?.on);
-  // Swimming can be switched off while its part is open
-  const shown = names.includes(part) ? part : "Muscles";
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.inside}>
@@ -91,12 +87,11 @@ export function Progress() {
         <ToBody />
         {week && !week.first && (
           <View style={styles.tabs}>
-            {/* Drawn anew when a tab comes or goes, so that the light part is at its place */}
-            <Tabs key={names.length} names={names} open={shown} onOpen={openPart} />
+            <Tabs names={PARTS} open={part} onOpen={openPart} />
           </View>
         )}
         {week?.first && <Nothing />}
-        {week && !week.first && shown === "Muscles" && goal !== null && (
+        {week && !week.first && part === "Muscles" && goal !== null && (
           <ProgressMuscles
             week={week}
             pace={swimming?.on && week.swam ? steadyPace(swimming.pace) : null}
@@ -105,9 +100,8 @@ export function Progress() {
             onGoal={change}
           />
         )}
-        {week && !week.first && shown === "Strength" && <Strength />}
-        {week && !week.first && shown === "Swim" && <SwimProgress />}
-        {week && !week.first && shown === "Workouts" && <PastWorkouts />}
+        {week && !week.first && part === "Strength" && <Strength />}
+        {week && !week.first && part === "Workouts" && <PastWorkouts />}
       </ScrollView>
     </Screen>
   );
