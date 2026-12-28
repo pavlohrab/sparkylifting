@@ -39,6 +39,8 @@ const upper = routineOf(lift(BENCH), lift(PRESS));
 const at = (kg: number, ...reps: number[]): TargetSet[] =>
   reps.map((count) => ({ kg, reps: count, seconds: null }));
 const at40 = at(40, 10, 9, 9);
+/** One more rep on every set. */
+const next40 = at(40, 11, 10, 10);
 
 const doneSet = (set: TargetSet, setType: string | null = null): DoneSet => ({
   ...set,
@@ -120,10 +122,11 @@ const alsoWorks = (kg: number) =>
   `This also works your left shoulder, so do ${kg} kg today. Stop if it hurts.`;
 
 describe("the target without anything about today", () => {
-  it("is what was done last time, and the fewest reps without a past", async () => {
+  it("is one more rep than last time, and the fewest reps without a past", async () => {
     const view = await prepare([workout()]);
     expect(view.routine).toEqual(upper);
-    expect(view.bench).toEqual({ sets: at40, full: at40, why: "", from: "rule", pains: 0 });
+    const why = "Last time you did 40 kg for 10, 9, 9 reps. Try one more rep on every set.";
+    expect(view.bench).toEqual({ sets: next40, full: next40, why, from: "rule", pains: 0 });
     expect(view.press?.sets).toEqual(at(0, 8, 8, 8));
     expect(view.press?.full).toEqual(at(0, 8, 8, 8));
     expect(view.items.map(({ key, kind }) => [key, kind])).toEqual([
@@ -140,7 +143,7 @@ describe("the target without anything about today", () => {
 
   it("has as many sets as the routine", async () => {
     const routine = routineOf(lift(BENCH, { sets: 2 }));
-    expect((await prepare([workout()], { routine })).bench?.sets).toEqual(at(40, 10, 9));
+    expect((await prepare([workout()], { routine })).bench?.sets).toEqual(at(40, 11, 10));
   });
 
   it("leaves out warm-ups and drop sets", async () => {
@@ -148,13 +151,13 @@ describe("the target without anything about today", () => {
     const sets = [warmUp, ...at40.map((set) => doneSet(set)), drop];
     const routine = routineOf(lift(BENCH, { sets: 4 }));
     expect((await prepare([workout({ sets })], { routine })).bench?.sets).toEqual(
-      at(40, 10, 9, 9, 9),
+      at(40, 11, 10, 10, 8),
     );
   });
 
   it("skips a time with only a warm-up", async () => {
     const days = [workout({ date: "2026-12-20" }), workout({ sets: [warmUp] })];
-    expect((await prepare(days)).bench?.sets).toEqual(at40);
+    expect((await prepare(days)).bench?.sets).toEqual(next40);
   });
 
   it("takes the last time in this routine", async () => {
@@ -163,7 +166,7 @@ describe("the target without anything about today", () => {
       workout({ date: "2026-12-20" }),
       workout({ sets: other, asked: at(60, 3, 3, 3), full: at(60, 3, 3, 3), routineId: "r2" }),
     ];
-    expect((await prepare(days)).bench?.sets).toEqual(at40);
+    expect((await prepare(days)).bench?.sets).toEqual(next40);
   });
 
   it("is in seconds for a plank", async () => {
@@ -178,7 +181,7 @@ describe("the target without anything about today", () => {
       ...{ equipment: [], metric: "weight" },
     });
     const { targets } = await prepare([workout({ key: "own-1" })], { routine: routineOf(own) });
-    expect(targets["own-1"]?.sets).toEqual(at40);
+    expect(targets["own-1"]?.sets).toEqual(next40);
   });
 });
 
@@ -186,7 +189,7 @@ describe("the target with an injury", () => {
   it("is lighter, or stays for what is left out", async () => {
     const view = await prepare([workout()], { injury: shoulder });
     expect(view.bench).toEqual({
-      ...{ sets: at(35, 10, 9, 9), full: at40 },
+      ...{ sets: at(35, 11, 10, 10), full: next40 },
       ...{ why: alsoWorks(35), from: "day", pains: 0 },
     });
     expect(view.itemOf(PRESS)?.kind).toBe("out");
@@ -260,7 +263,7 @@ describe("the target after a pain", () => {
 it("doesn't go up while the chest is sore", async () => {
   const view = await prepare([workout()], { mark: sore });
   const why = "Your chest is sore, so we don't add weight today.";
-  expect(view.bench).toEqual({ sets: at40, full: at40, why, from: "day", pains: 0 });
+  expect(view.bench).toEqual({ sets: at40, full: next40, why, from: "day", pains: 0 });
   expect(view.changes).toEqual([{ key: BENCH, name: lift(BENCH).name, kind: "hold", why }]);
 });
 
@@ -270,7 +273,7 @@ describe("the target after a long break", () => {
   it("is lighter and among the changes", async () => {
     const view = await prepare([before]);
     expect(view.bench).toMatchObject({
-      ...{ sets: at(27.5, 10, 9, 9), full: at40, why: WHY_BREAK, from: "light" },
+      ...{ sets: at(27.5, 11, 10, 10), full: next40, why: WHY_BREAK, from: "light" },
     });
     expect(view.itemOf(BENCH)?.kind).toBe("planned");
     expect(view.changes).toEqual([
@@ -280,13 +283,13 @@ describe("the target after a long break", () => {
 
   it("is the full one as planned", async () => {
     const view = await prepare([before], { asPlanned: [BENCH] });
-    expect(view.bench?.sets).toEqual(at40);
+    expect(view.bench?.sets).toEqual(next40);
     expect(view.changes).toEqual([]);
   });
 
   it("goes down once with an injury", async () => {
     const view = await prepare([before], { injury: shoulder });
-    expect(view.bench).toMatchObject({ sets: at(27.5, 10, 9, 9), full: at40 });
+    expect(view.bench).toMatchObject({ sets: at(27.5, 11, 10, 10), full: next40 });
     expect(view.bench?.why).toBe(alsoWorks(27.5));
     expect(view.changes[0]?.why).toBe(alsoWorks(27.5));
   });
@@ -295,7 +298,9 @@ describe("the target after a long break", () => {
     const lighter = at(27.5, 10, 9, 9);
     const back = workout({ asked: lighter, full: at40, sets: lighter.map((set) => doneSet(set)) });
     const view = await prepare([before, back]);
-    expect(view.bench).toMatchObject({ sets: lighter, full: at40, from: "light" });
+    expect(view.bench).toMatchObject({
+      ...{ sets: at(27.5, 11, 10, 10), full: next40, from: "light" },
+    });
   });
 });
 
@@ -311,7 +316,7 @@ describe("prepare", () => {
 
   it("leaves out a workout that it can't read, and logs it", async () => {
     await store.write([{ kind: "workout", id: "broken", value: { id: "broken", date: LAST } }]);
-    expect((await prepare([workout()])).bench?.sets).toEqual(at40);
+    expect((await prepare([workout()])).bench?.sets).toEqual(next40);
     expect(addLog).toHaveBeenCalledWith("[Lifting] Could not read workout broken", "ERROR");
   });
 

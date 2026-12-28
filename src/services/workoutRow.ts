@@ -1,3 +1,4 @@
+import type { Hold } from "../core/targets";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "../core/workoutTypes";
 
 const SPORTS: unknown[] = ["lift", "swim", "polo"] satisfies WorkoutRecord["sport"][];
@@ -39,6 +40,12 @@ const isSet = (value: unknown) => {
 };
 
 const isSets = (value: unknown) => Array.isArray(value) && value.every(isSet);
+
+/** Whether a row has sets to repeat. */
+export function isRepeat(value: unknown): value is Hold {
+  const hold = value as Hold | null;
+  return hold?.reason === "repeat" && isSets(hold.sets) && hold.sets.length > 0;
+}
 
 /** Whether a workout also has what the next weight needs: its sets and those that were asked for. */
 export const hasTargets = ({ exercises }: WorkoutRecord): boolean =>

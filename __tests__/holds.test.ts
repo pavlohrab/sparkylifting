@@ -1,6 +1,6 @@
 import { byId } from "../src/catalog/types";
 import { capped } from "../src/core/capped";
-import { pastSets, programSets, signal } from "../src/core/history";
+import { pastSets, programSets, signal, waiting, whyKept } from "../src/core/history";
 import { liftDays } from "../src/core/painCap";
 import { replay, setsFor, startState } from "../src/core/programs";
 import { routineExercise } from "../src/core/routineTypes";
@@ -25,56 +25,35 @@ describe("holdAfter", () => {
   type Day = Parameters<typeof holdAfter>[0];
   const after = (more: Partial<Day> = {}): Hold | null =>
     holdAfter({
-      ...{ full: three(40), done: three(40), planned: 3, state: null, dayItem: null },
-      ...{ pain: false, from: "rule", repeat: false, hardAgain: false },
+      ...{ done: three(40), planned: 3, state: null, dayItem: null, pain: false },
+      ...{ from: "rule", repeat: false },
       ...more,
     });
-  const lighter = { done: three(35) };
   const light = itemOf("light", three(35));
 
-  it.each<[string, Partial<Day>, number, Hold["reason"]]>([
-    ["an injury", { ...lighter, state: "injury" }, 40, "injury"],
-    ["an injury, done as planned", { state: "injury" }, 40, "injury"],
-    ["a muscle that hurts", { ...lighter, state: "hurt" }, 40, "pain"],
-    ["a pain", { pain: true }, 40, "pain"],
-    ["an injury and a pain", { state: "injury", pain: true }, 40, "injury"],
-    ["the way back after a pain", { ...lighter, from: "pain" }, 40, "pain"],
-    ["the way back after a long break", { ...lighter, from: "light" }, 40, "day"],
-    ["today's sets once more", { full: three(42.5), repeat: true }, 40, "repeat"],
-    ["a lighter day", { ...lighter, dayItem: light }, 40, "day"],
-    ["a day without more weight", { full: three(42.5), dayItem: itemOf("hold") }, 42.5, "day"],
-    ["two of three sets", { done: three(40).slice(1) }, 40, "unfinished"],
-    // The first one that fits decides
-    ["a pain and sets to repeat", { ...lighter, pain: true, repeat: true }, 40, "pain"],
-    ["a break and sets to repeat", { ...lighter, from: "light", repeat: true }, 40, "day"],
-    ["a lighter day with two sets", { done: three(35).slice(1), dayItem: light }, 40, "day"],
-  ])("after %s", (_name, day, kg, reason) => {
-    expect(after(day)).toEqual({ sets: three(kg), reason });
+  it.each<[string, Partial<Day>]>([
+    ["today's sets once more", {}],
+    ["a day without more weight", { from: "day", dayItem: itemOf("hold") }],
+    ["two of three sets", { done: three(40).slice(1) }],
+  ])("has the sets to repeat, after %s", (_name, day) => {
+    expect(after({ ...day, repeat: true })).toEqual({ sets: three(40), reason: "repeat" });
   });
 
-  it("keeps every set of the plan when a set of today is repeated", () => {
-    const two = after({ full: three(42.5), done: three(40).slice(1), repeat: true });
-    expect(two).toEqual({ sets: three(40), reason: "repeat" });
+  it.each<[string, Partial<Day>]>([
+    ["an injury", { state: "injury" }],
+    ["a muscle that hurts", { state: "hurt" }],
+    ["a pain", { pain: true }],
+    ["the way back after a pain", { from: "pain" }],
+    ["the way back after a long break", { from: "light" }],
+    ["a lighter day", { from: "day", dayItem: light }],
+    ["no set", { done: [] }],
+  ])("has nothing to repeat after %s", (_name, day) => {
+    expect(after({ ...day, repeat: true })).toBeNull();
   });
 
-  it.each<[string, Partial<Day>, Hold["reason"]]>([
-    ["a pain", { pain: true }, "pain"],
-    ["two of three sets", { done: three(40).slice(1) }, "unfinished"],
-  ])("keeps the first weight that a person chose, after %s", (_name, day, reason) => {
-    expect(after({ full: three(0, 8), ...day })).toEqual({ sets: three(40), reason });
-  });
-
-  it("lets go of missing sets when it was too hard again, and never of a pain", () => {
-    const day = { done: three(40).slice(1), hardAgain: true };
-    expect(after(day)).toBeNull();
-    expect(after({ ...day, pain: true })).toEqual({ sets: three(40), reason: "pain" });
-  });
-
-  it("is null after three sets and nothing else", () => {
-    expect(after()).toBeNull();
-    expect(after({ dayItem: itemOf("planned") })).toBeNull();
-    // The first time back and a sore muscle are in the item of the day
-    expect(after({ state: "back" })).toBeNull();
+  it("is null when the person repeats nothing, because the workout says the rest", () => {
+    for (const day of [{}, { state: "injury" }, { pain: true }, { done: three(40).slice(1) }])
+      expect(after(day as Partial<Day>)).toBeNull();
   });
 });
 
@@ -184,6 +163,60 @@ function exerciseOf(id: string): RoutineExercise {
   return routineExercise(found);
 }
 
+describe("whyKept and waiting", () => {
+  const full = atFull(three(40));
+  const lighter = { sets: three(35), full: three(40) };
+  const short = { sets: three(40).slice(1), full: three(40) };
+  const hurt = { pain: { after: 3, bar: [] } };
+
+  it.each<[string, WorkoutRecord, Hold["reason"] | null]>([
+    ["an injury", workout(3, lighter, { state: "injury" }), "injury"],
+    ["an injury, done as planned", workout(3, full, { state: "injury" }), "injury"],
+    ["a muscle that hurts", workout(3, lighter, { state: "hurt" }), "pain"],
+    ["a pain", workout(3, full, hurt), "pain"],
+    ["an injury and a pain", workout(3, full, { ...hurt, state: "injury" }), "injury"],
+    ["the first time back, done as planned", workout(3, full, { state: "back" }), "day"],
+    ["a lighter day", workout(3, lighter), "day"],
+    ["two of three sets", workout(3, short, { asked: three(40) }), "unfinished"],
+    [
+      "two of three sets, too hard",
+      workout(3, short, { asked: three(40), feel: "hard" }),
+      "unfinished",
+    ],
+    ["a lighter day with two sets", workout(3, { ...short, sets: three(35).slice(1) }), "day"],
+    ["all sets", workout(3, full), null],
+    ["a sore muscle at the full weight", workout(3, full, { state: "sore" }), null],
+    ["another app", workout(3, short, { asked: null, full: null }), null],
+  ])("after %s", (_name, last, reason) => {
+    const history = liftDays([workout(0, full), last], BENCH);
+    expect(whyKept(history, history[1]!)).toBe(reason);
+    const days = [history[1]];
+    expect(waiting(history)).toEqual(reason && { days, reason, sets: null });
+  });
+
+  it("lets go of missing sets when it was too hard again, and never of a pain", () => {
+    const hard = { asked: three(40), feel: "hard" as const };
+    const after = (more: Partial<DoneExercise>) =>
+      waiting(liftDays([workout(0, full, hard), workout(3, short, { ...hard, ...more })], BENCH));
+    expect(after({})).toBeNull();
+    expect(after(hurt)?.reason).toBe("pain");
+  });
+
+  it.each<[string, Partial<DoneExercise>, Hold["reason"]]>([
+    ["a pain", hurt, "pain"],
+    ["two of three sets", { sets: workout(0, short).exercises[0]!.sets }, "unfinished"],
+  ])("keeps the first weight that a person chose, after %s", (_name, more, reason) => {
+    const first = workout(0, full, { asked: three(0, 8), full: three(0, 8), ...more });
+    const history = liftDays([first], BENCH);
+    expect(waiting(history)).toEqual({ days: history, reason, sets: three(40) });
+  });
+
+  it("keeps the full target when only lighter days are left", () => {
+    const history = liftDays([workout(0, lighter), workout(3, lighter)], BENCH);
+    expect(waiting(history)).toEqual({ days: history, reason: "day", sets: three(40) });
+  });
+});
+
 describe("a lighter day", () => {
   const bench = exerciseOf(BENCH);
   const next = (all: WorkoutRecord[], day: number) =>
@@ -241,12 +274,11 @@ describe("two of three sets, and too hard each time", () => {
         day === 0
           ? { sets: three(kg, 8), last: [], why: "", from: "rule" }
           : baseTarget(e, pastSets(all, key, null), signal(all, key, dateOf(day)));
-      const { sets, full, from } = nextTarget(base, hold, null);
+      const { sets, full } = nextTarget(base, hold, null);
       const done = sets.slice(1);
       all.push(workout(day, { sets: done, full }, { key, asked: sets, feel: "hard" }));
-      const hardAgain = (signal(all, key, dateOf(day))?.too_hard_streak ?? 0) >= 2;
-      const answers = { state: null, dayItem: null, pain: false, repeat: false, hardAgain };
-      hold = holdAfter({ full, done, planned: 3, from, ...answers });
+      const wait = waiting(liftDays(all, key));
+      hold = wait && { sets: full, reason: wait.reason };
       return sets[0]?.kg;
     });
     expect(got).toEqual(kgs);
@@ -301,9 +333,8 @@ describe("twice a week after 14 weeks away", () => {
       const target = nextTarget(base, hold, null);
       const view = capped(target, squat, liftDays(all, SQUAT), null, today, false);
       all.push(workout(day, view, { key: SQUAT, feel }));
-      const answers = { state: null, dayItem: null, pain: false, repeat: false, hardAgain: false };
-      const { full, sets: done, from } = view;
-      if (keeps) hold = holdAfter({ full, done, planned: 3, from, ...answers });
+      const wait = waiting(liftDays(all, SQUAT));
+      if (keeps) hold = wait && { sets: view.full, reason: wait.reason };
       return view;
     });
     expect(views.map(({ sets }) => sets[0]?.kg)).toEqual(WAY);

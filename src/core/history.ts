@@ -12,9 +12,12 @@ import type {
 } from "../sparkyfitness/types";
 import { daysBetween } from "./body";
 import type { BodyState } from "./bodyState";
-import { wasLess } from "./painCap";
+import { liftDays, wasLess } from "./painCap";
 import type { LiftDay } from "./painCap";
 import type { ProgramDone } from "./programs";
+import type { Hold } from "./targets";
+import type { LoggedSet, TargetSet } from "./targetTypes";
+import { LONG_BREAK_DAYS } from "./wayBack";
 import type { DoneExercise, DoneSet, Feel, WorkoutRecord } from "./workoutTypes";
 
 // The code outside core/ may not import it from sparkyfitness/.
@@ -55,28 +58,94 @@ function newestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
 }
 
 /**
- * The sets of the last times, the newest first. With a `routineId` only those of that routine,
- * or all when it has none yet. A day that was made lighter is left out, because the next full target
- * would start from it. It counts only when there is no other.
+ * The sets of the last times, the newest first. With a `routineId` only those of that routine, or
+ * all when it has none or when its last one is 21 days older than the last one anywhere. A day that
+ * `whyKept` has a reason for is left out, because the next full target would start from it. It
+ * counts only when there is no other, and a day that was made lighter only as the very last choice.
  */
 export function pastSets(
   all: WorkoutRecord[],
   key: string,
   routineId: string | null,
 ): ExerciseRecentSessionSet[][] {
+  const history = liftDays(all, key);
   const withSets = sessionsOf(all, key)
-    .map(({ workout, done }) => ({
-      routineId: workout.routineId,
-      less: wasLess(done),
-      sets: setsWithValues(done.sets),
-    }))
+    .map(({ workout, done }) => {
+      const [day] = liftDays([{ ...workout, exercises: [done] }], key);
+      return {
+        ...{ routineId: workout.routineId, date: workout.date, less: wasLess(done) },
+        counts: !!day && whyKept(history, day) === null,
+        sets: setsWithValues(done.sets),
+      };
+    })
     .filter(({ sets }) => sets.length > 0);
-  const atFull = withSets.filter(({ less }) => !less);
-  const past = atFull.length > 0 ? atFull : withSets;
+  const options = [
+    withSets.filter(({ counts }) => counts),
+    withSets.filter(({ less }) => !less),
+    withSets,
+  ];
+  const past = options.find((option) => option.length > 0) ?? [];
   const ofRoutine = past.filter((session) => routineId !== null && session.routineId === routineId);
-  return (ofRoutine.length > 0 ? ofRoutine : past)
+  const [last, lastOfRoutine] = [past[0], ofRoutine[0]];
+  const isRecent =
+    !!last && !!lastOfRoutine && daysBetween(lastOfRoutine.date, last.date) < LONG_BREAK_DAYS;
+  return (isRecent ? ofRoutine : past)
     .slice(0, PROGRESSION_HISTORY_SESSIONS)
     .map(({ sets }) => sets);
+}
+
+/**
+ * Why the full target stays as it was after this day, and `null` when the next one follows from its
+ * sets. Missing sets count when it was too hard twice in a row, because a target that is too heavy
+ * would wait forever.
+ */
+export function whyKept(
+  history: LiftDay[],
+  day: LiftDay,
+): Exclude<Hold["reason"], "repeat"> | null {
+  if (day.state === "injury") return "injury";
+  if (day.state === "hurt" || day.pain !== null) return "pain";
+  if (day.state === "back" || wasLess(day)) return "day";
+  const isMissing = day.asked !== null && day.sets.length < day.planned;
+  return isMissing && !wasHardAgain(history, day) ? "unfinished" : null;
+}
+
+/** The full target waits since the first of `days`. */
+export type Waiting = {
+  /** The days after the last one that counts, the oldest first. */
+  days: LiftDay[];
+  /** Why it stayed after the last of them. */
+  reason: Hold["reason"];
+  /** The target that waits when no day counts yet, and otherwise `null`. */
+  sets: TargetSet[] | null;
+};
+
+/** `null` when the next target follows from the last day. `history` has the oldest day first. */
+export function waiting(history: LiftDay[]): Waiting | null {
+  const lastCounted = history.findLastIndex(
+    (day) => day.sets.length > 0 && whyKept(history, day) === null,
+  );
+  const days = history.slice(lastCounted + 1);
+  const last = days.findLast(({ sets }) => sets.length > 0);
+  const reason = last && whyKept(history, last);
+  if (!last || !reason) return null;
+  if (lastCounted >= 0) return { days, reason, sets: null };
+  const from = days.findLast((day) => day.sets.length > 0 && !wasLess(day)) ?? last;
+  return { days, reason, sets: fullOf(from) };
+}
+
+/** The first time there is no weight to keep, so it is the one that the person chose. */
+function fullOf({ full, sets, planned }: LiftDay): TargetSet[] {
+  const isFirstKg = !full?.some(({ kg }) => kg > 0) && sets.some(({ kg }) => kg > 0);
+  if (full && full.length > 0 && !isFirstKg) return full;
+  return sameSets(sets, Math.max(planned, sets.length));
+}
+
+/** This many sets. A missing one repeats the last. */
+export function sameSets(sets: (LoggedSet | TargetSet)[], count: number): TargetSet[] {
+  return Array.from({ length: count }, (_, index) => sets[index] ?? sets.at(-1))
+    .filter((set) => set !== undefined)
+    .map(({ kg, reps, seconds }) => ({ kg, reps, seconds }));
 }
 
 /**
@@ -86,7 +155,7 @@ export function pastSets(
  */
 export const programSets = (history: LiftDay[]): ProgramDone[][] =>
   history
-    .filter((day) => day.pain === null && !wasLess(day) && !isBad(day.state))
+    .filter((day) => [null, "unfinished"].includes(whyKept(history, day)))
     .map((day) => (wasHardAgain(history, day) ? [...day.sets, ...missingSets(day)] : day.sets));
 
 const missingSets = ({ asked, sets }: LiftDay): ProgramDone[] =>
@@ -100,11 +169,8 @@ function wasHardAgain(history: LiftDay[], day: LiftDay): boolean {
 }
 
 /** Too hard because of the weight and not of the body. */
-const wasTooHard = (day: LiftDay): boolean =>
+export const wasTooHard = (day: LiftDay): boolean =>
   day.hard && day.pain === null && !explainsHardDay(day.state) && !wasLess(day);
-
-const isBad = (state: BodyState): boolean =>
-  state === "injury" || state === "hurt" || state === "back";
 
 function setsWithValues(sets: DoneSet[]): ExerciseRecentSessionSet[] {
   return sets
