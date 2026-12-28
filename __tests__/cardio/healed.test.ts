@@ -89,6 +89,23 @@ test("a pain and a break say it in the words of lifting", () => {
     "It hurt last time, so it is lighter today.",
   );
   expect(next({ machine: "bike" }, log, 130).why).toBe(
-    "Lighter, because your last time was 35 days ago.",
+    "Lighter, because your last time was 5 weeks ago.",
+  );
+});
+
+test("a break of under three weeks is said in days", () => {
+  expect(next({ machine: "bike" }, log, 115).why).toBe(
+    "Lighter, because your last time was 20 days ago.",
+  );
+  expect(next({ machine: "bike" }, log, 116).why).toBe(
+    "Lighter, because your last time was 3 weeks ago.",
+  );
+});
+
+test("the break of a machine is the one of its own last time", () => {
+  // Rowed two days before, and the bike is 35 days back
+  const rowed = [...log, entry("row-30", 128)];
+  expect(next({ machine: "bike" }, rowed, 130).why).toBe(
+    "Lighter, because your last time was 5 weeks ago.",
   );
 });

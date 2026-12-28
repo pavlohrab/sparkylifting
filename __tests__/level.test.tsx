@@ -52,6 +52,13 @@ test("No ball today is still on after opening the store again, and off the next 
   expect(noBallOn === "2026-12-29").toBe(false);
 });
 
+test("swimming that an earlier build stored as off is on", async () => {
+  const store = mockStore();
+  await store.write([{ kind: "setting", id: "swim", value: { on: false, level: 400 } }]);
+  const settings = await liveSwims(store, mockBody()).settings();
+  expect(settings).toMatchObject({ on: true, level: 400 });
+});
+
 test("the level is asked before a swim, and only once", async () => {
   const swims = mockSwims({ on: true });
   const Today = () => (

@@ -115,9 +115,8 @@ test("someone who swims and does cardio has no Lifting chip", async () => {
   await draw([run], [{ ...liftRow, id: "swim", value: swim }]);
   expect(button("Pool")).not.toBeNull();
   expect(button("Lifting")).toBeNull();
-  expect(screen.getByText(/^A wave means/)).toBeTruthy();
-  await press("Cardio");
-  expect(screen.queryByText(/^A wave means/)).toBeNull();
+  expect(screen.queryByText(/muscles got/)).toBeNull();
+  expect(screen.queryByText("Sets this week")).toBeNull();
 });
 
 test("with lifting and cardio the body shows Everything, Lifting or Cardio", async () => {

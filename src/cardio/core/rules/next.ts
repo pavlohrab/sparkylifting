@@ -105,6 +105,9 @@ export function next(
   };
   const g = gap(machine, all, today);
   const i = g.never ? 0 : level(g.days, body.ill);
+  /* `gap` counts a long break of a machine as at least 56 or 21 days. The sentence says the real one */
+  const off = today - (own.at(-1)?.day ?? today);
+  const away = off >= 28 ? off : g.days;
   const done = (): NextResult => {
     const newest = all.at(-1);
     /* after the first ride of all, "Same as last time" says nothing */
@@ -226,7 +229,7 @@ export function next(
     /* 10 to 20 days: one interval comes off a workout that was picked, see dropOne */
     if (i === 1) out.one = true;
     limit(MAXB[i]);
-    say(4, i === 1 && !p ? "same" : "back", i === 4 ? WHY.longWhile : WHY.days(g.days));
+    say(4, i === 1 && !p ? "same" : "back", i === 4 ? WHY.longWhile : WHY.days(g.days, away));
   } else if (loose && g.never) {
     limit(2);
     out.min = Math.min(10, loose.t);
@@ -266,7 +269,7 @@ export function next(
           at = { ...at, id: "run-brisk" };
           return done();
         }
-        say(5, "back", after);
+        say(5, "back", WHY.weekLower(after));
       }
     } else {
       const n = since.filter((e) => isCardio(e) && e.machine === machine && good(e)).length;
@@ -278,7 +281,7 @@ export function next(
         const broken = i ? (p ? sessionById(at.id ?? "").min : (out.min ?? Infinity)) : Infinity;
         if (low < broken) {
           if (p) at = beforeAt;
-          say(5, "back", after);
+          say(5, "back", (n ? WHY.threeQuarters : WHY.half)(after));
           return { ...done(), min: low, cut: true, one: false };
         }
       }
