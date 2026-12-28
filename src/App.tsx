@@ -1,10 +1,11 @@
-import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { BottomTabBar, createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { DefaultTheme, NavigationContainer, useIsFocused } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as NavigationBar from "expo-navigation-bar";
+import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
 import { startTransition, useEffect, useState } from "react";
-import { StatusBar, StyleSheet, Text, useWindowDimensions } from "react-native";
+import { Linking, StatusBar, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { addLog } from "./log";
@@ -21,6 +22,7 @@ import { Settings } from "./screens/Settings";
 import { Train } from "./screens/Train";
 import { Welcome } from "./screens/Welcome";
 import { Workout } from "./screens/Workout";
+import { WorkoutBar } from "./screens/WorkoutBar";
 import { liveConnection } from "./services/liveConnection";
 import { liveSettings } from "./services/liveSettings";
 import { LiveServices } from "./services/LiveServices";
@@ -37,6 +39,44 @@ const Stack = createNativeStackNavigator<LiftingStackParamList>();
 const Tab = createBottomTabNavigator<LiftingTabParamList>();
 
 void SplashScreen.preventAutoHideAsync();
+
+// While the app is open, the end of a rest only makes its sound
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: false,
+    shouldShowList: false,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+const addressOf = (response: Notifications.NotificationResponse | null) => {
+  const url = response?.notification.request.content.data?.url;
+  return typeof url === "string" ? url : null;
+};
+
+/** A tap on a notification opens its address, also when it started the app. */
+const linking: typeof LINKING = {
+  ...LINKING,
+  getInitialURL: async () => {
+    const url = addressOf(Notifications.getLastNotificationResponse());
+    if (url === null) return Linking.getInitialURL();
+    // Or a reload would open it again
+    Notifications.clearLastNotificationResponse();
+    return url;
+  },
+  subscribe: (open) => {
+    const link = Linking.addEventListener("url", ({ url }) => open(url));
+    const tap = Notifications.addNotificationResponseReceivedListener((response) => {
+      const url = addressOf(response);
+      if (url !== null) open(url);
+    });
+    return () => {
+      link.remove();
+      tap.remove();
+    };
+  },
+};
 
 /** The splash screen would hide the text of StoreGate. */
 const open = () =>
@@ -107,7 +147,7 @@ function Screens({ store }: { store: LocalStore }) {
   return (
     <NavigationContainer
       theme={theme}
-      linking={LINKING}
+      linking={linking}
       onReady={() => void SplashScreen.hideAsync()}
     >
       <SheetHost>
@@ -145,7 +185,8 @@ function Tabs() {
   const { fontScale } = useWindowDimensions();
   // The bar has a fixed height, so it grows with the text here.
   const bar = 52 + 19 * Math.min(fontScale, TAB_GROWS) + bottom;
-  useToastAbove(useIsFocused() ? bar : 0, true);
+  const [workoutBar, setWorkoutBar] = useState(0);
+  useToastAbove(useIsFocused() ? bar + workoutBar : 0, true);
   // Exercises is made before anyone opens it, with the pictures of its first rows.
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -157,6 +198,12 @@ function Tabs() {
     <Tab.Navigator
       // Back goes to the tab before, so from a muscle's exercises to Progress.
       backBehavior="history"
+      tabBar={(props) => (
+        <View>
+          <WorkoutBar onHeight={setWorkoutBar} />
+          <BottomTabBar {...props} />
+        </View>
+      )}
       screenOptions={{
         headerShown: false,
         tabBarInactiveTintColor: colors.ink2,

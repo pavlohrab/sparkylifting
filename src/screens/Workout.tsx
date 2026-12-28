@@ -1,11 +1,22 @@
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useKeepAwake } from "expo-keep-awake";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { momentOf } from "../core/body";
 import type { RoutineExercise } from "../core/routineTypes";
-import { addSet, changeSet, type LiveExercise, type LiveSet, tick, untick } from "../core/running";
+import {
+  addSet,
+  changeRest,
+  changeSet,
+  type LiveExercise,
+  type LiveSession,
+  type LiveSet,
+  stopRest,
+  tick,
+  untick,
+} from "../core/running";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { newUuid } from "../newUuid";
@@ -13,10 +24,13 @@ import { useServices } from "../services/types";
 import type { Running } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
+import { Burst } from "../ui/Burst";
 import { Button } from "../ui/Button";
+import { RestBar } from "../ui/RestBar";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
+import { DiscardMenu } from "./DiscardMenu";
 import { TodayList } from "./TodayList";
 import { useRunning, useSecondsSince } from "./useRunning";
 import { type Why, WhySheet } from "./WhySheet";
@@ -54,6 +68,12 @@ export function Workout() {
   const seconds = useSecondsSince(running?.session.startedAt);
   const [why, setWhy] = useState<Why | null>(null);
   const [listing, setListing] = useState(false);
+  const [burst, setBurst] = useState<{ id: string; x: number; y: number; big: boolean } | null>(
+    null,
+  );
+  /** Where the finger is, for the burst of a tick. */
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const { top } = useSafeAreaInsets();
   useKeepAwake();
 
   if (!running) {
@@ -71,13 +91,28 @@ export function Workout() {
     .flatMap((e) => e.sets)
     .find((set) => set.completedAt === null)?.id;
 
-  const onTick = ({ id }: LiveSet) =>
+  const onRest = (f: (s: LiveSession) => LiveSession) =>
+    void workout.change((r) => ({ ...r, session: f(r.session) }));
+
+  const burstAt = (id: string) => {
+    const at = touch.current;
+    touch.current = null;
+    const exercise = session.exercises.find((e) => e.sets.some((set) => set.id === id));
+    const set = exercise?.sets.find((one) => one.id === id);
+    if (!at || !exercise || set?.completedAt !== null) return;
+    const big = exercise.sets.every((one) => one.id === id || one.completedAt !== null);
+    setBurst({ id, x: at.x, y: at.y - top, big });
+  };
+
+  const onTick = ({ id }: LiveSet) => {
+    burstAt(id);
     void workout.change((r) => {
       const now = r.session.exercises.flatMap((e) => e.sets).find((set) => set.id === id);
       const isDone = now !== undefined && now.completedAt !== null;
       const next = isDone ? untick(r.session, id) : tick(r.session, id, new Date().toISOString());
       return { ...r, session: next };
     });
+  };
 
   /** The open sets get the full target. What is done stays. */
   const doAsPlanned = async (exercise: RoutineExercise) => {
@@ -117,8 +152,18 @@ export function Workout() {
 
   return (
     <Screen>
-      <BackBar title={session.name} icon="chevron-down" onBack={navigation.goBack} />
-      <ScrollView contentContainerStyle={styles.page}>
+      <BackBar
+        title={session.name}
+        icon="chevron-down"
+        onBack={navigation.goBack}
+        right={<DiscardMenu session={session} onGone={navigation.goBack} />}
+      />
+      <ScrollView
+        contentContainerStyle={styles.page}
+        onTouchStart={(e) => {
+          touch.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+        }}
+      >
         <View style={styles.stats}>
           <Stat name="Time" value={clock(seconds)} />
           <Stat name="Sets" value={`${done} of ${sets.length}`} />
@@ -154,6 +199,15 @@ export function Workout() {
           );
         })}
       </ScrollView>
+      {session.rest && (
+        <RestBar
+          session={session}
+          onChange={(by) => onRest((s) => changeRest(s, by, new Date().toISOString()))}
+          onSkip={() => onRest(stopRest)}
+          onEnd={() => onRest(stopRest)}
+        />
+      )}
+      {burst && <Burst key={burst.id} {...burst} onDone={() => setBurst(null)} />}
       <WhySheet why={why} onClose={() => setWhy(null)} />
       <Sheet title="Changed for today" open={listing} onClose={() => setListing(false)}>
         <Text style={[styles.note, { color: colors.ink2 }]}>
