@@ -6,7 +6,7 @@ import { Press } from "./Press";
 type Kind = "main" | "soft" | "quiet" | "danger";
 
 const LOOK: Record<Kind, { ink: ColorName; back?: ColorName; minHeight: number }> = {
-  main: { ink: "onBlue", back: "blue", minHeight: SIZE.mainButton },
+  main: { ink: "onAction", back: "action", minHeight: SIZE.mainButton },
   soft: { ink: "ink", back: "soft", minHeight: SIZE.button },
   danger: { ink: "redInk", back: "soft", minHeight: SIZE.button },
   quiet: { ink: "ink", minHeight: SIZE.touch },

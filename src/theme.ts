@@ -7,9 +7,9 @@ export type ColorName =
   | "line"
   | "ink"
   | "ink2"
-  | "blue"
-  | "onBlue"
-  | "blueSoft"
+  | "action"
+  | "onAction"
+  | "actionSoft"
   | "now"
   | "onNow"
   | "onNow2"
@@ -40,9 +40,9 @@ const LIGHT: Theme = {
     line: "#dce9f0",
     ink: "#12344d",
     ink2: "#48677c",
-    blue: "#0b7a4b",
-    onBlue: "#fff",
-    blueSoft: "#fbd13d",
+    action: "#0b7a4b",
+    onAction: "#fff",
+    actionSoft: "#fbd13d",
     now: "#a9d8ef",
     onNow: "#12344d",
     onNow2: "#1f4c68",
@@ -73,9 +73,9 @@ const DARK: Theme = {
     line: "#1f3c4e",
     ink: "#eef6fa",
     ink2: "#a5c0cf",
-    blue: "#5fd19a",
-    onBlue: "#06251a",
-    blueSoft: "#fbd13d",
+    action: "#5fd19a",
+    onAction: "#06251a",
+    actionSoft: "#fbd13d",
     now: "#1c5270",
     onNow: "#eef6fa",
     onNow2: "#bfe0f0",

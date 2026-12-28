@@ -85,6 +85,8 @@ export function SheetHost({ children }: { children: ReactNode }) {
   }, []);
   const here = list.filter((one) => one.here);
   const last = here.at(-1);
+  // A closing sheet is no longer the front one, so the toast leaves its footer at once.
+  const front = here.filter((one) => one.open).at(-1);
   return (
     <Changes.Provider value={dispatch}>
       <View style={styles.fill}>
@@ -94,6 +96,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
             <Layer
               {...one}
               top={one === last}
+              front={one === front}
               keyboard={one === last ? keyboard : 0}
               dispatch={dispatch}
             />
@@ -143,9 +146,10 @@ function Layer({
   here,
   sheet,
   top,
+  front,
   keyboard,
   dispatch,
-}: Opening & { top: boolean; keyboard: number; dispatch: Dispatch<Change> }) {
+}: Opening & { top: boolean; front: boolean; keyboard: number; dispatch: Dispatch<Change> }) {
   const { title, children, footer } = sheet;
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -252,7 +256,7 @@ function Layer({
   useEffect(() => {
     lift.set(reduced ? keyboard : withTiming(keyboard, SLIDE));
   }, [keyboard, lift, reduced]);
-  useToastAbove(shown && footer ? foot : 0);
+  useToastAbove(front && footer ? foot : 0);
 
   const swipe = usePanGesture({
     testID: "swipe",
