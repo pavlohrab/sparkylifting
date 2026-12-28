@@ -36,7 +36,7 @@ const COMMON = `
 
 /** Common exercises that no source settles. They keep the answer of the rules. */
 const DOUBTS = [
-  "barbell-bench-press",
+  "barbell-bench-press", // decided on 28 December: both movements
   "barbell-hip-thrust",
   "machine-hip-thrust",
   "glute-bridge",
@@ -47,19 +47,20 @@ const DOUBTS = [
   "cable-face-pull",
   "cable-pallof-press",
   "dead-bug",
-  "lat-pulldown",
-  "dumbbell-bench-press",
-  "pull-up",
-  "push-up",
-  "dumbbell-incline-bench-press",
-  "barbell-incline-bench-press",
-  "machine-chest-press",
+  "lat-pulldown", // decided on 28 December: both movements
+  "dumbbell-bench-press", // decided on 28 December: both movements
+  "pull-up", // decided on 28 December: both movements
+  "push-up", // decided on 28 December: both movements
+  "dumbbell-incline-bench-press", // decided on 28 December: both movements
+  "barbell-incline-bench-press", // decided on 28 December: both movements
+  "machine-chest-press", // decided on 28 December: both movements
   "hack-squat",
-  "assisted-pull-up",
-  "machine-lat-pulldown",
+  "assisted-pull-up", // decided on 28 December: both movements
+  "machine-lat-pulldown", // decided on 28 December: both movements
   "hanging-leg-raise",
   "hanging-knee-raise",
   "ab-wheel-rollout",
+  "chin-up", // decided on 28 December: both movements
 ];
 
 type Pin = [Plane | null, ...JointAction[]];
@@ -74,7 +75,6 @@ const LEG_EXTENSION: Pin = ["sagittal", "Knee extension"];
 const LEG_CURL: Pin = ["sagittal", "Knee flexion"];
 const CALF_RAISE: Pin = ["sagittal", "Ankle plantar flexion"];
 const ROW: Pin = ["sagittal", "Shoulder extension", "Elbow flexion", "Shoulder blades together"];
-const CHIN_UP: Pin = ["sagittal", "Shoulder extension", "Elbow flexion"];
 const PULLOVER: Pin = ["sagittal", "Shoulder extension"];
 const DIP: Pin = ["sagittal", "Shoulder flexion", "Elbow extension"];
 const OVERHEAD_PRESS: Pin = [
@@ -127,7 +127,6 @@ const PINNED: Record<string, Pin> = {
   "dumbbell-romanian-deadlift": HINGE,
   "machine-standing-calf-raise": CALF_RAISE,
   "seated-calf-raise": CALF_RAISE,
-  "chin-up": CHIN_UP,
   "machine-seated-row": ROW,
   "machine-t-bar-row": ROW,
   "cable-straight-arm-pulldown": PULLOVER,

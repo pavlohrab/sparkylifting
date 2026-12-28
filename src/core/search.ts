@@ -216,6 +216,11 @@ let madeIndex: Entry[] | null = null;
 /** Made once, at the first search or before it by `prepareSearch`, not when the app starts. */
 const index = (): Entry[] => (madeIndex ??= CATALOG.map(entryOf));
 
+let madeById: Map<string, Entry> | null = null;
+
+const entryFor = ({ id }: CatalogExercise): Entry =>
+  (madeById ??= new Map(index().map((entry) => [entry.exercise.id, entry]))).get(id)!;
+
 const bodyOf = (entry: Entry): Biomech => (entry.body ??= biomech(entry.exercise.id));
 
 /** Call it when the search screen opens, so the first letter doesn't wait for the index. */
@@ -289,6 +294,20 @@ function passes(entry: Entry, f: Filters): boolean {
     (!f.sides || (f.sides === "both") === (laterality === "bilateral"))
   );
 }
+
+/**
+ * A pull or a press names two movements of the upper arm, the leading one first. `true` when the
+ * joint filter finds the exercise only by the other one, so a push-up stands after a front raise.
+ */
+function onlyFollows(entry: Entry, f: Filters): boolean {
+  if (!f.joints.length) return false;
+  const { joints } = bodyOf(entry);
+  return f.joints.every(
+    (joint) => !joints.includes(joint) || (UPPER_ARM.test(joint) && joints.indexOf(joint) > 0),
+  );
+}
+
+const UPPER_ARM = /^Shoulder (?!blades)/;
 
 // Typing mistakes
 
@@ -395,7 +414,13 @@ export function search(f: Filters): CatalogExercise[] {
   const query = readQuery(f.q);
   const entries = index().filter((entry) => passes(entry, f));
   const exact = ranked(entries, query, false);
-  if (exact.length || !query.words.length) return exact;
+  // Typed words say more about what is wanted than the order of the movements does
+  if (!query.words.length) {
+    return exact.sort(
+      (a, b) => Number(onlyFollows(entryFor(a), f)) - Number(onlyFollows(entryFor(b), f)),
+    );
+  }
+  if (exact.length) return exact;
   const finished = finishShortForm(f.q);
   const short = finished ? ranked(entries, readQuery(finished), false) : [];
   return short.length ? short : ranked(entries, query, true);

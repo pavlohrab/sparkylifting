@@ -261,6 +261,15 @@ test("the joint, plane, force and position filters follow the body rules", () =>
   }
 });
 
+test("a joint filter lists first the exercises that lead with that movement", () => {
+  const found = find({ joints: ["Shoulder flexion"] });
+  const at = (id: string) => found.indexOf(byId(id)!);
+  expect(at("barbell-front-raise")).toBeGreaterThanOrEqual(0);
+  expect(at("push-up")).toBeGreaterThan(at("barbell-front-raise"));
+  expect(at("barbell-bench-press")).toBeGreaterThan(at("dumbbell-front-raise"));
+  expect(find({ joints: ["Shoulder horizontal adduction"] })).toContain(byId("push-up"));
+});
+
 test("the body rules run only for a body filter, and once for each exercise", () => {
   jest.isolateModules(() => {
     const rules = jest.requireActual("../src/core/biomech");

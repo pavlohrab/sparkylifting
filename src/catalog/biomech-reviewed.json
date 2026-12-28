@@ -223,13 +223,6 @@
     "position": "Seated",
     "level": null
   },
-  "chin-up": {
-    "joints": ["Shoulder extension", "Elbow flexion"],
-    "plane": "sagittal",
-    "force": "pull",
-    "position": "Hanging",
-    "level": "beginner"
-  },
   "machine-seated-row": {
     "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
     "plane": "sagittal",
