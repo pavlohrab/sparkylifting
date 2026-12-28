@@ -55,8 +55,24 @@ test("the permissions that we don't need are blocked, and no others", () => {
   ]);
 });
 
-test("the rest notification may come on the second, and only when the person allows it", () => {
-  expect(exp.android?.permissions).toEqual(["android.permission.SCHEDULE_EXACT_ALARM"]);
+const HEALTH = [
+  "android.permission.health.READ_EXERCISE",
+  "android.permission.health.WRITE_EXERCISE",
+  "android.permission.health.WRITE_DISTANCE",
+];
+
+// The exact alarm lets the rest notification come on the second, once the person allows it.
+test("the app asks for the exact alarm and for workouts in Health Connect, and no more", () => {
+  expect(exp.android?.permissions).toEqual(["android.permission.SCHEDULE_EXACT_ALARM", ...HEALTH]);
+});
+
+test("the APK may have these health permissions, and no other one", () => {
+  const { permissions } = JSON.parse(readFileSync(join(root, "scripts/apk-allowed.json"), "utf8"));
+  expect(permissions.filter((name: string) => name.includes(".health."))).toEqual(HEALTH);
+});
+
+test("Android knows the app as one that shares workouts with Health Connect", () => {
+  expect(exp.plugins?.map((plugin) => [plugin].flat()[0])).toContain("react-native-health-connect");
 });
 
 test("the notification has a picture of its own", () => {
@@ -228,6 +244,7 @@ test("every library is one that we chose", () => {
     "react",
     "react-native",
     "react-native-gesture-handler",
+    "react-native-health-connect",
     "react-native-reanimated",
     "react-native-safe-area-context",
     "react-native-screens",

@@ -4,3 +4,5 @@ minimumReleaseAge: 4320
 patchedDependencies:
   # From SparkyFitness v1.14.1: a file picker still opens after Android has remade the activity.
   expo-modules-core@58.1.0: patches/expo-modules-core@58.1.0.patch
+  # From SparkyFitness v1.14.1, only what our writing needs: a workout keeps its time zone and sets.
+  react-native-health-connect@4.1.3: patches/react-native-health-connect@4.1.3.patch

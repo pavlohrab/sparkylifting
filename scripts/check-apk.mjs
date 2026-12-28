@@ -41,7 +41,10 @@ export function findProblems(apk, allowed) {
   }
   if (apk.manifestNames.length === 0) problems.push("no names in the manifest");
   for (const name of new Set(apk.manifestNames)) {
-    if (GOOGLE.test(name)) problems.push(`Google's ${name} in the manifest`);
+    // A name of Google passes only when the list has exactly it. We have one: the app that is Health
+    // Connect up to Android 13, which ours has to be able to see.
+    if (GOOGLE.test(name) && !allowed.manifestNames.includes(name))
+      problems.push(`Google's ${name} in the manifest`);
   }
 
   // The emulator's APK is for x86_64 and never gets onto a phone.

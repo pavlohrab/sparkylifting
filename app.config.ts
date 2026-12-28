@@ -25,7 +25,14 @@ const config: ExpoConfig = {
     allowBackup: false,
     // Lets the rest notification come on the second, once the person allows it in the settings.
     // USE_EXACT_ALARM needs no answer, but Google Play keeps it for clock, timer and calendar apps.
-    permissions: ["android.permission.SCHEDULE_EXACT_ALARM"],
+    // The health permissions are for Health Connect: to write our workouts and their distance, and
+    // to read workouts, so that none is written twice.
+    permissions: [
+      "android.permission.SCHEDULE_EXACT_ALARM",
+      "android.permission.health.READ_EXERCISE",
+      "android.permission.health.WRITE_EXERCISE",
+      "android.permission.health.WRITE_DISTANCE",
+    ],
     adaptiveIcon: {
       foregroundImage: "./assets/icon/foreground.png",
       monochromeImage: "./assets/icon/monochrome.png",
@@ -91,6 +98,8 @@ const config: ExpoConfig = {
     ],
     // Else Android puts a gray strip behind three buttons.
     ["expo-navigation-bar", { enforceContrast: false }],
+    // Lets Android open the app from the permissions of Health Connect.
+    "react-native-health-connect",
     "./plugins/withoutFirebase",
     // Without a picture in one color, Android shows a gray square.
     ["expo-notifications", { icon: "./assets/icon/monochrome.png" }],

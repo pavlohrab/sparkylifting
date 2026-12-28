@@ -11,6 +11,7 @@ const allowed = {
   libraries: ["libhermesvm.so", "libreactnative.so"],
   permissions: ["android.permission.INTERNET"],
   arm64LimitMB: { withoutAnimations: 65, withAnimations: 160 },
+  manifestNames: ["com.google.android.apps.healthdata"],
 };
 
 const good = {
@@ -148,6 +149,17 @@ test("Firebase and the services of Google in the manifest fail with their names"
     "Google's expo.modules.notifications.service.ExpoFirebaseMessagingService in the manifest",
     "Google's com.google.firebase.MESSAGING_EVENT in the manifest",
     "Google's com.google.android.gms.version in the manifest",
+  ]);
+});
+
+// Android 13 and older have Health Connect as an app of its own, and ours has to see it.
+test("a name of Google in the list passes, and only that exact name", () => {
+  const manifestNames = [
+    "com.google.android.apps.healthdata",
+    "com.google.android.apps.healthdata.Service",
+  ];
+  expect(problems({ manifestNames })).toEqual([
+    "Google's com.google.android.apps.healthdata.Service in the manifest",
   ]);
 });
 
