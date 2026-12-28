@@ -7,7 +7,7 @@ import type { DoneExercise, WorkoutRecord } from "../src/core/workoutTypes";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
-import { ApiError } from "../src/sync/http";
+import { ApiError, NoAnswerError, request } from "../src/sync/http";
 import { exerciseSessionResponseSchema } from "../src/sync/serverTypes";
 import { syncOnce } from "../src/sync/syncOnce";
 import type { SyncServer } from "../src/sync/syncTypes";
@@ -259,9 +259,9 @@ function stoppingAt(server: SyncServer, at: number, isDone: boolean): SyncServer
     name,
     async (...args: unknown[]) => {
       count += 1;
-      if (count > at || (count === at && !isDone)) throw new Error("Stopped");
+      if (count > at || (count === at && !isDone)) throw new NoAnswerError("Stopped");
       const answer = await (call as (...a: unknown[]) => Promise<unknown>)(...args);
-      if (count === at) throw new Error("Stopped");
+      if (count === at) throw new NoAnswerError("Stopped");
       return answer;
     },
   ]);
@@ -323,6 +323,13 @@ test("brings in what was made and changed elsewhere", async () => {
   await runAll(store, server);
   expect(await store.get("workout", uuid(900))).toMatchObject({ name: "From the web" });
   expect(await store.get("routine", "a")).toMatchObject({ name: "Renamed on the web" });
+});
+
+test("says that there is more until the history is complete", async () => {
+  const { store, server } = await scene();
+  expect(await run(store, server)).toEqual({ more: false });
+  const phone = await newPhone();
+  expect(await run(phone.store, server)).toEqual({ more: true });
 });
 
 test("the second and the third run send nothing", async () => {
@@ -400,6 +407,25 @@ describe("a part that fails", () => {
     server.loseNext("savePreset");
     await expect(run(store, server)).rejects.toThrow("No answer");
     expect(server.requests.at(-1)).toBe("savePreset");
+  });
+
+  test("a request without an answer is told from other errors", async () => {
+    const fetched = jest.spyOn(global, "fetch").mockRejectedValue(new TypeError("offline"));
+    const server = { address: "https://example.invalid", key: "" };
+    await expect(request("/api", { server })).rejects.toBeInstanceOf(NoAnswerError);
+    fetched.mockRestore();
+  });
+
+  test("an answer that can't be read doesn't keep the workouts from being sent", async () => {
+    const { store, server } = await scene();
+    const unread = new SyntaxError("Not what we expect");
+    // An edited routine is compared with its preset, so the routines fail
+    await putRoutine(store, routine("a", BENCH, PLANK));
+    const broken = { ...server, presets: () => Promise.reject(unread) };
+    await expect(run(store, broken)).rejects.toBe(unread);
+    expect(server.data.workouts.map((w) => w.id)).toContain(uuid(203));
+    expect(server.requests).toContain("history");
+    expect(server.requests).not.toContain("removePreset");
   });
 
   test("exercises: the rest still runs, without what needs the new one", async () => {

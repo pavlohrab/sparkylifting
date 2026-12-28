@@ -1,6 +1,6 @@
 /** A made-up SparkyFitness in memory, with only the rules that the sync relies on. */
 import type { ServerExercise } from "../../src/core/match";
-import { ApiError } from "../../src/sync/http";
+import { ApiError, NoAnswerError } from "../../src/sync/http";
 import { canEditGroupedWorkout, toServerExercise } from "../../src/sync/serverTypes";
 import type {
   CreatePresetSessionRequest,
@@ -62,7 +62,7 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
     if (failing.delete(name)) refuse(status!);
     // A copy, so that nobody changes the server through an answer
     const answer = structuredClone(work());
-    if (lost.delete(name)) throw new Error("No answer");
+    if (lost.delete(name)) throw new NoAnswerError("No answer");
     return answer;
   }
 
