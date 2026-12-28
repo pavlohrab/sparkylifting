@@ -53,6 +53,8 @@ function linesOf(text: string): { at: number; cells: string[] }[] {
   return lines;
 }
 
+const notExport = () => new Problem("This isn't a workout export from Hevy.");
+
 const unreadable = (line: number) =>
   new Problem(`Line ${line} can't be read. Export from Hevy again.`);
 
@@ -71,11 +73,14 @@ function timeOf(text: string, line: number): Date {
 }
 
 function read(text: string): HevyWorkout[] {
-  const [head, ...rows] = linesOf(text.replace(/^\uFEFF/, ""));
+  const file = text.replace(/^\uFEFF/, "");
+  // Before the quotes are read, or a picture with one quote would be a file that is cut off
+  if (file.trim() && !file.split("\n", 1)[0]!.includes("exercise_title")) throw notExport();
+  const [head, ...rows] = linesOf(file);
   if (!head) throw new Problem("This file is empty.");
   const column = new Map(head.cells.map((name, i) => [name.trim(), i]));
   if (!["title", "start_time", "exercise_title", "set_index", "reps"].every((n) => column.has(n))) {
-    throw new Problem("This isn't a workout export from Hevy.");
+    throw notExport();
   }
   if (!rows.length) throw new Problem("This file has no workouts.");
 

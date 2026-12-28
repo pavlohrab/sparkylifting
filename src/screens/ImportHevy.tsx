@@ -35,6 +35,8 @@ export function ImportHevy() {
   /** A file that waits for the server's history. */
   const [waiting, setWaiting] = useState<{ file: HevyWorkout[]; failed: boolean } | null>(null);
   const busy = useRef(false);
+  /** What goes on now, as the button says it. */
+  const [doing, setDoing] = useState<"Reading the file…" | "Importing…" | null>(null);
 
   const failed = useCallback(
     (said: string, error: unknown) => {
@@ -71,6 +73,7 @@ export function ImportHevy() {
   const pick = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
+    setDoing("Reading the file…");
     try {
       const picked = await hevy.pick();
       if (!picked) return;
@@ -83,6 +86,7 @@ export function ImportHevy() {
       failed("The file couldn't be opened. Try again.", error);
     } finally {
       busy.current = false;
+      setDoing(null);
     }
   }, [hevy, failed, compare]);
 
@@ -103,11 +107,16 @@ export function ImportHevy() {
   const bring = async () => {
     if (busy.current || !preview) return;
     busy.current = true;
+    setDoing("Importing…");
     try {
       const chosen = preview.routines.filter(isOn).map(({ name }) => name);
       const { undo } = await hevy.bring(preview, chosen);
-      navigation.goBack();
-      show(`${counted(preview.workouts.length, "workout")} imported.`, {
+      // After Back there is no page left to close
+      if (navigation.isFocused()) navigation.goBack();
+      const said = preview.workouts.length
+        ? `${counted(preview.workouts.length, "workout")} imported.`
+        : `${counted(chosen.length, "routine")} added.`;
+      show(said, {
         undo: () =>
           void undo().catch((error: unknown) =>
             failed("The import couldn't be taken back.", error),
@@ -115,6 +124,7 @@ export function ImportHevy() {
       });
     } catch (error) {
       busy.current = false;
+      setDoing(null);
       failed("The workouts couldn't be saved. Try again.", error);
     }
   };
@@ -128,6 +138,8 @@ export function ImportHevy() {
     </Text>
   );
   const count = preview?.workouts.length ?? 0;
+  // With all workouts here, the routines of the file can still be wanted
+  const routines = preview?.routines.filter(isOn).length ?? 0;
 
   return (
     <Screen>
@@ -139,6 +151,7 @@ export function ImportHevy() {
               `${counted(preview.count, "workout")}, ${dayText(preview.from)} to ${dayText(preview.to)}`,
             )}
             {preview.here > 0 &&
+              count > 0 &&
               words(`${preview.here} ${preview.here === 1 ? "is" : "are"} already here.`, "ink2")}
             {preview.unknown.length > 0 && (
               <>
@@ -178,20 +191,30 @@ export function ImportHevy() {
           <>
             {problem && words(problem, "redInk")}
             {words(HOW)}
-            <Button kind="main" label="Choose the file" onPress={() => void pick()} />
+            <Button
+              kind="main"
+              label={doing ?? "Choose the file"}
+              disabled={doing !== null}
+              onPress={() => void pick()}
+            />
           </>
         )}
       </ScrollView>
       {preview && (
         <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
-          {count > 0 ? (
+          {count === 0 && words("All of them are already here.")}
+          {(count > 0 || routines > 0) && (
             <Button
               kind="main"
-              label={`Import ${counted(count, "workout")}`}
+              label={
+                doing ??
+                (count > 0
+                  ? `Import ${counted(count, "workout")}`
+                  : `Add ${counted(routines, "routine")}`)
+              }
+              disabled={doing !== null}
               onPress={() => void bring()}
             />
-          ) : (
-            words("All of them are already here.")
           )}
         </View>
       )}
@@ -212,5 +235,5 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
-  foot: { paddingHorizontal: SIZE.gutter, paddingTop: 12 },
+  foot: { paddingHorizontal: SIZE.gutter, paddingTop: 12, gap: 10 },
 });
