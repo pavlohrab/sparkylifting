@@ -157,7 +157,7 @@ export function swimFinisher(
     return {
       ...unchanged,
       why,
-      parts: { routineId: saved.id, parts: saved.parts },
+      parts: { routineId: saved.id, parts: saved.parts, left: parts },
       next: [{ kind: "routine", id: saved.id, value: { ...saved, parts }, ifChange: row.change }],
     };
   };

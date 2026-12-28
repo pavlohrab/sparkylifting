@@ -108,7 +108,8 @@ async function allBack(
   const { choice, parts } = snapshot;
   const steps = [await step(store, CHOICE.kind, CHOICE.id, choice)];
   const routine = parts && (await store.get<Routine>("routine", parts.routineId));
-  if (parts && isPool(routine)) {
+  // Parts that were edited after the finish stay as they are
+  if (parts && isPool(routine) && JSON.stringify(routine.parts) === JSON.stringify(parts.left)) {
     steps.push(await step(store, "routine", routine.id, { ...routine, parts: parts.parts }));
   }
   return [...steps, ...(await marksBack(store, snapshot, running))];
