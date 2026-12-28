@@ -57,6 +57,9 @@ const fileSchema = z
           key,
           name,
           description: longText,
+          /** Of a ready-made swim, so only in our files. */
+          waits: shortText,
+          source: longText,
           exercises: z.array(presetExerciseSchema).max(50),
         }),
       )
@@ -263,7 +266,14 @@ function routinesOf(preset: FilePreset, known: Map<string, Known>, notes: string
   if (exercises.length) routines.push({ ...base(), sport: "lift", exercises });
   if (parts.length) {
     const polo = parts.some(({ part }) => PARTS[part].sport === "polo");
-    routines.push({ ...base(), sport: polo ? "polo" : "swim", parts });
+    const { waits, source } = preset;
+    routines.push({
+      ...base(),
+      sport: polo ? "polo" : "swim",
+      parts,
+      ...(waits && Object.hasOwn(PARTS, waits) && { waits: waits as PoolPartId }),
+      ...(source && { source }),
+    });
   }
   return routines;
 }
@@ -403,6 +413,7 @@ export function writePlanFile(routines: Routine[], plan: Plan): WorkoutProgramFi
     return {
       key: `r${index + 1}`,
       name: routine.name.slice(0, 200),
+      ...(routine.sport !== "lift" && { waits: routine.waits, source: routine.source }),
       exercises:
         routine.sport === "lift"
           ? routine.exercises.map((item) => ({

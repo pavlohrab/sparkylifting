@@ -3,7 +3,7 @@
  */
 import type { CatalogExercise, Metric, Muscle } from "../catalog/types";
 import type { Place } from "./poolPlace";
-import type { PoolPart } from "./poolTypes";
+import type { PoolPart, PoolPartId } from "./poolTypes";
 
 /** The place of a lift in GZCLP (`t1` to `t3`) or 5/3/1, with its back-off sets. */
 export type ProgramLift = { kind: "t1" | "t2" | "t3" | "w531"; back?: "fsl" | "bbb" };
@@ -53,7 +53,15 @@ export type Routine = RoutineBase &
   (
     | { sport: "lift"; exercises: RoutineExercise[] }
     /** Without a `place`, such as in an old draft, it is for a team training. */
-    | { sport: "swim" | "polo"; parts: PoolPart[]; place?: Place }
+    | {
+        sport: "swim" | "polo";
+        parts: PoolPart[];
+        place?: Place;
+        /** Of a ready-made one: it can't be started while this part loads an injury. */
+        waits?: PoolPartId;
+        /** Of a ready-made one: the study behind it. */
+        source?: string;
+      }
   );
 
 export type PoolRoutine = Extract<Routine, { sport: "swim" | "polo" }>;

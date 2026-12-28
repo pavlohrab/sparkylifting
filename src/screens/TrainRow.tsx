@@ -12,7 +12,11 @@ export type LiftRoutine = Extract<Routine, { sport: "lift" }>;
 type About = { name: string; isSaved: boolean; hasDraft: boolean };
 /** `size`: how far and how long a swim is today. */
 export type Entry = About &
-  ({ routine: LiftRoutine } | { routine: PoolRoutine; size: string; drawing: Drawing | null });
+  (
+    | { routine: LiftRoutine }
+    /** `waits`: `size` says why it can't be started yet. */
+    | { routine: PoolRoutine; size: string; drawing: Drawing | null; waits?: boolean }
+  );
 
 /** A routine on Train. */
 export function RoutineRow(p: {
@@ -24,13 +28,16 @@ export function RoutineRow(p: {
   const { colors } = useTheme();
   const { name, hasDraft } = p.entry;
   const text = hasDraft ? "Not saved yet." : sizeOf(p.entry);
+  const waits = "waits" in p.entry && p.entry.waits;
   return (
     <View style={[styles.row, { borderColor: colors.line }]}>
       <Press label={`${name}, ${text}`} onPress={p.onOpen} scale={0.98} style={styles.open}>
         <Picture entry={p.entry} />
         <View style={styles.grow}>
           <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
-          <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>
+          <Text style={[styles.sub, { color: waits && !hasDraft ? colors.redInk : colors.ink2 }]}>
+            {text}
+          </Text>
         </View>
       </Press>
       {p.onStart && (
