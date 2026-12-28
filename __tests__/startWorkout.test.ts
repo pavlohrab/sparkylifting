@@ -33,6 +33,8 @@ const upper = routineOf(lift(BENCH), lift(PRESS));
 const at = (kg: number, ...reps: number[]): TargetSet[] =>
   reps.map((count) => ({ kg, reps: count, seconds: null }));
 const at40 = at(40, 10, 9, 9);
+/** One more rep on every set. */
+const next40 = at(40, 11, 10, 10);
 const logged = (sets: TargetSet[]): LoggedSet[] => sets.map((set) => ({ ...set, warmup: false }));
 
 const doneSet = (set: TargetSet, warmup = false): DoneSet => ({
@@ -103,7 +105,7 @@ describe("what starts", () => {
   it("is every exercise with its target, and all sets are open", async () => {
     const { exercises, session } = await started();
     expect(exercises.map(({ key }) => key)).toEqual([BENCH, PRESS]);
-    expect(targetsOf(exercises[0])).toEqual(at40);
+    expect(targetsOf(exercises[0])).toEqual(next40);
     // 0 because no weight is known yet
     expect(targetsOf(exercises[1])).toEqual(at(0, 8, 8, 8));
     const sets = exercises.flatMap((e) => e.sets);
@@ -118,16 +120,16 @@ describe("what starts", () => {
     await injure();
     const { exercises, states, day } = await started();
     expect(exercises.map(({ key }) => key)).toEqual([BENCH]);
-    expect(targetsOf(exercises[0])).toEqual(at(35, 10, 9, 9));
+    expect(targetsOf(exercises[0])).toEqual(at(35, 11, 10, 10));
     expect(states[BENCH]).toBe("injury");
-    expect(day.targets[BENCH]?.full).toEqual(at40);
+    expect(day.targets[BENCH]?.full).toEqual(next40);
   });
 
   it("has what is done as planned", async () => {
     await injure();
     const { exercises, asPlanned } = await started(upper, [PRESS]);
     expect(exercises.map(({ key }) => key)).toEqual([BENCH, PRESS]);
-    expect(targetsOf(exercises[0])).toEqual(at(35, 10, 9, 9));
+    expect(targetsOf(exercises[0])).toEqual(at(35, 11, 10, 10));
     expect(targetsOf(exercises[1])).toEqual(at(0, 8, 8, 8));
     expect(asPlanned).toEqual([PRESS]);
   });
@@ -192,7 +194,7 @@ describe("the sets of last time", () => {
     await save(workout("2026-12-25", { asked: lighter, sets }));
     const { exercises } = await started();
     expect(exercises[0]?.last).toEqual(logged(lighter));
-    expect(targetsOf(exercises[0])).toEqual(at40);
+    expect(targetsOf(exercises[0])).toEqual(next40);
   });
 });
 

@@ -247,6 +247,7 @@ function itemOf(
   today: string,
   target: TargetSet[],
   isAsPlanned: boolean,
+  mayGoUp: boolean,
 ): DayItem {
   const planned: DayItem = {
     key: keyOf(e),
@@ -264,7 +265,7 @@ function itemOf(
   if (!decision) {
     // GZCLP and 5/3/1 set their own weights
     const held = e.program ? null : heldBy(e, body, today);
-    if (!held) return planned;
+    if (!held || (held.state === "tired" && mayGoUp)) return planned;
     return { ...planned, kind: "hold", muscle: held.muscle, why: holdWhy(e, held, body) };
   }
   const { muscle } = decision;
@@ -282,7 +283,8 @@ function itemOf(
  * Every exercise of a routine of lifts, in its order, and what isn't as planned. `targets` has the
  * full target of each key, before anything about the body, so a weight goes down once.
  * `asPlanned` has the keys that you do as planned, whatever your body is like. A `hold` item has no
- * sets, because the last workout decides its weight. A swim goes through `swimNow`.
+ * sets, because the last workout decides its weight. A muscle that isn't rested doesn't hold the keys
+ * in `mayGoUp`, because it held them last time. A sore one still does. A swim goes through `swimNow`.
  */
 export function dayPlan(
   r: Routine,
@@ -290,13 +292,15 @@ export function dayPlan(
   today: string,
   targets: Record<string, TargetSet[]>,
   asPlanned: string[],
+  mayGoUp: string[] = [],
 ): { items: DayItem[]; changes: Change[] } {
   if (r.sport !== "lift") throw new Error("dayPlan is for lifts, and a swim goes through swimNow");
   const items: DayItem[] = [];
   const changes: Change[] = [];
   for (const e of r.exercises) {
     const key = keyOf(e);
-    const item = itemOf(e, body, today, targets[key] ?? [], asPlanned.includes(key));
+    const isAsPlanned = asPlanned.includes(key);
+    const item = itemOf(e, body, today, targets[key] ?? [], isAsPlanned, mayGoUp.includes(key));
     items.push(item);
     if (item.kind !== "planned")
       changes.push({ key, name: e.name, kind: item.kind, why: item.why });

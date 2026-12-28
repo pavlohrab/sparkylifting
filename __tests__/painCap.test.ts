@@ -371,7 +371,8 @@ describe("what changes nothing", () => {
     const { all } = chain(bench, at62, [hurt, good, good]);
     const days = liftDays(all, keyOf(bench));
     expect(painCap(days, bench, "2026-11-02")?.most).toBe(55);
-    expect(painCap(days, bench, "2026-11-03")?.most).toBe(57.5);
+    expect(painCap(days, bench, "2026-11-03")?.most).toBe(55);
+    expect(painCap(days, bench, "2026-11-04")?.most).toBe(57.5);
   });
 
   it("the second time that the exercise comes in one workout", () => {

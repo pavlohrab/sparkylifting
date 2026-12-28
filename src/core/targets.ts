@@ -20,7 +20,10 @@ export type BaseTarget = {
   from: "rule" | "program" | "timed";
 };
 
-/** What waits for the next time: the full target, or the sets that the person chose to repeat. */
+/**
+ * What waits for the next time: the full target, or the sets that the person chose to repeat. Only
+ * `repeat` is saved. The finished workouts give the others.
+ */
 export type Hold = {
   sets: TargetSet[];
   reason: "day" | "injury" | "pain" | "unfinished" | "repeat";
@@ -214,13 +217,17 @@ export function nextTarget(
 ): TargetView {
   const full = fullTarget(base, hold);
   const pains = 0;
+  const again = (key: string, set: TargetSet, i: number) =>
+    noHarder(key, set, base.last[i] ?? base.last.at(-1) ?? set);
   if (dayItem?.kind === "light") {
-    return { sets: dayItem.sets ?? full, full, why: dayItem.why, from: "day", pains };
+    // Without a lighter weight, such as for an empty bar, the reps don't go up either
+    const sets = (dayItem.sets ?? full).map((set, i) =>
+      set.kg === full[i]?.kg ? again(dayItem.key, set, i) : set,
+    );
+    return { sets, full, why: dayItem.why, from: "day", pains };
   }
   if (dayItem?.kind === "hold") {
-    const sets = full.map((set, i) =>
-      noHarder(dayItem.key, set, base.last[i] ?? base.last.at(-1) ?? set),
-    );
+    const sets = full.map((set, i) => again(dayItem.key, set, i));
     return { sets, full, why: dayItem.why, from: "day", pains };
   }
   return { sets: full, full, why: base.why, from: hold ? "hold" : base.from, pains };
@@ -245,13 +252,12 @@ function noHarder(key: string, full: TargetSet, last: TargetSet): TargetSet {
 }
 
 /**
- * What waits after this workout, and `null` when the next target follows from its sets. The first
- * line that fits decides. `done` has no warm-ups, and `from` is the one of the target at the start.
- * `hardAgain`: a `too_hard_streak` of 2 or more, with this workout in it. A target that is too heavy
- * would wait forever if the missing sets kept it.
+ * What the person chose to repeat, for the row `hold`, and `null` deletes the row. Every other
+ * reason to wait is in the finished workout, and `whyKept` finds it there. `done` has no warm-ups,
+ * and `from` is the one of the target at the start. A lighter weight is never repeated, because it
+ * would become the full target.
  */
 export function holdAfter({
-  full: planOfDay,
   done,
   planned,
   state,
@@ -259,9 +265,7 @@ export function holdAfter({
   pain,
   from,
   repeat,
-  hardAgain,
 }: {
-  full: TargetSet[];
   done: TargetSet[];
   planned: number;
   state: BodyState;
@@ -269,20 +273,10 @@ export function holdAfter({
   pain: boolean;
   from: TargetView["from"];
   repeat: boolean;
-  hardAgain: boolean;
 }): Hold | null {
   const last = done.at(-1);
-  const allSets = last ? times(Math.max(planned, done.length), (i) => done[i] ?? last) : planOfDay;
-  // The first time there is no weight to keep, so it is the one that the person chose
-  const isFirstKg = planOfDay.every(({ kg }) => kg === 0) && done.some(({ kg }) => kg > 0);
-  const full = isFirstKg ? allSets : planOfDay;
-
-  if (state === "injury") return { sets: full, reason: "injury" };
-  if (state === "hurt" || pain || from === "pain") return { sets: full, reason: "pain" };
-  if (from === "light") return { sets: full, reason: "day" };
-  if (repeat) return { sets: allSets, reason: "repeat" };
-  // Also when it was too hard, because of the body and not of the target
-  if (dayItem?.kind === "light" || dayItem?.kind === "hold") return { sets: full, reason: "day" };
-  if (done.length < planned && !hardAgain) return { sets: full, reason: "unfinished" };
-  return null;
+  const wasLighter = dayItem?.kind === "light" || from === "pain" || from === "light";
+  if (!repeat || !last || wasLighter || pain || state === "injury" || state === "hurt") return null;
+  const sets = times(Math.max(planned, done.length), (i) => done[i] ?? last);
+  return { sets, reason: "repeat" };
 }

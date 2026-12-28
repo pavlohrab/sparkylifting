@@ -7,11 +7,13 @@ import { isHelp } from "./assisted";
 import { daysBetween } from "./body";
 import { lightWhy } from "./dayPlan";
 import { easier, lighterKg, nearEmptyBar, partKg, samePart } from "./loads";
-import { allDone, daysUntil, hardest, painCap, painsInRow, workoutsOf } from "./painCap";
+import { allDone, daysUntil, hardest, painCap, painsInRow, wasLess, workoutsOf } from "./painCap";
 import type { Cap, Capped, LiftDay } from "./painCap";
 import type { DayItem, TargetSet, TargetView } from "./targetTypes";
 import { LONG_BREAK_DAYS, wayBack } from "./wayBack";
 import type { WayBack } from "./wayBack";
+
+export { LONG_BREAK_DAYS } from "./wayBack";
 
 /** `way`: on the way back after a long break. `again`: a lighter day was too hard. */
 export type LightAgain = ({ kind: "way" } & WayBack) | Again;
@@ -68,6 +70,40 @@ export function capped(
     return t.why;
   }
   return { ...t, sets, from, why: why(), pains };
+}
+
+/**
+ * If the workout that started at `at` kept the weight only because a muscle was in this state. A pain
+ * or a long break can make such a day lighter too, and then its sets are those of `capped`.
+ */
+export function wasHeld(
+  history: LiftDay[],
+  e: Capped,
+  at: string,
+  state: "tired" | "sore" = "tired",
+): boolean {
+  const before = history.slice(
+    0,
+    history.findIndex((day) => day.at === at),
+  );
+  return history.some((day) => {
+    if (day.at !== at || day.state !== state || day.pain !== null || !wasLess(day)) return false;
+    const full = day.full ?? [];
+    const target: TargetView = { sets: full, full, why: "", from: "rule", pains: 0 };
+    const { sets } = capped(target, e, before, null, day.date, false);
+    return !day.asked?.every((set, index) => isSame(set, sets[index]));
+  });
+}
+
+/**
+ * If a muscle that isn't rested keeps the weight no longer: the last time was held for that, every
+ * set was done, it wasn't too hard and nothing hurt. It was before today, so that the weight never
+ * goes up twice in one day.
+ */
+export function mayGoUpTired(history: LiftDay[], e: Capped, today: string): boolean {
+  const last = history.findLast(({ sets, pain }) => sets.length > 0 || pain !== null);
+  if (!last || last.date >= today || !wasHeld(history, e, last.at)) return false;
+  return history.filter(({ at }) => at === last.at).every((day) => day.good && allDone(day));
 }
 
 /**
