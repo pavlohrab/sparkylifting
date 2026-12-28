@@ -9,6 +9,7 @@ import type { BodyState } from "../core/bodyState";
 import { stateToday } from "../core/dayPlan";
 import type { RoutineExercise } from "../core/routineTypes";
 import type { LiveExercise, LiveSet } from "../core/running";
+import { notAsked } from "../core/painCap";
 import { holdAfter } from "../core/targets";
 import type { Hold } from "../core/targets";
 import type { LoggedSet, TargetSet } from "../core/targetTypes";
@@ -166,10 +167,13 @@ export function painRecord(
   r: Running,
   atFinish: ReturnType<typeof chosenHurt> = [],
 ): WorkoutRecord | null {
-  if (r.hurt.length === 0 && atFinish.length === 0) return null;
-  const nothingElse = { feel: null, hurt: atFinish, repeat: [] };
+  // What was said in the water names no exercise
+  const water = (r.pool?.hurt ?? []).map(({ area }) => ({ key: null, area }));
+  const said = [...atFinish, ...water];
+  if (r.hurt.length === 0 && said.length === 0) return null;
+  const nothingElse = { feel: null, hurt: said, repeat: [] };
   const { record } = finishWorkout(r, nothingElse, NO_BODY, momentOf(new Date()));
-  const keys = new Set([...r.hurt, ...atFinish].map(({ key }) => key));
+  const keys = new Set([...r.hurt, ...said].map(({ key }) => key));
   const exercises = [...keys].flatMap((key) => {
     const done = record.exercises.find((one) => one.key === key);
     if (!done?.pain) return [];
@@ -208,14 +212,18 @@ function doneExercise(
     // A program has its own number of sets, whatever the routine says
     planned: (e?.program && target?.sets.length) || (r.planned[key] ?? e?.sets ?? all.length),
     asked: target?.sets ?? null,
+    ...(target?.left && { left: target.left }),
     full: target?.full ?? null,
   };
 }
 
 function holdsOf(exercises: DoneExercise[], r: Running, a: FinishAnswers): Finished["holds"] {
   const holds: Finished["holds"] = {};
-  for (const { key, sets, pain, state, program } of exercises) {
-    const done = sets.filter(({ warmup }) => !warmup).map(toTarget);
+  for (const exercise of exercises) {
+    const { key, sets, pain, state, program } = exercise;
+    const ticked = sets.filter(({ warmup }) => !warmup).map(toTarget);
+    // What the lighter workout left out is repeated as it was asked
+    const done = [...ticked, ...(ticked.length > 0 ? notAsked(exercise, ticked.at(-1)) : [])];
     // The weight of a program comes from its replay
     if (done.length === 0 || program) continue;
     holds[key] = holdAfter({

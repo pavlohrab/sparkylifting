@@ -5,9 +5,11 @@ import { StyleSheet, Text, View } from "react-native";
 import { Polyline, Svg } from "react-native-svg";
 import { momentOf } from "../core/body";
 import type { StrengthLine } from "../core/pastWorkouts";
+import type { HistoryServices } from "../services/historyTypes";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
+import { NewBests } from "./NewBests";
 
 const WIDTH = 120;
 const HEIGHT = 44;
@@ -15,19 +17,24 @@ const HEIGHT = 44;
 export function Strength() {
   const { colors } = useTheme();
   const { history } = useServices();
-  const [lines, setLines] = useState<StrengthLine[] | null>(null);
+  const [read, setRead] = useState<Awaited<ReturnType<HistoryServices["strength"]>> | null>(null);
   useFocusEffect(
     useCallback(() => {
       history
         .strength(momentOf(new Date()).day)
-        .then(setLines, (error: unknown) =>
+        .then(setRead, (error: unknown) =>
           addLog(`[Lifting] Could not read the strength: ${String(error)}`, "ERROR"),
         );
     }, [history]),
   );
-  if (!lines) return null;
+  if (!read) return null;
+  const { lines, bests } = read;
   return (
     <>
+      <NewBests bests={bests} />
+      <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+        Your exercises
+      </Text>
       <Text style={[styles.sub, { color: colors.ink2 }]}>
         {lines.length
           ? "Best set each week, last 8 weeks"
@@ -80,6 +87,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   grow: { flexGrow: 1, flexShrink: 1 },
+  heading: { marginBottom: 4, fontFamily: FONT.bold, fontSize: SIZE.h2 },
   name: { fontFamily: FONT.bold, fontSize: SIZE.text },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
 });

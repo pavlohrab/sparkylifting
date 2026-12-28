@@ -38,6 +38,8 @@ export type DoneExercise = {
   program: boolean;
   /** How many sets the routine has. */
   planned: number;
+  /** How many of them the lighter workout of the week left out. Those weren't asked for. */
+  left?: number;
   /** The sets that were shown at the start. `null` for a workout from outside the app. */
   asked: TargetSet[] | null;
   /** The sets before anything about that day changed them. `null` as for `asked`. */
@@ -47,7 +49,7 @@ export type DoneExercise = {
    * without this field counts for nothing.
    */
   step?: 1 | 2 | 3 | 4 | 5 | null;
-  /** Only finished sets. It is empty only when the exercise hurt. */
+  /** Only finished sets. It is empty when the exercise hurt, or a part in the pool was skipped. */
   sets: DoneSet[];
 };
 

@@ -116,13 +116,13 @@ async function removeAt(server: SyncServer, serverId: string): Promise<void> {
 
 /**
  * Our body of the plan, and the routine of each preset. Null while a routine has to be sent first,
- * and when no routine is left.
+ * and when the server refused every one. `none`: no routine is left on the phone.
  */
 async function bodyOf(
   store: LocalStore,
   account: string,
   plan: Plan,
-): Promise<{ body: SaveWorkoutPlanPayload; routineOf: Map<string, string> } | null> {
+): Promise<{ body: SaveWorkoutPlanPayload; routineOf: Map<string, string> } | "none" | null> {
   const links = new Map(
     (await store.links())
       .filter((l) => l.account === account && l.kind === "routine")
@@ -130,15 +130,18 @@ async function bodyOf(
   );
   const names: Record<string, string> = {};
   const presets = new Map<string, string>();
+  let isLeft = false;
   for (const id of new Set(plan.order)) {
     const routine = await store.get<{ name: string }>("routine", id);
     const link = links.get(id);
-    if (!routine || link?.state === "kept") continue;
+    if (!routine) continue;
+    isLeft = true;
+    if (link?.state === "kept") continue;
     if (link?.state !== "linked" || link.serverId === null) return null;
     names[id] = routine.name;
     presets.set(id, link.serverId);
   }
-  if (!presets.size) return null;
+  if (!presets.size) return isLeft ? null : "none";
   const routineOf = new Map(
     [...links].flatMap(([id, link]) => (link?.serverId == null ? [] : [[link.serverId, id]])),
   );
@@ -191,6 +194,18 @@ export async function pushPlan(
   const plan = row.value as Plan;
   const ours = await bodyOf(store, account, plan);
   if (!ours) return;
+  if (ours === "none") {
+    if (link?.state !== "linked" || link.serverId === null || change <= link.sentChange) return;
+    const there = (await server.plans()).find((p) => String(p.id) === link.serverId);
+    // What was added on the web stays in it, and the next routine turns it on again
+    const saved = there?.is_active
+      ? await server.savePlan(link.serverId, switchedOff(there), today)
+      : there;
+    const known = link.original as Known;
+    const original = saved ? { ...saved, phoneLacks: known.phoneLacks } : known;
+    await write(linkAs("linked", link.serverId, change, original));
+    return;
+  }
   const { body, routineOf } = ours;
 
   if (link?.state === "linked" && link.serverId !== null) {

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
+import { keyOf } from "../core/dayPlan";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
@@ -24,8 +25,10 @@ export function liftsToAsk(routines: Routine[]): Lift[] {
   const found = new Map<string, string>();
   for (const routine of routines) {
     if (routine.sport !== "lift") continue;
-    for (const { catalogId, name, program } of routine.exercises) {
-      if (catalogId && program && program.kind !== "t3") found.set(catalogId, name);
+    for (const exercise of routine.exercises) {
+      const { name, program } = exercise;
+      const id = keyOf(exercise);
+      if (id && program && program.kind !== "t3") found.set(id, name);
     }
   }
   return [...found].map(([id, name]) => ({ id, name }));
@@ -113,8 +116,8 @@ export function StartProgram({
   const [waiting, setWaiting] = useState(false);
   const [asking, setAsking] = useState(false);
   const busy = useRef(false);
-  const { catalogId, name, program } = exercise;
-  const id = catalogId ?? "";
+  const { name, program } = exercise;
+  const id = keyOf(exercise);
 
   useEffect(() => {
     programs.started(routineId, id).then(
