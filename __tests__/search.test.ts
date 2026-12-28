@@ -66,6 +66,28 @@ test("names are never compared by the rules of a language", () => {
   });
 });
 
+test.each<[string, (exercise: (typeof CATALOG)[number]) => boolean]>([
+  ["compound", ({ mechanic }) => mechanic === "compound"],
+  ["isolation", ({ mechanic }) => mechanic === "isolation"],
+  ["hinge", ({ pattern }) => pattern === "hinge"],
+  [
+    "dumbbell hinge",
+    ({ pattern, equipment }) => pattern === "hinge" && equipment.includes("dumbbell"),
+  ],
+])("%s finds the exercises of that kind, though no name has it", (q, isKind) => {
+  const found = find({ q });
+  expect(found.length).toBeGreaterThan(5);
+  expect(found.every(isKind)).toBe(true);
+  expect(found).toHaveLength(CATALOG.filter(isKind).length);
+});
+
+test("vertical pull finds every one, though pull is also in other names", () => {
+  const found = find({ q: "vertical pull" });
+  expect(found[0]?.pattern).toBe("vertical-pull");
+  const kind = CATALOG.filter(({ pattern }) => pattern === "vertical-pull");
+  expect(kind.filter((exercise) => !found.includes(exercise))).toEqual([]);
+});
+
 test("every exercise is first when its full name is typed", () => {
   const others = CATALOG.filter(({ name }) => names(name)[0] !== name);
   expect(others.map(({ name }) => name)).toEqual([]);

@@ -1,4 +1,4 @@
-import { MUSCLE_NAME, PATTERN_NAME } from "../catalog/labels";
+import { MECHANIC_NAME, MOVEMENTS, MUSCLE_NAME } from "../catalog/labels";
 import type { Muscle } from "../catalog/types";
 import type { Filters } from "../core/search";
 
@@ -17,7 +17,7 @@ export const NO_FILTERS: Filters = {
   sides: null,
 };
 
-type Many = "equipment" | "patterns" | "joints";
+type Many = "equipment" | "joints";
 type One = "mechanic" | "sides" | "force" | "position" | "plane";
 
 /** One chip of the sheet Filters. */
@@ -71,20 +71,28 @@ const EQUIPMENT = many("equipment", [
   ["other", "Other"],
 ]);
 
+/** One chip can stand for more than one movement of the catalog. */
+const MOVEMENT = MOVEMENTS.map(({ name, patterns }): Option => {
+  const on = (filters: Filters) => patterns.every((one) => filters.patterns.includes(one));
+  return {
+    label: name,
+    chip: name,
+    on,
+    toggle: (filters) => {
+      const others = filters.patterns.filter((one) => !patterns.includes(one));
+      return { ...filters, patterns: on(filters) ? others : [...others, ...patterns] };
+    },
+  };
+});
+
 const TYPE = one("mechanic", [
-  ["compound", "Compound"],
-  ["isolation", "Isolation"],
+  ["compound", MECHANIC_NAME.compound],
+  ["isolation", MECHANIC_NAME.isolation],
 ]);
 
 export const SECTIONS: readonly { title: string; options: Option[] }[] = [
   { title: "Equipment", options: EQUIPMENT },
-  {
-    title: "Movement",
-    options: many(
-      "patterns",
-      Object.entries(PATTERN_NAME) as [keyof typeof PATTERN_NAME, string][],
-    ),
-  },
+  { title: "Movement", options: MOVEMENT },
   { title: "Type", options: TYPE },
   {
     title: "Sides",

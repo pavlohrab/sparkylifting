@@ -1,5 +1,5 @@
 /** What the app calls the things in the catalog. */
-import type { CatalogExercise, Muscle, Pattern } from "./types";
+import type { CatalogExercise, Mechanic, Muscle, Pattern } from "./types";
 
 export const MUSCLE_NAME: Record<Muscle, string> = {
   chest: "Chest",
@@ -51,21 +51,28 @@ export const REGIONS: readonly { name: string; muscles: Muscle[] }[] = [
   { name: "Neck", muscles: ["neck"] },
 ];
 
-export const PATTERN_NAME: Record<Pattern, string> = {
-  "horizontal-push": "Horizontal Push",
-  "vertical-push": "Vertical Push",
-  "horizontal-pull": "Horizontal Pull",
-  "vertical-pull": "Vertical Pull",
-  squat: "Squat",
-  hinge: "Hinge",
-  lunge: "Lunge",
-  carry: "Carry",
-  "trunk-flexion": "Trunk Flexion",
-  "trunk-rotation": "Trunk Rotation",
-  "lateral-flexion": "Lateral Flexion",
-  "anti-extension": "Anti-Extension",
-  "anti-rotation": "Anti-Rotation",
-  "anti-lateral-flexion": "Anti-Lateral Flexion",
+/** Every movement once. The three that keep the body from moving are one for a person. */
+export const MOVEMENTS: readonly { name: string; patterns: Pattern[] }[] = [
+  { name: "Push forward", patterns: ["horizontal-push"] },
+  { name: "Push up", patterns: ["vertical-push"] },
+  { name: "Pull toward you", patterns: ["horizontal-pull"] },
+  { name: "Pull down", patterns: ["vertical-pull"] },
+  { name: "Squat", patterns: ["squat"] },
+  { name: "Bend at the hips", patterns: ["hinge"] },
+  { name: "Lunge", patterns: ["lunge"] },
+  { name: "Carry", patterns: ["carry"] },
+  { name: "Bend forward", patterns: ["trunk-flexion"] },
+  { name: "Twist", patterns: ["trunk-rotation"] },
+  { name: "Bend sideways", patterns: ["lateral-flexion"] },
+  {
+    name: "Keep your back still",
+    patterns: ["anti-extension", "anti-rotation", "anti-lateral-flexion"],
+  },
+];
+
+export const MECHANIC_NAME: Record<Mechanic, string> = {
+  compound: "Big lifts",
+  isolation: "Small lifts",
 };
 
 /** Those that don't read as their id. */

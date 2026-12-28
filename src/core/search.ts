@@ -2,7 +2,8 @@
  * Finds exercises while a person types. One query goes through these steps:
  * split the words, write out the short forms, keep what passes the filters,
  * score each word against the index. When nothing fits, the last word may be an unfinished
- * short form, and only then one typing mistake is allowed.
+ * short form, then one typing mistake is allowed, and last the words may say what kind of
+ * exercise it is.
  */
 import { CATALOG } from "../catalog/types";
 import type { CatalogExercise, Mechanic, Muscle, Pattern } from "../catalog/types";
@@ -192,6 +193,8 @@ type Entry = {
   aliases: string[];
   muscles: string[];
   equipment: string[];
+  /** The movement and the mechanic, like `hinge compound`. */
+  kind: string[];
   /** Where the name stands among all names. */
   place: number;
 };
@@ -211,6 +214,7 @@ function entryOf(exercise: CatalogExercise): Entry {
     aliases: words(exercise.aliases.join(" ")),
     muscles: words(muscles.join(" ")),
     equipment: words(equipment.length ? equipment.join(" ") : "bodyweight"),
+    kind: words([exercise.pattern, exercise.mechanic].join(" ")),
     place: 0,
   };
 }
@@ -368,6 +372,12 @@ const PLACES = [
   { of: (entry: Entry) => entry.muscles, found: 20, mistake: 9, guessFrom: 3 },
   { of: (entry: Entry) => entry.equipment, found: 18, mistake: 0, guessFrom: Infinity },
 ];
+type Places = typeof PLACES;
+/** Tried only when nothing else fits. No name has `compound`, and few people type it. */
+const WITH_KIND: Places = [
+  ...PLACES,
+  { of: (entry) => entry.kind, found: 20, mistake: 0, guessFrom: Infinity },
+];
 /** The start of a word counts for less than the whole word. */
 const START_SHARE = 0.8;
 /** The least for a name that holds everything typed, spaces aside. Only from this length on. */
@@ -378,9 +388,9 @@ const FULL_NAME_BONUS = 50;
 const EXTRA_WORD_COST = 2.5;
 
 /** The best score of one typed word, or 0 when the entry doesn't have it. */
-function wordScore(word: string, entry: Entry, allowMistake: boolean): number {
+function wordScore(word: string, entry: Entry, allowMistake: boolean, places: Places): number {
   let best = 0;
-  for (const { of, found, mistake, guessFrom } of PLACES) {
+  for (const { of, found, mistake, guessFrom } of places) {
     const guess = allowMistake && word.length >= guessFrom;
     for (const other of of(entry)) {
       if (other === word) best = Math.max(best, found);
@@ -392,7 +402,7 @@ function wordScore(word: string, entry: Entry, allowMistake: boolean): number {
 }
 
 /** `null` when a word is not found, so every word must fit. */
-function scoreOf(entry: Entry, query: Query, allowMistake: boolean): number | null {
+function scoreOf(entry: Entry, query: Query, allowMistake: boolean, places: Places): number | null {
   const { rank } = entry.exercise;
   const extraCost = Math.max(0, entry.name.length - query.words.length) * EXTRA_WORD_COST;
   const base = rank - extraCost;
@@ -407,17 +417,22 @@ function scoreOf(entry: Entry, query: Query, allowMistake: boolean): number | nu
   }
   let sum = base;
   for (const word of query.words) {
-    const points = wordScore(word, entry, allowMistake);
+    const points = wordScore(word, entry, allowMistake, places);
     if (!points) return null;
     sum += points;
   }
   return sum;
 }
 
-function ranked(entries: Entry[], query: Query, allowMistake = false): CatalogExercise[] {
+function ranked(
+  entries: Entry[],
+  query: Query,
+  allowMistake = false,
+  places = PLACES,
+): CatalogExercise[] {
   const hits: { entry: Entry; score: number }[] = [];
   for (const entry of entries) {
-    const score = scoreOf(entry, query, allowMistake);
+    const score = scoreOf(entry, query, allowMistake, places);
     if (score !== null) hits.push({ entry, score });
   }
   return hits
@@ -442,7 +457,9 @@ export function search(f: Filters): CatalogExercise[] {
   if (exact.length) return exact;
   const finished = finishShortForm(f.q);
   const short = finished ? ranked(entries, readQuery(finished)) : [];
-  return short.length ? short : ranked(entries, query, true);
+  if (short.length) return short;
+  const guessed = ranked(entries, query, true);
+  return guessed.length ? guessed : ranked(entries, query, false, WITH_KIND);
 }
 
 /** An own exercise in the form of the catalog, for the filters and the rows of the list. */

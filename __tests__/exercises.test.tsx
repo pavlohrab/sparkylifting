@@ -18,7 +18,7 @@ import * as Search from "../src/core/search";
 import { addLog } from "../src/log";
 import { Exercise } from "../src/screens/Exercise";
 import { Exercises } from "../src/screens/Exercises";
-import { SECTIONS } from "../src/screens/filterOptions";
+import { NO_FILTERS, SECTIONS } from "../src/screens/filterOptions";
 import { openFile } from "../src/services/store/openFile";
 import { openStore } from "../src/services/store/openStore";
 import { drawScreen, moment } from "./helpers/drawScreen";
@@ -428,7 +428,12 @@ describe("filters", () => {
     ["Other", { equipment: ["other"] }],
     ["Kettlebell", { equipment: ["kettlebell"] }],
     ["Squat", { patterns: ["squat"] }],
-    ["Compound", { mechanic: "compound" }],
+    ["Bend at the hips", { patterns: ["hinge"] }],
+    [
+      "Keep your back still",
+      { patterns: ["anti-extension", "anti-rotation", "anti-lateral-flexion"] },
+    ],
+    ["Big lifts", { mechanic: "compound" }],
     ["One side", { sides: "one" }],
     ["Hold still", { force: "static" }],
     ["Kneeling", { position: "Kneeling" }],
@@ -472,6 +477,35 @@ describe("filters", () => {
     const joints = new Set(CATALOG.flatMap(({ id }) => biomech(id).joints));
     const { options } = SECTIONS.find(({ title }) => title === "Joint action")!;
     expect(options.map(({ label }) => label).toSorted()).toEqual([...joints].toSorted());
+  });
+
+  test("the movements and types are in plain words", () => {
+    const labels = (title: string) =>
+      SECTIONS.find((section) => section.title === title)!.options.map(({ label }) => label);
+    expect(labels("Movement")).toEqual([
+      "Push forward",
+      "Push up",
+      "Pull toward you",
+      "Pull down",
+      "Squat",
+      "Bend at the hips",
+      "Lunge",
+      "Carry",
+      "Bend forward",
+      "Twist",
+      "Bend sideways",
+      "Keep your back still",
+    ]);
+    expect(labels("Type")).toEqual(["Big lifts", "Small lifts"]);
+  });
+
+  test("every movement can be chosen, and no two chips read the same", () => {
+    const { options } = SECTIONS.find(({ title }) => title === "Movement")!;
+    const patterns = options.flatMap(({ toggle }) => toggle(NO_FILTERS).patterns);
+    const all = new Set(CATALOG.flatMap(({ pattern }) => pattern ?? []));
+    expect(patterns.toSorted()).toEqual([...all].toSorted());
+    const labels = SECTIONS.flatMap((section) => section.options.map(({ label }) => label));
+    expect(new Set(labels).size).toBe(labels.length);
   });
 
   test("opening a sheet puts the keyboard away", () => {
