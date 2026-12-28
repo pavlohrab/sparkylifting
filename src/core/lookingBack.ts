@@ -37,9 +37,24 @@ function bestOf(key: string, e: DoneExercise, kg: number): Best {
   return { key, name: e.name, help: isHelp(key), kg, reps, seconds };
 }
 
+/** An exercise can come twice in one workout, and that is one time. */
+function onceEach(exercises: DoneExercise[]): DoneExercise[] {
+  const all = new Map<string, DoneExercise>();
+  for (const e of exercises) {
+    const one = all.get(e.key);
+    const both = one && { ...one, pain: one.pain ?? e.pain, sets: [...one.sets, ...e.sets] };
+    all.set(e.key, both ?? e);
+  }
+  return [...all.values()];
+}
+
+/** The reps of a best, or else its seconds. */
+const amountOf = ({ reps, seconds }: Best): number => reps ?? seconds ?? 0;
+
 /**
  * A best of this month beat every workout before it, and nothing since has beaten it. A set done in
- * pain is never one, but it has to be beaten all the same.
+ * pain is never one, but it has to be beaten all the same. A pain that names no exercise can be about
+ * any of them.
  */
 export function newBests(all: WorkoutRecord[], today: string): Best[] {
   const month = today.slice(0, 7);
@@ -47,13 +62,13 @@ export function newBests(all: WorkoutRecord[], today: string): Best[] {
   const found = new Map<string, Best>();
   for (const w of [...all].sort(oldestFirst)) {
     if (w.sport !== "lift" || w.date > today) continue;
-    for (const e of w.exercises) {
+    for (const e of onceEach(w.exercises)) {
       const { key } = e;
       const kg = bestKgOf(key, e.sets);
       if (kg === null) continue;
       const before = record.get(key);
       const beats = before !== undefined && (isHelp(key) ? kg < before : kg > before);
-      const counts = w.date.startsWith(month) && !e.pain && kg > 0;
+      const counts = w.date.startsWith(month) && !e.pain && !w.pain && kg > 0;
       if (before === undefined) record.set(key, kg);
       else if (beats) {
         record.set(key, kg);
@@ -62,7 +77,7 @@ export function newBests(all: WorkoutRecord[], today: string): Best[] {
       } else if (kg === before && counts) {
         const old = found.get(key);
         const next = bestOf(key, e, kg);
-        if (old && (next.reps ?? 0) > (old.reps ?? 0)) found.set(key, next);
+        if (old && amountOf(next) > amountOf(old)) found.set(key, next);
       }
     }
   }

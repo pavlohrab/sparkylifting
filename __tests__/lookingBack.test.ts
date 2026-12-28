@@ -77,6 +77,37 @@ describe("new bests this month", () => {
     );
   });
 
+  it("is never from a workout where something hurt and no exercise was named", () => {
+    const sore = { ...bench("2026-03-02", set(70, 8)), pain: true };
+    expect(bests(bench("2026-02-02", set(60, 8)), sore)).toEqual([]);
+    expect(bests(bench("2026-02-02", set(60, 8)), sore, bench("2026-03-09", set(65, 8)))).toEqual(
+      [],
+    );
+  });
+
+  it("takes an exercise that comes twice in one workout as one time", () => {
+    const twice = (date: string, pain: DoneExercise["pain"]) =>
+      workout(date, [
+        done(BENCH, [set(60, 8)], { pain }),
+        done(BENCH, [set(70, 8)], { entryId: "again" }),
+      ]);
+    // A first workout
+    expect(bests(twice("2026-03-02", null))).toEqual([]);
+    // It hurt in one of the two
+    expect(
+      bests(bench("2026-02-02", set(50, 8)), twice("2026-03-02", { after: 1, bar: [] })),
+    ).toEqual([]);
+  });
+
+  it("says the longest time of two ties, as it says the most reps", () => {
+    const held = (date: string, seconds: number) =>
+      workout(date, [done(BENCH, [set(20, 0, { reps: null, seconds })])]);
+    const start = held("2026-02-02", 20);
+    const heavier = workout("2026-03-02", [done(BENCH, [set(25, 0, { reps: null, seconds: 20 })])]);
+    const longer = workout("2026-03-09", [done(BENCH, [set(25, 0, { reps: null, seconds: 45 })])]);
+    expect(bests(start, heavier, longer)).toMatchObject([{ kg: 25, seconds: 45 }]);
+  });
+
   it("leaves out swims and workouts after today, newest first", () => {
     const swim = (date: string, kg: number) =>
       workout(date, [done("swim-easy", [set(kg, 1)])], { sport: "swim" });
