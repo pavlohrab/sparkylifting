@@ -151,7 +151,7 @@ test("the notification comes at most once a week", async () => {
 
 test("the notification is cancelled when its muscles are trained or hurt", async () => {
   let sets = week(today, { calves: 1 });
-  const history: HistoryServices = { recentSets: async () => sets };
+  const history: HistoryServices = { ...mockHistory([]), recentSets: async () => sets };
   const body = mockBody();
   const reminders = mockReminders(history, body);
   await reminders.setNotification(true);
@@ -186,7 +186,7 @@ test("a reminder comes also when the app stays closed until a muscle is due", as
 
 test("a shown reminder goes away after training, also while other muscles are due", async () => {
   let sets = week(today, { calves: 1, abs: 2 });
-  const reminders = mockReminders({ recentSets: async () => sets });
+  const reminders = mockReminders({ ...mockHistory([]), recentSets: async () => sets });
   await reminders.setNotification(true);
   sets = [...sets, did("calves", 3, today)];
   jest.clearAllMocks();
