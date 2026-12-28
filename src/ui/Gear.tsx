@@ -23,18 +23,23 @@ const GREEN = "#1b8a4d";
 const BLUE = "#1257c9";
 const WOOD = "#c98d4e";
 const STRAP = "#ffc81a";
+const CHALK = "#eceff3";
+const ALUMINIUM = "#9aa3af";
+/** The two colors of a number, on a dark plate and on a light one. */
+const WHITE_INK = "#fff";
+const BLACK_INK = "#12161c";
 const RING = "rgba(0,0,0,.28)";
 /** Around the black parts, which a dark background would swallow. */
 const LIGHT_RING = "rgba(255,255,255,.4)";
 
 // Color, size and color of the number.
 const PLATES = {
-  25: [RED, 54, "#fff"],
-  20: [BLUE, 54, "#fff"],
-  15: [YELLOW, 46, "#12161c"],
-  10: [GREEN, 38, "#fff"],
-  5: ["#eceff3", 30, "#12161c"],
-  1.25: ["#9aa3af", 20, "#12161c"],
+  25: [RED, 54, WHITE_INK],
+  20: [BLUE, 54, WHITE_INK],
+  15: [YELLOW, 46, BLACK_INK],
+  10: [GREEN, 38, WHITE_INK],
+  5: [CHALK, 30, BLACK_INK],
+  1.25: [ALUMINIUM, 20, BLACK_INK],
 } as const;
 
 type PlateShape = {
@@ -319,6 +324,7 @@ const stack = (edge: string): Drawing => {
       <>
         <Rect x={54} y={0} width={3} height={120} fill={STEEL} />
         <Rect x={103} y={0} width={3} height={120} fill={STEEL} />
+        <Rect x={78.5} y={0} width={3} height={14} fill={SLEEVE} />
         {rows.slice(8).map((i) => row(i, false))}
       </>
     ),
@@ -347,7 +353,7 @@ const plate = (): Drawing => ({
           <Circle cx={80} cy={60} r={50} fill={GREEN} stroke={RING} />
           <Circle cx={80} cy={60} r={39} fill="none" stroke={RING} strokeWidth={2} />
           <Circle cx={80} cy={60} r={8} fill={STEEL} stroke={RING} />
-          <Marking x={80} y={34} size={17} ink="#fff">
+          <Marking x={80} y={34} size={17} ink={WHITE_INK}>
             {10}
           </Marking>
         </>

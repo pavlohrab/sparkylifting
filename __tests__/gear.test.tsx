@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import * as Reanimated from "react-native-reanimated";
-import { Circle, Path, Rect } from "react-native-svg";
+import { Circle, Path, Rect, Svg } from "react-native-svg";
 import catalog from "../src/catalog/catalog.json";
 import { Gear } from "../src/ui/Gear";
 import { WelcomeArt } from "../src/ui/WelcomeArt";
@@ -54,6 +54,15 @@ describe("the drawing of the equipment", () => {
     for (const { props } of screen.UNSAFE_getAllByType(Rect)) {
       expect(props.y + props.height).toBeLessThanOrEqual(120);
     }
+  });
+
+  test("of the stack has its cable whole while the stack rises", () => {
+    render(<Gear equipment={["machine"]} />);
+    const still = screen.UNSAFE_getAllByType(Svg)[0]!;
+    const cable = still.findAllByType(Rect).filter(({ props }) => props.x === 78.5);
+    expect(cable.map(({ props }) => [props.y, props.width, props.height, props.fill])).toEqual([
+      [0, 3, 14, "#5f6267"],
+    ]);
   });
 
   test("is the mat for an exercise without equipment, the last of the 15", () => {
