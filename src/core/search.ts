@@ -237,7 +237,7 @@ const EQUIPMENT_OF: Record<
   band: ["resistance-band"],
 };
 
-const BENCHES = ["bench", "adjustable-bench"];
+export const BENCHES = ["bench", "adjustable-bench"];
 
 /** Things that you use as they are, without choosing a load. */
 const STATION = [

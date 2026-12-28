@@ -144,10 +144,54 @@ describe("similar", () => {
     expect(found).toContain("push-up");
   });
 
-  test("the family comes first, then the others", () => {
+  test("common lifts come first, and rare versions of the same exercise after them", () => {
     for (const { id } of CATALOG) {
-      const inFamily = similar(id).map((other) => familyOf(other.id) === familyOf(id));
-      expect(inFamily).toEqual([...inFamily].sort((a, b) => Number(b) - Number(a)));
+      // The first one has a rule of its own
+      const common = similar(id)
+        .slice(1)
+        .map(({ rank }) => rank > 0);
+      expect(common).toEqual([...common].sort((a, b) => Number(b) - Number(a)));
+    }
+    const found = ids(similar("machine-chest-press"));
+    expect(found.indexOf("barbell-bench-press")).toBeLessThan(
+      found.indexOf("band-seated-chest-press"),
+    );
+  });
+
+  test("among common lifts the same exercise on other equipment comes first", () => {
+    expect(ids(similar("cable-lateral-raise", 2))).toEqual([
+      "dumbbell-lateral-raise",
+      "machine-lateral-raise",
+    ]);
+  });
+
+  test("the first one is free when the equipment is taken, if the movement has such a one", () => {
+    const benches = ["bench", "adjustable-bench"];
+    const taken = ({ equipment }: CatalogExercise) => {
+      const main = equipment.filter((item) => !benches.includes(item));
+      return main.length ? main : equipment;
+    };
+    const wrong = CATALOG.filter((each) => {
+      const isFree = (other: CatalogExercise) =>
+        !other.equipment.some((item) => taken(each).includes(item));
+      const hasFree = CATALOG.some(
+        (other) =>
+          other !== each &&
+          other.category === each.category &&
+          other.pattern === each.pattern &&
+          (each.pattern !== null || other.mechanic === each.mechanic) &&
+          other.primary.some((muscle) => each.primary.includes(muscle)) &&
+          isFree(other),
+      );
+      const [first] = similar(each.id);
+      return hasFree && !(first && isFree(first) && first.pattern === each.pattern);
+    });
+    expect(ids(wrong)).toEqual([]);
+  });
+
+  test("a shorter list is the start of the longer one", () => {
+    for (const { id } of CATALOG) {
+      expect(ids(similar(id, 3))).toEqual(ids(similar(id)).slice(0, 3));
     }
   });
 
@@ -155,6 +199,12 @@ describe("similar", () => {
     const found = ids(similar("leg-extension"));
     expect(found).toContain("leg-press");
     expect(found).not.toContain("dumbbell-devil-press");
+  });
+
+  test("a lift of many joints is more like another one than like an exercise of one joint", () => {
+    const found = ids(similar("hanging-knee-raise"));
+    expect(found).toContain("lying-leg-raise");
+    expect(found).not.toContain("crunch");
   });
 
   test("every result shares a main muscle and the category, once and never itself", () => {

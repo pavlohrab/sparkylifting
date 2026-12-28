@@ -3,6 +3,7 @@
  */
 import { byId, CATALOG } from "../catalog/types";
 import type { CatalogExercise } from "../catalog/types";
+import { BENCHES } from "./search";
 import { familyOf } from "./variations";
 
 const DEFAULT_LIMIT = 12;
@@ -35,8 +36,20 @@ function likeness(a: CatalogExercise, b: CatalogExercise): number {
   );
 }
 
+/** What someone else is using when the equipment is taken. A bench is easier to find. */
+function takenEquipment({ equipment }: CatalogExercise): string[] {
+  const withoutBench = equipment.filter((item) => !BENCHES.includes(item));
+  return withoutBench.length ? withoutBench : equipment;
+}
+
+/** Whether the person can do the same movement with `other` when the equipment is taken. */
+const canReplace = (exercise: CatalogExercise, other: CatalogExercise): boolean =>
+  samePattern(exercise, other) &&
+  !takenEquipment(exercise).some((item) => other.equipment.includes(item));
+
 /**
- * Other versions of the exercise first, then others for the same main muscle, the most alike first.
+ * The first one has the same movement on other equipment, if there is one. After it the common
+ * lifts come first, and among them the other versions of the exercise and then the most alike.
  */
 export function similar(id: string, limit = DEFAULT_LIMIT): CatalogExercise[] {
   const exercise = byId(id);
@@ -52,7 +65,13 @@ export function similar(id: string, limit = DEFAULT_LIMIT): CatalogExercise[] {
     .map(({ other }) => other);
   const family = candidates.filter((other) => familyOf(other.id) === familyOf(id));
   const others = candidates.filter((other) => familyOf(other.id) !== familyOf(id));
+  // A short list is the start of the usual one
+  const size = Math.max(limit, DEFAULT_LIMIT);
   // The family gets more than its share when there are too few others
-  const fromFamily = Math.max(Math.ceil(limit * FAMILY_SHARE), limit - others.length);
-  return [...family.slice(0, fromFamily), ...others].slice(0, limit);
+  const fromFamily = Math.max(Math.ceil(size * FAMILY_SHARE), size - others.length);
+  const list = [...family.slice(0, fromFamily), ...others]
+    .slice(0, size)
+    .sort((a, b) => Number(b.rank > 0) - Number(a.rank > 0));
+  const first = [...list, ...candidates].find((other) => canReplace(exercise, other)) ?? list[0];
+  return first ? [first, ...list.filter((other) => other !== first)].slice(0, limit) : [];
 }
