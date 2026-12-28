@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react-n
 import * as Notifications from "expo-notifications";
 import { Text } from "react-native";
 import * as Reanimated from "react-native-reanimated";
+import * as SafeArea from "react-native-safe-area-context";
 import { App } from "../src/App";
 import { byId } from "../src/catalog/types";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
@@ -266,4 +267,66 @@ test("while the app is open, the notification only makes its sound", async () =>
     shouldPlaySound: true,
     shouldSetBadge: false,
   });
+});
+
+const notified = () =>
+  jest.mocked(Notifications.addNotificationResponseReceivedListener).mock.lastCall![0];
+
+test("a tap on the notification from an exercise opens no second workout", async () => {
+  await app();
+  const listen = notified();
+  await act(async () => listen(tap));
+  await moment();
+  await press("How to do Barbell Bench Press");
+  await act(async () => listen(tap));
+  await moment();
+  expect(inWorkout()).toBeOnTheScreen();
+  await press("Back");
+  expect(screen.getByTestId("workout bar")).toBeOnTheScreen();
+  expect(inWorkout()).toBeNull();
+});
+
+test("a tap on the notification of a discarded workout goes to Train", async () => {
+  await app();
+  const listen = notified();
+  fireEvent.press(screen.getByRole("button", { name: /Progress/ }));
+  await moment();
+  await act(async () => listen(tap));
+  await moment();
+  await press("Workout menu");
+  await press("Discard workout");
+  await press("Discard workout");
+  await act(async () => listen(tap));
+  await moment();
+  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  expect(screen.getByRole("button", { name: /Train/, selected: true })).toBeOnTheScreen();
+});
+
+test("the burst of Set done starts at the button, not where the pad was opened", async () => {
+  await draw(routineOf(lift(BENCH)));
+  const at = (pageX: number, pageY: number) => ({ nativeEvent: { pageX, pageY } });
+  const cell = screen.getByRole("button", { name: /set 1, (Weight not set|[\d.]+ kg)$/ });
+  fireEvent(cell, "touchStart", at(120, 200));
+  fireEvent.press(cell);
+  await moment();
+  await press("Next");
+  jest.useFakeTimers();
+  const done = screen.getByRole("button", { name: "Set done" });
+  fireEvent(done, "touchStart", at(300, 700));
+  fireEvent.press(done);
+  expect(screen.getByTestId("burst", { includeHiddenElements: true })).toHaveStyle({
+    left: 300,
+    top: 700,
+  });
+});
+
+test("with the number pad under it, the rest bar leaves no room for the system bar", async () => {
+  const insets = { top: 0, bottom: 34, left: 0, right: 0 };
+  jest.spyOn(SafeArea, "useSafeAreaInsets").mockReturnValue(insets);
+  await draw(routineOf(lift(BENCH)));
+  tick(1);
+  await moment();
+  expect(restBar()).toHaveStyle({ paddingBottom: 46 });
+  await press(/set 2, (Weight not set|[\d.]+ kg)$/ as unknown as string);
+  expect(restBar()).toHaveStyle({ paddingBottom: 12 });
 });

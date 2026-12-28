@@ -35,9 +35,11 @@ type Props = {
   onChange: (seconds: number) => void;
   onSkip: () => void;
   onEnd: () => void;
+  /** At the foot of the screen, so it keeps clear of the system bar. */
+  isLast: boolean;
 };
 
-export function RestBar({ session, onChange, onSkip, onEnd }: Props) {
+export function RestBar({ session, onChange, onSkip, onEnd, isLast }: Props) {
   const { colors, dark } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const left = useRestLeft(session);
@@ -56,7 +58,10 @@ export function RestBar({ session, onChange, onSkip, onEnd }: Props) {
     <View
       testID="rest"
       onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-      style={[styles.bar, { backgroundColor: colors.timer, paddingBottom: 12 + bottom }]}
+      style={[
+        styles.bar,
+        { backgroundColor: colors.timer, paddingBottom: isLast ? 12 + bottom : 12 },
+      ]}
     >
       <View style={styles.words}>
         <Text style={[styles.clock, { color: ink }]}>{restClock(left)}</Text>

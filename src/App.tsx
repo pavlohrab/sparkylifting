@@ -1,5 +1,10 @@
 import { BottomTabBar, createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { DefaultTheme, NavigationContainer, useIsFocused } from "@react-navigation/native";
+import {
+  DefaultTheme,
+  getActionFromState,
+  NavigationContainer,
+  useIsFocused,
+} from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as NavigationBar from "expo-navigation-bar";
 import * as Notifications from "expo-notifications";
@@ -58,6 +63,12 @@ const addressOf = (response: Notifications.NotificationResponse | null) => {
 /** A tap on a notification opens its address, also when it started the app. */
 const linking: typeof LINKING = {
   ...LINKING,
+  // A workout under another screen comes back, so a second one never lies on top
+  getActionFromState: (state, options) => {
+    const action = getActionFromState(state, options);
+    if (action?.type !== "NAVIGATE") return action;
+    return { ...action, payload: { ...action.payload, pop: true } };
+  },
   getInitialURL: async () => {
     const url = addressOf(Notifications.getLastNotificationResponse());
     if (url === null) return Linking.getInitialURL();

@@ -1,7 +1,7 @@
-import { useNavigation } from "@react-navigation/native";
+import { StackActions, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useKeepAwake } from "expo-keep-awake";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { momentOf } from "../core/body";
@@ -120,6 +120,14 @@ export function Workout() {
   const { top } = useSafeAreaInsets();
   const pad = useSetPad(running, (set) => onTick(set));
   useKeepAwake();
+  // A notification can be tapped after its workout was discarded
+  const [cameEmpty] = useState(!running);
+  const leave = useEffectEvent(() =>
+    navigation.dispatch(StackActions.popTo("Tabs", { screen: "Train" })),
+  );
+  useEffect(() => {
+    if (cameEmpty) leave();
+  }, [cameEmpty]);
 
   if (!running) {
     return (
@@ -168,69 +176,72 @@ export function Workout() {
         onBack={navigation.goBack}
         right={<DiscardMenu session={session} onGone={navigation.goBack} />}
       />
-      <ScrollView
-        {...pad.list}
-        keyboardShouldPersistTaps="handled"
+      {/* Also the touches of the number pad, for the burst of Set done */}
+      <View
+        style={styles.body}
         onTouchStart={(e) => {
           touch.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
         }}
       >
-        <View ref={pad.content} collapsable={false} style={styles.page}>
-          <View style={styles.stats}>
-            <Time startedAt={session.startedAt} />
-            <Stat name="Sets" value={`${done} of ${sets.length}`} />
+        <ScrollView {...pad.list} keyboardShouldPersistTaps="handled">
+          <View ref={pad.content} collapsable={false} style={styles.page}>
+            <View style={styles.stats}>
+              <Time startedAt={session.startedAt} />
+              <Stat name="Sets" value={`${done} of ${sets.length}`} />
+            </View>
+            {day.changes.length > 0 && (
+              <Button kind="soft" label="Changed for today" onPress={() => setListing(true)} />
+            )}
+            {session.exercises.map((exercise) => {
+              const asRoutine = planned.find((e) => keyOf(e) === exercise.key);
+              const reason = reasonFor(running, exercise.key);
+              return (
+                <WorkoutExercise
+                  key={exercise.entryId}
+                  exercise={exercise}
+                  planned={asRoutine}
+                  reason={reason}
+                  // Only the card that has it, so a tick doesn't redraw the rows of the others
+                  nextId={exercise.sets.some((set) => set.id === nextId) ? nextId : undefined}
+                  onOpen={() => navigation.navigate("Exercise", { id: exercise.key })}
+                  onWhy={() => asRoutine && setWhy({ exercise: asRoutine, reason })}
+                  onAsPlanned={
+                    asRoutine && canDoAsPlanned(running, exercise)
+                      ? () => void doAsPlanned(workout, day, asRoutine, show)
+                      : undefined
+                  }
+                  onTick={onTick}
+                  typing={pad.typing}
+                  onLighter={(setIds, kg) => {
+                    pad.hide();
+                    void workout.change((r) => ({
+                      ...r,
+                      session: setIds.reduce((s, id) => changeSet(s, id, { kg }), r.session),
+                    }));
+                  }}
+                  onAddSet={() =>
+                    void workout.change((r) => ({
+                      ...r,
+                      session: addSet(r.session, exercise.entryId, newUuid()),
+                    }))
+                  }
+                />
+              );
+            })}
           </View>
-          {day.changes.length > 0 && (
-            <Button kind="soft" label="Changed for today" onPress={() => setListing(true)} />
-          )}
-          {session.exercises.map((exercise) => {
-            const asRoutine = planned.find((e) => keyOf(e) === exercise.key);
-            const reason = reasonFor(running, exercise.key);
-            return (
-              <WorkoutExercise
-                key={exercise.entryId}
-                exercise={exercise}
-                planned={asRoutine}
-                reason={reason}
-                // Only the card that has it, so a tick doesn't redraw the rows of the others
-                nextId={exercise.sets.some((set) => set.id === nextId) ? nextId : undefined}
-                onOpen={() => navigation.navigate("Exercise", { id: exercise.key })}
-                onWhy={() => asRoutine && setWhy({ exercise: asRoutine, reason })}
-                onAsPlanned={
-                  asRoutine && canDoAsPlanned(running, exercise)
-                    ? () => void doAsPlanned(workout, day, asRoutine, show)
-                    : undefined
-                }
-                onTick={onTick}
-                typing={pad.typing}
-                onLighter={(setIds, kg) => {
-                  pad.hide();
-                  void workout.change((r) => ({
-                    ...r,
-                    session: setIds.reduce((s, id) => changeSet(s, id, { kg }), r.session),
-                  }));
-                }}
-                onAddSet={() =>
-                  void workout.change((r) => ({
-                    ...r,
-                    session: addSet(r.session, exercise.entryId, newUuid()),
-                  }))
-                }
-              />
-            );
-          })}
-        </View>
-      </ScrollView>
-      {session.rest && (
-        <RestBar
-          session={session}
-          onChange={(by) => onRest((s) => changeRest(s, by, new Date().toISOString()))}
-          onSkip={() => onRest(stopRest)}
-          onEnd={() => onRest(stopRest)}
-        />
-      )}
+        </ScrollView>
+        {session.rest && (
+          <RestBar
+            session={session}
+            onChange={(by) => onRest((s) => changeRest(s, by, new Date().toISOString()))}
+            onSkip={() => onRest(stopRest)}
+            onEnd={() => onRest(stopRest)}
+            isLast={!pad.pad}
+          />
+        )}
+        {pad.pad}
+      </View>
       {burst && <Burst key={burst.id} {...burst} onDone={() => setBurst(null)} />}
-      {pad.pad}
       <WhySheet why={why} onClose={() => setWhy(null)} />
       <Sheet title="Changed for today" open={listing} onClose={() => setListing(false)}>
         <Text style={[styles.note, { color: colors.ink2 }]}>
@@ -258,6 +269,7 @@ function Stat({ name, value }: { name: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  body: { flex: 1 },
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
   stats: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
   stat: { flex: 1 },
