@@ -13,7 +13,7 @@ import { FONT, useTheme } from "../theme";
 
 // The equipment keeps its own colors in both themes. Drawings are 160 by 120, and bars and
 // mats reach beyond that, so the box is 200 wide.
-const BOX = "-20 0 200 120";
+const box = (middle: number) => `-20 ${middle - 60} 200 120`;
 const STEEL = "#85888d";
 const SLEEVE = "#5f6267";
 const BLACK = "#131416";
@@ -156,7 +156,14 @@ type Part = {
   nth?: number;
 };
 
-function Moving({ move, art, around = [80, 60], nth = 0, scale }: Part & { scale: number }) {
+function Moving({
+  move,
+  art,
+  around = [80, 60],
+  nth = 0,
+  scale,
+  middle,
+}: Part & { scale: number; middle: number }) {
   const reduced = useReducedMotion();
   const done = useSharedValue(reduced ? 1 : 0);
   const { tracks, fade, ms = 500 }: Move = MOVES[move];
@@ -182,20 +189,25 @@ function Moving({ move, art, around = [80, 60], nth = 0, scale }: Part & { scale
     });
     return { opacity: fade ? Math.min(1, Math.max(0, p)) : 1, transform };
   });
-  const origin = [(around[0] + 20) * scale, around[1] * scale, 0];
+  const origin = [(around[0] + 20) * scale, (around[1] - middle + 60) * scale, 0];
   return (
     <Animated.View
       testID="gear-move"
       style={[StyleSheet.absoluteFill, { transformOrigin: origin }, style]}
     >
-      <Svg width="100%" height="100%" viewBox={BOX}>
+      <Svg width="100%" height="100%" viewBox={box(middle)}>
         {art}
       </Svg>
     </Animated.View>
   );
 }
 
-type Drawing = { still?: ReactNode; parts: Part[] };
+type Drawing = {
+  still?: ReactNode;
+  parts: Part[];
+  /** The height of its middle, which stands on the middle of the line beside it. */
+  middle?: number;
+};
 
 /** The plates of both sides, which slide on from outside. */
 function plateParts(sides: ReturnType<typeof load>): Part[] {
@@ -280,6 +292,7 @@ const dumbbell = (): Drawing => {
 };
 
 const kettlebell = (): Drawing => ({
+  middle: 57,
   parts: [
     {
       move: "swing",
@@ -364,6 +377,7 @@ const plate = (): Drawing => ({
 });
 
 const ball = (edge: string): Drawing => ({
+  middle: 66,
   parts: [
     {
       move: "bounce",
@@ -407,6 +421,7 @@ const band = (edge: string): Drawing => ({
 });
 
 const rings = (): Drawing => ({
+  middle: 51,
   parts: [
     {
       move: "swing",
@@ -424,6 +439,7 @@ const rings = (): Drawing => ({
 });
 
 const wheel = (edge: string): Drawing => ({
+  middle: 66,
   parts: [
     {
       move: "roll",
@@ -441,6 +457,7 @@ const wheel = (edge: string): Drawing => ({
 });
 
 const pullUpBar = (edge: string): Drawing => ({
+  middle: 50,
   still: (
     <>
       <Rect x={18} y={0} width={8} height={34} fill={SLEEVE} />
@@ -473,6 +490,7 @@ const pullUpBar = (edge: string): Drawing => ({
 });
 
 const dips = (edge: string): Drawing => ({
+  middle: 69,
   still: (
     <Path
       d="M20 112V44H92M68 112V30H140"
@@ -496,6 +514,7 @@ const dips = (edge: string): Drawing => ({
 });
 
 const mat = (): Drawing => ({
+  middle: 84.5,
   parts: [
     {
       move: "stretch",
@@ -559,7 +578,7 @@ const DRAWINGS = {
 export function Gear({ kind, large }: { kind: GearKind; large?: boolean }) {
   const { dark } = useTheme();
   const width = large ? 240 : 100;
-  const { still, parts } = DRAWINGS[kind](dark ? LIGHT_RING : RING);
+  const { still, parts, middle = 60 }: Drawing = DRAWINGS[kind](dark ? LIGHT_RING : RING);
   return (
     <View
       testID={`gear-${kind}`}
@@ -567,11 +586,11 @@ export function Gear({ kind, large }: { kind: GearKind; large?: boolean }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Svg width="100%" height="100%" viewBox={BOX}>
+      <Svg width="100%" height="100%" viewBox={box(middle)}>
         {still}
       </Svg>
       {parts.map((part, i) => (
-        <Moving key={`${kind}${i}`} {...part} scale={width / 200} />
+        <Moving key={`${kind}${i}`} {...part} scale={width / 200} middle={middle} />
       ))}
     </View>
   );

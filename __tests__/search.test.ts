@@ -47,6 +47,75 @@ test.each([
   expect(names(q)[0]).toBe(first);
 });
 
+test("without a word the common ones come first, and equal ones by name", () => {
+  const sorted = [...CATALOG].sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name));
+  expect(names("")).toEqual(sorted.map(({ name }) => name));
+});
+
+// On Android each call takes about 0.15 ms, and the whole list took 3,252 of them.
+test("names are never compared by the rules of a language", () => {
+  jest.isolateModules(() => {
+    const fresh: typeof import("../src/core/search") = require("../src/core/search");
+    const compare = jest.spyOn(String.prototype, "localeCompare");
+    fresh.prepareSearch();
+    for (const q of ["", "b", "bench", "lat pulldwon"]) fresh.search({ ...NONE, q });
+    fresh.search({ ...NONE, plane: "frontal" });
+    const calls = compare.mock.calls.length;
+    compare.mockRestore();
+    expect(calls).toBe(0);
+  });
+});
+
+test.each<[string, (exercise: (typeof CATALOG)[number]) => boolean]>([
+  ["compound", ({ mechanic }) => mechanic === "compound"],
+  ["isolation", ({ mechanic }) => mechanic === "isolation"],
+  ["hinge", ({ pattern }) => pattern === "hinge"],
+  [
+    "dumbbell hinge",
+    ({ pattern, equipment }) => pattern === "hinge" && equipment.includes("dumbbell"),
+  ],
+])("%s finds the exercises of that kind, though no name has it", (q, isKind) => {
+  const found = find({ q });
+  expect(found.length).toBeGreaterThan(5);
+  expect(found.every(isKind)).toBe(true);
+  expect(found).toHaveLength(CATALOG.filter(isKind).length);
+});
+
+// "tru" is the start of `trunk`, which only says what kind an exercise is
+test("a few letters of a word don't stand for a kind of exercise", () => {
+  expect(names("hip tru").filter((name) => !name.includes("Hip Thrust"))).toEqual([]);
+});
+
+test.each([
+  ["compo", "compound"],
+  ["compoun", "compound"],
+  ["isola", "isolation"],
+  ["isolatio", "isolation"],
+])("%s finds what %s finds, while a person types", (half, whole) => {
+  expect(names(half)).toEqual(names(whole));
+});
+
+test.each<[string, (exercise: (typeof CATALOG)[number]) => boolean]>([
+  ["trunk rotation", ({ pattern }) => pattern === "trunk-rotation"],
+  ["anti-rotation", ({ pattern }) => pattern === "anti-rotation"],
+  ["compound", ({ mechanic }) => mechanic === "compound"],
+])("%s finds all of that kind, though a name has it too", (q, isKind) => {
+  const found = find({ q });
+  expect(CATALOG.filter((exercise) => isKind(exercise) && !found.includes(exercise))).toEqual([]);
+});
+
+test("carries finds what carry finds, as the filter calls it", () => {
+  expect(names("carry").length).toBeGreaterThan(0);
+  expect(names("carries")).toEqual(names("carry"));
+});
+
+test("vertical pull finds every one, though pull is also in other names", () => {
+  const found = find({ q: "vertical pull" });
+  expect(found[0]?.pattern).toBe("vertical-pull");
+  const kind = CATALOG.filter(({ pattern }) => pattern === "vertical-pull");
+  expect(kind.filter((exercise) => !found.includes(exercise))).toEqual([]);
+});
+
 test("every exercise is first when its full name is typed", () => {
   const others = CATALOG.filter(({ name }) => names(name)[0] !== name);
   expect(others.map(({ name }) => name)).toEqual([]);

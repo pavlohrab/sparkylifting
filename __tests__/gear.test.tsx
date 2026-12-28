@@ -187,6 +187,31 @@ describe("the drawing of the equipment", () => {
     }
   });
 
+  // The highest and the lowest point of each drawing, in its own units.
+  test.each<[GearKind, number, number]>([
+    ["mat", 67, 102],
+    ["ball", 24, 108],
+    ["wheel", 28, 104],
+    ["dips", 26, 112],
+    ["pullup", 0, 100],
+    ["rings", 0, 102],
+    ["kettlebell", 6, 108],
+    ["bar", 9, 111],
+    ["stack", 0, 120],
+  ])("of %s stands on the middle of its box, and all its parts with it", (kind, top, bottom) => {
+    render(<Gear kind={kind} />);
+    for (const { props } of screen.UNSAFE_getAllByType(Svg)) {
+      const [, from, , height] = String(props.viewBox).split(" ").map(Number);
+      expect(Math.abs(from! + height! / 2 - (top + bottom) / 2)).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  test("of the mat stretches around its own middle", () => {
+    render(<Gear kind="mat" />);
+    // 93 in the drawing is 68.5 in the box, and the box is drawn at half its size.
+    expect(moves()[0]!.transformOrigin).toEqual([12, 34.25, 0]);
+  });
+
   test("is skipped by a screen reader", () => {
     render(<Gear kind="bar" />);
     expect(screen.queryByTestId("gear-bar")).toBeNull();

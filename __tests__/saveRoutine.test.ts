@@ -7,6 +7,7 @@ import type { OwnExercise, Routine, RoutineExercise } from "../src/core/routineT
 import { addLog } from "../src/log";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockRoutines } from "../src/services/mockRoutines";
+import type { RoutineServices } from "../src/services/routinesTypes";
 import type { Db } from "../src/services/store/db";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
@@ -36,6 +37,7 @@ const lift = (id: string, name: string, exercises = [press]): LiftRoutine => ({
   exercises,
 });
 const pushDay = lift("a", "Push");
+const pullDay = lift("b", "Pull");
 const swim: Routine = {
   id: "s",
   name: "Swim",
@@ -63,12 +65,22 @@ beforeEach(async () => {
   store = await openStore(db);
 });
 afterEach(() => {
+  jest.restoreAllMocks();
   db.close();
   rmSync(folder, { recursive: true });
 });
 
 /** As after a new start of the app. */
 const reopened = async () => liveRoutines(await openStore(db));
+
+/** The draft of `pushDay` is the newer one. */
+async function keepBoth(routines: RoutineServices) {
+  const now = jest.spyOn(Date, "now");
+  now.mockReturnValue(1000);
+  await routines.keepDraft(pullDay);
+  now.mockReturnValue(2000);
+  await routines.keepDraft(pushDay);
+}
 
 const exercisesOf = async (id: string) => {
   const found = (await (await reopened()).list()).find((routine) => routine.id === id);
@@ -109,6 +121,30 @@ describe.each([
     expect(await routines.list()).toEqual([pushDay]);
   });
 
+  it("tell about every change, once it can be read, until nobody listens", async () => {
+    const routines = make();
+    const seen: Promise<string>[] = [];
+    const stop = routines.onChange(() => {
+      const read = Promise.all([routines.list(), routines.drafts()]);
+      seen.push(read.then((all) => all.map((each) => each.length).join(" ")));
+    });
+    await routines.keepDraft(pushDay);
+    await Promise.all(seen);
+    await routines.save(pushDay);
+    await Promise.all(seen);
+    const { undo } = await routines.remove("a");
+    await Promise.all(seen);
+    await undo();
+    await Promise.all(seen);
+    await routines.keepDraft(pushDay);
+    await Promise.all(seen);
+    await routines.dropDraft("a");
+    expect(await Promise.all(seen)).toEqual(["0 1", "1 0", "0 0", "1 0", "1 1", "1 0"]);
+    stop();
+    await routines.save(pullDay);
+    expect(seen).toHaveLength(6);
+  });
+
   it("change nothing for a removal of an unknown id", async () => {
     const routines = make();
     await routines.save(pushDay);
@@ -126,32 +162,74 @@ describe.each([
     expect(await routines.list()).toEqual([{ ...pushDay, name: "New" }]);
   });
 
-  it("keep one draft outside the list, until its routine is saved", async () => {
+  it("keep one draft of each routine outside the list, until that one is saved", async () => {
     const routines = make();
-    expect(await routines.draft()).toBeNull();
-    await routines.keepDraft(lift("b", "Old draft"));
-    await routines.keepDraft(pushDay);
-    expect(await routines.draft()).toEqual(pushDay);
+    expect(await routines.drafts()).toEqual([]);
+    await keepBoth(routines);
+    expect(await routines.drafts()).toEqual([pushDay, pullDay]);
     expect(await routines.list()).toEqual([]);
 
-    await routines.save(lift("b", "Other"));
-    expect(await routines.draft()).toEqual(pushDay);
+    await routines.save({ ...pullDay, name: "Saved" });
+    expect(await routines.drafts()).toEqual([pushDay]);
     await routines.save(pushDay);
-    expect(await routines.draft()).toBeNull();
+    expect(await routines.drafts()).toEqual([]);
   });
 
-  it("forget the draft", async () => {
+  it("have the draft that changed last on top, once", async () => {
     const routines = make();
-    await routines.keepDraft(pushDay);
-    expect(await routines.draft()).toEqual(pushDay);
-    await routines.keepDraft(null);
-    expect(await routines.draft()).toBeNull();
+    await keepBoth(routines);
+    jest.spyOn(Date, "now").mockReturnValue(3000);
+    await routines.keepDraft({ ...pullDay, name: "Again" });
+    expect(await routines.drafts()).toEqual([{ ...pullDay, name: "Again" }, pushDay]);
+  });
+
+  it("forget one draft and keep the other", async () => {
+    const routines = make();
+    await keepBoth(routines);
+    await routines.dropDraft("a");
+    await routines.dropDraft("unknown");
+    expect(await routines.drafts()).toEqual([pullDay]);
+  });
+
+  it("lose the draft with its routine, and get both back with undo", async () => {
+    const routines = make();
+    await routines.save(pushDay);
+    await keepBoth(routines);
+    await routines.keepDraft({ ...pushDay, name: "Half done" });
+    const { undo } = await routines.remove("a");
+    expect(await routines.list()).toEqual([]);
+    expect(await routines.drafts()).toEqual([pullDay]);
+    await undo();
+    expect(await routines.list()).toEqual([pushDay]);
+    expect(await routines.drafts()).toEqual([{ ...pushDay, name: "Half done" }, pullDay]);
+  });
+
+  it("keep a draft that is newer than the removal, and undo still brings the routine back", async () => {
+    const routines = make();
+    await routines.save(pushDay);
+    await routines.keepDraft({ ...pushDay, name: "Half done" });
+    const { undo } = await routines.remove("a");
+    await routines.keepDraft({ ...pushDay, name: "Newer" });
+    await undo();
+    expect(await routines.list()).toEqual([pushDay]);
+    expect(await routines.drafts()).toEqual([{ ...pushDay, name: "Newer" }]);
+  });
+
+  it("bring no draft back with undo when the routine was saved again", async () => {
+    const routines = make();
+    await routines.save(pushDay);
+    await routines.keepDraft({ ...pushDay, name: "Half done" });
+    const { undo } = await routines.remove("a");
+    await routines.save({ ...pushDay, name: "New" });
+    await undo();
+    expect(await routines.list()).toEqual([{ ...pushDay, name: "New" }]);
+    expect(await routines.drafts()).toEqual([]);
   });
 
   it("forget a draft that was still being written at the save", async () => {
     const routines = make();
     await Promise.all([routines.keepDraft(pushDay), routines.save(pushDay)]);
-    expect(await routines.draft()).toBeNull();
+    expect(await routines.drafts()).toEqual([]);
     expect(await routines.list()).toEqual([pushDay]);
   });
 
@@ -164,17 +242,17 @@ describe.each([
     draft.exercises[0]!.sets = 99;
     await Promise.all(writes);
     expect(await routines.list()).toEqual([pushDay]);
-    expect(await routines.draft()).toEqual(lift("b", "Draft"));
+    expect(await routines.drafts()).toEqual([lift("b", "Draft")]);
   });
 
   it("keep what they have when a returned one changes", async () => {
     const routines = make();
     await routines.save(pushDay);
     await routines.keepDraft(lift("b", "Draft"));
-    const returned = [...(await routines.list()), await routines.draft()] as LiftRoutine[];
+    const returned = [...(await routines.list()), ...(await routines.drafts())] as LiftRoutine[];
     for (const { exercises } of returned) exercises[0] = { ...press, sets: 99 };
     expect(await routines.list()).toEqual([pushDay]);
-    expect(await routines.draft()).toEqual(lift("b", "Draft"));
+    expect(await routines.drafts()).toEqual([lift("b", "Draft")]);
   });
 
   it("remove a routine that an undo still brings back", async () => {
@@ -199,10 +277,20 @@ describe("after a new start", () => {
     expect(await store.row("routine", "a")).toMatchObject({ value: pushDay });
   });
 
-  it("the draft is the same", async () => {
-    await liveRoutines(store).keepDraft(pushDay);
-    expect(await (await reopened()).draft()).toEqual(pushDay);
-    expect(await store.get("setting", "draft")).toEqual(pushDay);
+  it("two drafts are the same, the newest first", async () => {
+    await keepBoth(liveRoutines(store));
+    const path = join(folder, "store.db");
+    db.close();
+    db = await createFileTestDb(path);
+    store = await openStore(db);
+    expect(await liveRoutines(store).drafts()).toEqual([pushDay, pullDay]);
+    expect(await store.get("draft", "a")).toEqual({ at: 2000, routine: pushDay });
+
+    await liveRoutines(store).dropDraft("a");
+    db.close();
+    db = await createFileTestDb(path);
+    store = await openStore(db);
+    expect(await liveRoutines(store).drafts()).toEqual([pullDay]);
   });
 
   it("a removed routine stays away, and one that came back stays", async () => {
@@ -234,7 +322,7 @@ describe("the exercises", () => {
     await liveRoutines(store).keepDraft({ ...withOwn, id: "b" });
     await writeOwn({ ...own, muscles: null });
     expect(await exercisesOf("a")).toMatchObject([{ muscles: null }]);
-    expect(await (await reopened()).draft()).toMatchObject({ exercises: [{ muscles: null }] });
+    expect(await (await reopened()).drafts()).toMatchObject([{ exercises: [{ muscles: null }] }]);
   });
 
   it("follow the catalog, and keep their weight step", async () => {
@@ -283,21 +371,30 @@ describe("a write that fails", () => {
   it.each([
     ["save", 2],
     ["save over an unreadable row", 3],
-    ["remove", 1],
+    ["remove", 2],
+    ["undo", 2],
     ["keepDraft", 1],
+    ["dropDraft", 1],
   ])("in %s keeps the old routine and the draft", async (name, statements) => {
     // Without liveRoutines, so that the rows are there in any case
     await store.write([
       { kind: "routine", id: "a", value: pushDay },
-      { kind: "setting", id: "draft", value: { ...pushDay, name: "Draft" } },
+      { kind: "draft", id: "a", value: { at: 1, routine: { ...pushDay, name: "Draft" } } },
     ]);
     if (name.includes("unreadable")) await damage("routine", "a");
+    let left = Infinity;
+    const cut = liveRoutines(
+      await openStore({ ...db, transaction: (task) => cutAfter(left).transaction(task) }),
+    );
+    const undo = name === "undo" ? (await cut.remove("a")).undo : null;
     const before = await dump();
 
-    const act = async (left: number) => {
-      const cut = liveRoutines(await openStore(cutAfter(left)));
-      if (name === "remove") await cut.remove("a");
+    const act = async (statements: number) => {
+      left = statements;
+      if (undo) await undo();
+      else if (name === "remove") await cut.remove("a");
       else if (name === "keepDraft") await cut.keepDraft(lift("b", "New"));
+      else if (name === "dropDraft") await cut.dropDraft("a");
       else await cut.save({ ...pushDay, name: "New" });
     };
     for (let left = 0; left <= statements; left++) {
@@ -335,7 +432,7 @@ test("a removal that throws after its COMMIT counts, and undo works", async () =
 
 test("two services on one store take turns", async () => {
   await Promise.all([liveRoutines(store).keepDraft(pushDay), liveRoutines(store).save(pushDay)]);
-  expect(await liveRoutines(store).draft()).toBeNull();
+  expect(await liveRoutines(store).drafts()).toEqual([]);
 });
 
 describe("a broken row", () => {
@@ -359,15 +456,23 @@ describe("a broken row", () => {
   });
 
   it.each([
-    ["no exercises", { ...pushDay, exercises: undefined }],
-    ["an exercise that is null", { ...pushDay, exercises: [null] }],
-    ["no name", { ...pushDay, name: undefined }],
-  ])("kept as the draft with %s is no draft, until a new one", async (_what, value) => {
-    await store.write([{ kind: "setting", id: "draft", value }]);
-    expect(await liveRoutines(store).draft()).toBeNull();
-    expect(addLog).toHaveBeenCalledWith("[Lifting] Could not read routine a", "ERROR");
+    ["no routine", { at: 5 }],
+    ["no time", { routine: { ...pushDay, id: "b" } }],
+    ["no name", { at: 5, routine: { ...pushDay, id: "b", name: undefined } }],
+    ["no exercises", { at: 5, routine: { ...pushDay, id: "b", exercises: undefined } }],
+    ["an exercise that is null", { at: 5, routine: { ...pushDay, id: "b", exercises: [null] } }],
+    ["nothing it should have", 5],
+  ])("of a draft with %s hides only itself", async (_what, value) => {
     await liveRoutines(store).keepDraft(pushDay);
-    expect(await liveRoutines(store).draft()).toEqual(pushDay);
+    await store.write([{ kind: "draft", id: "b", value }]);
+    expect(await liveRoutines(store).drafts()).toEqual([pushDay]);
+    expect(addLog).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[Lifting\] Could not read (the draft of routine b|a draft)$/),
+      "ERROR",
+    );
+    expect(await store.get("draft", "b")).toEqual(JSON.parse(JSON.stringify(value)));
+    await liveRoutines(store).keepDraft({ ...pushDay, id: "b" });
+    expect(await liveRoutines(store).drafts()).toHaveLength(2);
   });
 
   it("of an own exercise keeps the saved muscles", async () => {
@@ -376,7 +481,7 @@ describe("a broken row", () => {
     await liveRoutines(store).keepDraft(withOwn);
     await store.write([{ kind: "own-exercise", id: own.id, value: { id: own.id } }]);
     expect(await liveRoutines(store).list()).toEqual([withOwn]);
-    expect(await liveRoutines(store).draft()).toEqual(withOwn);
+    expect(await liveRoutines(store).drafts()).toEqual([withOwn]);
     expect(addLog).toHaveBeenCalledWith(`[Lifting] Could not read own-exercise ${own.id}`, "ERROR");
   });
 });
@@ -389,7 +494,7 @@ describe("a row that can't be read", () => {
 
   it.each([
     ["routine", "routine", "a"],
-    ["draft", "setting", "draft"],
+    ["draft", "draft", "a"],
   ] as const)("is copied before a new %s replaces it, each time", async (what, kind, id) => {
     const routines = liveRoutines(store);
     const write = () => (what === "draft" ? routines.keepDraft(pushDay) : routines.save(pushDay));
@@ -404,7 +509,7 @@ describe("a row that can't be read", () => {
         expect(copy.value).toMatchObject({ kind, id, text: "{damaged" });
       }
     }
-    expect(await store.get(kind, id)).toEqual(pushDay);
+    expect(await (what === "draft" ? routines.drafts() : routines.list())).toEqual([pushDay]);
   });
 
   it("is copied as it is at the write, and the routine is saved", async () => {
@@ -435,8 +540,8 @@ describe("a row that can't be read", () => {
   it("is copied before the draft is forgotten", async () => {
     const routines = liveRoutines(store);
     await routines.keepDraft(pushDay);
-    await damage("setting", "draft");
-    await routines.keepDraft(null);
+    await damage("draft", "a");
+    await routines.dropDraft("a");
     expect(await copies()).toHaveLength(1);
   });
 
@@ -445,13 +550,13 @@ describe("a row that can't be read", () => {
     await routines.save(pushDay);
     await routines.keepDraft(pushDay);
     await damage("routine", "a");
-    await damage("setting", "draft");
+    await damage("draft", "a");
     await routines.save(lift("b", "Pull"));
     await (await routines.remove("a")).undo();
-    expect((await store.unreadable()).map(({ id }) => id)).toEqual(["a", "draft"]);
+    expect((await store.unreadable()).map(({ kind }) => kind)).toEqual(["draft", "routine"]);
     expect(await copies()).toEqual([]);
     expect(await routines.list()).toEqual([lift("b", "Pull")]);
-    expect(await routines.draft()).toBeNull();
+    expect(await routines.drafts()).toEqual([]);
   });
 });
 

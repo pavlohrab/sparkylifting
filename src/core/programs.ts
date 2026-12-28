@@ -2,7 +2,7 @@
  * The rules of GZCLP and 5/3/1: the first weight of a lift, its sets today, and what a finished
  * workout changes. Both programs load a barbell, so weights are in steps of 2.5 kg.
  */
-import type { ProgramLift } from "./routineTypes";
+import type { ProgramLift, Routine } from "./routineTypes";
 import type { LoggedSet } from "./targetTypes";
 
 /** With `orMore` you do as many reps as you can, and `reps` is the least. */
@@ -16,6 +16,10 @@ export type ProgramState = {
   stage: number;
   /** 5/3/1: 0 is week 1. */
   week: number;
+  /** 5/3/1: how many workouts of this week are done. */
+  times: number;
+  /** 5/3/1: `stage` already counts this week, so another missed rep doesn't add to it. */
+  weekMissed: boolean;
   /** GZCLP medium lift: the last weight with sets of 10, which it starts again from. */
   firstKg: number | null;
   /** 5/3/1: how many rounds in a row had a missed week. */
@@ -159,6 +163,8 @@ export function startState(l: ProgramLift, bestFiveKg: number): ProgramState {
     kg,
     stage: 0,
     week: 0,
+    times: 0,
+    weekMissed: false,
     firstKg: null,
     missedRounds: 0,
   });
@@ -259,8 +265,20 @@ function advanceSmall(s: ProgramState, done: LoggedSet[]): Advance {
   };
 }
 
-/** The week goes on when the main weights were lifted. Missed reps count at the end of the round. */
-function advanceWeek(l: ProgramLift, s: ProgramState, done: LoggedSet[], body: Body): Advance {
+const sameWeekAgain = (timesLeft: number, week: number, weeks: number): string => {
+  const again = timesLeft === 1 ? "once more" : `${timesLeft} more times`;
+  return `Same week ${again}, then ${week + 1 < weeks ? `week ${week + 2}` : "a new round"}.`;
+};
+
+/** The week goes on when the main weights were lifted in all its workouts. Missed reps count at the
+ * end of the round. */
+function advanceWeek(
+  l: ProgramLift,
+  s: ProgramState,
+  done: LoggedSet[],
+  body: Body,
+  perWeek: number,
+): Advance {
   const heaviestFirst = (sets: { kg: number }[]) => sets.map(({ kg }) => kg).sort((a, b) => b - a);
   const main = mainSets(l, s);
   const planned = heaviestFirst(main);
@@ -279,13 +297,21 @@ function advanceWeek(l: ProgramLift, s: ProgramState, done: LoggedSet[], body: B
   }
   const top = rowOf(main, main.length - 1);
   const isMissed = !done.some(({ kg, reps }) => kg >= top.kg && (reps ?? 0) >= top.reps);
-  const isLighterWeek = rowOf(weeksOf(l), s.week).lighter;
-  const stage = s.stage + (isMissed && !isLighterWeek ? 1 : 0);
+  const weeks = weeksOf(l);
+  const isNewMiss = isMissed && !s.weekMissed && !rowOf(weeks, s.week).lighter;
+  const stage = s.stage + (isNewMiss ? 1 : 0);
+  const times = s.times + 1;
+  if (times < perWeek) {
+    return {
+      state: { ...s, stage, times, weekMissed: s.weekMissed || isNewMiss },
+      why: sameWeekAgain(perWeek - times, s.week, weeks.length),
+    };
+  }
   const week = s.week + 1;
-  const next = weeksOf(l)[week];
+  const next = weeks[week];
   if (next) {
     const why = `Next is week ${week + 1}${next.lighter ? ", a lighter one" : ""}.`;
-    return { state: { ...s, stage, week }, why };
+    return { state: { ...s, stage, week, times: 0, weekMissed: false }, why };
   }
   const step = RULES.stepKg[body];
   const missedRounds = stage > 0 ? s.missedRounds + 1 : 0;
@@ -294,6 +320,8 @@ function advanceWeek(l: ProgramLift, s: ProgramState, done: LoggedSet[], body: B
     kg,
     stage: 0,
     week: 0,
+    times: 0,
+    weekMissed: false,
     missedRounds: count,
   });
   if (stage === RULES.w531.weeks.length || missedRounds === RULES.w531.missedRoundsToGoDown) {
@@ -314,12 +342,27 @@ function advanceWeek(l: ProgramLift, s: ProgramState, done: LoggedSet[], body: B
   };
 }
 
-/** What one workout of this lift changes, and the reason in words for the person. */
+/** How often this lift comes as 5/3/1 in one round of the plan. `key` is its id in the catalog, or
+ * the id of an own exercise. */
+export function timesPerWeek(key: string, routines: Routine[]): number {
+  const withIt = routines.filter(
+    (routine) =>
+      routine.sport === "lift" &&
+      routine.exercises.some(
+        ({ catalogId, ownId, program }) => (catalogId ?? ownId) === key && program?.kind === "w531",
+      ),
+  );
+  return Math.max(1, withIt.length);
+}
+
+/** What one workout of this lift changes, and the reason in words for the person. `perWeek` comes
+ * from `timesPerWeek`, and only 5/3/1 uses it. */
 export function advance(
   l: ProgramLift,
   s: ProgramState,
   done: LoggedSet[],
   lowerBody: boolean,
+  perWeek = 1,
 ): Advance {
   const work = done.filter(({ warmup }) => !warmup);
   const body = lowerBody ? "lower" : "upper";
@@ -330,7 +373,7 @@ export function advance(
     case "t3":
       return advanceSmall(s, work);
     case "w531":
-      return advanceWeek(l, s, work, body);
+      return advanceWeek(l, s, work, body, perWeek);
   }
 }
 
@@ -340,6 +383,7 @@ export function replay(
   start: ProgramState,
   history: LoggedSet[][],
   lowerBody: boolean,
+  perWeek = 1,
 ): ProgramState {
-  return history.reduce((state, done) => advance(l, state, done, lowerBody).state, start);
+  return history.reduce((state, done) => advance(l, state, done, lowerBody, perWeek).state, start);
 }

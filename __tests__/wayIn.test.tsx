@@ -29,12 +29,6 @@ jest.mock("../src/screens/Placeholder", () => ({
 }));
 
 const LINE = "Your workouts stay on this phone.";
-const ROWS = [
-  ["Use a ready-made plan", "dumbbell"],
-  ["Compound lifts", "dumbbell"],
-  ["Choose muscles and time", "person-standing"],
-  ["Start with an empty routine", "plus"],
-] as const;
 
 let db: ReturnType<typeof createRawTestDb>;
 let store: LocalStore;
@@ -55,7 +49,7 @@ afterEach(() => {
 const styleOf = (element: { props: { style?: unknown } }) =>
   StyleSheet.flatten(element.props.style as object) as Record<string, unknown>;
 const startButton = () => screen.findByRole("button", { name: "Start training" });
-const train = () => screen.findByText("How do you want to start?");
+const train = () => screen.findByText("You have no routines yet.");
 /** Jest runs as an iPhone, where the library makes a tab a button. */
 const openTab = () => screen.getByRole("button", { name: "Train", selected: true });
 /** All the text on the screen, as one string. */
@@ -209,32 +203,22 @@ describe("the first Train", () => {
     await train();
   });
 
-  test("has a title, a question and four rows that can't be pressed yet", () => {
+  test("has a title, one sentence and one button", () => {
     expect(screen.getByRole("header", { name: "Train" })).toBeTruthy();
-    expect(screen.getByRole("header", { name: "How do you want to start?" })).toBeTruthy();
-    const rows = ROWS.map(([title]) => screen.getByRole("button", { name: title }));
+    const make = screen.getByRole("button", { name: "New routine" });
     const settings = screen.getByRole("button", { name: "Settings" });
     const exercises = screen.getByRole("button", { name: "Exercises" });
-    expect(screen.getAllByRole("button")).toEqual([...rows, openTab(), exercises, settings]);
-    rows.forEach((row, i) => {
-      expect(row).toBeDisabled();
-      expect(styleOf(row).opacity).toBe(0.45);
-      expect(styleOf(row).minHeight).toBeGreaterThanOrEqual(44);
-      const paths = within(row)
-        .UNSAFE_getAllByType(Path)
-        .map((path) => path.props.d);
-      const icon = ICONS[ROWS[i]![1]].filter((shape) => typeof shape === "string");
-      expect(paths).toEqual(icon);
-    });
+    expect(screen.getAllByRole("button")).toEqual([make, openTab(), exercises, settings]);
+    expect(make).toBeEnabled();
+    expect(styleOf(make).minHeight).toBeGreaterThanOrEqual(48);
+    const paths = within(make)
+      .UNSAFE_getAllByType(Path)
+      .map((path) => path.props.d);
+    expect(paths).toEqual(ICONS.plus.filter((shape) => typeof shape === "string"));
     expect(words()).toBe(
-      [
-        "Train",
-        "How do you want to start?",
-        ...ROWS.map(([title]) => title),
-        "Train",
-        "Exercises",
-        "Settings",
-      ].join("\n"),
+      ["Train", "You have no routines yet.", "New routine", "Train", "Exercises", "Settings"].join(
+        "\n",
+      ),
     );
   });
 

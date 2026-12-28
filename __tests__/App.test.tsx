@@ -1,6 +1,7 @@
 import { act, render, screen } from "@testing-library/react-native";
 import * as NavigationBar from "expo-navigation-bar";
 import * as SplashScreen from "expo-splash-screen";
+import React from "react";
 import { Linking, StatusBar, StyleSheet, useColorScheme } from "react-native";
 import { App } from "../src/App";
 import { liveConnection } from "../src/services/liveConnection";
@@ -78,6 +79,27 @@ test("the splash screen stays until the navigation has its start address", async
   jest.useRealTimers();
 });
 
+// Making it takes a while, and a tap has to go first.
+test("the Exercises tab is made early in a transition", async () => {
+  jest.useFakeTimers();
+  const store = await openStore(createRawTestDb());
+  await store.write([{ kind: "setting", id: "started", value: true }]);
+  jest.mocked(openFile).mockResolvedValue(store);
+  const later: (() => void)[] = [];
+  const transition = jest
+    .spyOn(React, "startTransition")
+    .mockImplementation((run) => void later.push(run as () => void));
+  render(<App />);
+  await act(async () => {});
+  const field = () => screen.queryByLabelText("Search exercises", { includeHiddenElements: true });
+  await act(async () => jest.advanceTimersByTime(1000));
+  expect(field()).toBeNull();
+  await act(async () => later.forEach((run) => run()));
+  expect(field()).toBeTruthy();
+  transition.mockRestore();
+  jest.useRealTimers();
+});
+
 test("when started() fails, the app opens Welcome", async () => {
   const store = await openStore(createRawTestDb());
   jest.spyOn(store, "get").mockRejectedValue(new Error("disk I/O error"));
@@ -132,7 +154,7 @@ test("in dark, the navigation has our background", async () => {
   await store.write([{ kind: "setting", id: "started", value: true }]);
   jest.mocked(openFile).mockResolvedValue(store);
   render(<App />);
-  let view = (await screen.findByRole("button", { name: "Compound lifts" })).parent;
+  let view = (await screen.findByText("You have no routines yet.")).parent;
   const background = () => StyleSheet.flatten(view?.props.style)?.backgroundColor;
   while (view && background() === undefined) view = view.parent;
   expect(background()).toBe("#0c1e2b");

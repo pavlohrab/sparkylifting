@@ -3,11 +3,13 @@ import { DefaultTheme, NavigationContainer, useIsFocused } from "@react-navigati
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as NavigationBar from "expo-navigation-bar";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { StatusBar, StyleSheet, Text, useWindowDimensions } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { type LiftingStackParamList, type LiftingTabParamList, LINKING } from "./navigation";
+import { Builder } from "./screens/Builder";
+import { ChooseExercise } from "./screens/ChooseExercise";
 import { Exercise } from "./screens/Exercise";
 import { Exercises } from "./screens/Exercises";
 import { License } from "./screens/License";
@@ -99,7 +101,9 @@ function Screens({ store }: { store: LocalStore }) {
             <Stack.Screen name="Finish" component={Placeholder} />
             <Stack.Screen name="Saved" component={Placeholder} />
             <Stack.Screen name="Exercise" component={Exercise} />
+            <Stack.Screen name="ChooseExercise" component={ChooseExercise} />
             <Stack.Screen name="License" component={License} />
+            <Stack.Screen name="Builder" component={Builder} />
           </Stack.Navigator>
         </BehindSheet>
       </SheetHost>
@@ -110,6 +114,9 @@ function Screens({ store }: { store: LocalStore }) {
 /** The names of the tabs stay on one line, side by side. */
 const TAB_GROWS = 1.2;
 
+/** The first screen is drawn by then. */
+const EXERCISES_AFTER = 300;
+
 function Tabs() {
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
@@ -117,6 +124,13 @@ function Tabs() {
   // The bar has a fixed height, so it grows with the text here.
   const bar = 52 + 19 * Math.min(fontScale, TAB_GROWS) + bottom;
   useToastAbove(useIsFocused() ? bar : 0, true);
+  // Exercises is made before anyone opens it, with the pictures of its first rows.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    // In a transition, so a tap is drawn first.
+    const soon = setTimeout(() => startTransition(() => setReady(true)), EXERCISES_AFTER);
+    return () => clearTimeout(soon);
+  }, []);
   return (
     <Tab.Navigator
       screenOptions={{
@@ -145,7 +159,10 @@ function Tabs() {
       <Tab.Screen
         name="Exercises"
         component={Exercises}
-        options={{ tabBarIcon: ({ color }) => <Icon name="search" color={color} /> }}
+        options={{
+          lazy: !ready,
+          tabBarIcon: ({ color }) => <Icon name="search" color={color} />,
+        }}
       />
       <Tab.Screen
         name="Settings"

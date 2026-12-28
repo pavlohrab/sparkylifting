@@ -11,7 +11,7 @@ export function SheetInput({
   label: string;
   value: string;
   onChangeText: (text: string) => void;
-} & Pick<TextInputProps, "placeholder" | "inputMode" | "onBlur">) {
+} & Pick<TextInputProps, "autoFocus" | "placeholder" | "inputMode" | "onBlur">) {
   const { colors } = useTheme();
   const [active, setActive] = useState(false);
   return (

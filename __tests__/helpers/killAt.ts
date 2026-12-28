@@ -29,11 +29,15 @@ for (const name of ["exec", "close"]) killBefore(DatabaseSync.prototype, name);
 for (const name of ["run", "all", "get"]) killBefore(StatementSync.prototype, name);
 
 async function main() {
-  const body = liveBody(await openStore(await createFileTestDb(file)));
-  const act = () =>
-    action.endsWith("unmark")
-      ? body.unmark(["front-delts", "biceps"], now)
-      : body.mark(["front-delts", "chest"], "hurt", now);
+  const exercises = { muscles: async () => null };
+  const body = liveBody(await openStore(await createFileTestDb(file)), exercises);
+  const actions = {
+    mark: () => body.mark(["front-delts", "chest"], "hurt", now),
+    unmark: () => body.unmark(["front-delts", "biceps"], now),
+    addInjury: () => body.addInjury({ area: "shoulder", side: "right", cleared: null, from: now }),
+    healed: () => body.healed("shoulder", "left", now),
+  };
+  const act = actions[action.replace("undo ", "") as keyof typeof actions];
   if (action.startsWith("undo")) {
     const { undo } = await act();
     left = Number(at);
