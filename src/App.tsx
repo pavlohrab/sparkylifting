@@ -110,6 +110,9 @@ function Screens({ store }: { store: LocalStore }) {
 /** The names of the tabs stay on one line, side by side. */
 const TAB_GROWS = 1.2;
 
+/** The first screen is drawn by then. */
+const EXERCISES_AFTER = 300;
+
 function Tabs() {
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
@@ -117,6 +120,12 @@ function Tabs() {
   // The bar has a fixed height, so it grows with the text here.
   const bar = 52 + 19 * Math.min(fontScale, TAB_GROWS) + bottom;
   useToastAbove(useIsFocused() ? bar : 0, true);
+  // Exercises is made before anyone opens it, with the pictures of its first rows.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const soon = setTimeout(() => setReady(true), EXERCISES_AFTER);
+    return () => clearTimeout(soon);
+  }, []);
   return (
     <Tab.Navigator
       screenOptions={{
@@ -145,7 +154,10 @@ function Tabs() {
       <Tab.Screen
         name="Exercises"
         component={Exercises}
-        options={{ tabBarIcon: ({ color }) => <Icon name="search" color={color} /> }}
+        options={{
+          lazy: !ready,
+          tabBarIcon: ({ color }) => <Icon name="search" color={color} />,
+        }}
       />
       <Tab.Screen
         name="Settings"

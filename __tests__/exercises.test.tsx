@@ -1,4 +1,12 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react-native";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
 import {
   AccessibilityInfo,
   BackHandler,
@@ -71,7 +79,7 @@ const names = () =>
 const start = () => drawScreen(Exercises, { Exercise });
 
 /** For what the tabs do, and the way to another screen and back. */
-async function startApp() {
+async function startApp({ open = true } = {}) {
   screen.unmount();
   jest.clearAllMocks();
   const own = (db ??= createRawTestDb());
@@ -80,7 +88,7 @@ async function startApp() {
   jest.mocked(openFile).mockImplementation(() => openStore(own));
   render(<App />);
   await screen.findByText("How do you want to start?");
-  await go("Exercises");
+  if (open) await go("Exercises");
 }
 
 beforeEach(() => {
@@ -158,6 +166,15 @@ describe("the list", () => {
     await go(/^Show/);
     expect(names().some((name) => before.includes(name))).toBe(true);
   });
+});
+
+test("the tab is made soon after the start, before anyone opens it", async () => {
+  await startApp({ open: false });
+  expect(Search.prepareSearch).not.toHaveBeenCalled();
+  await waitFor(() => expect(Search.search).toHaveBeenCalledTimes(1));
+  await go("Exercises");
+  expect(names()[0]).toBe(FIRST);
+  expect(Search.search).toHaveBeenCalledTimes(1);
 });
 
 describe("typing", () => {
