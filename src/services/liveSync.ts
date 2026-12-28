@@ -5,6 +5,7 @@
 import { addNetworkStateListener } from "expo-network";
 import { AppState } from "react-native";
 import { momentOf } from "../core/body";
+import { CARDIO } from "../cardio/switch";
 import { addLog } from "../log";
 import { connectionChanged, realServer } from "../sync/server";
 import { syncOnce } from "../sync/syncOnce";
@@ -16,6 +17,9 @@ import type { SyncServices, SyncStatus } from "./syncTypes";
 
 /** What the server gets. A tick in a running workout writes none of these. */
 const SENT: readonly Kind[] = ["workout", "routine", "plan", "own-exercise"];
+/** What Settings counts as workouts. */
+const counted = (): Kind[] => (CARDIO ? ["workout", "cardio"] : ["workout"]);
+const isCounted = (kind: Kind) => counted().includes(kind);
 /** So ten edits make one run. */
 const AFTER_AN_EDIT = 2000;
 const MINUTE = 60_000;
@@ -88,16 +92,19 @@ export function liveSync(
       // In one read, because there can be a `kept` link for every workout of the server
       const changes = new Map(
         (await store.rows()).flatMap((r) =>
-          r.kind === "workout" && !r.deleted ? [[r.id, r.change] as const] : [],
+          isCounted(r.kind) && !r.deleted ? [[r.id, r.change] as const] : [],
         ),
       );
       const total = changes.size;
-      const waiting = account === null ? [] : await store.waiting(account, "workout");
+      const waiting =
+        account === null
+          ? []
+          : (await Promise.all(counted().map((kind) => store.waiting(account, kind)))).flat();
       const notThere = new Set(waiting.filter((w) => !w.deleted).map((w) => w.id));
       // A `kept` one never waits. It is there only as it came from the server: the server has it,
       // and the phone never changed it.
       for (const { account: of, kind, id, link } of account === null ? [] : await store.links()) {
-        if (of !== account || kind !== "workout" || link?.state !== "kept") continue;
+        if (of !== account || !isCounted(kind) || link?.state !== "kept") continue;
         const change = changes.get(id);
         if (change !== undefined && (link.serverId === null || change !== 1)) notThere.add(id);
       }
@@ -252,13 +259,13 @@ export function liveSync(
   const wake = () => void start("app");
 
   async function written(changes: Change[]): Promise<void> {
-    const isSent = changes.some((c) => SENT.includes(c.kind));
+    const isSent = changes.some((c) => SENT.includes(c.kind) || (CARDIO && c.kind === "cardio"));
     const isEnd = changes.some((c) => c.kind === "running" && c.value === null);
     if (!isSent && !(isEnd && isHeld)) return;
     if (isEnd) isHeld = false;
     // A pause ends with a run that sends this too
     if (!timer?.isPause) later(AFTER_AN_EDIT, false);
-    if (changes.some((c) => c.kind === "workout")) {
+    if (changes.some((c) => isCounted(c.kind))) {
       const of = connections;
       await count(await connection.account(), of);
     }

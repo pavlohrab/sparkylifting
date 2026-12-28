@@ -3,11 +3,13 @@
  * added between two pages moves all others down by one. Every pass starts at page 1 and skips what
  * we have. Once a week a pass reads all pages, because older workouts can be added later.
  */
+import { CARDIO } from "../cardio/switch";
 import { daysBetween } from "../core/body";
 import { matchServer } from "../core/match";
 import type { ServerExercise } from "../core/match";
 import { addLog } from "../log";
 import type { LocalStore } from "../services/store/storeTypes";
+import { cardioOf, isOurCardio } from "./cardio";
 import { emptyWorkout, isStillEmpty } from "./emptyWorkouts";
 import type { EmptyWorkouts } from "./emptyWorkouts";
 import { bringExercises, exerciseIds } from "./exercises";
@@ -68,8 +70,11 @@ const exerciseIdsOf = (s: ExerciseSessionResponse): string[] =>
 
 /** A row, also a deleted one, or a link. */
 async function isKnown(store: LocalStore, account: string, id: string): Promise<boolean> {
-  if (await store.row("workout", id)) return true;
-  return (await store.findLink(account, "workout", id)) !== null;
+  for (const kind of ["workout", "cardio"] as const) {
+    if (await store.row(kind, id)) return true;
+    if ((await store.findLink(account, kind, id)) !== null) return true;
+  }
+  return false;
 }
 
 /**
@@ -145,7 +150,43 @@ export async function pullWorkouts(
       return ids.keyOf(id) ?? (exercise ? (matchServer(exercise)?.id ?? null) : null);
     };
 
+    /**
+     * A pass that stops after a save would leave workouts behind the pages that we have, so until
+     * it ends the history isn't complete. Before the save, because a saved one isn't read again.
+     */
+    async function mark(isOpen = false): Promise<void> {
+      if (!isOpen && (!before.complete || isMarked)) return;
+      await saveState({ ...before, complete: false, empty, open });
+      isMarked = true;
+    }
+
     for (const s of sessions) {
+      // One of our cardio workouts never becomes a lift, also when it can't be read
+      if (isOurCardio(s)) {
+        const cardio = cardioOf(s);
+        if (!cardio) continue;
+        await mark();
+        const isSaved = await store.write(
+          [{ kind: "cardio", id: s.id, value: cardio, ifChange: 0 }],
+          [
+            {
+              account,
+              kind: "cardio",
+              id: s.id,
+              link: {
+                serverId: s.id,
+                state: "linked",
+                sentChange: 1,
+                revision: null,
+                // As for a lift: not made here, so Health Connect doesn't get it
+                original: { pulled: true },
+              },
+            },
+          ],
+        );
+        if (isSaved) added += 1;
+        continue;
+      }
       const isRecent =
         s.type === "preset" &&
         s.status !== "planned" &&
@@ -179,14 +220,8 @@ export async function pullWorkouts(
       if (record === "later" || record === null) continue;
       delete empty[s.id];
 
-      // A pass that stops after this would leave workouts behind the pages that we have, so until it
-      // ends the history isn't complete
-      // Before the workout, because a saved one isn't read again
       if (isOpen) open = withOpen(open, s, today);
-      if (isOpen || (before.complete && !isMarked)) {
-        await saveState({ ...before, complete: false, empty, open });
-        isMarked = true;
-      }
+      await mark(isOpen);
       const source = s.type === "preset" ? s.source : (s.source ?? null);
       const isSaved = await store.write(
         [{ kind: "workout", id: record.id, value: record, ifChange: 0 }],
@@ -219,7 +254,7 @@ export async function pullWorkouts(
     for (const s of sessions) {
       if (await isKnown(store, account, s.id)) continue;
       if (isStillEmpty(empty, s.id, today, s)) continue;
-      if (await isCardio(s, theirs)) skipped += 1;
+      if ((!CARDIO && isOurCardio(s)) || (await isCardio(s, theirs))) skipped += 1;
       else fresh.push(s);
     }
     if (fresh.length) await bring(fresh);
@@ -237,7 +272,7 @@ export async function pullWorkouts(
       later.add(id);
       continue;
     }
-    if (workout) await bring([workout]);
+    if (workout && (CARDIO || !isOurCardio(workout))) await bring([workout]);
   }
 
   // Without those of this pass, which were asked just now

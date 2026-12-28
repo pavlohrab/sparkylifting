@@ -99,3 +99,6 @@ export function scaled(e: SavedCardio): SavedCardio {
 
 export const kcal = (e: Record_, kg?: number): number =>
   calories.cardio(e.kind === "timer" ? e : scaled(e), kg);
+
+export const endOf = (e: Record_): string =>
+  e.endedAt ?? e.finishedAt ?? new Date(Date.parse(e.startedAt) + e.done * 1000).toISOString();

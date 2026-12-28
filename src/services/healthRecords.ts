@@ -5,9 +5,38 @@ import {
   type HealthConnectRecord,
   RecordingMethod,
 } from "react-native-health-connect";
+import { endOf } from "../cardio/services/record";
+import type { Record_ } from "../cardio/services/types";
 import { isHelp } from "../core/assisted";
 import type { Sport } from "../core/poolTypes";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "../core/workoutTypes";
+
+/** A cardio workout as this takes it: no sets, and the type of its machine. */
+export type HealthWorkout = WorkoutRecord & { sessionType?: number };
+
+/** One of the timer can be anything, so it has no machine. */
+const MACHINES = {
+  tread: ExerciseType.WALKING,
+  ellip: ExerciseType.ELLIPTICAL,
+  row: ExerciseType.ROWING_MACHINE,
+  bike: ExerciseType.BIKING_STATIONARY,
+  climb: ExerciseType.STAIR_CLIMBING_MACHINE,
+  run: ExerciseType.RUNNING,
+};
+
+export function cardioAsWorkout(e: Record_): HealthWorkout {
+  const sessionType =
+    e.kind === "timer"
+      ? ExerciseType.OTHER_WORKOUT
+      : e.machine === "tread" && e.steps.some((s) => s.run)
+        ? ExerciseType.RUNNING_TREADMILL
+        : MACHINES[e.machine];
+  return {
+    ...{ id: e.uid, name: e.name, date: e.date, startedAt: e.startedAt },
+    ...{ finishedAt: endOf(e), sessionType },
+    ...{ sport: "lift", routineId: null, feel: null, pain: false, exercises: [] },
+  };
+}
 
 /** We know no calories, so there is no record for them. */
 export type HealthRecords = {
@@ -122,7 +151,7 @@ const segmentsFor = (sets: DoneSet[], start: Date, end: Date, segmentType: numbe
 };
 
 export function toHealthRecords(
-  w: WorkoutRecord,
+  w: HealthWorkout,
   version: number,
   timezone: string,
 ): HealthRecords {
@@ -145,7 +174,7 @@ export function toHealthRecords(
     session: {
       recordType: "ExerciseSession",
       ...window,
-      exerciseType: type.session,
+      exerciseType: w.sessionType ?? type.session,
       title: w.name || undefined,
       notes: notes || undefined,
       segments: segmentsFor(sets, start, end, type.segment),
