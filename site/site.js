@@ -2,6 +2,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const press = (buttons, on) =>
   buttons.forEach((b) => b.setAttribute("aria-pressed", String(on(b.dataset.k))));
+const nameOf = (button) => button.textContent.trim().replace(/\s+/g, " ");
 // A screen reader reads a status again only when its text changes.
 const say = (el, text) => {
   if (el.textContent !== text) el.textContent = text;
@@ -32,13 +33,19 @@ $$(".pause").forEach((b) => b.addEventListener("click", () => setPaused(!paused)
   const sections = $$(".p");
   const plates = $$(".rack b");
   const total = $(".rack .kg span");
-  let shown;
+  let shown = -1;
   const load = () => {
     const line = innerHeight * 0.55;
     const n = sections.filter((s) => s.getBoundingClientRect().top < line).length;
     if (n === shown) return;
+    // Plates go on from the collar outward and come off from the end of the bar, one after another.
+    plates.forEach((p, i) => {
+      const turn = n > shown ? i - shown : shown - 1 - i;
+      // A plate that is still moving turns around at once.
+      p.style.transitionDelay = p.getAnimations().length ? "0ms" : `${Math.max(0, turn) * 60}ms`;
+      p.classList.toggle("off", i >= n);
+    });
     shown = n;
-    plates.forEach((p, i) => p.classList.toggle("off", i >= n));
     total.textContent = plates.slice(0, n).reduce((kg, p) => kg + 2 * Number(p.textContent), 20);
   };
   addEventListener("scroll", load, { passive: true });
@@ -89,7 +96,7 @@ $$(".pause").forEach((b) => b.addEventListener("click", () => setPaused(!paused)
       const id = c.dataset.k;
       press(chips, (k) => k === id);
       show(img, id);
-      img.alt = `${c.textContent}, with the working muscles in red and orange`;
+      img.alt = `${nameOf(c)}, with the working muscles in red and orange`;
       $$("ol", el).forEach((o) => o.classList.toggle("off", o.dataset.k !== id));
     }),
   );
@@ -116,7 +123,7 @@ $$(".pause").forEach((b) => b.addEventListener("click", () => setPaused(!paused)
   const routines = { swim: ["easy", "kick"], polo: ["egg", "sprint"] };
   const last = { swim: "easy", polo: "egg" };
   let sport = "swim";
-  const name = (k) => $(`.chip[data-k="${k}"]`, el).textContent;
+  const name = (k) => nameOf($(`.chip[data-k="${k}"]`, el));
   const total = (parts) => {
     const sum = { m: 0, s: 0, jumps: 0 };
     parts.forEach((k) => (sum[PARTS[k][2]] += PARTS[k][0] * PARTS[k][1]));
@@ -140,7 +147,8 @@ $$(".pause").forEach((b) => b.addEventListener("click", () => setPaused(!paused)
           return `<li${k === added ? ' class="new"' : ""}><h3>${name(k)}</h3><span>${n > 1 ? `${n} × ` : ""}${each} ${unit}</span></li>`;
         })
         .join("") || "<li>Add a part to start.</li>";
-    say($(".total", el), total(parts));
+    say($(".total span", el), total(parts) || "Add a part to start.");
+    $(".total span", el).classList.toggle("unseen", !parts.length);
     if (img.dataset.f !== `swim-${last[sport]}`) show(img, `swim-${last[sport]}`);
     img.alt = `Drawing of ${name(last[sport]).toLowerCase()}`;
   };
@@ -175,12 +183,12 @@ const figure = (el, chips) => {
 // What trains the painful muscle is left out. What it helps with is 10% lighter, rounded down to
 // 2.5 kg.
 {
-  const LIFTS = [
-    [80, ["quads", "glutes"], ["lowerback"]],
-    [62.5, ["chest"], ["triceps", "shoulders"]],
-    [55, ["lats"], ["biceps"]],
-    [8, ["shoulders"], []],
-  ];
+  const LIFTS = {
+    "barbell-back-squat": [80, ["quads", "glutes"], ["lowerback"]],
+    "barbell-bench-press": [62.5, ["chest"], ["triceps", "shoulders"]],
+    "lat-pulldown": [55, ["lats"], ["biceps"]],
+    "dumbbell-lateral-raise": [8, ["shoulders"], []],
+  };
   const el = $("#hurts");
   const chips = $$(".chip", el);
   const rows = $$(".lifts li", el);
@@ -189,8 +197,12 @@ const figure = (el, chips) => {
   const draw = () => {
     press(chips, (k) => k === hurt);
     svg.style.cssText = hurt ? `--${hurt}: var(--red)` : "";
-    rows.forEach((li, i) => {
-      const [kg, trains, helps] = LIFTS[i];
+    svg.setAttribute(
+      "aria-label",
+      `Front and back of the body${hurt ? ", with the painful muscle in red" : ""}`,
+    );
+    rows.forEach((li) => {
+      const [kg, trains, helps] = LIFTS[li.dataset.k];
       const out = trains.includes(hurt);
       const less = helps.includes(hurt);
       const today = less ? `${Math.floor((kg * 0.9) / 2.5) * 2.5} kg today` : `${kg} kg`;
@@ -207,8 +219,8 @@ const figure = (el, chips) => {
   draw();
 }
 
-// Sets of each muscle this week. The page colors them as the app does, which changes the color at
-// 4, 7 and 10 sets.
+// Sets of each muscle this week. The colors are in the style of the figure in index.html, so change
+// both together. As in the app, the color changes at 4, 7 and 10 sets.
 {
   const GOAL = 10;
   const SETS = {
@@ -235,7 +247,7 @@ const figure = (el, chips) => {
   chips.forEach((c) =>
     c.addEventListener("click", () => {
       select(c.dataset.k);
-      say($(".got", el), `${c.textContent} got ${SETS[c.dataset.k]} of ${GOAL} sets.`);
+      say($(".got", el), `${nameOf(c)} got ${SETS[c.dataset.k]} of ${GOAL} sets.`);
     }),
   );
   select("chest");
