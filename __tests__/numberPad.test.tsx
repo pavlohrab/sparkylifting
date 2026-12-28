@@ -205,3 +205,49 @@ test("with an empty bar nothing lighter is offered", async () => {
   await doFirstSet("20", "6");
   expect(screen.queryByText(/sets that are left/)).toBeNull();
 });
+
+test("an erased weight leaves the later sets their weights", async () => {
+  await draw(lift(BENCH));
+  await open(1, "kg");
+  await type("40");
+  await press("Hide");
+  await open(1, "kg");
+  await press("Delete");
+  await press("Delete");
+  await press("Hide");
+  expect(sets().map(({ kg }) => kg)).toEqual([0, 40, 40]);
+});
+
+test("More on a bar without a weight gives the empty bar", async () => {
+  await draw({ ...lift(BENCH), stepKg: 2.5 });
+  await open(1, "kg");
+  await press("More");
+  expect(sets()[0]!.kg).toBe(20);
+});
+
+test("Less never takes the weight away", async () => {
+  await draw({ ...lift(BENCH), stepKg: 2.5 });
+  await open(1, "kg");
+  await type("2.5");
+  await press("Less");
+  expect(sets().map(({ kg }) => kg)).toEqual([2.5, 2.5, 2.5]);
+});
+
+test("Keep the weight stays when the screen is opened again", async () => {
+  await draw({ ...lift(BENCH), stepKg: 2.5 });
+  await doFirstSet("40", "6");
+  await press("Keep the weight");
+  screen.unmount();
+  drawScreen(Workout, {}, { workout });
+  await moment();
+  expect(screen.queryByText(/sets that are left/)).toBeNull();
+});
+
+test("with the pad open the rest bar is one row, so the set stays in view", async () => {
+  await draw(lift(BENCH));
+  await tickSet(1);
+  expect(screen.getByText(/^Rest, then/)).toBeOnTheScreen();
+  await open(2, "kg");
+  expect(screen.queryByText(/^Rest, then/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Skip rest" })).toBeOnTheScreen();
+});

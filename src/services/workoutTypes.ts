@@ -31,6 +31,8 @@ export type Running = {
   routineId: string | null;
   sport: Sport;
   asPlanned: string[];
+  /** The sets after which the person keeps the weight. */
+  kept?: string[];
   /** What `prepare` said at the start, because the body can change during the workout. */
   day: DayView;
   /** The body at the start for each exercise of the routine, by its key. */

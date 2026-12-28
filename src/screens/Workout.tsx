@@ -210,6 +210,10 @@ export function Workout() {
                     session: setIds.reduce((s, id) => changeSet(s, id, { kg }), r.session),
                   }));
                 }}
+                kept={running.kept}
+                onKeep={(id) =>
+                  void workout.change((r) => ({ ...r, kept: [...(r.kept ?? []), id] }))
+                }
                 onAddSet={() =>
                   void workout.change((r) => ({
                     ...r,
@@ -224,6 +228,7 @@ export function Workout() {
       {session.rest && (
         <RestBar
           session={session}
+          slim={pad.pad !== null}
           onChange={(by) => onRest((s) => changeRest(s, by, new Date().toISOString()))}
           onSkip={() => onRest(stopRest)}
           onEnd={() => onRest(stopRest)}

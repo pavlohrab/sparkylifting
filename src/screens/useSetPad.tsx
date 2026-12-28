@@ -11,7 +11,13 @@ import { type Key, MOST, NumberPad, typed } from "../ui/NumberPad";
 import type { Field, Typing } from "../ui/SetTable";
 
 /** `text` is `null` until something is typed, and the set says the number then. */
-type Cursor = { setId: string; field: Field; text: string | null };
+type Cursor = {
+  setId: string;
+  field: Field;
+  text: string | null;
+  /** The weights of the sets when the field was opened. */
+  was: Record<string, number>;
+};
 
 /** The number pad of the workout: which field it types into, and the list that keeps it in view. */
 export function useSetPad(running: Running | null, onTick: (set: LiveSet) => void) {
@@ -54,13 +60,17 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
 
   const typing: Typing = {
     cell: cursor,
-    onCell: ({ id }, field) => setCursor({ setId: id, field, text: null }),
+    onCell: ({ id }, field) => {
+      const all = running?.session.exercises.flatMap((e) => e.sets) ?? [];
+      const was = Object.fromEntries(all.map((one) => [one.id, one.kg]));
+      setCursor({ setId: id, field, text: null, was });
+    },
     rowRef: row,
   };
 
   let pad = null;
   if (cursor && exercise && set) {
-    const { setId, field, text } = cursor;
+    const { setId, field, text, was } = cursor;
     const kg = field === "kg";
     const amount = exercise.timed ? "seconds" : "reps";
     const stored = kg ? `${set.kg || ""}` : `${set[amount] ?? ""}`;
@@ -82,24 +92,31 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
         const number = value === "" ? null : Number(value);
         // A weight of 0 isn't known
         const to = kg ? { kg: number ?? 0 } : { [amount]: number };
-        const session = [now, ...also].reduce((s, one) => changeSet(s, one.id, to), r.session);
+        const session = [now, ...also].reduce((s, one) => {
+          // An erased weight isn't passed on, so the later sets get theirs back
+          const back = kg && !number && one !== now;
+          return changeSet(s, one.id, back ? { kg: was[one.id] ?? one.kg } : to);
+        }, r.session);
         return { ...r, session };
       });
 
     const onKey = (key: Key) => {
       const next = typed(text, key, stored);
-      setCursor({ setId, field, text: next });
+      setCursor({ ...cursor, text: next });
       write(next);
     };
     const onStep = (direction: 1 | -1) => {
-      const by = kg ? exercise.stepKg : 1;
-      if (by === 0 || (stored === "" && direction < 0)) return;
-      const next = Math.min(MOST, stepped(Number(stored), direction * by));
-      setCursor({ setId, field, text: null });
-      write(next === 0 && kg ? "" : `${next}`);
+      if (kg ? exercise.stepKg === 0 : stored === "" && direction < 0) return;
+      const e = { catalogId: exercise.key, stepKg: exercise.stepKg };
+      const from = Number(stored);
+      const next = kg ? stepped(e, from, direction) : Math.max(0, from + direction);
+      setCursor({ ...cursor, text: null });
+      // Less on a weight that isn't known leaves it so
+      if (kg && next === 0) return;
+      write(`${Math.min(MOST, next)}`);
     };
     const onNext = () => {
-      if (kg) return setCursor({ setId, field: "amount", text: null });
+      if (kg) return setCursor({ ...cursor, field: "amount", text: null });
       if (set.completedAt === null) onTick(set);
       hide();
     };
