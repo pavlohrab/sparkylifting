@@ -13,14 +13,13 @@ const EGGBEATER = words(`egg eggmove eggfwd egghands eggball eggwall lunge jump 
   pickup fake pass easythrow shoot driveshot counter press post oneone kside kcorner khands`);
 
 const SHOULDER = [
-  ...words(`four fast fly kick pull catchup single side egghands eggball eggwall scissor jump
-    headup break sprint repeat turn stopgo dribble pickup kcorner khands medley medley2 strokes
-    mednobr`),
+  ...words(`four fast back breast fly kick pull catchup single scull side egghands eggball eggwall
+    scissor jump headup break sprint repeat turn stopgo backpolo roll zigzag dribble pickup kcorner
+    khands medley medley2 strokes mednofly medfree mednobr mednoleg`),
   ...THROWS,
   ...CONTACT,
 ];
-const NOT_SHOULDER = words(`easy steady back backkick wallkick breast scull egg eggmove eggfwd lunge
-  backpolo roll zigzag kside flykick mednofly medfree mednoleg`);
+const NOT_SHOULDER = words(`easy steady backkick wallkick egg eggmove eggfwd lunge kside flykick`);
 const BACK = [
   ...words(`back fly lunge scissor jump headup break dribble kcorner medley medley2 strokes flykick
     mednofly mednobr mednoleg`),
@@ -37,7 +36,7 @@ const NOT_LEGS = words("pull back mednoleg headup break sprint longpass dribble"
 
 const CELLS: [InjuryArea, PoolPartId[], PoolPartId[]][] = [
   ["shoulder", SHOULDER, NOT_SHOULDER],
-  ["arm", [...SHOULDER, "scull"], NOT_SHOULDER.filter((part) => part !== "scull")],
+  ["arm", SHOULDER, NOT_SHOULDER],
   ["back", BACK, NOT_BACK],
   ["hip", LEGS, NOT_LEGS],
   ["knee", LEGS, NOT_LEGS],
@@ -61,6 +60,11 @@ describe("loadsArea", () => {
   it.each(CELLS)("knows what loads the %s and what doesn't", (area, loaded, not) => {
     expect(loaded.filter((part) => !loadsArea(part, area))).toEqual([]);
     expect(not.filter((part) => loadsArea(part, area))).toEqual([]);
+  });
+
+  it.each(["shoulder", "arm"] as const)("leaves out every arm stroke for a hurting %s", (area) => {
+    expect(loadsArea("easy", area, undefined, true)).toBe(true);
+    expect(loadsArea("steady", area, undefined, true)).toBe(true);
   });
 
   it("counts the main muscles for the chest and the lats", () => {

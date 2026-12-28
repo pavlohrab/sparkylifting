@@ -7,11 +7,13 @@ import type { InjuryArea } from "./body";
 import type { PoolPart, PoolPartId, Sport } from "./poolTypes";
 
 /**
- * `arms` is hard or fast pulling. `front` is an arm that stays out in front, `hands` work for the
+ * `stroke` is easy or steady freestyle, which only a shoulder or an arm that hurts can't take.
+ * `arms` is every other part with arm strokes. `front` is an arm that stays out in front, `hands` work for the
  * grip, `back` a stroke that bends the back, `trunk` a back that twists, carries or holds hard,
  * and `jump` one strong push with the legs.
  */
 export type Load =
+  | "stroke"
   | "arms"
   | "overhead"
   | "front"
@@ -63,7 +65,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "stamina",
     main: ["lats"],
     helping: ["chest", "triceps", "side-delts"],
-    loads: [],
+    loads: ["stroke"],
     usual: { part: "easy", repeats: 1, meters: 200, restSeconds: 0 },
     pace: 15,
     fixed: true,
@@ -76,7 +78,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "stamina",
     main: ["lats", "chest"],
     helping: ["triceps", "side-delts", "abs"],
-    loads: [],
+    loads: ["stroke"],
     usual: { part: "steady", repeats: 6, meters: 100, restSeconds: 20 },
   },
   four: {
@@ -111,7 +113,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "stamina",
     main: ["lats", "upper-back"],
     helping: ["rear-delts", "triceps"],
-    loads: ["back"],
+    loads: ["arms", "back"],
     usual: { part: "back", repeats: 4, meters: 50, restSeconds: 20 },
     pace: 15,
   },
@@ -123,7 +125,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "stamina",
     main: ["chest", "quads"],
     helping: ["lats", "biceps", "adductors"],
-    loads: ["breastkick"],
+    loads: ["arms", "breastkick"],
     usual: { part: "breast", repeats: 4, meters: 50, restSeconds: 20 },
     pace: 25,
   },
@@ -209,7 +211,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "technique",
     main: ["forearms"],
     helping: ["side-delts", "chest"],
-    loads: ["hands"],
+    loads: ["arms", "hands"],
     usual: { part: "scull", repeats: 4, meters: 25, restSeconds: 20 },
     pace: 70,
     fixed: true,
@@ -443,7 +445,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "stamina",
     main: ["lats", "quads"],
     helping: ["rear-delts", "hamstrings"],
-    loads: ["eggbeater"],
+    loads: ["arms", "eggbeater"],
     usual: { part: "backpolo", repeats: 6, meters: 25, restSeconds: 30 },
     pace: 20,
   },
@@ -466,7 +468,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "technique",
     main: ["lats", "obliques"],
     helping: ["chest", "upper-back"],
-    loads: [],
+    loads: ["arms"],
     usual: { part: "roll", repeats: 6, meters: 25, restSeconds: 30 },
     pace: 10,
   },
@@ -478,7 +480,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "stamina",
     main: ["lats", "obliques"],
     helping: ["quads", "chest"],
-    loads: [],
+    loads: ["arms"],
     usual: { part: "zigzag", repeats: 6, meters: 25, restSeconds: 30 },
     pace: 5,
   },
@@ -680,7 +682,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "stamina",
     main: ["lats", "quads"],
     helping: ["chest", "abs", "upper-back"],
-    loads: ["flykick", "breastkick", "back"],
+    loads: ["arms", "flykick", "breastkick", "back"],
     usual: { part: "mednofly", repeats: 1, meters: 100, restSeconds: 60 },
     pace: 25,
   },
@@ -692,7 +694,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "stamina",
     main: ["lats", "chest"],
     helping: ["quads", "triceps"],
-    loads: ["breastkick"],
+    loads: ["arms", "breastkick"],
     usual: { part: "medfree", repeats: 1, meters: 100, restSeconds: 60 },
     pace: 15,
   },
@@ -716,7 +718,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     trains: "stamina",
     main: ["lats", "chest"],
     helping: ["upper-back", "triceps"],
-    loads: ["back"],
+    loads: ["arms", "back"],
     usual: { part: "mednoleg", repeats: 1, meters: 100, restSeconds: 60 },
     pace: 10,
   },
@@ -754,10 +756,17 @@ const NO_JOINT: Partial<Record<InjuryArea, Muscle[]>> = {
 /**
  * Whether a part is not for an injured or hurting area. Chest, abs and lats have no joint, so for
  * them the main muscles of the part count too: those that hurt, or all of the area.
+ * `hurt`: the area hurts now, and then a shoulder or an arm takes no arm stroke at all.
  */
-export function loadsArea(part: PoolPartId, area: InjuryArea, muscles?: Muscle[]): boolean {
+export function loadsArea(
+  part: PoolPartId,
+  area: InjuryArea,
+  muscles?: Muscle[],
+  hurt = false,
+): boolean {
   const { loads, main } = PARTS[part];
   if (AREA_LOADS[area].some((load) => loads.includes(load))) return true;
+  if (hurt && (area === "shoulder" || area === "arm") && loads.includes("stroke")) return true;
   const own = NO_JOINT[area];
   return !!own && (muscles ?? own).some((muscle) => main.includes(muscle));
 }
