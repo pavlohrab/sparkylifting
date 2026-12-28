@@ -347,6 +347,47 @@ describe("shorten", () => {
     expect(shorten([main, single], 5).map((each) => each.sets)).toEqual([3, 1]);
   });
 
+  const change = (id: string, values: Partial<RoutineExercise>): RoutineExercise => ({
+    ...start(id),
+    ...values,
+  });
+
+  test("a superset that lost its partner is none any more", () => {
+    const pair = [
+      ...routine.slice(0, 2),
+      change("cable-seated-row", { supersetGroup: 1 }),
+      change("dumbbell-curl", { supersetGroup: 1 }),
+    ];
+    expect(shorten(pair, 60)).toEqual(pair);
+    const short = shorten(pair, 30);
+    expect(short).toHaveLength(3);
+    expect(short[2]?.supersetGroup).toBeNull();
+  });
+
+  test("a superset loses one set from each", () => {
+    const pair = routine.slice(0, 2).map((each) => ({ ...each, supersetGroup: 1 }));
+    expect(shorten(pair, 17).map((each) => each.sets)).toEqual([2, 2]);
+    expect(shorten(pair, 17).map((each) => each.supersetGroup)).toEqual([1, 1]);
+  });
+
+  test("the lifts of a program stay with all their sets, wherever they are", () => {
+    const main = change("barbell-back-squat", { sets: 5, program: { kind: "t1" } });
+    const last = change("cable-seated-row", { program: { kind: "t3" } });
+    const mixed = [main, start("barbell-bench-press"), start("dumbbell-curl"), last];
+    const short = shorten(mixed, 5);
+    expect(short).toEqual([main, { ...start("barbell-bench-press"), sets: 2 }, last]);
+    // Nothing more may go, so the caller has to compare
+    expect(routineMinutes(short)).toBeGreaterThan(5);
+  });
+
+  test("a superset with a lift of a program keeps its sets", () => {
+    const pair = [
+      change("barbell-back-squat", { supersetGroup: 1, program: { kind: "t2" } }),
+      change("pull-up", { supersetGroup: 1 }),
+    ];
+    expect(shorten(pair, 5)).toEqual(pair);
+  });
+
   test("leaves the routine as it was", () => {
     const before = structuredClone(routine);
     shorten(routine, 5);

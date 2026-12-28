@@ -10,8 +10,6 @@ const CHANGE_SECONDS = 60;
 /** The first exercises are the most important ones, so these stay. */
 const KEPT_EXERCISES = 2;
 const LEAST_SETS = 2;
-/** The three main sets of 5/3/1 belong together. */
-const LEAST_SETS_531 = 3;
 
 export function routineMinutes(exercises: RoutineExercise[]): number {
   const seconds = exercises.reduce(
@@ -21,20 +19,32 @@ export function routineMinutes(exercises: RoutineExercise[]): number {
   return seconds / 60;
 }
 
-const canLoseSet = ({ sets, program }: RoutineExercise): boolean =>
-  sets > (program?.kind === "w531" ? LEAST_SETS_531 : LEAST_SETS);
+/** The exercise itself, and the others when it is in a superset. */
+const supersetOf = (exercise: RoutineExercise, all: RoutineExercise[]): RoutineExercise[] =>
+  exercise.supersetGroup === null
+    ? [exercise]
+    : all.filter((each) => each.supersetGroup === exercise.supersetGroup);
+
+/** The lifts of a program keep the sets that it gives them. */
+const canLoseSet = ({ sets, program }: RoutineExercise): boolean => !program && sets > LEAST_SETS;
 
 /**
- * Drops exercises from the end, and then sets, until the workout fits in `minutes`. It can still
- * take longer when nothing more may go. The rest between sets stays.
+ * Drops exercises from the end, and then sets, until the workout fits in `minutes`. The rest
+ * between sets stays, and so do the lifts of a program with all their sets.
+ * The result can still be too long, so compare it with `routineMinutes`.
  */
 export function shorten(exercises: RoutineExercise[], minutes: number): RoutineExercise[] {
   const short = exercises.map((exercise) => ({ ...exercise }));
-  while (short.length > KEPT_EXERCISES && routineMinutes(short) > minutes) short.pop();
   while (routineMinutes(short) > minutes) {
-    const last = short.findLast(canLoseSet);
-    if (!last) break;
-    last.sets--;
+    const last = short.findLastIndex(({ program }, at) => at >= KEPT_EXERCISES && !program);
+    if (last < 0) break;
+    short.splice(last, 1);
   }
+  while (routineMinutes(short) > minutes) {
+    const last = short.findLast((each) => supersetOf(each, short).every(canLoseSet));
+    if (!last) break;
+    for (const each of supersetOf(last, short)) each.sets--;
+  }
+  for (const each of short) if (supersetOf(each, short).length === 1) each.supersetGroup = null;
   return short;
 }
