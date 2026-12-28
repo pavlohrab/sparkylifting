@@ -26,7 +26,7 @@ describe("holdAfter", () => {
   const after = (more: Partial<Day> = {}): Hold | null =>
     holdAfter({
       ...{ full: three(40), done: three(40), planned: 3, state: null, dayItem: null },
-      ...{ pain: false, from: "rule", repeat: false },
+      ...{ pain: false, from: "rule", repeat: false, hardAgain: false },
       ...more,
     });
   const lighter = { done: three(35) };
@@ -50,6 +50,24 @@ describe("holdAfter", () => {
     ["a lighter day with two sets", { done: three(35).slice(1), dayItem: light }, 40, "day"],
   ])("after %s", (_name, day, kg, reason) => {
     expect(after(day)).toEqual({ sets: three(kg), reason });
+  });
+
+  it("keeps every set of the plan when a set of today is repeated", () => {
+    const two = after({ full: three(42.5), done: three(40).slice(1), repeat: true });
+    expect(two).toEqual({ sets: three(40), reason: "repeat" });
+  });
+
+  it.each<[string, Partial<Day>, Hold["reason"]]>([
+    ["a pain", { pain: true }, "pain"],
+    ["two of three sets", { done: three(40).slice(1) }, "unfinished"],
+  ])("keeps the first weight that a person chose, after %s", (_name, day, reason) => {
+    expect(after({ full: three(0, 8), ...day })).toEqual({ sets: three(40), reason });
+  });
+
+  it("lets go of missing sets when it was too hard again, and never of a pain", () => {
+    const day = { done: three(40).slice(1), hardAgain: true };
+    expect(after(day)).toBeNull();
+    expect(after({ ...day, pain: true })).toEqual({ sets: three(40), reason: "pain" });
   });
 
   it("is null after three sets and nothing else", () => {
@@ -210,6 +228,59 @@ describe("a lighter day", () => {
   });
 });
 
+describe("two of three sets, and too hard each time", () => {
+  it.each([
+    [BENCH, 42.5, [42.5, 42.5, 37.5, 32.5]],
+    [HELPED, 30, [30, 30, 35, 40]],
+  ])("the simple rule gets easier from the third time on, with %s", (key, kg, kgs) => {
+    const e = exerciseOf(key);
+    const all: WorkoutRecord[] = [];
+    let hold: Hold | null = null;
+    const got = [0, 3, 7, 10].map((day) => {
+      const base: BaseTarget =
+        day === 0
+          ? { sets: three(kg, 8), last: [], why: "", from: "rule" }
+          : baseTarget(e, pastSets(all, key, null), signal(all, key, dateOf(day)));
+      const { sets, full, from } = nextTarget(base, hold, null);
+      const done = sets.slice(1);
+      all.push(workout(day, { sets: done, full }, { key, asked: sets, feel: "hard" }));
+      const hardAgain = (signal(all, key, dateOf(day))?.too_hard_streak ?? 0) >= 2;
+      const answers = { state: null, dayItem: null, pain: false, repeat: false, hardAgain };
+      hold = holdAfter({ full, done, planned: 3, from, ...answers });
+      return sets[0]?.kg;
+    });
+    expect(got).toEqual(kgs);
+  });
+
+  const stateAfter = (kind: "t1" | "t2" | "t3", feels: Feel[]) => {
+    const lift = { kind };
+    const start = { ...startState(lift, 0), kg: 80 };
+    const all: WorkoutRecord[] = [];
+    feels.forEach((feel, index) => {
+      const now = replay(lift, start, programSets(liftDays(all, BENCH)), false);
+      const asked = setsFor(lift, now).map(({ kg, reps }) => ({ kg, reps, seconds: null }));
+      const done = { sets: asked.slice(0, 2), full: asked };
+      all.push(workout(index * 3, done, { asked, feel }));
+    });
+    const { kg, stage } = replay(lift, start, programSets(liftDays(all, BENCH)), false);
+    return { kg, stage };
+  };
+
+  it.each<["t1" | "t2" | "t3", number, number]>([
+    ["t1", 80, 1],
+    ["t2", 80, 1],
+    ["t3", 72.5, 0],
+  ])("%s of GZCLP counts it as missed the second time", (kind, kg, stage) => {
+    expect(stateAfter(kind, ["hard"])).toEqual({ kg: 80, stage: 0 });
+    expect(stateAfter(kind, ["hard", "ok", "hard"])).toEqual({ kg: 80, stage: 0 });
+    expect(stateAfter(kind, ["hard", "hard"])).toEqual({ kg, stage });
+  });
+
+  it.each(["t1", "t2"] as const)("%s of GZCLP gets lighter after its last stage", (kind) => {
+    expect(stateAfter(kind, ["hard", "hard", "hard", "hard"])).toEqual({ kg: 72.5, stage: 0 });
+  });
+});
+
 describe("twice a week after 14 weeks away", () => {
   const BACK = 98;
   const DAYS = [0, 3, 7, 10, 14, 17, 21, 24, 28, 31, 35, 38, 42, 45, 49].map((day) => BACK + day);
@@ -230,7 +301,7 @@ describe("twice a week after 14 weeks away", () => {
       const target = nextTarget(base, hold, null);
       const view = capped(target, squat, liftDays(all, SQUAT), null, today, false);
       all.push(workout(day, view, { key: SQUAT, feel }));
-      const answers = { state: null, dayItem: null, pain: false, repeat: false };
+      const answers = { state: null, dayItem: null, pain: false, repeat: false, hardAgain: false };
       const { full, sets: done, from } = view;
       if (keeps) hold = holdAfter({ full, done, planned: 3, from, ...answers });
       return view;

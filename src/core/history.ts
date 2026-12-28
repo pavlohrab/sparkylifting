@@ -14,7 +14,7 @@ import { daysBetween } from "./body";
 import type { BodyState } from "./bodyState";
 import { wasLess } from "./painCap";
 import type { LiftDay } from "./painCap";
-import type { LoggedSet } from "./targetTypes";
+import type { ProgramDone } from "./programs";
 import type { DoneExercise, DoneSet, Feel, WorkoutRecord } from "./workoutTypes";
 
 // The code outside core/ may not import it from sparkyfitness/.
@@ -81,12 +81,27 @@ export function pastSets(
 
 /**
  * The sets that `replay` counts, in the order of `history`. The weight of a program waits while the
- * exercise hurts, while the body makes it lighter, and on the way back after a long break.
+ * exercise hurts, while the body makes it lighter, and on the way back after a long break. When it
+ * was too hard twice in a row, the sets that are missing count as missed.
  */
-export const programSets = (history: LiftDay[]): LoggedSet[][] =>
+export const programSets = (history: LiftDay[]): ProgramDone[][] =>
   history
     .filter((day) => day.pain === null && !wasLess(day) && !isBad(day.state))
-    .map(({ sets }) => sets);
+    .map((day) => (wasHardAgain(history, day) ? [...day.sets, ...missingSets(day)] : day.sets));
+
+const missingSets = ({ asked, sets }: LiftDay): ProgramDone[] =>
+  (asked ?? [])
+    .slice(sets.length)
+    .map(({ kg }) => ({ kg, reps: 0, seconds: null, warmup: false, missing: true }));
+
+function wasHardAgain(history: LiftDay[], day: LiftDay): boolean {
+  const before = history.findLast(({ date }) => date < day.date);
+  return wasTooHard(day) && before !== undefined && wasTooHard(before);
+}
+
+/** Too hard because of the weight and not of the body. */
+const wasTooHard = (day: LiftDay): boolean =>
+  day.hard && day.pain === null && !explainsHardDay(day.state) && !wasLess(day);
 
 const isBad = (state: BodyState): boolean =>
   state === "injury" || state === "hurt" || state === "back";

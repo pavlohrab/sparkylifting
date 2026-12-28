@@ -247,9 +247,11 @@ function noHarder(key: string, full: TargetSet, last: TargetSet): TargetSet {
 /**
  * What waits after this workout, and `null` when the next target follows from its sets. The first
  * line that fits decides. `done` has no warm-ups, and `from` is the one of the target at the start.
+ * `hardAgain`: a `too_hard_streak` of 2 or more, with this workout in it. A target that is too heavy
+ * would wait forever if the missing sets kept it.
  */
 export function holdAfter({
-  full,
+  full: planOfDay,
   done,
   planned,
   state,
@@ -257,6 +259,7 @@ export function holdAfter({
   pain,
   from,
   repeat,
+  hardAgain,
 }: {
   full: TargetSet[];
   done: TargetSet[];
@@ -266,13 +269,20 @@ export function holdAfter({
   pain: boolean;
   from: TargetView["from"];
   repeat: boolean;
+  hardAgain: boolean;
 }): Hold | null {
+  const last = done.at(-1);
+  const allSets = last ? times(Math.max(planned, done.length), (i) => done[i] ?? last) : planOfDay;
+  // The first time there is no weight to keep, so it is the one that the person chose
+  const isFirstKg = planOfDay.every(({ kg }) => kg === 0) && done.some(({ kg }) => kg > 0);
+  const full = isFirstKg ? allSets : planOfDay;
+
   if (state === "injury") return { sets: full, reason: "injury" };
   if (state === "hurt" || pain || from === "pain") return { sets: full, reason: "pain" };
   if (from === "light") return { sets: full, reason: "day" };
-  if (repeat) return { sets: done, reason: "repeat" };
+  if (repeat) return { sets: allSets, reason: "repeat" };
   // Also when it was too hard, because of the body and not of the target
   if (dayItem?.kind === "light" || dayItem?.kind === "hold") return { sets: full, reason: "day" };
-  if (done.length < planned) return { sets: full, reason: "unfinished" };
+  if (done.length < planned && !hardAgain) return { sets: full, reason: "unfinished" };
   return null;
 }
