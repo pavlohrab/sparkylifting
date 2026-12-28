@@ -51,7 +51,7 @@ To build the APK you also need git, ffmpeg and the Android SDK. Accept its licen
 
 ### Get the exercise media
 
-The exercise animations are not in the repository. This command downloads 518 MB of GIFs once and makes the animations from them:
+You only need this step to build the app yourself. The exercise animations take up 89 MB in the app and are not in the repository. This command makes them from the original GIFs, which it downloads once (518 MB):
 
 ```bash
 node scripts/build-media.mjs
