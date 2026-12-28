@@ -11,8 +11,12 @@ import { allDone, daysUntil, hardest, painCap, painsInRow, workoutsOf } from "./
 import type { Cap, Capped, LiftDay } from "./painCap";
 import type { DayItem, TargetSet, TargetView } from "./targetTypes";
 
-/** `break`: the last time is long ago. `again`: the last lighter day wasn't good enough yet. */
-export type LightAgain = { kind: "break"; weeks: number } | { kind: "again"; hard: boolean };
+/**
+ * `break`: the last time is long ago. `again`: the last lighter day wasn't good enough yet.
+ * `afterBreak`: it began with a long break, and not with a lighter day that was too hard.
+ */
+export type LightAgain = { kind: "break"; weeks: number } | Again;
+type Again = { kind: "again"; hard: boolean; afterBreak: boolean };
 
 /** What today can make a set lighter: the cap after a pain, and one step under the full target. */
 type Limits = { cap: Cap | null; oneLighter: boolean };
@@ -41,9 +45,12 @@ export function capped(
   const lowered = lower(before, t.full, e, limits);
   const isLower = !lowered.every((set, index) => isSame(set, before[index]));
 
-  // When the cap alone gives the same sets, the pain is the reason
+  // When the cap alone gives the same sets or the same heaviest weight, the pain is the reason
   const withCapOnly = lower(before, t.full, e, { cap, oneLighter: false });
-  const isFromPain = lowered.every((set, index) => isSame(set, withCapOnly[index]));
+  const isFromPain =
+    lowered.every((set, index) => isSame(set, withCapOnly[index])) ||
+    (hasOtherKg(before, withCapOnly) &&
+      hardest(e, "kg", lowered) === hardest(e, "kg", withCapOnly));
   const from = !isLower ? t.from : isFromPain ? "pain" : "light";
   const sets = cap || light || pains > 0 ? lowered.map(closed) : lowered;
 
@@ -51,7 +58,11 @@ export function capped(
     if (pains > 3) return "It keeps hurting. See a physiotherapist.";
     if (pains === 3) return "It hurt three times. See a physiotherapist.";
     if (item?.kind === "light" && item.because !== null) return lightWhy(item.because, e, sets);
-    if (isLower && !isFromPain && light) return lightAgainWhy(light, e);
+    if (isLower && !isFromPain && light) {
+      const weeks = pains > 0 ? weeksSincePain(history, today) : 0;
+      if (weeks > 0) return hurtLongAgoWhy(weeks, e);
+      if (pains === 0) return lightAgainWhy(light, e);
+    }
     if (isLower) return pains > 0 ? hurtWhy(before, sets, e) : stillWhy(before, sets, e);
     if (pains > 0) return sameWhy(sets, e);
     return t.why;
@@ -65,27 +76,44 @@ export function capped(
  */
 export function lightAgain(history: LiftDay[], today: string): LightAgain | null {
   let last: string | null = null;
-  let again: LightAgain | null = null;
+  let again: Again | null = null;
 
   for (const workout of workoutsOf(daysUntil(history, today))) {
-    const { date, hard } = workout[0];
-    const isAfterBreak = last !== null && daysBetween(last, date) >= LONG_BREAK_DAYS;
-    const wasLight = isAfterBreak || again !== null;
+    const { date } = workout[0];
+    const away = last === null ? 0 : daysBetween(last, date);
     last = date;
 
     // A workout from another app shows that the person trains again, and a pain has its own cap
     if (workout.some(({ asked, pain }) => asked === null || pain !== null)) again = null;
-    else if (wasLight) again = !hard && workout.every(allDone) ? null : { kind: "again", hard };
-    else again = hard && workout.some(wasLighterForBody) ? { kind: "again", hard } : null;
+    else again = againAfter(workout, breakOf(away) ?? again);
   }
 
   const away = last === null ? 0 : daysBetween(last, today);
-  return away >= LONG_BREAK_DAYS ? { kind: "break", weeks: Math.floor(away / 7) } : again;
+  return breakOf(away) ?? again;
+}
+
+/** `null` when it wasn't a long break. */
+const breakOf = (away: number): LightAgain | null =>
+  away >= LONG_BREAK_DAYS ? { kind: "break", weeks: Math.floor(away / 7) } : null;
+
+/** If the next one is lighter after this workout. `light` is why this one was. */
+function againAfter(workout: [LiftDay, ...LiftDay[]], light: LightAgain | null): Again | null {
+  const { hard } = workout[0];
+  const afterBreak = light?.kind === "break" || !!light?.afterBreak;
+  const again: Again = { kind: "again", hard, afterBreak };
+  if (!light) return hard && workout.some(wasLighterForBody) ? again : null;
+  if (hard) return again;
+  // After a break it was done as planned, so the next one wouldn't be "still" lighter
+  if (afterBreak && !workout.some(wasLighter)) return null;
+  return workout.every(allDone) ? null : again;
 }
 
 /** The body made the weight of this day lighter. */
-function wasLighterForBody({ key, state, asked, full }: LiftDay): boolean {
-  if (state !== "injury" && state !== "hurt" && state !== "back") return false;
+const wasLighterForBody = (day: LiftDay): boolean =>
+  (day.state === "injury" || day.state === "hurt" || day.state === "back") && wasLighter(day);
+
+/** A weight that was asked for was lighter than the full one. */
+function wasLighter({ key, asked, full }: LiftDay): boolean {
   const e = { catalogId: key, stepKg: 0 };
   return !!asked?.some(({ kg }, index) => {
     const fullKg = full?.[index]?.kg ?? kg;
@@ -191,13 +219,29 @@ function sameWhy(sets: TargetSet[], e: Capped): string {
   return "It hurt last time. If it hurts again, swap it.";
 }
 
+/** The full weeks since it hurt last, and 0 when that was no long break. */
+function weeksSincePain(history: LiftDay[], today: string): number {
+  const hurt = history.findLast(({ pain }) => pain !== null);
+  const away = hurt ? daysBetween(hurt.date, today) : 0;
+  return away >= LONG_BREAK_DAYS ? Math.floor(away / 7) : 0;
+}
+
+const todayLighter = (e: Capped): string =>
+  isHelp(e.catalogId) ? "so you get more help today." : "so it is lighter today.";
+
+/** It hurt last time, and the long break since then makes it lighter than the cap does. */
+const hurtLongAgoWhy = (weeks: number, e: Capped): string =>
+  `It hurt last time, and that was ${weeks} weeks ago, ${todayLighter(e)}`;
+
 function lightAgainWhy(light: LightAgain, e: Capped): string {
   const help = isHelp(e.catalogId);
   switch (light.kind) {
     case "break":
       return `${help ? "More help" : "Lighter"}, because your last time was ${light.weeks} weeks ago.`;
     case "again":
-      if (light.hard) return "It was too hard last time, so it is light again today.";
-      return `Still ${help ? "more help" : "lighter"} after your break.`;
+      if (light.hard) return `It was too hard last time, ${todayLighter(e)}`;
+      return `Still ${help ? "more help" : "lighter"}${
+        light.afterBreak ? " after your break" : ", until you finish all sets"
+      }.`;
   }
 }
