@@ -247,9 +247,12 @@ function useSay(text: string | null) {
   }, [text]);
 }
 
-/** Back closes the keyboard and stays in the field, and focus alone then does nothing. */
+/**
+ * Back closes the keyboard and stays in the field, and focus alone then does nothing. With the
+ * keyboard up, leaving the field would make it go and come.
+ */
 function bringKeyboard(field: RefObject<Field | null>) {
-  field.current?.blur();
+  if (!Keyboard.isVisible()) field.current?.blur();
   field.current?.focus();
 }
 

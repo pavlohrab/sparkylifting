@@ -304,14 +304,23 @@ describe("typing", () => {
     expect(calls).toEqual(["blur", "focus"]);
   });
 
-  test("Clear search leaves the field first too", () => {
+  test.each([
+    ["Clear search leaves the field first too when the keyboard is down", 0, ["blur", "focus"]],
+    [
+      "with the keyboard up it stays in the field, or the keyboard would go and come",
+      312,
+      ["focus"],
+    ],
+  ])("%s", (_, height, expected) => {
+    keyboard(height);
     type("row");
     const { instance } = screen.UNSAFE_getByType(TextInput);
     const calls: string[] = [];
     jest.spyOn(instance, "blur").mockImplementation(() => void calls.push("blur"));
     jest.spyOn(instance, "focus").mockImplementation(() => void calls.push("focus"));
     press("Clear search");
-    expect(calls).toEqual(["blur", "focus"]);
+    keyboard(0);
+    expect(calls).toEqual(expected);
   });
 });
 
