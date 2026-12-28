@@ -1,0 +1,161 @@
+/**
+ * What a finish saves: the workout, the pain in it, and the sets that the person chose to repeat.
+ * Nothing here reads or writes the store. The next weight follows from the record by itself.
+ */
+import { momentOf, musclesOf } from "../core/body";
+import type { Body, Mark, Moment } from "../core/body";
+import { areasOf } from "../core/bodyState";
+import type { BodyState } from "../core/bodyState";
+import { stateToday } from "../core/dayPlan";
+import type { RoutineExercise } from "../core/routineTypes";
+import type { LiveExercise, LiveSet } from "../core/running";
+import { holdAfter } from "../core/targets";
+import type { Hold } from "../core/targets";
+import type { LoggedSet, TargetSet } from "../core/targetTypes";
+import type {
+  DoneExercise,
+  DoneSet,
+  FinishAnswers,
+  PainSaid,
+  WorkoutRecord,
+} from "../core/workoutTypes";
+import { newUuid } from "../newUuid";
+import { withMark } from "./liveBody";
+import type { Running } from "./workoutTypes";
+
+export type Finished = {
+  record: WorkoutRecord;
+  /**
+   * The row `hold` of each exercise that was done, where `null` deletes it. Only what the person
+   * repeats is in here, because `waiting` finds every other reason in the record.
+   */
+  holds: Record<string, Hold | null>;
+  marks: { opened: Mark[]; closed: Mark[] };
+};
+
+/** The strongest first. */
+const STATES: BodyState[] = ["injury", "hurt", "back", "sore", "tired"];
+
+const stronger = (a: BodyState, b: BodyState): BodyState =>
+  STATES.find((state) => state === a || state === b) ?? null;
+
+/** `comeback`: the person is on the way back to a sport. */
+export function needsPainAnswer(body: Body, comeback: boolean): boolean {
+  return comeback || areasOf(body).length > 0;
+}
+
+/** `body` is the one at Finish, with what was marked during the workout. `now` is the time of it. */
+export function finishWorkout(r: Running, a: FinishAnswers, body: Body, now: Moment): Finished {
+  const { id, name, startedAt } = r.session;
+  const said = Array.isArray(a.hurt) ? a.hurt : [];
+  const marks = withMark(
+    body.marks,
+    said.flatMap(({ area }) => musclesOf(area)),
+    "hurt",
+    now,
+  );
+  const bodyAfter = bodyWith(body, marks);
+
+  const exercises = [...r.session.exercises, ...goneButHurt(r, a)].flatMap((live) => {
+    const pain = painOf(live, r, a);
+    const sets = live.sets.filter(({ completedAt }) => completedAt !== null).map(withoutId);
+    return sets.length > 0 || pain ? [doneExercise(live, sets, pain, r, bodyAfter, now)] : [];
+  });
+  const isNamed = (key: string | null) => exercises.some((done) => done.key === key);
+
+  return {
+    record: {
+      ...{ id, date: momentOf(new Date(startedAt)).day, startedAt, finishedAt: now.at },
+      ...{ name, sport: r.sport, routineId: r.routineId, feel: a.feel },
+      // A pain in an exercise that nobody knows is still a pain
+      pain: said.some(({ key }) => !isNamed(key)),
+      exercises,
+    },
+    holds: holdsOf(exercises, r, a),
+    marks,
+  };
+}
+
+function bodyWith(body: Body, { opened, closed }: Finished["marks"]): Body {
+  const isClosed = (mark: Mark) => closed.some(({ id }) => id === mark.id);
+  return {
+    ...body,
+    marks: [...body.marks.filter((mark) => !isClosed(mark)), ...opened],
+    over: [...body.over, ...closed],
+  };
+}
+
+/** What hurt and is no longer in the workout, because it was swapped or removed. */
+function goneButHurt(r: Running, a: FinishAnswers): LiveExercise[] {
+  const said = Array.isArray(a.hurt) ? a.hurt : [];
+  const keys = new Set([...r.hurt, ...said].map(({ key }) => key));
+  return [...keys].flatMap((key) => {
+    if (key === null || r.session.exercises.some((live) => live.key === key)) return [];
+    const planned = inRoutine(r, key);
+    const name = r.hurt.find((hurt) => hurt.key === key)?.name ?? planned?.name;
+    if (name === undefined) return [];
+    const { timed = false, stepKg = 0 } = planned ?? {};
+    return [
+      { entryId: newUuid(), key, name, supersetGroup: null, timed, stepKg, last: [], sets: [] },
+    ];
+  });
+}
+
+/**
+ * What was said in the middle of the workout stands. When it hurt more than once, the last one
+ * does, because all sets before it count.
+ */
+function painOf({ key, sets }: LiveExercise, r: Running, a: FinishAnswers): PainSaid | null {
+  const during = r.hurt.findLast((hurt) => hurt.key === key);
+  if (during) return during.pain;
+  if (!Array.isArray(a.hurt) || !a.hurt.some((hurt) => hurt.key === key)) return null;
+  const working = sets.filter(({ warmup }) => !warmup);
+  const after = working.filter(({ completedAt }) => completedAt !== null).length;
+  return { after, bar: after === 0 ? working.map(toTarget) : [] };
+}
+
+function doneExercise(
+  { entryId, key, name, supersetGroup, sets: all }: LiveExercise,
+  sets: DoneSet[],
+  pain: PainSaid | null,
+  r: Running,
+  body: Body,
+  now: Moment,
+): DoneExercise {
+  const e = inRoutine(r, key);
+  const target = r.day.targets[key];
+  return {
+    ...{ entryId, key, name, supersetGroup, pain, sets },
+    state: stronger(r.states[key] ?? null, e ? stateToday(e, body, now.day) : null),
+    program: !!e?.program,
+    planned: r.planned[key] ?? e?.sets ?? all.length,
+    asked: target?.sets ?? null,
+    full: target?.full ?? null,
+  };
+}
+
+function holdsOf(exercises: DoneExercise[], r: Running, a: FinishAnswers): Finished["holds"] {
+  const holds: Finished["holds"] = {};
+  for (const { key, sets, pain, state, program } of exercises) {
+    const done = sets.filter(({ warmup }) => !warmup).map(toTarget);
+    // The weight of a program comes from its replay
+    if (done.length === 0 || program) continue;
+    holds[key] = holdAfter({
+      ...{ done, state, pain: pain !== null, repeat: a.repeat.includes(key) },
+      planned: r.session.exercises.find((live) => live.key === key)?.sets.length ?? done.length,
+      dayItem: r.day.items.find((item) => item.key === key) ?? null,
+      from: r.day.targets[key]?.from ?? "rule",
+    });
+  }
+  return holds;
+}
+
+/** An exercise that was added or swapped in is in the routine of the running workout too. */
+const inRoutine = ({ day }: Running, key: string): RoutineExercise | undefined =>
+  day.routine.sport === "lift"
+    ? day.routine.exercises.find(({ catalogId, ownId }) => (catalogId ?? ownId) === key)
+    : undefined;
+
+const withoutId = ({ id: _, ...set }: LiveSet): DoneSet => set;
+
+const toTarget = ({ kg, reps, seconds }: LoggedSet): TargetSet => ({ kg, reps, seconds });
