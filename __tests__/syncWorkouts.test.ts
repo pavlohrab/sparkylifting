@@ -210,16 +210,21 @@ describe("toSession", () => {
     expect(body.exercises!.map((e) => e.duration_minutes)).toEqual([20, 0, 0, 0]);
   });
 
-  test("leaves out an exercise without a set, in the body and in the feedback", () => {
+  test("sends a painful exercise without a set, so that the server keeps its pain", () => {
     const hurt = workout({
       exercises: [exercise(1, BENCH, { sets: [], pain: PAIN }), exercise(2, PLANK, { pain: PAIN })],
     });
     const body = toSession(hurt, serverIdOf, null);
-    expect(body.exercises).toHaveLength(1);
-    expect(body.exercises![0]).toMatchObject({ exercise_id: uuid(2), sort_order: 0 });
-    expect(toFeedback(hurt, [uuid(9)])).toEqual({
+    expect(body.exercises).toMatchObject([
+      { exercise_id: uuid(1), sort_order: 0, sets: [] },
+      { exercise_id: uuid(2), sort_order: 1 },
+    ]);
+    expect(toFeedback(hurt, [uuid(8), uuid(9)])).toEqual({
       session: null,
-      exercises: [{ exercise_entry_id: uuid(9), difficulty: null, pain: true }],
+      exercises: [
+        { exercise_entry_id: uuid(8), difficulty: null, pain: true },
+        { exercise_entry_id: uuid(9), difficulty: null, pain: true },
+      ],
     });
   });
 });
@@ -291,7 +296,7 @@ describe("pushWorkouts", () => {
       state: "linked",
       sentChange: 1,
       revision: 1,
-      original: { source: "manual" },
+      original: expect.objectContaining({ source: "manual" }),
     });
     // Without an answer there is no feedback.
     expect(server.requests).toEqual(["createWorkout", "createWorkout", "createWorkout"]);
@@ -301,7 +306,7 @@ describe("pushWorkouts", () => {
     expect(server.requests).toEqual([]);
   });
 
-  test("the link is `sending`, with what we send, before the request goes out", async () => {
+  test("the link is `sending`, with what the phone has, before the request goes out", async () => {
     await save(workout());
     const server = fakeServer();
     let during: unknown;
@@ -318,7 +323,7 @@ describe("pushWorkouts", () => {
       state: "sending",
       sentChange: 1,
       revision: null,
-      original: toSession(workout(), serverIdOf, null),
+      original: { source: "manual", base: expect.objectContaining({ name: "Monday" }) },
     });
   });
 
