@@ -164,8 +164,8 @@ async function pullActivePlan(
   const template = plans.find((p) => assigned(p).length > 0);
   if (!template) return;
 
-  const days = assigned(template);
-  const used = [...new Set(days.map((a) => byPreset.get(a.workout_preset_id!)!))];
+  const chosen = assigned(template);
+  const used = [...new Set(chosen.map((a) => byPreset.get(a.workout_preset_id!)!))];
   const routineIds = routineIdsFor(used, all, phone);
   const isNew = (preset: WorkoutPreset) => !phone.has("routine", routineIds.get(preset.id)!);
   const exerciseOf = await exercisesFor(store, server, account, used.filter(isNew));
@@ -195,24 +195,24 @@ async function pullActivePlan(
     taken.set(preset.id, id);
   }
 
-  const sessions = days.flatMap((a) => {
+  const sessions = chosen.flatMap((a) => {
     const id = taken.get(a.workout_preset_id!);
     return id === undefined ? [] : [{ id, day: a.day_of_week }];
   });
   if (!sessions.length) return;
-  const weekday: Plan["weekday"] = {};
-  const isFixed = template.schedule_type === "weekly";
-  // A routine has one day in a plan, so the first one counts
-  for (const { id, day } of isFixed ? sessions : []) {
-    if (day !== null) weekday[id] ??= day;
-  }
-  const said = DAYS_A_WEEK.exec(template.description ?? "")?.[1];
+  const order = sessions.map(({ id }) => id);
+  const isWeekly = template.schedule_type === "weekly";
+  // A routine has one day in a fixed plan, so one that comes twice in a week goes in order
+  const isRepeated = isWeekly && new Set(order).size < order.length;
+  const isFixed = isWeekly && !isRepeated;
+  const said = isRepeated ? undefined : DAYS_A_WEEK.exec(template.description ?? "")?.[1];
+  const days = isFixed ? sessions.flatMap(({ id, day }) => (day === null ? [] : [[id, day]])) : [];
   const value: Plan = {
     start: template.start_date.slice(0, 10),
-    order: sessions.map(({ id }) => id),
-    daysPerWeek: said ? Number(said) : Math.min(sessions.length, 7),
+    order,
+    daysPerWeek: said ? Number(said) : Math.min(order.length, 7),
     mode: isFixed ? "fixed" : "in-order",
-    weekday,
+    weekday: Object.fromEntries(days),
   };
   changes.push({ kind: "plan", id: "current", value, ifChange: 0 });
   links.push({ account, kind: "plan", id: "current", link: linkTo(template.id, 1, template) });

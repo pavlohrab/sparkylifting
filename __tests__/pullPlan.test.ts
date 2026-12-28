@@ -3,7 +3,9 @@ import { nextRoutine, type Plan } from "../src/core/week";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
+import { pushPlan } from "../src/sync/plan";
 import { pullPlan } from "../src/sync/pullPlan";
+import { pushRoutines } from "../src/sync/routines";
 import { toServerExercise } from "../src/sync/serverTypes";
 import type { WorkoutPlanTemplate, WorkoutPreset } from "../src/sync/serverTypes";
 import { fakeServer } from "./helpers/fakeServer";
@@ -196,31 +198,60 @@ test("a copy of our preset, made on the web, is a routine of its own", async () 
   expect(got[1]!.id).not.toBe("old-push");
 });
 
-test("a weekly plan is fixed on its days", async () => {
-  const day = (id: number, day_of_week: number, presetId: number) => ({
-    id,
-    day_of_week,
-    session_index: null,
-    sort_order: id,
-    workout_preset_id: presetId,
-    sets: [],
-  });
+const day = (id: number, day_of_week: number, presetId: number) => ({
+  id,
+  day_of_week,
+  session_index: null,
+  sort_order: id,
+  workout_preset_id: presetId,
+  sets: [],
+});
+
+const week = (...assignments: ReturnType<typeof day>[]) => {
   const server = ppl();
   server.data.plans = [
     template("Week", [], {
       schedule_type: "weekly",
-      assignments: [day(0, 1, 1), day(1, 3, 2), day(2, 4, 1)],
+      description: "SparkyLifting, 2 days a week",
+      assignments,
     }),
   ];
-  await pull(server);
-  const [push, legs] = await Promise.all([byName("Push"), byName("Pull")]);
-  expect(await routines()).toHaveLength(2);
+  return server;
+};
+
+test("a weekly plan is fixed on its days", async () => {
+  await pull(week(day(0, 4, 1), day(1, 1, 2)));
+  const [push, pulls] = await Promise.all([byName("Push"), byName("Pull")]);
   expect(await plan()).toMatchObject({
     mode: "fixed",
-    order: [push.id, legs.id, push.id],
-    weekday: { [push.id]: 1, [legs.id]: 3 },
-    daysPerWeek: 3,
+    order: [pulls.id, push.id],
+    weekday: { [push.id]: 4, [pulls.id]: 1 },
+    daysPerWeek: 2,
   });
+});
+
+test.each([
+  ["two days", 4],
+  ["one day", 1],
+])("a weekly plan with a routine twice, on %s, keeps every place", async (_, second) => {
+  const server = week(day(0, second, 1), day(1, 3, 2), day(2, 1, 1), day(3, 0, 3));
+  await pull(server);
+  const [push, pulls, legs] = await Promise.all(["Push", "Pull", "Legs"].map(byName));
+  const places = second === 4 ? [push, pulls, push, legs] : [push, push, pulls, legs];
+  expect(await plan()).toEqual({
+    start: "2026-12-01",
+    order: places.map((r) => r!.id),
+    daysPerWeek: 4,
+    mode: "in-order",
+    weekday: {},
+  });
+
+  // After an edit every place is sent
+  await store.write([{ kind: "plan", id: "current", value: { ...(await plan())!, start: TODAY } }]);
+  await pushPlan(store, server, ACCOUNT, TODAY);
+  expect(server.data.plans[0]!.assignments!.map((a) => a.workout_preset_id)).toEqual(
+    second === 4 ? [1, 2, 1, 3] : [1, 1, 2, 3],
+  );
 });
 
 test("a plan without a preset of ours is passed over for the next one", async () => {
@@ -454,6 +485,39 @@ test("the other one of two equal exercises keeps its place in a routine", async 
   await pull(server);
   expect((await byName("Push")).exercises).toMatchObject([{ catalogId: BENCH }]);
   expect(await store.list("own-exercise")).toEqual([]);
+});
+
+test("an edit of the other one of two equal exercises keeps what the web has", async () => {
+  const link = (serverId: string) => ({
+    serverId,
+    state: "linked" as const,
+    sentChange: 0,
+    revision: null,
+    original: null,
+  });
+  await store.write(
+    [],
+    [{ account: ACCOUNT, kind: "own-exercise", id: BENCH, link: link("s-bench") }],
+  );
+  const warmUp = { id: 80, set_number: 1, set_type: "warmup", reps: 5, weight: 40, rest_time: 60 };
+  const theirs = sets(3).map((s) => ({ ...s, set_number: s.set_number + 1, weight: 80 }));
+  const server = fakeServer({
+    exercises: twins,
+    presets: [preset(1, "Push", null, entry("s-hevy", { sets: [warmUp, ...theirs] }))],
+    plans: [template("Plan", [1])],
+  });
+  await pull(server);
+  await save({ ...(await byName("Push")), name: "My push" });
+  await pushRoutines(store, server, ACCOUNT);
+
+  const [sent] = server.data.presets[0]!.exercises;
+  expect(sent!.exercise_id).toBe("s-hevy");
+  expect(sent!.sets.map((s) => [s.set_type, s.weight])).toEqual([
+    ["warmup", 40],
+    ["normal", 80],
+    ["normal", 80],
+    ["normal", 80],
+  ]);
 });
 
 test("an exercise whose link doesn't name our key is found by what it is", async () => {

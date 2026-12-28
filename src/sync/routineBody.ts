@@ -377,17 +377,23 @@ function toPresetExercise(
   };
 }
 
-/** The body of a request. `original` is the preset as the server has it, null for a new one. */
+/**
+ * The body of a request. `original` is the preset as the server has it, null for a new one. `keyOf`
+ * gives our key for an id of the server, because two exercises there can be one of ours.
+ */
 export function toPreset(
   { routine, starts }: RoutineWithStarts,
   serverIdOf: (key: string) => string,
   original: WorkoutPreset | null,
+  ourKeyOf: (serverId: string) => string | null = () => null,
 ): WorkoutPresetCreatePayload {
   if (routine.sport !== "lift") throw new Error("Only a lift routine can be a preset");
   const left = [...(original?.exercises ?? [])];
   /** The first one of ours belongs to the first one there. */
-  const takeOriginal = (serverId: string) => {
-    const at = left.findIndex(({ exercise_id }) => exercise_id === serverId);
+  const takeOriginal = (key: string, serverId: string) => {
+    const at = left.findIndex(
+      ({ exercise_id }) => exercise_id === serverId || ourKeyOf(exercise_id) === key,
+    );
     return at < 0 ? undefined : left.splice(at, 1)[0];
   };
   return {
@@ -399,7 +405,8 @@ export function toPreset(
     exercises: routine.exercises.map((e, i) => {
       const key = keyOf(e);
       const serverId = serverIdOf(key);
-      return toPresetExercise(e, i, serverId, starts[key], takeOriginal(serverId));
+      const old = takeOriginal(key, serverId);
+      return toPresetExercise(e, i, old?.exercise_id ?? serverId, starts[key], old);
     }),
   };
 }
