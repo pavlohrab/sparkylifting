@@ -369,6 +369,17 @@ test("a copy of the data has neither the switch nor the written ids", async () =
   expect(await writeBackup(store, null)).not.toContain('"health');
 });
 
+test("the row learns what Health Connect allows, also after it was turned on", async () => {
+  const { health } = app();
+  expect(await health.access()).toBe("refused");
+  await health.turnOn();
+  expect(await health.access()).toBe("allowed");
+  mockGranted = ALL.slice(1);
+  expect(await health.access()).toBe("refused");
+  mockStatus = 1;
+  expect(await health.access()).toBe("missing");
+});
+
 /** As Android says it may do: one id that isn't there fails the whole call. */
 function refusesUnknownIds() {
   const real = mockDelete.getMockImplementation()!;

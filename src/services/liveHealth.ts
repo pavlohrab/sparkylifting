@@ -9,6 +9,7 @@ import {
   type HealthConnectRecord,
   initialize,
   insertRecords,
+  openHealthConnectSettings,
   type Permission,
   readRecords,
   requestPermission,
@@ -200,19 +201,26 @@ export function liveHealth(store: LocalStore): HealthServices {
   /** One after another, so that two calls don't both write a workout. */
   let last: Promise<unknown> = Promise.resolve();
   const isOn = async () => (await store.get<boolean>(SWITCH.kind, SWITCH.id)) === true;
+  const isThere = async () =>
+    (await getSdkStatus()) === SdkAvailabilityStatus.SDK_AVAILABLE && (await initialize());
+  const access = async () => {
+    if (!(await isThere())) return "missing";
+    // The distance is welcome and not needed
+    const granted = await getGrantedPermissions();
+    return has(granted, WRITE) && has(granted, READ) ? "allowed" : "refused";
+  };
   return {
     isOn,
+    access,
     turnOn: async () => {
-      const status = await getSdkStatus();
-      if (status !== SdkAvailabilityStatus.SDK_AVAILABLE || !(await initialize())) return "missing";
+      if (!(await isThere())) return "missing";
       await requestPermission([WRITE, READ, DISTANCE]);
-      // The distance is welcome and not needed
-      const granted = await getGrantedPermissions();
-      if (!has(granted, WRITE) || !has(granted, READ)) return "refused";
+      if ((await access()) !== "allowed") return "refused";
       await store.write([{ ...SWITCH, value: true }]);
       return "on";
     },
     turnOff: async () => void (await store.write([{ ...SWITCH, value: null }])),
+    openSettings: () => openHealthConnectSettings(),
     writeDay: (date) => {
       const run = last.then(async () => {
         if (await isOn()) await write(store, date);
