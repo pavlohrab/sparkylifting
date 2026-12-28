@@ -8,12 +8,15 @@ import { explain } from "../core/explain";
 import {
   heldAgain,
   isWarmupOrDropSetType,
+  pastSets,
   pastSetsBoth,
   sameSets,
   signal,
   waiting,
   wasTooHard,
 } from "../core/history";
+import { easier } from "../core/loads";
+import { newHere } from "../core/newHere";
 import { isEasierAfter, liftDays, painsInRow } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
 import { isRepeatOver } from "../core/repeatEnds";
@@ -1115,7 +1118,22 @@ function startOf(
   const base = isOver ? lighterBase(e, baseOf(past), baseOf(anywhere)) : baseOf(past);
   if (repeat) return { base, hold: { ...repeat, sets: sameSets(repeat.sets, e.sets) } };
   const again = heldAgain(history, e);
-  if (again) return { base, hold: { ...again, sets: sameSets(again.sets, e.sets) } };
+  if (again) {
+    let sets = sameSets(again.sets, e.sets);
+    // The last time can be of another routine with more weight. Without the pain this routine
+    // would ask for its own, and a pain must not bring the heavier one
+    if (history.findLast((day) => day.sets.length > 0)?.hurtAway) {
+      const past = pastSets(all, key, routineId, true);
+      const usual = e.timed
+        ? timedTarget(e, lastSets(past), answers)
+        : baseTarget(e, past, answers);
+      sets = sets.map((set, i) => {
+        const { kg } = usual.sets[i] ?? usual.sets.at(-1) ?? set;
+        return { ...set, kg: easier(e, set.kg, kg) };
+      });
+    }
+    return { base, hold: { ...again, sets } };
+  }
   if (!wait) return { base, hold: null };
   const sets = wait.sets ? sameSets(wait.sets, e.sets) : noMoreThanHurt(base.sets, wait.days);
   return { base, hold: { sets, reason: wait.reason } };
@@ -1158,7 +1176,8 @@ export function targetOf(
   const target = nextTarget(base, hold, isPlanned ? null : item);
   const hasWhy = target.from === "day" || target.from === "program";
   const why = hasWhy ? target.why : whyOf(e, target, from, history, today);
-  return capped({ ...target, why }, e, history, item, today, asPlanned);
+  const view = capped({ ...target, why }, e, history, item, today, asPlanned);
+  return newHere(view, item, e, history, today);
 }
 
 function whyOf(

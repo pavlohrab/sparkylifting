@@ -67,13 +67,16 @@ export const pastSets = (
   all: WorkoutRecord[],
   key: string,
   routineId: string | null,
-): ExerciseRecentSessionSet[][] => pastSetsBoth(all, key, routineId)[0];
+  asIfAway = false,
+): ExerciseRecentSessionSet[][] => pastSetsBoth(all, key, routineId, asIfAway)[0];
 
 /** `pastSets` of the routine and of all workouts, with one read of the history. */
 export function pastSetsBoth(
   all: WorkoutRecord[],
   key: string,
   routineId: string | null,
+  /** As if nothing had hurt in a workout from elsewhere, so what would be asked without that. */
+  asIfAway = false,
 ): [ofRoutine: ExerciseRecentSessionSet[][], anywhere: ExerciseRecentSessionSet[][]] {
   const history = liftDays(all, key);
   const withSets = sessionsOf(all, key)
@@ -81,7 +84,7 @@ export function pastSetsBoth(
       const [day] = liftDays([{ ...workout, exercises: [done] }], key);
       return {
         ...{ routineId: workout.routineId, date: workout.date, less: wasLess(done) },
-        counts: !!day && whyKept(history, day) === null,
+        counts: !!day && whyKept(history, asIfAway ? { ...day, hurtAway: false } : day) === null,
         sets: setsWithValues(done.sets),
       };
     })
@@ -111,7 +114,7 @@ export function whyKept(
   day: LiftDay,
 ): Exclude<Hold["reason"], "repeat"> | null {
   if (day.state === "injury") return "injury";
-  if (day.state === "hurt" || day.pain !== null) return "pain";
+  if (day.state === "hurt" || day.pain !== null || day.hurtAway) return "pain";
   if (day.state === "back" || wasLess(day)) return "day";
   if (isKeptShort(day)) return wasHardAgain(history, day) ? null : "day";
   return isUnfinished(day) && !wasHardAgain(history, day) ? "unfinished" : null;
@@ -155,9 +158,18 @@ export function waiting(history: LiftDay[]): Waiting | null {
  * too hard on a sore muscle. Otherwise the target that waited since then would be more. `null` when
  * nothing stands against that.
  */
-export function heldAgain(history: LiftDay[], e: Capped): Hold | null {
+export function heldAgain(history: LiftDay[], e: Capped & { repsMin?: number }): Hold | null {
   const last = history.findLast(({ sets }) => sets.length > 0);
-  if (!last?.asked || last.pain !== null) return null;
+  if (!last || last.pain !== null) return null;
+  // Its reps say what was done and not what was asked, so they are at most the bottom of the range
+  if (last.hurtAway) {
+    const sets = fullOf(last).map((set) => ({
+      ...set,
+      reps: set.reps === null ? null : Math.min(set.reps, e.repsMin ?? set.reps),
+    }));
+    return { sets, reason: "pain" };
+  }
+  if (!last.asked) return null;
   const { state } = last;
   const isHeld = (state === "sore" || state === "tired") && wasHeld(history, e, last.at, state);
   const sets = isHeld ? [...last.asked, ...notAsked(last, last.asked.at(-1))] : fullOf(last);

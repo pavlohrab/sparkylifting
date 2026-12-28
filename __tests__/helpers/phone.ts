@@ -36,7 +36,7 @@ export async function newPhone(): Promise<LocalStore> {
   return openStore(db);
 }
 
-function lift(key: string): RoutineExercise {
+export function lift(key: string): RoutineExercise {
   const found = byId(key);
   if (!found) throw new Error(`No exercise ${key}`);
   return routineExercise(found);

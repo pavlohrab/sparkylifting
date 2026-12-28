@@ -67,8 +67,12 @@ export function fromSession(
   const entries: Entry[] = s.type === "preset" ? s.exercises : [s];
   const all = entries.flatMap((e) => e.sets);
   const hurt = new Set(f?.exercises.filter((e) => e.pain).map((e) => e.exercise_entry_id));
+  // A pain that no exercise here has: of the workout, or of an exercise that isn't there
+  const unplaced =
+    [...hurt].some((id) => !entries.some((e) => e.id === id)) ||
+    (!!f?.session?.pain && !entries.some((e) => hurt.has(e.id)));
   // A pain without any set still keeps the weight from going up
-  if (!all.length && !hurt.size) return null;
+  if (!all.length && !hurt.size && !unplaced) return null;
 
   // When sets were checked off, the others weren't done. An import checks none off.
   const checked = !allDone && all.some((set) => set.completed_at);
@@ -76,7 +80,8 @@ export function fromSession(
     const ordered = [...e.sets].sort((a, b) => a.set_number - b.set_number);
     const sets = ordered.filter((set) => !checked || set.completed_at).map(toSet);
     const pain = hurt.has(e.id) ? painOf(sets, ordered) : null;
-    if (!sets.length && !pain) return [];
+    // With a pain of nobody, one without sets may be the one that hurt
+    if (!sets.length && !pain && !unplaced) return [];
     const name = e.exercise_snapshot?.name ?? (s.type === "individual" ? s.name : null) ?? "";
     const key = e.exercise_id === null ? null : keyOf(e.exercise_id);
     return [
@@ -113,8 +118,6 @@ export function fromSession(
   const noon = Date.parse(`${day}T12:00:00`);
   const startedAt = new Date(start ?? end ?? noon).toISOString();
 
-  const named = exercises.filter((e) => e.pain);
-  const unplaced = [...hurt].some((id) => !named.some((e) => e.entryId === id));
   return {
     id: s.id,
     date: day,
@@ -127,7 +130,7 @@ export function fromSession(
         ? routineIdOf(String(s.workout_preset_id))
         : null,
     feel: feelOf(f),
-    pain: unplaced || (!named.length && !!f?.session?.pain),
+    pain: unplaced,
     exercises,
   };
 }
