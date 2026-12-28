@@ -234,7 +234,12 @@ export function Train() {
         onClose={() => setMaking(false)}
         onPlans={() => navigation.navigate("Plans", { readyOnly: true })}
         onImport={() => navigation.navigate("ImportPlan")}
-        onPool={swimming ? (sport) => navigation.navigate("PoolRoutine", { sport }) : undefined}
+        onPool={
+          swimming
+            ? (sport, start) =>
+                navigation.navigate("PoolRoutine", { sport, ...(start && { start }) })
+            : undefined
+        }
         onStart={(start, note) =>
           navigation.navigate("Builder", start && { start, ...(note && { note }) })
         }
