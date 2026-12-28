@@ -1,0 +1,104 @@
+/**
+ * An exercise in a routine, and how we start one that is new there.
+ */
+import type { CatalogExercise, Metric, Muscle } from "../catalog/types";
+
+/** The place of a lift in GZCLP (`t1` to `t3`) or 5/3/1, with its back-off sets. */
+export type ProgramLift = { kind: "t1" | "t2" | "t3" | "w531"; back?: "fsl" | "bbb" };
+
+export type ExerciseMuscles = { main: Muscle[]; helping: Muscle[] };
+
+/** An exercise outside the catalog. */
+export type OwnExercise = {
+  id: string;
+  name: string;
+  /** `null` when we don't know them. */
+  muscles: ExerciseMuscles | null;
+  equipment: string[];
+  metric: Metric;
+};
+
+export type RoutineExercise = {
+  /** One of the two ids is set. */
+  catalogId: string | null;
+  ownId: string | null;
+  name: string;
+  /** `null` when we don't know them. */
+  muscles: ExerciseMuscles | null;
+  sets: number;
+  restSeconds: number;
+  /** `repsMin` and `repsMax` are seconds then. */
+  timed: boolean;
+  repsMin: number;
+  repsMax: number;
+  /** 0 when it has no weight step. */
+  stepKg: number;
+  supersetGroup: number | null;
+  program: ProgramLift | null;
+};
+
+const START_SETS = 3;
+const START_REPS = { repsMin: 8, repsMax: 12 };
+const START_SECONDS = { repsMin: 30, repsMax: 60 };
+const REST_SECONDS = { timed: 60, compound: 120, other: 75 };
+
+/** The smallest step that the weight can go up by. The first one that the exercise uses counts. */
+const STEP_KG: [equipment: string, stepKg: number][] = [
+  ["dumbbell", 2],
+  ["kettlebell", 4],
+  ["barbell", 2.5],
+];
+const MACHINES = ["machine", "smith-machine"];
+/** For a machine that moves more than one joint, such as a leg press. */
+const BIG_MACHINE_STEP_KG = 5;
+const OTHER_STEP_KG = 2.5;
+
+function stepOf(equipment: string[], isCompound: boolean): number {
+  const step = STEP_KG.find(([item]) => equipment.includes(item));
+  if (step) return step[1];
+  const isBigMachine = isCompound && equipment.some((item) => MACHINES.includes(item));
+  return isBigMachine ? BIG_MACHINE_STEP_KG : OTHER_STEP_KG;
+}
+
+/** What a catalog exercise and an own one say in different ways. */
+function detailsOf(exercise: CatalogExercise | OwnExercise) {
+  if ("metric" in exercise) {
+    const { id, muscles, metric } = exercise;
+    return {
+      catalogId: null,
+      ownId: id,
+      muscles: muscles && { main: [...muscles.main], helping: [...muscles.helping] },
+      timed: metric === "duration",
+      hasWeight: metric === "weight",
+      isCompound: false,
+    };
+  }
+  const { id, primary, secondary, metrics, mechanic } = exercise;
+  return {
+    catalogId: id,
+    ownId: null,
+    muscles: { main: [...primary], helping: [...secondary] },
+    timed: metrics.includes("duration") && !metrics.includes("reps"),
+    hasWeight: metrics.includes("weight"),
+    isCompound: mechanic === "compound",
+  };
+}
+
+/** The exercise as it goes into a routine, before the person changes anything. */
+export function routineExercise(exercise: CatalogExercise | OwnExercise): RoutineExercise {
+  const { catalogId, ownId, muscles, timed, hasWeight, isCompound } = detailsOf(exercise);
+  const rest = timed ? "timed" : isCompound ? "compound" : "other";
+  return {
+    catalogId,
+    ownId,
+    name: exercise.name,
+    muscles,
+    sets: START_SETS,
+    restSeconds: REST_SECONDS[rest],
+    timed,
+    ...(timed ? START_SECONDS : START_REPS),
+    stepKg: hasWeight && !timed ? stepOf(exercise.equipment, isCompound) : 0,
+    supersetGroup: null,
+    program: null,
+  };
+}

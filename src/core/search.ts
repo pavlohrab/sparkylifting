@@ -255,7 +255,8 @@ const STATION = [
 /** Every group but `other`, which takes what is left. */
 const NAMED_GROUPS = [...Object.keys(EQUIPMENT_OF), "bodyweight", "station"] as EquipmentGroup[];
 
-function needs(exercise: CatalogExercise, group: EquipmentGroup): boolean {
+/** Whether the exercise belongs to the group of equipment. */
+export function inEquipmentGroup(exercise: CatalogExercise, group: EquipmentGroup): boolean {
   const { equipment } = exercise;
   switch (group) {
     case "bodyweight":
@@ -263,7 +264,7 @@ function needs(exercise: CatalogExercise, group: EquipmentGroup): boolean {
     case "station":
       return equipment.length > 0 && equipment.every((item) => STATION.includes(item));
     case "other":
-      return !NAMED_GROUPS.some((named) => needs(exercise, named));
+      return !NAMED_GROUPS.some((named) => inEquipmentGroup(exercise, named));
     default:
       return equipment.some((item) => EQUIPMENT_OF[group].includes(item));
   }
@@ -279,7 +280,7 @@ function passes(entry: Entry, f: Filters): boolean {
   return (
     (!f.muscles.length || f.muscles.some(wanted)) &&
     !f.without.some(loaded) &&
-    (!f.equipment.length || f.equipment.some((group) => needs(exercise, group))) &&
+    (!f.equipment.length || f.equipment.some((group) => inEquipmentGroup(exercise, group))) &&
     (!f.patterns.length || (pattern !== null && f.patterns.includes(pattern))) &&
     (!f.joints.length || f.joints.some((joint) => bodyOf(entry).joints.includes(joint))) &&
     (!f.plane || bodyOf(entry).plane === f.plane) &&
