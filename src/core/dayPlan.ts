@@ -213,11 +213,17 @@ const lighterSet = (e: RoutineExercise, { orMore: _, ...set }: TargetSet): Targe
   kg: lighterKg(e, set.kg),
 });
 
-function holdWhy(e: Lift, { state, muscle }: Held, body: Body): string {
+/** What a day with a sore or tired muscle doesn't add. On an assisted machine the weight is help. */
+function addsNo({ catalogId, stepKg, timed }: RoutineExercise): string {
+  if (stepKg === 0) return timed ? "we don't add time" : "we don't add reps";
+  return isHelp(catalogId) ? "we don't take away help" : "we don't add weight";
+}
+
+function holdWhy(e: RoutineExercise, { state, muscle }: Held, body: Body): string {
   const part = partOf(muscle);
   const is = isMany(part) ? "are" : "is";
   const what = state === "sore" ? `${is} sore` : "may not be rested yet";
-  const why = `Your ${part} ${what}, so we don't add weight today.`;
+  const why = `Your ${part} ${what}, so ${addsNo(e)} today.`;
   return turnsBadArm(e, body) ? `${barHurts(body)} ${why}` : why;
 }
 

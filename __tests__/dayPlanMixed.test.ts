@@ -98,11 +98,19 @@ describe("a sore or tired main muscle", () => {
       "Your shoulders are sore, so we don't add weight today.",
     );
     expect(planOf(lift("crunch"), sore("abs")).item.why).toBe(
-      "Your abs are sore, so we don't add weight today.",
+      "Your abs are sore, so we don't add reps today.",
     );
     expect(planOf(press, tired("front-delts")).item.why).toBe(
       "Your shoulders may not be rested yet, so we don't add weight today.",
     );
+  });
+
+  it.each([
+    ["push-up", "chest", "Your chest is sore, so we don't add reps today."],
+    ["plank", "abs", "Your abs are sore, so we don't add time today."],
+    ["assisted-pull-up", "lats", "Your back is sore, so we don't take away help today."],
+  ] as const)("says what stays the same for %s", (id, muscle, why) => {
+    expect(planOf(lift(id), sore(muscle)).item).toMatchObject({ kind: "hold", why });
   });
 
   it.each([
@@ -194,6 +202,17 @@ describe("as planned", () => {
     expect(item).toEqual({ ...PLANNED, key: keyOf(e) });
     expect(changes).toEqual([]);
     expect(stateToday(e, today, TODAY)).toBe(state);
+  });
+
+  it("still says that the bar turns the arm, and what we can't check", () => {
+    const today = all(LEFT, sore("quads"));
+    expect(planOf(squat, today, 40, [keyOf(squat)]).item).toMatchObject({
+      kind: "planned",
+      why: "The bar turns your arm back. If that hurts, take a goblet squat or the leg press.",
+    });
+    expect(planOf(own(null), LEFT, 40, ["own-1"]).item.why).toBe(
+      "We don't know which muscles this uses. Check if it loads your left shoulder.",
+    );
   });
 
   it("counts only for the exercises that you chose, own ones too", () => {
