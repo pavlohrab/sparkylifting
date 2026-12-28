@@ -13,7 +13,8 @@ import type { DayItem, TargetSet, TargetView } from "./targetTypes";
 import { LONG_BREAK_DAYS, wayBack } from "./wayBack";
 import type { WayBack } from "./wayBack";
 
-export { LONG_BREAK_DAYS } from "./wayBack";
+// A program waits for these workouts, also when they were done as planned
+export { daysOnWayBack, LONG_BREAK_DAYS } from "./wayBack";
 
 /** `way`: on the way back after a long break. `again`: a lighter day was too hard. */
 export type LightAgain = ({ kind: "way" } & WayBack) | Again;
@@ -112,10 +113,6 @@ export function mayGoUpTired(history: LiftDay[], e: Capped, today: string): bool
   if (!last || last.date >= today || !wasHeld(history, e, last.at)) return false;
   return history.filter(({ at }) => at === last.at).every((day) => day.good && allDone(day));
 }
-
-/** A program waits for as long as this, also when the day was done as planned. */
-export const isOnWayBack = (history: LiftDay[], day: string): boolean =>
-  wayBack(history, day) !== null;
 
 /**
  * If the lift is lighter today because of a long break, or because a lighter day was too hard.

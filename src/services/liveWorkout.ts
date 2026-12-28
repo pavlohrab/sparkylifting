@@ -472,7 +472,7 @@ export function liveWorkout(
         routine.exercises.map(async (e, index): Promise<Start> => {
           // A program sets its own weights, so nothing is held for it
           const start = e.program
-            ? { base: await programs.target(routine.id, e), hold: null }
+            ? { base: await programs.target(routine.id, e, all), hold: null }
             : startOf(e, all, routine.id, today, repeats[index] ?? null);
           full[keyOf(e)] = fullTarget(start.base, start.hold);
           return start;

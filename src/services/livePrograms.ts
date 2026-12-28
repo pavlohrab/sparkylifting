@@ -4,7 +4,7 @@
  *
  * Each routine has its own state for a lift, so a week of 5/3/1 is one workout of that routine.
  */
-import { isOnWayBack } from "../core/capped";
+import { daysOnWayBack } from "../core/capped";
 import { liftDays, workoutsOf } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
 import { programSets } from "../core/history";
@@ -46,13 +46,11 @@ function stateNow(
   ofRoutine: LiftDay[],
   lowerBody: boolean,
 ): { state: ProgramState; why: string } {
+  // On the way back after a long break the weight waits, also when it was done as planned
+  const onWayBack = daysOnWayBack(history);
   const counted = workoutsOf(ofRoutine.filter(({ at }) => Date.parse(at) >= Date.parse(from)))
     .map(asOne)
-    // On the way back after a long break the weight waits, also when it was done as planned
-    .filter((day) => {
-      const before = history.filter(({ at }) => Date.parse(at) < Date.parse(day.at));
-      return !isOnWayBack(before, day.date);
-    });
+    .filter(({ at }) => !onWayBack.has(at));
   return programSets(counted).reduce(({ state }, done) => advance(lift, state, done, lowerBody), {
     state: start,
     why: "",
@@ -72,6 +70,11 @@ export function livePrograms(store: LocalStore): ProgramServices {
         const routine = row && !row.deleted ? (row.value as Routine) : null;
         const program = liftsOf(routine).find((e) => keyOf(e) === catalogId)?.program;
         if (!row || !program) throw new Error(`No program lift ${catalogId} in ${routineId}`);
+        // The person chooses the weight of a small lift in its first workout
+        const isWeight = bestFiveKg > 0 && Number.isFinite(bestFiveKg);
+        if (program.kind !== "t3" && !isWeight) {
+          throw new Error(`No best of five for ${catalogId}: ${bestFiveKg}`);
+        }
         const value: ProgramStart = {
           start: startState(program, bestFiveKg),
           from: new Date().toISOString(),
@@ -83,13 +86,13 @@ export function livePrograms(store: LocalStore): ProgramServices {
         if (isWritten) return;
       }
     },
-    target: async (routineId, e) => {
+    target: async (routineId, e, workouts) => {
       const lift = e.program;
       if (!lift) throw new Error(`${e.name} has no program`);
       const key = keyOf(e);
       const [saved, all] = await Promise.all([
         store.get<ProgramStart>("program", idOf(routineId, key)),
-        finished(),
+        workouts ?? finished(),
       ]);
       const history = liftDays(all, key);
       const done = history.findLast(({ sets }) => sets.length > 0)?.sets ?? [];

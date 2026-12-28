@@ -150,6 +150,18 @@ describe("the start", () => {
     });
   });
 
+  it("takes no best of five that is not a weight, and needs none for a small lift", async () => {
+    await store.write([{ kind: "routine", id: "r1", value: t1 }]);
+    for (const best of [0, -5, NaN, Infinity]) {
+      await expect(livePrograms(store).start("r1", BENCH, best)).rejects.toThrow("best of five");
+    }
+    expect(await store.get("program", `r1:${BENCH}`)).toBeNull();
+    const small = routineOf(lift(BENCH, { kind: "t3" }));
+    await store.write([{ kind: "routine", id: "r1", value: small }]);
+    await livePrograms(store).start("r1", BENCH, 0);
+    expect(await store.get("program", `r1:${BENCH}`)).toMatchObject({ start: { kg: 0 } });
+  });
+
   it("fails without a saved routine, and writes nothing", async () => {
     await expect(livePrograms(store).start("r1", BENCH, 100)).rejects.toThrow();
     expect(await store.get("program", `r1:${BENCH}`)).toBeNull();
@@ -165,14 +177,28 @@ describe("without an injury", () => {
     expect(now.sets.map(({ orMore }) => !!orMore)).toEqual([false, false, false, false, true]);
   });
 
+  it("reads the finished workouts once, however many program lifts there are", async () => {
+    const three = routineOf(
+      lift(BENCH, { kind: "t1" }),
+      lift(SQUAT, { kind: "t2" }),
+      lift(PRESS, { kind: "t3" }),
+    );
+    await begin(three, 100);
+    const list = jest.spyOn(store, "list");
+    await view(1, three);
+    expect(list.mock.calls.filter(([kind]) => kind === "workout")).toHaveLength(1);
+  });
+
   it("goes up after every rep, also in what finish shows, and by 5 kg for legs", async () => {
     const both = routineOf(lift(BENCH, { kind: "t1" }), lift(SQUAT, { kind: "t1" }));
     await begin(both, 100);
     const { result } = await train(1, both);
     expect(heaviest(result.targets[BENCH]!)).toBe(87.5);
     expect(heaviest(result.targets[SQUAT]!)).toBe(90);
-    expect(result.targets[BENCH]!.why).toBe("You got every rep, so next time it is 87.5 kg.");
-    expect((await target(4, both)).why).toBe("You got every rep, so next time it is 87.5 kg.");
+    expect(result.targets[BENCH]!.why).toBe("You got every rep, so the weight goes up to 87.5 kg.");
+    expect((await target(4, both)).why).toBe(
+      "You got every rep, so the weight goes up to 87.5 kg.",
+    );
   });
 
   it("gives finish the next week of 5/3/1", async () => {
