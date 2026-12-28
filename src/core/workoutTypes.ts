@@ -2,6 +2,7 @@
  * A finished workout: what was done, how it felt and what the app asked for. What follows from it,
  * such as the next weight, is worked out each time and is never in here.
  */
+import type { InjuryArea } from "./body";
 import type { BodyState } from "./bodyState";
 import type { Sport } from "./poolTypes";
 import type { LoggedSet, TargetSet } from "./targetTypes";
@@ -63,4 +64,13 @@ export type WorkoutRecord = {
   /** Something hurt, and no exercise was named. */
   pain: boolean;
   exercises: DoneExercise[];
+};
+
+/** What the person says at Finish. `null` is for a question without an answer. */
+export type FinishAnswers = {
+  feel: Feel | null;
+  /** More than one exercise can hurt. Without a `key` it is about the whole workout. */
+  hurt: "no" | { key: string | null; area: InjuryArea }[] | null;
+  /** The keys of the exercises to do with the same sets next time. */
+  repeat: string[];
 };
