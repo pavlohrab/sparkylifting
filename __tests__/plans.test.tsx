@@ -65,7 +65,7 @@ test("a ready plan shows its counted sets and the muscles under 4 before it is u
   await go(FULL_BODY);
   expect(screen.getByRole("header", { name: "Sets a week" })).toBeTruthy();
   expect(screen.getByLabelText(`${MUSCLE_NAME.chest}, 9 sets`)).toBeTruthy();
-  expect(screen.getByText(under("side-delts", "rear-delts", "calves"))).toBeTruthy();
+  expect(screen.getByText(under("side-delts", "rear-delts"))).toBeTruthy();
 });
 
 test("Use this plan shows its first workout on Train, and the card opens it", async () => {
@@ -120,13 +120,19 @@ test("Use a ready-made plan shows the ready-made plans, also when you have one",
   expect(screen.queryByText("Days a week")).toBeNull();
 });
 
+test("Train without a routine opens the ready-made plans", async () => {
+  await draw();
+  await go("Ready-made plans");
+  expect(screen.getByRole("header", { name: "Ready-made plans" })).toBeTruthy();
+});
+
 test("the days a week of your plan change the counted sets", async () => {
   await draw(undefined, "full_body_3");
   await go(/^Your plan/);
-  expect(screen.getByText(under("side-delts", "rear-delts", "calves"))).toBeTruthy();
+  expect(screen.getByText(under("side-delts", "rear-delts"))).toBeTruthy();
   await go("More days a week");
   expect(screen.getByLabelText(`${MUSCLE_NAME.chest}, 12 sets`)).toBeTruthy();
-  expect(screen.getByText(under("rear-delts", "calves"))).toBeTruthy();
+  expect(screen.getByText(under("rear-delts"))).toBeTruthy();
   expect((await plan.read())?.daysPerWeek).toBe(4);
 });
 

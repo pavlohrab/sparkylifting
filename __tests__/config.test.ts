@@ -1,6 +1,7 @@
 import { getConfig } from "expo/config";
 import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
+import withExactAlarm from "../plugins/withExactAlarm";
 import withoutFirebase from "../plugins/withoutFirebase";
 import withReleaseSigning from "../plugins/withReleaseSigning";
 
@@ -61,9 +62,35 @@ const HEALTH = [
   "android.permission.health.WRITE_DISTANCE",
 ];
 
-// The exact alarm lets the rest notification come on the second, once the person allows it.
+// The exact alarm lets the rest notification come on the second without a question (ruling 98).
 test("the app asks for the exact alarm and for workouts in Health Connect, and no more", () => {
-  expect(exp.android?.permissions).toEqual(["android.permission.SCHEDULE_EXACT_ALARM", ...HEALTH]);
+  expect(exp.android?.permissions).toEqual(["android.permission.USE_EXACT_ALARM", ...HEALTH]);
+});
+
+test("up to Android 12 the exact alarm is the one that the person allows", async () => {
+  expect(exp.plugins).toContain("./plugins/withExactAlarm");
+  const mod = withExactAlarm({ name: "a", slug: "a" }) as any;
+  const result = await mod.mods.android.manifest({
+    ...mod,
+    modRequest: {},
+    modResults: { manifest: { $: {} } },
+  });
+  expect(result.modResults.manifest["uses-permission"]).toEqual([
+    {
+      $: {
+        "android:name": "android.permission.SCHEDULE_EXACT_ALARM",
+        "android:maxSdkVersion": "32",
+      },
+    },
+  ]);
+});
+
+test("the APK may have both permissions for the exact alarm", () => {
+  const { permissions } = JSON.parse(readFileSync(join(root, "scripts/apk-allowed.json"), "utf8"));
+  expect(permissions.filter((name: string) => name.includes("_EXACT_ALARM"))).toEqual([
+    "android.permission.SCHEDULE_EXACT_ALARM",
+    "android.permission.USE_EXACT_ALARM",
+  ]);
 });
 
 test("the APK may have these health permissions, and no other one", () => {
@@ -230,6 +257,7 @@ test("every library is one that we chose", () => {
     "expo-asset",
     "expo-build-properties",
     "expo-crypto",
+    "expo-document-picker",
     "expo-file-system",
     "expo-font",
     "expo-haptics",
@@ -239,6 +267,7 @@ test("every library is one that we chose", () => {
     "expo-network",
     "expo-notifications",
     "expo-secure-store",
+    "expo-sharing",
     "expo-splash-screen",
     "expo-sqlite",
     "react",

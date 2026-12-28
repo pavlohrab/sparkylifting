@@ -731,6 +731,15 @@ export const PARTS = Object.fromEntries(
   ]),
 ) as Record<PoolPartId, PartInfo>;
 
+/** The name and the text of a part. The one with minutes in its name loses them when they change. */
+export function partText({ part, seconds }: PoolPart): { name: string; how: string } {
+  if (part === "four" && seconds !== PARTS.four.usual.seconds) {
+    return { name: "Hard swimming", how: "Swim hard at a pace you can just hold to the end." };
+  }
+  const { name, how } = PARTS[part];
+  return { name, how };
+}
+
 const LEGS: Load[] = ["eggbeater", "kick", "flykick", "breastkick", "jump", "contact"];
 const AREA_LOADS: Record<InjuryArea, Load[]> = {
   shoulder: ["arms", "overhead", "front", "throw", "contact"],

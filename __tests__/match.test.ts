@@ -290,3 +290,52 @@ test("an own exercise that says bodyweight is not one that says nothing", () => 
   const hevy = server("1", "Rope Row (Cable)");
   expect(matchExercise(own("Rope Row", ["cable-machine"]), [hevy])).toEqual(exact("1"));
 });
+
+/** Imported names with the equipment their import says, and ours for each. */
+const IMPORTED: [name: string, equipment: string[], ourId: string][] = [
+  ["Bicep Curl (Cable)", [], "cable-curl"],
+  ["Chest Dip (Assisted)", [], "assisted-chest-dip"],
+  ["Pull Up (Assisted)", [], "assisted-pull-up"],
+  ["Swimming (Pool)", [], "swimming"],
+  ["Bear Walk 2", ["bodyweight"], "bear-crawl"],
+  ["Push-Up Wide", ["body only"], "wide-grip-push-up"],
+  ["Push-Ups - Close Triceps Position", ["body only"], "close-grip-push-up"],
+  ["Elliptical", ["bodyweight"], "elliptical"],
+];
+
+test.each(IMPORTED)("imported %s is ours", (name, equipment, ourId) => {
+  expect(matchServer(server("1", name, { equipment }))?.id ?? "none").toBe(ourId);
+});
+
+test("a name that is only equipment is not that with other equipment", () => {
+  expect(matchServer(server("1", "Elliptical", { equipment: ["dumbbell"] }))).toBeNull();
+  expect(matchServer(server("1", "Barbell", { equipment: ["bodyweight"] }))).toBeNull();
+});
+
+test.each([
+  ["Hevy before a library", "Sit Up", "sit-up", "Hevy", "free-exercise-db"],
+  ["Health Connect before a library", "Walking", "walking", "Health Connect", "wger"],
+  ["Hevy before Health Connect", "Walking", "walking", "Hevy", "Health Connect"],
+])("of two with the same name, %s", (_, name, ourId, first, second) => {
+  const list = [server("2", name, { source: second }), server("1", name, { source: first })];
+  expect(matchExercise(byId(ourId)!, list)).toEqual(exact("1"));
+  expect(matchExercise(byId(ourId)!, [...list].reverse())).toEqual(exact("1"));
+});
+
+test("of two alike, the same one is taken in whatever order the server has them", () => {
+  const list = [
+    server("2", "Sit Up", { source: "wger" }),
+    server("1", "Sit-Up", { source: "wger" }),
+  ];
+  expect(matchExercise(byId("sit-up")!, list)).toEqual(exact("1"));
+  expect(matchExercise(byId("sit-up")!, [...list].reverse())).toEqual(exact("1"));
+});
+
+test("a treadmill that the server only calls a machine is our treadmill", () => {
+  const walk = (equipment: string[]) => server("1", "Walking, Treadmill", { equipment });
+  expect(matchServer(walk(["machine"]))?.id).toBe("treadmill-walking");
+  expect(matchServer(walk([]))?.id).toBe("treadmill-walking");
+  expect(matchServer(walk(["dumbbell"]))).toBeNull();
+  // Only a treadmill: a cable is not a machine here
+  expect(matchServer(server("1", "Bicep Curl (Cable)", { equipment: ["machine"] }))).toBeNull();
+});

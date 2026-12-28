@@ -262,7 +262,8 @@ function WeekSets({ plan, routines }: { plan: Plan; routines: Routine[] }) {
       <View style={styles.muscles}>
         {WATCHED.map((muscle) => {
           const sets = week[muscle] ?? 0;
-          const color = missing.includes(muscle) ? colors.redInk : colors.ink;
+          const isLow = missing.includes(muscle);
+          const color = isLow ? colors.ink2 : colors.ink;
           return (
             <View
               key={muscle}
@@ -271,13 +272,13 @@ function WeekSets({ plan, routines }: { plan: Plan; routines: Routine[] }) {
               style={[styles.muscle, fontScale > 1.3 && styles.wide]}
             >
               <Text style={[styles.sub, styles.grow, { color }]}>{MUSCLE_NAME[muscle]}</Text>
-              <Text style={[styles.sub, { color }]}>{sets}</Text>
+              <Text style={[styles.sub, isLow && styles.bold, { color }]}>{sets}</Text>
             </View>
           );
         })}
       </View>
       {names.length > 0 && (
-        <Text style={[styles.text, { color: colors.redInk }]}>
+        <Text style={[styles.text, { color: colors.ink2 }]}>
           Fewer than {MIN_SETS} sets a week: {names.join(", ")}.
         </Text>
       )}
@@ -308,6 +309,7 @@ const styles = StyleSheet.create({
   name: { fontFamily: FONT.bold, fontSize: 18 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
+  bold: { fontFamily: FONT.bold },
   heading: { marginTop: 12, fontFamily: FONT.bold, fontSize: SIZE.h2 },
   week: { gap: 8 },
   body: { width: "100%", maxWidth: 280, alignSelf: "center" },

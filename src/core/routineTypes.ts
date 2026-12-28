@@ -2,6 +2,7 @@
  * A routine and its exercises, and how we start an exercise that is new there.
  */
 import type { CatalogExercise, Metric, Muscle } from "../catalog/types";
+import type { Place } from "./poolPlace";
 import type { PoolPart } from "./poolTypes";
 
 /** The place of a lift in GZCLP (`t1` to `t3`) or 5/3/1, with its back-off sets. */
@@ -17,6 +18,8 @@ export type OwnExercise = {
   muscles: ExerciseMuscles | null;
   equipment: string[];
   metric: Metric;
+  /** The row stays, so old workouts still know the muscles. */
+  deleted?: boolean;
 };
 
 export type RoutineExercise = {
@@ -47,7 +50,16 @@ type RoutineBase = {
 };
 
 export type Routine = RoutineBase &
-  ({ sport: "lift"; exercises: RoutineExercise[] } | { sport: "swim" | "polo"; parts: PoolPart[] });
+  (
+    | { sport: "lift"; exercises: RoutineExercise[] }
+    /** Without a `place`, such as in an old draft, it is for a team training. */
+    | { sport: "swim" | "polo"; parts: PoolPart[]; place?: Place }
+  );
+
+export type PoolRoutine = Extract<Routine, { sport: "swim" | "polo" }>;
+
+export const isPool = (routine: Routine | null | undefined): routine is PoolRoutine =>
+  routine?.sport === "swim" || routine?.sport === "polo";
 
 const START_SETS = 3;
 const START_REPS = { repsMin: 8, repsMax: 12 };

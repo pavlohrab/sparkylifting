@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { momentOf } from "../core/body";
-import type { RoutineExercise } from "../core/routineTypes";
+import type { OwnExercise, RoutineExercise } from "../core/routineTypes";
 import {
   addSet,
   changeRest,
@@ -32,6 +32,7 @@ import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { DiscardMenu } from "./DiscardMenu";
 import { TodayList } from "./TodayList";
+import { useMine } from "./useMine";
 import { useRunning, useSecondsSince } from "./useRunning";
 import { useSetPad } from "./useSetPad";
 import { type Why, WhySheet } from "./WhySheet";
@@ -39,6 +40,11 @@ import { clock } from "./words";
 import { WorkoutExercise } from "./WorkoutExercise";
 
 const keyOf = (e: RoutineExercise) => e.catalogId ?? e.ownId ?? "";
+
+function withName(exercise: LiveExercise, own: OwnExercise[]): LiveExercise {
+  const name = own.find((one) => one.id === exercise.key)?.name ?? exercise.name;
+  return name === exercise.name ? exercise : { ...exercise, name };
+}
 
 /** Why this exercise isn't as planned, or what to watch in it. Empty when there is nothing to say. */
 function reasonFor({ day }: Running, key: string): string {
@@ -110,6 +116,8 @@ export function Workout() {
   const { show } = useToast();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const running = useRunning();
+  // The workout has the names from its start, and an own exercise can get a new one since
+  const { own } = useMine();
   const [why, setWhy] = useState<Why | null>(null);
   const [listing, setListing] = useState(false);
   const [burst, setBurst] = useState<{ id: string; x: number; y: number; big: boolean } | null>(
@@ -198,7 +206,7 @@ export function Workout() {
               return (
                 <WorkoutExercise
                   key={exercise.entryId}
-                  exercise={exercise}
+                  exercise={withName(exercise, own)}
                   planned={asRoutine}
                   reason={reason}
                   // Only the card that has it, so a tick doesn't redraw the rows of the others

@@ -206,15 +206,24 @@ describe("the first Train", () => {
     await train();
   });
 
-  test("has a title, one sentence and one button", () => {
+  test("has a title, one sentence and two buttons", () => {
     expect(screen.getByRole("header", { name: "Train" })).toBeTruthy();
     const make = screen.getByRole("button", { name: "New routine" });
+    const ready = screen.getByRole("button", { name: "Ready-made plans" });
     const settings = screen.getByRole("button", { name: "Settings" });
     const exercises = screen.getByRole("button", { name: "Exercises" });
     const progress = screen.getByRole("button", { name: "Progress" });
-    expect(screen.getAllByRole("button")).toEqual([make, openTab(), exercises, progress, settings]);
+    expect(screen.getAllByRole("button")).toEqual([
+      make,
+      ready,
+      openTab(),
+      exercises,
+      progress,
+      settings,
+    ]);
     expect(make).toBeEnabled();
     expect(styleOf(make).minHeight).toBeGreaterThanOrEqual(48);
+    expect(styleOf(ready).minHeight).toBeGreaterThanOrEqual(48);
     const paths = within(make)
       .UNSAFE_getAllByType(Path)
       .map((path) => path.props.d);
@@ -224,6 +233,7 @@ describe("the first Train", () => {
         "Train",
         "You have no routines yet.",
         "New routine",
+        "Ready-made plans",
         "Train",
         "Exercises",
         "Progress",

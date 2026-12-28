@@ -45,6 +45,7 @@ test("the mock settings can begin as started", async () => {
 test("LiveServices keeps the same services after a new render", async () => {
   const store = await openStore(createRawTestDb());
   const seen: LiftingServices[] = [];
+  const openAgain = async () => {};
   // A new function each time, so that it always renders.
   const tree = () => {
     const Probe = () => {
@@ -52,7 +53,7 @@ test("LiveServices keeps the same services after a new render", async () => {
       return null;
     };
     return (
-      <LiveServices store={store}>
+      <LiveServices store={store} openAgain={openAgain}>
         <Probe />
       </LiveServices>
     );

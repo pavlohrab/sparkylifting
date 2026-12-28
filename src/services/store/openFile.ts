@@ -41,19 +41,33 @@ function wrapDatabase(database: SQLite.SQLiteDatabase): Db {
   });
 }
 
+let database: Promise<Db> | null = null;
 let opening: Promise<LocalStore> | null = null;
 
-/** Our file, opened once for each start of the app. */
-export function openFile(): Promise<LocalStore> {
-  opening ??= (async () => {
-    const database = await SQLite.openDatabaseAsync(FILE_NAME);
-    await database.execAsync("PRAGMA journal_mode = WAL");
-    return openStore(wrapDatabase(database));
-  })().catch((error: unknown) => {
-    // The next call tries again.
-    opening = null;
-    addLog(`[Lifting] Could not open ${FILE_NAME}: ${error}`, "ERROR");
-    throw error;
-  });
+/** What the store writes on. Its writes and those of the store take turns. */
+export function openDb(): Promise<Db> {
+  database ??= (async () => {
+    const opened = await SQLite.openDatabaseAsync(FILE_NAME);
+    await opened.execAsync("PRAGMA journal_mode = WAL");
+    return wrapDatabase(opened);
+  })();
+  return database;
+}
+
+/**
+ * Our file, opened once for each start of the app. `again` gives a new store on the same file, for
+ * when a copy has replaced everything in it.
+ */
+export function openFile(again = false): Promise<LocalStore> {
+  if (again) opening = null;
+  opening ??= openDb()
+    .then((db) => openStore(db))
+    .catch((error: unknown) => {
+      // The next call tries again.
+      opening = null;
+      database = null;
+      addLog(`[Lifting] Could not open ${FILE_NAME}: ${error}`, "ERROR");
+      throw error;
+    });
   return opening;
 }

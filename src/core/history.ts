@@ -106,9 +106,12 @@ export function whyKept(
   if (day.state === "injury") return "injury";
   if (day.state === "hurt" || day.pain !== null) return "pain";
   if (day.state === "back" || wasLess(day)) return "day";
-  const isMissing = day.asked !== null && day.sets.length < day.planned;
-  return isMissing && !wasHardAgain(history, day) ? "unfinished" : null;
+  return isUnfinished(day) && !wasHardAgain(history, day) ? "unfinished" : null;
 }
+
+/** A set of the routine is missing. A workout from another app asked for nothing, and it is complete. */
+export const isUnfinished = ({ asked, sets, planned }: LiftDay): boolean =>
+  asked !== null && sets.length < planned;
 
 /** The full target waits since the first of `days`. */
 export type Waiting = {

@@ -2,7 +2,7 @@
  * What a part needs besides the swimmer, how it is done in a public pool and what can take its
  * place, ported from our prototype.
  */
-import { fitToLevel, PARTS, type SwimLevel } from "./poolParts";
+import { fitToLevel, PARTS, partText, type SwimLevel } from "./poolParts";
 import type { PoolPart, PoolPartId } from "./poolTypes";
 
 /**
@@ -146,6 +146,7 @@ export function publicForm(
 ): { part: PoolPart; name: string; how: string } {
   const info = PARTS[part.part];
   const form = FORMS[part.part] ?? {};
+  const text = partText(part);
   const done = { ...part };
   if (form.length) {
     done.meters = Math.max(25, poolMeters);
@@ -159,12 +160,12 @@ export function publicForm(
     done.restSeconds = 30;
   }
   const how = [
-    form.how ?? info.how,
+    form.how ?? text.how,
     form.more,
     NEEDS[part.part].includes("deep") ? DEEP : "",
     info.loads.includes("jump") ? NEAR_WALL : "",
   ];
-  return { part: done, name: form.name ?? info.name, how: how.filter(Boolean).join(" ") };
+  return { part: done, name: form.name ?? text.name, how: how.filter(Boolean).join(" ") };
 }
 
 /** What to try first when the pool lacks something for a part. An empty list leaves it out. */

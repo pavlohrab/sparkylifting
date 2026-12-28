@@ -43,10 +43,14 @@ const LEAST_REPS = 3;
 const MORE_REPS = 1;
 const MORE_SECONDS = 3;
 
+/** Something hurt in the workout, in this exercise or in another. */
+export const hadPain = ({ pain, exercises }: WorkoutRecord): boolean =>
+  pain || exercises.some((done) => done.pain !== null);
+
 /** The days with this exercise, the oldest first. */
 export function liftDays(all: WorkoutRecord[], key: string): LiftDay[] {
   return [...all].sort(oldestFirst).flatMap((workout) => {
-    const hurt = workout.pain || workout.exercises.some(({ pain }) => pain !== null);
+    const hurt = hadPain(workout);
     const hard = workout.feel === "hard";
     return workout.exercises
       .filter((done) => done.key === key)
@@ -218,7 +222,7 @@ function setsThatHurt(day: LiftDay, e: Capped, before: Cap | null): AnySet[] {
 }
 
 /** With a weight hung on the body, 0 kg is a set without it. Anywhere else nobody noted the weight. */
-const isWeightMissing = ({ kg }: AnySet, e: Capped): boolean =>
+export const isWeightMissing = ({ kg }: AnySet, e: Capped): boolean =>
   kg === 0 && e.stepKg > 0 && !isHungOn(e);
 
 /** The weight asked for in this set, or the one of the plan, and at most the cap. 0 without any. */

@@ -14,7 +14,14 @@ export interface ExerciseServices {
   setFavorite(key: string, on: boolean): Promise<void>;
   /** Gives the new own id. Throws on an empty name. */
   createOwn(exercise: NewExercise): Promise<string>;
-  /** By name. */
+  /** Throws on an empty name. */
+  updateOwn(id: string, exercise: NewExercise): Promise<void>;
+  removeOwn(id: string): Promise<{ undo: () => Promise<void> }>;
+  /** Also a deleted one, which old routines and workouts still name. */
+  find(id: string): Promise<OwnExercise | null>;
+  /** Also an Undo, which comes when the list is in front already. */
+  onOwnChange(listener: () => void): () => void;
+  /** By name, without the deleted ones. */
   own(): Promise<OwnExercise[]>;
   /** Null when we don't know them. */
   muscles(key: string): Promise<ExerciseMuscles | null>;

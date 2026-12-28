@@ -23,6 +23,7 @@ import { ImportPlan } from "./screens/ImportPlan";
 import { License } from "./screens/License";
 import { Placeholder } from "./screens/Placeholder";
 import { Plans } from "./screens/Plans";
+import { PoolRoutine } from "./screens/PoolRoutine";
 import { Progress } from "./screens/Progress";
 import { Settings } from "./screens/Settings";
 import { Train } from "./screens/Train";
@@ -91,8 +92,8 @@ const linking: typeof LINKING = {
 };
 
 /** The splash screen would hide the text of StoreGate. */
-const open = () =>
-  openFile().catch((error: unknown) => {
+const open = (again?: boolean) =>
+  openFile(again).catch((error: unknown) => {
     void SplashScreen.hideAsync();
     throw error;
   });
@@ -106,9 +107,9 @@ export function App() {
         <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
         <ToastProvider>
           <StoreGate open={open}>
-            {(store) => (
-              <LiveServices store={store}>
-                <Screens store={store} />
+            {(store, openAgain, count) => (
+              <LiveServices store={store} openAgain={openAgain}>
+                <Screens store={store} linking={count === 1 ? linking : LATER_LINKING} />
               </LiveServices>
             )}
           </StoreGate>
@@ -118,10 +119,13 @@ export function App() {
   );
 }
 
+/** The link that started the app was for its first start, so it opens nothing again. */
+const LATER_LINKING = { ...linking, getInitialURL: () => null };
+
 /** The app opens without the running workout then, and gets it when it is read. */
 const LONGEST_WAIT = 5000;
 
-function Screens({ store }: { store: LocalStore }) {
+function Screens({ store, linking }: { store: LocalStore; linking: typeof LINKING }) {
   const { dark, colors } = useTheme();
   const { workout } = useServices();
   const [started, setStarted] = useState<boolean | "failed" | null>(null);
@@ -177,6 +181,7 @@ function Screens({ store }: { store: LocalStore }) {
             <Stack.Screen name="ChooseExercise" component={ChooseExercise} />
             <Stack.Screen name="License" component={License} />
             <Stack.Screen name="Builder" component={Builder} />
+            <Stack.Screen name="PoolRoutine" component={PoolRoutine} />
             <Stack.Screen name="Plans" component={Plans} />
             <Stack.Screen name="ImportPlan" component={ImportPlan} />
           </Stack.Navigator>

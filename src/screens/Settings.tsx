@@ -7,6 +7,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
+import { CopyButtons } from "./CopyButtons";
 import { ReminderSwitch } from "./ReminderSwitch";
 import { SwimRows } from "./SwimRows";
 
@@ -34,6 +35,7 @@ export function Settings() {
         </Text>
         <ReminderSwitch />
         <SwimRows />
+        <CopyButtons />
         <View>
           <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
             About

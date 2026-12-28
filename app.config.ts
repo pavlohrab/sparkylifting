@@ -23,12 +23,12 @@ const config: ExpoConfig = {
   android: {
     package: "app.sparkylifting",
     allowBackup: false,
-    // Lets the rest notification come on the second, once the person allows it in the settings.
-    // USE_EXACT_ALARM needs no answer, but Google Play keeps it for clock, timer and calendar apps.
+    // Lets the rest notification come on the second without a question. Google Play keeps
+    // USE_EXACT_ALARM for clock, timer and calendar apps. Up to Android 12, withExactAlarm.
     // The health permissions are for Health Connect: to write our workouts and their distance, and
     // to read workouts, so that none is written twice.
     permissions: [
-      "android.permission.SCHEDULE_EXACT_ALARM",
+      "android.permission.USE_EXACT_ALARM",
       "android.permission.health.READ_EXERCISE",
       "android.permission.health.WRITE_EXERCISE",
       "android.permission.health.WRITE_DISTANCE",
@@ -112,6 +112,7 @@ const config: ExpoConfig = {
         dark: { image: "./assets/icon/splash-dark.png", backgroundColor: "#0c1e2b" },
       },
     ],
+    "./plugins/withExactAlarm",
     "./plugins/withNetworkSecurityConfig",
     "./plugins/withReleaseSigning",
   ],

@@ -2,12 +2,13 @@ import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
-import type { Routine } from "../core/routineTypes";
+import { momentOf } from "../core/body";
+import { isPool, type Routine } from "../core/routineTypes";
+import { swum } from "../core/swimNow";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { isEmptyName } from "../services/exercisesTypes";
-import type { RoutineServices } from "../services/routinesTypes";
-import { useServices } from "../services/types";
+import { type LiftingServices, useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Bands } from "../ui/Bands";
 import { Button } from "../ui/Button";
@@ -16,30 +17,54 @@ import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
+import { counted } from "./BuilderRow";
 import { DueCard } from "./DueCard";
 import { NewRoutine } from "./NewRoutine";
-import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
+import { hasLowHands, placeOf, planOf, sizeText } from "./poolWords";
+import { type Entry, RoutineRow } from "./TrainRow";
 import { LeftOutSheet, RunningCard, useStart } from "./TrainWorkout";
 import { useRunning } from "./useRunning";
 import { YourPlan } from "./YourPlan";
 
 const failed = (what: string, error: unknown) =>
   addLog(`[Lifting] Could not ${what}: ${error}`, "ERROR");
-// The builder opens no other sport yet.
-const isLift = (routine: Routine): routine is LiftRoutine => routine.sport === "lift";
+type Read = { entries: Entry[]; swimming: boolean };
 
 /** Each routine once, and after the saved ones those that were never saved. */
-async function read(routines: RoutineServices): Promise<Entry[]> {
-  const [saved, drafts] = await Promise.all([routines.list(), routines.drafts()]);
+async function read({ routines, swims }: LiftingServices): Promise<Read> {
+  const [saved, drafts, settings] = await Promise.all([
+    routines.list(),
+    routines.drafts(),
+    swims.settings().catch((error: unknown) => failed("read the swim settings", error)),
+  ]);
   const isIn = (list: Routine[], { id }: Routine) => list.some((each) => each.id === id);
-  const entry = (routine: LiftRoutine): Entry => ({
-    routine,
-    name: isEmptyName(routine.name) ? "New routine" : routine.name,
-    isSaved: isIn(saved, routine),
-    hasDraft: isIn(drafts, routine),
-  });
+  const entry = async (routine: Routine): Promise<Entry[]> => {
+    const about = {
+      name: isEmptyName(routine.name) ? "New routine" : routine.name,
+      isSaved: isIn(saved, routine),
+      hasDraft: isIn(drafts, routine),
+    };
+    if (!isPool(routine)) return [{ ...about, routine }];
+    // With swimming off, a pool routine is as if it weren't there
+    if (!settings?.on) return [];
+    const plan = planOf(routine.parts, placeOf(routine));
+    const today = momentOf(new Date()).day;
+    try {
+      const [rows, swimmer] = await Promise.all([swims.show(plan, today), swims.swimmer(today)]);
+      const left = swum(rows);
+      // Not the easy swim that most of them start with
+      const main = left.find(({ part }) => part !== "easy") ?? left[0];
+      const drawing = main ? { part: main.part, lowHands: hasLowHands(swimmer) } : null;
+      return [{ ...about, routine, size: sizeText(rows, settings.pace), drawing }];
+    } catch (error) {
+      failed("show a pool routine for today", error);
+      const size = counted(routine.parts.length, "part");
+      return [{ ...about, routine, size, drawing: null }];
+    }
+  };
   const unsaved = drafts.filter((draft) => !isIn(saved, draft));
-  return [...saved, ...unsaved].filter(isLift).map(entry);
+  const entries = await Promise.all([...saved, ...unsaved].map(entry));
+  return { entries: entries.flat(), swimming: !!settings?.on };
 }
 
 /** The folders by name, and what is in none at the end. */
@@ -51,11 +76,13 @@ function byFolder(entries: Entry[]): [folder: string | null, entries: Entry[]][]
 
 export function Train() {
   const { colors } = useTheme();
-  const { routines, plan: plans } = useServices();
+  const services = useServices();
+  const { routines, plan: plans } = services;
   const { show } = useToast();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const focused = useIsFocused();
   const [entries, setEntries] = useState<Entry[] | "failed" | null>(null);
+  const [swimming, setSwimming] = useState(false);
   const [tries, setTries] = useState(0);
   const [making, setMaking] = useState(false);
   const [menu, setMenu] = useState<Entry | null>(null);
@@ -75,9 +102,11 @@ export function Train() {
     let last = 0;
     const update = () => {
       const now = ++last;
-      read(routines).then(
+      read(services).then(
         (next) => {
-          if (now === last) setEntries(next);
+          if (now !== last) return;
+          setEntries(next.entries);
+          setSwimming(next.swimming);
         },
         (error: unknown) => {
           failed("read the routines", error);
@@ -92,9 +121,17 @@ export function Train() {
       last = -1;
       stops.forEach((stop) => stop());
     };
-  }, [focused, routines, plans, tries]);
+  }, [focused, services, routines, plans, tries]);
 
-  const open = ({ routine }: Entry) => navigation.navigate("Builder", { routineId: routine.id });
+  const open = ({ routine }: Entry) =>
+    isPool(routine)
+      ? navigation.navigate("PoolRoutine", { routineId: routine.id, sport: routine.sport })
+      : navigation.navigate("Builder", { routineId: routine.id });
+  /** A swim can't be started yet. */
+  const starter = ({ isSaved, routine }: Entry) =>
+    !running && isSaved && !isPool(routine) && routine.exercises.length
+      ? () => void start(routine)
+      : undefined;
   const remove = async ({ routine, isSaved }: Entry) => {
     let undo: () => Promise<void>;
     try {
@@ -167,11 +204,7 @@ export function Train() {
                         entry={entry}
                         onOpen={() => open(entry)}
                         onMore={() => setMenu(entry)}
-                        onStart={
-                          !running && entry.isSaved && entry.routine.exercises.length
-                            ? () => void start(entry.routine)
-                            : undefined
-                        }
+                        onStart={starter(entry)}
                       />
                     ))}
                   </View>
@@ -186,6 +219,11 @@ export function Train() {
                   label="New routine"
                   onPress={() => setMaking(true)}
                 />
+                <Button
+                  kind="soft"
+                  label="Ready-made plans"
+                  onPress={() => navigation.navigate("Plans", { readyOnly: true })}
+                />
               </View>
             )}
           </View>
@@ -196,6 +234,7 @@ export function Train() {
         onClose={() => setMaking(false)}
         onPlans={() => navigation.navigate("Plans", { readyOnly: true })}
         onImport={() => navigation.navigate("ImportPlan")}
+        onPool={swimming ? (sport) => navigation.navigate("PoolRoutine", { sport }) : undefined}
         onStart={(start, note) =>
           navigation.navigate("Builder", start && { start, ...(note && { note }) })
         }

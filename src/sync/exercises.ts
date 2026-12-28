@@ -2,12 +2,13 @@
 import { animationUri } from "../catalog/media";
 import { byId } from "../catalog/types";
 import type { CatalogExercise, Metric } from "../catalog/types";
-import { matchExercise, OUR_SOURCE } from "../core/match";
+import { matchExercise, matchServer, OUR_SOURCE } from "../core/match";
 import type { ServerExercise } from "../core/match";
 import type { OwnExercise, Routine } from "../core/routineTypes";
-import { toServerMuscles } from "../core/serverMuscles";
+import { toOwn, toServerMuscles } from "../core/serverMuscles";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
+import { newUuid } from "../newUuid";
 import type { Link, LocalStore } from "../services/store/storeTypes";
 import { ApiError } from "./http";
 import type { LiftingExercisePayload } from "./serverTypes";
@@ -15,6 +16,11 @@ import type { SyncServer } from "./syncTypes";
 
 /** The kind of every link here. One from the catalog has a link and no row. */
 const KIND = "own-exercise";
+/**
+ * Two exercises of the server can be one of ours. The second has a link with this and the server's
+ * id after the key, and only reading goes by it. No key has it.
+ */
+const ALSO = "+";
 
 type Exercise = CatalogExercise | OwnExercise;
 
@@ -33,8 +39,9 @@ export async function exerciseIds(store: LocalStore, account: string): Promise<E
   const keys = new Map<string, string>();
   for (const { id, link } of await linksOf(store, account)) {
     if (link?.state !== "linked" || link.serverId === null) continue;
-    serverIds.set(id, link.serverId);
-    keys.set(link.serverId, id);
+    const [key, also] = id.split(ALSO) as [string, string?];
+    if (also === undefined) serverIds.set(key, link.serverId);
+    keys.set(link.serverId, key);
   }
   return {
     serverIdOf: (key) => serverIds.get(key) ?? null,
@@ -181,5 +188,64 @@ export async function pushExercises(
     }
     taken.add(theirs.id);
     await save(id, { serverId: theirs.id, state: "linked", original: theirs });
+  }
+}
+
+/** Which of ours it is: one that we made it for, one of the catalog, or an own one by its name. */
+function ourKey(s: ServerExercise, own: OwnExercise[], unreadable: Set<string>): string | null {
+  const madeFor = s.source === OUR_SOURCE ? s.source_id : null;
+  if (madeFor !== null && (unreadable.has(madeFor) || own.some((e) => e.id === madeFor))) {
+    return madeFor;
+  }
+  return matchServer(s)?.id ?? own.find((e) => matchExercise(e, [s]).kind !== "none")?.id ?? null;
+}
+
+/**
+ * Gives each of these a key and a link, for the workouts that come from the server. One that has a
+ * link stays as it is.
+ */
+export async function bringExercises(
+  store: LocalStore,
+  account: string,
+  server: ServerExercise[],
+): Promise<void> {
+  const links = await linksOf(store, account);
+  const unreadable = await store.unreadable([KIND]);
+  const unreadLinks = unreadable.filter((u) => u.link?.account === account);
+  const unreadRows = new Set(unreadable.filter((u) => u.link === null).map((u) => u.id));
+  const linked = new Set([...links, ...unreadLinks].map((l) => l.link?.serverId));
+  // A key whose link has a server id, or can't be read, keeps it
+  const taken = new Set([
+    ...links.filter((l) => l.link?.serverId != null).map((l) => l.id),
+    ...unreadLinks.map((u) => u.id),
+  ]);
+  const own = (await store.list<OwnExercise>(KIND)).sort(
+    (a, b) => Number(!!a.deleted) - Number(!!b.deleted),
+  );
+
+  // Ours first, so that the key stays with the one that we send to
+  const ours = (s: ServerExercise) => Number(s.source === OUR_SOURCE);
+  for (const theirs of [...server].sort((a, b) => ours(b) - ours(a))) {
+    if (linked.has(theirs.id)) continue;
+    let key = ourKey(theirs, own, unreadRows);
+    const changes = [];
+    if (key === null) {
+      const made = toOwn(theirs, newUuid());
+      key = made.id;
+      own.push(made);
+      changes.push({ kind: KIND, id: key, value: made } as const);
+    }
+    const id = taken.has(key) ? `${key}${ALSO}${theirs.id}` : key;
+    const link: Link = {
+      serverId: theirs.id,
+      state: "linked",
+      sentChange: 0,
+      revision: null,
+      original: theirs,
+    };
+    // In one write, so that it is there once
+    await store.write(changes, [{ account, kind: KIND, id, link }]);
+    linked.add(theirs.id);
+    taken.add(key);
   }
 }

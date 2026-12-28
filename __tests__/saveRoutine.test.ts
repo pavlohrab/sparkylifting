@@ -263,10 +263,10 @@ describe.each([
     expect(await routines.list()).toEqual([]);
   });
 
-  it("refuse a pool routine", async () => {
+  it("save a pool routine", async () => {
     const routines = make();
-    await expect(routines.save(swim)).rejects.toThrow("swim");
-    expect(await routines.list()).toEqual([]);
+    await routines.save(swim);
+    expect(await routines.list()).toEqual([swim]);
   });
 });
 

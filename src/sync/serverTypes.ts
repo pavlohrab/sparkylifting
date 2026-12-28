@@ -139,7 +139,7 @@ const progressionMode = z.enum(["rep_goal", "fixed", "step_load", "manual", "dou
 const incrementType = z.enum(["weight", "reps"]);
 const workoutFormat = z.enum(["standard", "interval", "tabata", "amrap", "emom", "for_time"]);
 
-const presetSetFields = {
+export const presetSetFields = {
   set_number: z.number().int().positive(),
   set_type: z.string().nullable().optional(),
   reps: z.number().nullable().optional(),
@@ -154,7 +154,7 @@ const presetSetFields = {
 const presetSetRequest = z.strictObject(presetSetFields);
 
 /** What an edit has to send back besides the fields that we change. */
-const presetExerciseExtras = {
+export const presetExerciseExtras = {
   image_url: z.string().nullable().optional(),
   equipment_brand: z.string().nullable().optional(),
   ramp_increment: z.number().nullable().optional(),

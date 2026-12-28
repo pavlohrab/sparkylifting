@@ -40,11 +40,14 @@ export type Made = CatalogExercise | OwnExercise;
 
 export function NewExerciseSheet({
   name,
+  edit,
   onClose,
   onMade,
 }: {
   /** What was typed. `null` closes the sheet. */
   name: string | null;
+  /** The one that is changed, in place of a new one. */
+  edit?: OwnExercise | undefined;
   onClose: () => void;
   onMade: (made: Made) => void;
 }) {
@@ -58,9 +61,10 @@ export function NewExerciseSheet({
     setShown(name);
     if (name !== null) {
       setTyped(name);
-      setMuscle(undefined);
-      setEquipment(EQUIPMENT[0]!);
-      setMetric("weight");
+      setMuscle(edit?.muscles?.main[0]);
+      const had = EQUIPMENT.find((one) => one.equipment.join() === edit?.equipment.join());
+      setEquipment(had ?? EQUIPMENT[0]!);
+      setMetric(edit?.metric ?? "weight");
     }
   }
   const { exercises } = useServices();
@@ -74,7 +78,19 @@ export function NewExerciseSheet({
       const wanted = comparable(typed);
       const same = (one: { name: string }) => comparable(one.name) === wanted;
       let made: Made | undefined = (await exercises.own()).find(same) ?? CATALOG.find(same);
-      if (!made) {
+      if (edit) {
+        if (made && made.id !== edit.id) {
+          show("Another exercise has this name.");
+          return;
+        }
+        await exercises.updateOwn(edit.id, {
+          name: typed,
+          muscle: chosen,
+          equipment: equipment.equipment,
+          metric,
+        });
+        made = (await exercises.own()).find((one) => one.id === edit.id);
+      } else if (!made) {
         const id = await exercises.createOwn({
           name: typed,
           muscle: chosen,
@@ -95,7 +111,7 @@ export function NewExerciseSheet({
   const empty = isEmptyName(typed);
   return (
     <Sheet
-      title="Create an exercise"
+      title={edit ? "Edit exercise" : "Create an exercise"}
       open={name !== null}
       onClose={onClose}
       footer={
@@ -106,7 +122,9 @@ export function NewExerciseSheet({
               ? "Give it a name first"
               : !muscle
                 ? "Choose a main muscle"
-                : "Create the exercise"
+                : edit
+                  ? "Save"
+                  : "Create the exercise"
           }
           disabled={empty || !muscle}
           onPress={() => muscle && void make(muscle)}

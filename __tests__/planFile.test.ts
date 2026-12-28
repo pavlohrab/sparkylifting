@@ -128,6 +128,13 @@ describe("readPlanFile", () => {
     expect(readPlanFile(input).problems).toEqual([expect.stringContaining(field)]);
   });
 
+  it("knows a part of a water polo visit by its id", () => {
+    const input = file([ex("e", "pool:egg:polo", "Moon Press")], [preset("A", "e")]);
+    const { notes, routines } = readPlanFile(input);
+    expect(notes).toEqual([]);
+    expect(routines).toMatchObject([{ sport: "polo", parts: [{ part: "egg" }] }]);
+  });
+
   it("finds an unknown id by the name, and leaves out what it can’t find", () => {
     const input = file(
       [ex("r", "no-such-id", "Cable Seated Row"), ex("u", "pool:constructor", "Moon Press")],

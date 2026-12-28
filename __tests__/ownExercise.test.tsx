@@ -3,6 +3,9 @@ import { FlatList, Text } from "react-native";
 import { ChooseExercise } from "../src/screens/ChooseExercise";
 import { Exercise } from "../src/screens/Exercise";
 import { Exercises } from "../src/screens/Exercises";
+import { Workout } from "../src/screens/Workout";
+import { routineExercise } from "../src/core/routineTypes";
+import { mockWorkout } from "../src/services/mockWorkout";
 import { mockExercises } from "../src/services/mockExercises";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
@@ -69,6 +72,68 @@ test("a search that finds nothing makes an own exercise, which opens without a p
   expect(listed().map(({ name }) => name)).toEqual([NAME]);
   await press(rowOf(NAME));
   expect(screen.getByText("Main: Chest")).toBeTruthy();
+});
+
+test("Edit on the page of an own exercise changes it", async () => {
+  const exercises = mockExercises();
+  drawScreen(Exercises, { Exercise }, { exercises });
+  await type(NAME);
+  await create();
+  await press(`More for ${NAME}`);
+  await press("Edit");
+  await moment();
+  expect(screen.getByLabelText("Name").props.value).toBe(NAME);
+  fireEvent.changeText(screen.getByLabelText("Name"), "Qzvx Press");
+  await press("Quads");
+  await press("Save");
+  await moment();
+  expect(screen.getByRole("header", { name: "Qzvx Press" })).toBeTruthy();
+  expect((await exercises.own()).map(({ id, name }) => [id, name])).toEqual([
+    ["own-1", "Qzvx Press"],
+  ]);
+});
+
+test("Delete takes an own exercise off the list, and Undo brings it back", async () => {
+  const exercises = mockExercises();
+  drawScreen(Exercises, { Exercise }, { exercises });
+  await type(NAME);
+  await create();
+  await press(`More for ${NAME}`);
+  await press("Delete");
+  await moment();
+  expect(await exercises.own()).toEqual([]);
+  expect(await exercises.muscles("own-1")).toEqual({ main: ["chest"], helping: [] });
+  await press("Undo");
+  await moment();
+  expect((await exercises.own()).map(({ name }) => name)).toEqual([NAME]);
+  expect(listed().map(({ name }) => name)).toContain(NAME);
+});
+
+test("a new name shows in the running workout", async () => {
+  const own = {
+    id: "own-9",
+    name: NAME,
+    muscles: { main: ["chest" as const], helping: [] },
+    equipment: [],
+    metric: "reps" as const,
+  };
+  const exercises = mockExercises({ own: [own] });
+  const workout = mockWorkout();
+  const routine = { id: "r1", name: "Upper", folder: null, sport: "lift" as const };
+  await workout.start({ ...routine, exercises: [routineExercise(own)] }, "2026-12-28", []);
+  drawScreen(Workout, { Exercise }, { exercises, workout });
+  await moment();
+  fireEvent.press(screen.getByText(NAME));
+  await moment();
+  await press(`More for ${NAME}`);
+  await press("Edit");
+  await moment();
+  fireEvent.changeText(screen.getByLabelText("Name"), "Qzvx Press");
+  await press("Save");
+  await moment();
+  await press("Back");
+  await moment();
+  expect(screen.getByText("Qzvx Press")).toBeTruthy();
 });
 
 test("a name that is there already opens that exercise", async () => {

@@ -1,12 +1,17 @@
 /** The sheets that lead to a new routine: the ways to start, and the questions of two of them. */
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { MUSCLE_NAME, musclesOf } from "../catalog/labels";
 import { byId, type Muscle } from "../catalog/types";
 import type { Body } from "../core/body";
 import { buildRoutine, fewest, type Kit, today, type TodayArea } from "../core/build";
 import { noneBecause } from "../core/liftRules";
-import { type Routine, type RoutineExercise, routineExercise } from "../core/routineTypes";
+import {
+  type PoolRoutine,
+  type Routine,
+  type RoutineExercise,
+  routineExercise,
+} from "../core/routineTypes";
 import { newUuid } from "../newUuid";
 import { FONT, SIZE, useTheme } from "../theme";
 import { type BodyLevels, BodyMap } from "../ui/BodyMap";
@@ -18,6 +23,8 @@ import { Sheet } from "../ui/Sheet";
 import { Tabs } from "../ui/Tabs";
 import { WATCHED } from "./Builder";
 import { Still } from "./BuilderRow";
+import { Figure } from "./PoolPartRow";
+import { SPORT_NAME } from "./poolWords";
 import { useBody } from "./useBody";
 
 /** Without a routine it starts with an empty one. `note` says which muscles got no exercise. */
@@ -147,6 +154,8 @@ export function NewRoutine(p: {
   onStart: OnStart;
   onPlans: () => void;
   onImport: () => void;
+  /** Left out while swimming is off. */
+  onPool?: ((sport: PoolRoutine["sport"]) => void) | undefined;
 }) {
   const [step, setStep] = useState<"ways" | "muscles" | "compound">("ways");
   const close = () => {
@@ -181,6 +190,18 @@ export function NewRoutine(p: {
             text="You need a gym for these."
             onPress={() => setStep("compound")}
           />
+          {p.onPool &&
+            (["swim", "polo"] as const).map((sport) => (
+              <Way
+                key={sport}
+                picture={<Figure part={sport === "swim" ? "steady" : "egg"} moving={false} />}
+                title={SPORT_NAME[sport]}
+                onPress={() => {
+                  close();
+                  p.onPool?.(sport);
+                }}
+              />
+            ))}
           <Way
             icon="copy"
             title="Import a plan"
@@ -203,7 +224,14 @@ export function NewRoutine(p: {
   );
 }
 
-function Way(p: { icon: IconName; title: string; text?: string; onPress: () => void }) {
+function Way(p: {
+  icon?: IconName;
+  /** In place of the icon. */
+  picture?: ReactNode;
+  title: string;
+  text?: string;
+  onPress: () => void;
+}) {
   const { colors } = useTheme();
   return (
     <Press
@@ -211,7 +239,7 @@ function Way(p: { icon: IconName; title: string; text?: string; onPress: () => v
       onPress={p.onPress}
       style={{ ...styles.way, borderColor: colors.line }}
     >
-      <Icon name={p.icon} />
+      {p.icon ? <Icon name={p.icon} /> : p.picture}
       <View style={styles.grow}>
         <Text style={[styles.name, { color: colors.ink }]}>{p.title}</Text>
         {p.text && <Text style={[styles.sub, { color: colors.ink2 }]}>{p.text}</Text>}
@@ -376,7 +404,7 @@ function Heading({ text }: { text: string }) {
 }
 
 /** One of a few. Side by side, or in large text as chips that go on in the next line. */
-function Choice<Name extends string>(p: {
+export function Choice<Name extends string>(p: {
   names: Name[];
   chosen: Name;
   onChoose: (name: Name) => void;

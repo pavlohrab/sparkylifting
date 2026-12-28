@@ -17,7 +17,7 @@ import { areasOf, sidesOf } from "../core/bodyState";
 import { outBecause } from "../core/dayPlan";
 import { aboutMe, planGuide } from "../core/planGuide";
 import { type PlanFileRead, readPlanFile, writePlanFile } from "../core/planFile";
-import { loadsArea, PARTS, type SwimLevel } from "../core/poolParts";
+import { loadsArea, partText, type SwimLevel } from "../core/poolParts";
 import type { PoolPartId } from "../core/poolTypes";
 import type { Routine } from "../core/routineTypes";
 import { doseText } from "../core/swim";
@@ -237,7 +237,7 @@ function Preview({ read, body, today }: { read: PlanFileRead; body: Body | null;
         const rows =
           routine.sport === "lift"
             ? routine.exercises.map((each) => [each.name, setsText(each)])
-            : routine.parts.map((each) => [PARTS[each.part].name, doseText(each)]);
+            : routine.parts.map((each) => [partText(each).name, doseText(each)]);
         const days = daysOf(routine.id);
         return (
           <View key={routine.id}>
