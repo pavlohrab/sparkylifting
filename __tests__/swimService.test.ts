@@ -220,6 +220,34 @@ describe("an injured shoulder", () => {
   });
 });
 
+describe("a yes counts for one injury", () => {
+  const knee = ({ body }: Services, at: string) =>
+    body.addInjury({ area: "knee", side: "left", cleared: null, from: { day: TODAY, at } });
+
+  test("healed and marked again on the same side, it asks again", async () => {
+    const all = services();
+    await all.swims.start(swimOf([part("egg")]), TODAY, false);
+    await knee(all, NOW);
+    expect((await rowsOf(all))[0]!.ask).toContain("left knee");
+    await all.swims.keep(0);
+    expect((await rowsOf(all))[0]).toMatchObject({ ask: null, now: { part: "egg" } });
+    await all.body.healed("knee", "left", { day: TODAY, at: NOW });
+    await knee(all, "2026-12-27T11:00:00.000Z");
+    const [again] = await rowsOf(all);
+    expect(again!.ask).toContain("left knee");
+    expect(again!.now?.part).not.toBe("egg");
+  });
+
+  test("what was swum and is closed now says so, so it is not shown as fine", async () => {
+    const all = await started();
+    await all.swims.tick(2, 4, TODAY);
+    await all.swims.tick(2, 0, TODAY);
+    expect((await rowsOf(all))[2]!.closed).toBeFalsy();
+    await injure(all);
+    expect((await rowsOf(all))[2]).toMatchObject({ ticked: 0, of: 4, closed: true });
+  });
+});
+
 test("whatever is tapped, an injured shoulder gets no more, and no tick gets lost", async () => {
   // The same numbers in every run
   let seed = 7;

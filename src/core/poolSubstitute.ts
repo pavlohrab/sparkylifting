@@ -12,6 +12,8 @@ import type { PoolPart, PoolPartId } from "./poolTypes";
 
 /** `opened`: what the stage of the comeback allows this injury again. A pain has nothing there. */
 export type Affected = {
+  /** Of the injury. A pain and the area of a comeback without one have none. */
+  id?: string | undefined;
   area: InjuryArea;
   side: Side | null;
   hurt: boolean;
@@ -21,7 +23,8 @@ export type Affected = {
 
 /** Each open injury, and each area that hurts. A pain in the area of an injury is an entry of its own. */
 export function affected(body: Body, comeback: StageNow | null): Affected[] {
-  const injury = (area: InjuryArea, side: Side | null, opened: Load[]): Affected => ({
+  const injury = (area: InjuryArea, side: Side | null, opened: Load[], id?: string): Affected => ({
+    ...(id !== undefined && { id }),
     area,
     side,
     hurt: false,
@@ -30,7 +33,7 @@ export function affected(body: Body, comeback: StageNow | null): Affected[] {
   });
   const all = body.injuries.map((entry) => {
     const own = comeback && covers(comeback, entry);
-    return injury(entry.area, entry.side, own ? openedLoads(comeback) : []);
+    return injury(entry.area, entry.side, own ? openedLoads(comeback) : [], entry.id);
   });
   if (comeback?.area && !body.injuries.some((entry) => covers(comeback, entry))) {
     all.unshift(injury(comeback.area, comeback.side, openedLoads(comeback)));

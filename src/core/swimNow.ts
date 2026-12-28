@@ -78,7 +78,7 @@ export type SwimRow = {
   joined: number | null;
 };
 
-const EASY: PoolPartId[] = ["easy", "backkick", "egg"];
+export const EASY: PoolPartId[] = ["easy", "backkick", "egg"];
 
 const HANDS_LOW = "Keep your hands low.";
 
@@ -301,9 +301,10 @@ function changed(plan: SwimPlan, state: Swimmer, today: Today): SwimRow[] {
 }
 
 /** Whether the person said yes to this injury, or to a pain in all muscles that hurt there now. */
-const wasAsked = ({ area, side, hurt, muscles }: Affected, said: Affected[]): boolean =>
+const wasAsked = ({ id, area, side, hurt, muscles }: Affected, said: Affected[]): boolean =>
   said.some(
     (other) =>
+      other.id === id &&
       other.area === area &&
       other.side === side &&
       other.hurt === hurt &&

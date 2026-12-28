@@ -143,8 +143,13 @@ export function Workout() {
   useEffect(() => {
     if (cameEmpty) leave();
   }, [cameEmpty]);
+  // The notification link opens this screen, and a swim has its own
+  const isSwim = !!running?.pool;
+  useEffect(() => {
+    if (isSwim) navigation.dispatch(StackActions.replace("Swim"));
+  }, [isSwim, navigation]);
 
-  if (!running) {
+  if (!running || running.pool) {
     return (
       <Screen>
         <BackBar icon="chevron-down" onBack={navigation.goBack} />

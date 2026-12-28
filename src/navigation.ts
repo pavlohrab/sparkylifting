@@ -8,6 +8,8 @@ export type LiftingStackParamList = {
   Welcome: undefined;
   /** `added`: what ChooseExercise brings back, used once. */
   Workout: { added?: RoutineExercise[] } | undefined;
+  /** The running swim. */
+  Swim: undefined;
   Finish: undefined;
   Saved: undefined;
   Exercise: { id: string };

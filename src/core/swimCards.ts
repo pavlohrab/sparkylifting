@@ -9,6 +9,8 @@ export type SwimCard = SwimRow & {
   ticked: number;
   /** As far as it can be ticked today. `now.repeats` of a ticked card are only the done ones. */
   of: number;
+  /** More can be ticked than today allows, as a record of what was swum. */
+  closed?: boolean;
 };
 
 type Done = SwimPlan["done"];
@@ -44,6 +46,7 @@ export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
   const open = new Map<number, SwimRow>();
   /** Unticked, and shown as it was swum. */
   const swum = new Set<number>();
+  const closed = new Set<number>();
   const keys = Object.keys({ ...plan.done, ...plan.most }).map(Number);
   for (const i of keys) {
     const best = plan.most?.[i]?.[i];
@@ -65,6 +68,7 @@ export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
     }
     const most = Math.max(now, before);
     if (most <= card.repeats) continue;
+    if (most > now) closed.add(i);
     done[i] = { ...card, repeats: most };
     of.set(i, most);
     if (now > card.repeats) open.set(i, { ...today, now: { ...today.now!, repeats: now } });
@@ -78,12 +82,13 @@ export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
     const now = shown.now && card.now ? { ...shown.now, repeats: ticked } : null;
     // What is shown only to be ticked again takes no choice
     const none = swum.has(i) ? { lacks: [], ask: null } : {};
-    return { ...shown, ...none, now, ticked, of: of.get(i) ?? ticked };
+    const past = closed.has(i) && { closed: true };
+    return { ...shown, ...none, ...past, now, ticked, of: of.get(i) ?? ticked };
   });
 }
 
 /** The row without what only the screen needs. */
-const rowOf = ({ ticked: _, of: __, ...row }: SwimCard): SwimRow => row;
+const rowOf = ({ ticked: _, of: __, closed: ___, ...row }: SwimCard): SwimRow => row;
 
 /** The plan with this many repeats of the card done, which is 0 for an untick. */
 export function ticked(

@@ -9,35 +9,53 @@ import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { restClock, useRestLeft } from "../ui/RestBar";
 import { useRunning } from "./useRunning";
+import { partsText, useSwim } from "./useSwim";
 
 /** The running workout above the tabs. `onHeight` gets 0 when there is none. */
 export function WorkoutBar({ onHeight }: { onHeight: (height: number) => void }) {
   const running = useRunning();
-  return running && <Bar session={running.session} onHeight={onHeight} />;
+  if (!running) return null;
+  const Shown = running.pool ? SwimBar : LiftBar;
+  return <Shown session={running.session} onHeight={onHeight} />;
 }
 
-function Bar(p: { session: LiveSession; onHeight: (height: number) => void }) {
-  const { colors, dark } = useTheme();
-  const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
+type Props = { session: LiveSession; onHeight: (height: number) => void };
+
+function LiftBar(p: Props) {
   const left = useRestLeft(p.session);
-  const { onHeight } = p;
-  useEffect(() => () => onHeight(0), [onHeight]);
   const sets = p.session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup);
   const done = sets.filter((set) => set.completedAt !== null).length;
+  return (
+    <Bar {...p} screen="Workout" text={`${done} of ${sets.length} sets`}>
+      {left > 0 ? restClock(left) : ""}
+    </Bar>
+  );
+}
+
+function SwimBar(p: Props) {
+  const { cards } = useSwim();
+  return <Bar {...p} screen="Swim" text={cards ? partsText(cards) : ""} />;
+}
+
+function Bar(p: Props & { screen: "Workout" | "Swim"; text: string; children?: string }) {
+  const { colors, dark } = useTheme();
+  const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
+  const { onHeight } = p;
+  useEffect(() => () => onHeight(0), [onHeight]);
   const ink = dark ? colors.bg : colors.ink;
   return (
     <View testID="workout bar" onLayout={(e) => onHeight(e.nativeEvent.layout.height)}>
       <Press
         label={`Back to ${p.session.name}`}
-        onPress={() => navigation.navigate("Workout")}
+        onPress={() => navigation.navigate(p.screen)}
         style={{ ...styles.bar, backgroundColor: colors.timer }}
         scale={0.98}
       >
         <View style={styles.words}>
           <Text style={[styles.name, { color: ink }]}>{p.session.name}</Text>
-          <Text style={[styles.sets, { color: ink }]}>{`${done} of ${sets.length} sets`}</Text>
+          <Text style={[styles.sets, { color: ink }]}>{p.text}</Text>
         </View>
-        {left > 0 && <Text style={[styles.name, { color: ink }]}>{restClock(left)}</Text>}
+        {!!p.children && <Text style={[styles.name, { color: ink }]}>{p.children}</Text>}
         <Icon name="chevron-up" color={ink} />
       </Press>
     </View>
