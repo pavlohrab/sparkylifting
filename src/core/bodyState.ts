@@ -10,7 +10,7 @@ import type { Body, Injury, InjuryArea, Mark, Side } from "./body";
 export type BodyState = "injury" | "hurt" | "back" | "sore" | "tired" | null;
 
 /** Soreness counts on the day of the mark and on the day after. */
-const SORE_DAYS = 2;
+export const SORE_DAYS = 2;
 
 /** The area that a hurting muscle belongs to. */
 const AREA_OF: Record<Muscle, InjuryArea> = {
