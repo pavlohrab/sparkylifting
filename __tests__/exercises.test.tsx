@@ -9,7 +9,7 @@ import {
   TextInput,
 } from "react-native";
 import { App } from "../src/App";
-import { REGIONS } from "../src/catalog/labels";
+import * as Labels from "../src/catalog/labels";
 import { CATALOG, MUSCLES } from "../src/catalog/types";
 import { biomech } from "../src/core/biomech";
 import * as Search from "../src/core/search";
@@ -47,6 +47,7 @@ const type = (text: string) => fireEvent.changeText(field(), text);
 const list = () => screen.UNSAFE_getByType(FlatList);
 const styleOf = (element: { props: { style?: unknown } }) =>
   StyleSheet.flatten(element.props.style as object) as Record<string, any>;
+const lastFilters = () => jest.mocked(Search.search).mock.lastCall![0];
 /** The names of the exercises that are drawn, from the top. */
 const names = () =>
   within(list())
@@ -110,6 +111,25 @@ describe("the list", () => {
     expect(field().props.value).toBe("db bench");
     expect(names()[0]).toBe("Dumbbell Bench Press");
   });
+
+  test("opening an exercise puts the keyboard away", async () => {
+    const dismiss = jest.spyOn(Keyboard, "dismiss");
+    await go(/^Barbell Bench Press,/);
+    expect(dismiss).toHaveBeenCalled();
+  });
+
+  test("a row that stays is not drawn again", async () => {
+    type("barbell");
+    const before = names();
+    const drawn = jest.spyOn(Labels, "musclesOf");
+    press("Muscle");
+    press("Chest");
+    const again = drawn.mock.calls.map(([{ name }]) => name);
+    expect(again.length).toBeGreaterThan(0);
+    expect(again.filter((name) => before.includes(name))).toEqual([]);
+    await go(/^Show/);
+    expect(names().some((name) => before.includes(name))).toBe(true);
+  });
 });
 
 describe("typing", () => {
@@ -156,6 +176,14 @@ describe("typing", () => {
       keyboardDismissMode: "on-drag",
       keyboardShouldPersistTaps: "handled",
     });
+  });
+
+  test("after clearing, the cursor is in the field", () => {
+    type("db bench");
+    const focused = jest.spyOn(screen.UNSAFE_getByType(TextInput).instance, "focus");
+    focused.mockClear();
+    press("Clear search");
+    expect(focused).toHaveBeenCalledTimes(1);
   });
 
   test("new results start at the top", () => {
@@ -212,6 +240,59 @@ describe("filters", () => {
     expect(filters).toMatchObject({ muscles: ["chest"], without: ["triceps"] });
   });
 
+  test("a muscle that is left out is not left out anymore when it is looked for", () => {
+    press("Muscle");
+    press("Leaves it out");
+    press("Triceps");
+    expect(lastFilters()).toMatchObject({ muscles: [], without: ["triceps"] });
+    press("Works this muscle");
+    press("No Triceps");
+    expect(lastFilters()).toMatchObject({ muscles: ["triceps"], without: [] });
+    press("Leaves it out");
+    press("Triceps");
+    expect(lastFilters()).toMatchObject({ muscles: [], without: ["triceps"] });
+  });
+
+  test.each(["Close", /^Show/])(
+    "after %s, the sheet opens for muscles to look for",
+    async (way) => {
+      press("Muscle");
+      press("Leaves it out");
+      await go(way);
+      press("Muscle");
+      expect(button("Works this muscle")).toBeSelected();
+      press("Chest");
+      expect(lastFilters()).toMatchObject({ muscles: ["chest"], without: [] });
+    },
+  );
+
+  test("the switch for helping muscles needs a muscle, and goes off with the last one", () => {
+    const helping = () => screen.getByRole("switch");
+    press("Muscle");
+    expect(helping()).toBeDisabled();
+    fireEvent.press(helping());
+    expect(helping()).not.toBeChecked();
+    press("Chest");
+    press("Triceps");
+    fireEvent.press(helping());
+    press("Chest");
+    expect(helping()).toBeChecked();
+    press("Triceps");
+    expect(helping()).not.toBeChecked();
+    expect(lastFilters()).toMatchObject({ muscles: [], includeHelping: false });
+  });
+
+  test("the chip Helping too takes helping muscles off", async () => {
+    press("Muscle");
+    press("Hamstrings");
+    fireEvent.press(screen.getByRole("switch"));
+    await go(/^Show/);
+    press("Remove Helping too");
+    expect(screen.getByText("81 exercises")).toBeTruthy();
+    expect(button("Remove Hamstrings")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove Helping too" })).toBeNull();
+  });
+
   test("exercises where the muscle helps come in with one switch", () => {
     press("Muscle");
     press("Hamstrings");
@@ -265,7 +346,7 @@ describe("filters", () => {
   });
 
   test("every muscle and joint action can be chosen", () => {
-    const muscles = REGIONS.flatMap((region) => region.muscles);
+    const muscles = Labels.REGIONS.flatMap((region) => region.muscles);
     expect(muscles.toSorted()).toEqual(MUSCLES.toSorted());
     const joints = new Set(CATALOG.flatMap(({ id }) => biomech(id).joints));
     const { options } = SECTIONS.find(({ title }) => title === "Joint action")!;
@@ -316,6 +397,12 @@ describe("nothing found", () => {
 });
 
 describe("for a screen reader", () => {
+  test("the regions of the body are headers", () => {
+    press("Muscle");
+    for (const { name } of Labels.REGIONS)
+      expect(screen.getByRole("header", { name })).toBeTruthy();
+  });
+
   test("the number of results is said once, when it has changed", () => {
     jest.useFakeTimers();
     const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockReturnValue();

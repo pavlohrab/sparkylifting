@@ -166,9 +166,14 @@ export const QUICK: readonly Option[] = [
 export function toggleMuscle(filters: Filters, muscle: Muscle, out: boolean): Filters {
   const { muscles, without } = filters;
   const rest = (list: Muscle[]) => list.filter((other) => other !== muscle);
-  return out
-    ? { ...filters, muscles: rest(muscles), without: toggled(without, muscle) }
-    : { ...filters, muscles: toggled(muscles, muscle), without: rest(without) };
+  const next = out ? rest(muscles) : toggled(muscles, muscle);
+  return {
+    ...filters,
+    muscles: next,
+    without: out ? toggled(without, muscle) : rest(without),
+    // Without a muscle it does nothing, and nobody would see that it is on.
+    includeHelping: filters.includeHelping && next.length > 0,
+  };
 }
 
 /** The filters that are on, each with what is left without it. */
@@ -186,6 +191,9 @@ export function chosen(filters: Filters): { label: string; without: Filters }[] 
   return [
     ...(equipment ?? []),
     ...muscles(filters.muscles, false),
+    ...(filters.includeHelping
+      ? [{ label: "Helping too", without: { ...filters, includeHelping: false } }]
+      : []),
     ...muscles(filters.without, true),
     ...others.flat(),
   ];

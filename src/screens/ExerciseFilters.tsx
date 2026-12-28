@@ -26,12 +26,16 @@ export function MuscleSheet({ open, onClose, filters, onChange, count }: SheetPr
   // Next to the chips a large name of a region would leave them no room.
   const region = fontScale > 1.2 ? styles.regionAbove : styles.region;
   const { muscles, without, includeHelping } = filters;
+  const close = () => {
+    setOut(false);
+    onClose();
+  };
   return (
     <Sheet
       title="Muscle"
       open={open}
-      onClose={onClose}
-      footer={<Footer filters={filters} onChange={onChange} count={count} onClose={onClose} />}
+      onClose={close}
+      footer={<Footer filters={filters} onChange={onChange} count={count} onClose={close} />}
     >
       <View style={[styles.tabs, { backgroundColor: colors.soft }]}>
         {[false, true].map((it) => {
@@ -53,7 +57,9 @@ export function MuscleSheet({ open, onClose, filters, onChange, count }: SheetPr
       </View>
       {REGIONS.map(({ name, muscles: all }) => (
         <View key={name} style={region}>
-          <Text style={[styles.regionName, { color: colors.ink2 }]}>{name}</Text>
+          <Text accessibilityRole="header" style={[styles.regionName, { color: colors.ink2 }]}>
+            {name}
+          </Text>
           <View style={[styles.chips, fontScale > 1.2 ? null : styles.fill]}>
             {all.map((muscle) => {
               const no = without.includes(muscle);
