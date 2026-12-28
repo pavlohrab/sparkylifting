@@ -8,6 +8,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { Circle, G, Path, Rect, Svg, Text } from "react-native-svg";
+import type { GearKind } from "../core/gear";
 import { FONT, useTheme } from "../theme";
 
 // The equipment keeps its own colors in both themes. Drawings are 160 by 120, and bars and
@@ -552,38 +553,11 @@ const DRAWINGS = {
   dips,
   rings,
   wheel,
-} satisfies Record<string, (edge: string) => Drawing>;
+} satisfies Record<GearKind, (edge: string) => Drawing>;
 
-/** The words of the catalog that have a drawing. */
-const KINDS = new Map<string, keyof typeof DRAWINGS>([
-  ["barbell", "bar"],
-  ["ez-bar", "ez"],
-  ["trap-bar", "trap"],
-  ["smith-machine", "smith"],
-  ["dumbbell", "dumbbell"],
-  ["kettlebell", "kettlebell"],
-  ["cable-machine", "stack"],
-  ["machine", "stack"],
-  ["weight-plate", "plate"],
-  ["medicine-ball", "ball"],
-  ["resistance-band", "band"],
-  ["pull-up-bar", "pullup"],
-  ["dip-station", "dips"],
-  ["gymnastic-rings", "rings"],
-  ["suspension-trainer", "rings"],
-  ["ab-wheel", "wheel"],
-]);
-
-/**
- * The first of the equipment that has a drawing, and the mat for none at all. A screen reader
- * skips it, so the name of the equipment has to stand beside it.
- */
-export function Gear({ equipment, large }: { equipment: string[]; large?: boolean }) {
+/** A screen reader skips it, so the name of the equipment has to stand beside it. */
+export function Gear({ kind, large }: { kind: GearKind; large?: boolean }) {
   const { dark } = useTheme();
-  const kind = equipment.length
-    ? equipment.map((word) => KINDS.get(word)).find((found) => found !== undefined)
-    : "mat";
-  if (!kind) return null;
   const width = large ? 240 : 100;
   const { still, parts } = DRAWINGS[kind](dark ? LIGHT_RING : RING);
   return (

@@ -1,12 +1,37 @@
 import { render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { StyleSheet, useColorScheme } from "react-native";
 import * as Reanimated from "react-native-reanimated";
 import { Circle, Path, Rect, Svg } from "react-native-svg";
-import catalog from "../src/catalog/catalog.json";
+import { byId, CATALOG } from "../src/catalog/types";
+import { gearOf, type GearKind } from "../src/core/gear";
 import { Gear } from "../src/ui/Gear";
 import { WelcomeArt } from "../src/ui/WelcomeArt";
 
+jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
+  __esModule: true,
+  default: jest.fn(() => "light"),
+}));
+
 const hidden = { includeHiddenElements: true };
+/** The exercises of each drawing in the catalog. */
+const COUNTS = {
+  bar: 139,
+  dumbbell: 180,
+  stack: 172,
+  mat: 120,
+  band: 71,
+  kettlebell: 51,
+  pullup: 44,
+  smith: 42,
+  plate: 34,
+  rings: 27,
+  ez: 20,
+  ball: 12,
+  dips: 12,
+  trap: 4,
+  wheel: 3,
+  null: 226,
+};
 const DRAWINGS = [
   ["barbell", "bar"],
   ["ez-bar", "ez"],
@@ -24,7 +49,6 @@ const DRAWINGS = [
   ["ab-wheel", "wheel"],
 ] as const;
 
-const drawn = () => screen.queryByTestId(/^gear-(?!move)/, hidden)?.props.testID.slice(5) ?? null;
 const shapes = () =>
   screen.UNSAFE_queryAllByType(Rect).length +
   screen.UNSAFE_queryAllByType(Path).length +
@@ -40,64 +64,35 @@ const offset = (style: ReturnType<typeof moves>[number]) =>
     ),
   );
 
-afterEach(() => jest.restoreAllMocks());
+const kinds: GearKind[] = [...DRAWINGS.map(([, kind]) => kind), "mat"];
+const of = (id: string) => gearOf(byId(id)!);
+const withWords = (...equipment: string[]) => gearOf({ ...byId("running")!, equipment });
 
-describe("the drawing of the equipment", () => {
-  test.each(DRAWINGS)("of %s is %s", (word, kind) => {
-    render(<Gear equipment={[word]} />);
-    expect(drawn()).toBe(kind);
-    expect(shapes()).toBeGreaterThan(0);
-  });
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.mocked(useColorScheme).mockReturnValue("light");
+});
 
-  test("of the stack fits in its box, since Android cuts off the rest", () => {
-    render(<Gear equipment={["machine"]} />);
-    for (const { props } of screen.UNSAFE_getAllByType(Rect)) {
-      expect(props.y + props.height).toBeLessThanOrEqual(120);
-    }
-  });
-
-  test("of the stack has its cable whole while the stack rises", () => {
-    render(<Gear equipment={["machine"]} />);
-    const still = screen.UNSAFE_getAllByType(Svg)[0]!;
-    const cable = still.findAllByType(Rect).filter(({ props }) => props.x === 78.5);
-    expect(cable.map(({ props }) => [props.y, props.width, props.height, props.fill])).toEqual([
-      [0, 3, 14, "#5f6267"],
-    ]);
-  });
-
-  test("is the mat for an exercise without equipment, the last of the 15", () => {
-    render(<Gear equipment={[]} />);
-    expect(drawn()).toBe("mat");
-    expect(shapes()).toBeGreaterThan(0);
-  });
-
-  test.each([
+describe("which drawing an exercise shows", () => {
+  test.each<readonly [string, string]>([
+    ...DRAWINGS,
     ["machine", "stack"],
     ["suspension-trainer", "rings"],
-  ])("of %s is that of %s", (word, kind) => {
-    render(<Gear equipment={[word]} />);
-    expect(drawn()).toBe(kind);
+  ])("with %s is %s", (word, kind) => {
+    expect(withWords(word)).toBe(kind);
   });
 
   test("is that of the first word that has one", () => {
-    render(<Gear equipment={["bench", "dumbbell", "pull-up-bar"]} />);
-    expect(drawn()).toBe("dumbbell");
+    expect(withWords("bench", "dumbbell", "pull-up-bar")).toBe("dumbbell");
   });
 
   test("is nothing for an unknown word, also one that every object has", () => {
-    render(<Gear equipment={["unicycle", "constructor"]} />);
-    expect(screen.toJSON()).toBeNull();
+    expect(withWords("unicycle", "constructor")).toBeNull();
   });
 
   test("is missing for these words of the catalog only", () => {
-    const words = [...new Set(catalog.flatMap((exercise) => exercise.equipment))];
-    const without = words.filter((word) => {
-      const { unmount } = render(<Gear equipment={[word]} />);
-      const none = screen.toJSON() === null;
-      unmount();
-      return none;
-    });
-    expect(without.sort()).toEqual(
+    const words = [...new Set(CATALOG.flatMap((exercise) => exercise.equipment))];
+    expect(words.filter((word) => withWords(word) === null).sort()).toEqual(
       [
         ...["adjustable-bench", "arm-ergometer", "battle-rope", "bench", "bosu-ball", "box"],
         ...["elliptical", "foam-roller", "hyperextension-bench", "jump-rope", "preacher-bench"],
@@ -107,8 +102,91 @@ describe("the drawing of the equipment", () => {
     );
   });
 
+  test.each([
+    "leg-press",
+    "single-leg-press",
+    "wide-stance-leg-press",
+    "alternating-leg-press",
+    "leg-press-calf-raise",
+    "single-leg-leg-press-calf-raise",
+    "hack-squat",
+    "close-stance-hack-squat",
+    "hack-squat-calf-raise",
+    "single-leg-hack-squat-calf-raise",
+    "pendulum-squat",
+    "belt-squat",
+    "machine-t-bar-row",
+    "machine-reverse-grip-t-bar-row",
+  ])("is the weight plate for a machine loaded with plates: %s", (id) => {
+    expect(of(id)).toBe("plate");
+  });
+
+  test.each([
+    "running",
+    "walking",
+    "sprint",
+    "swimming",
+    "stair-climbing",
+    "stair-running",
+    "rope-climb",
+    "a-skip",
+    "bodyweight-squat",
+    "burpee",
+    "wall-sit",
+    "sit-to-stand",
+    "ankle-circle",
+    "neck-rotation",
+    "bear-crawl",
+    "crab-walk",
+    "handstand",
+    "handstand-push-up",
+  ])("is nothing without equipment off the floor: %s", (id) => {
+    expect(of(id)).toBeNull();
+  });
+
+  test.each([
+    "crunch",
+    "push-up",
+    "plank",
+    "cat-cow",
+    "kneeling-plank",
+    "childs-pose",
+    "butterfly-stretch",
+    "russian-twist",
+    "l-sit",
+    "cross-body-mountain-climber",
+    "rocking-frog-stretch",
+  ])("is the mat without equipment on the floor: %s", (id) => {
+    expect(of(id)).toBe("mat");
+  });
+
+  test("counts so over the whole catalog", () => {
+    const counts: Record<string, number> = {};
+    for (const exercise of CATALOG) {
+      const kind = String(gearOf(exercise));
+      counts[kind] = (counts[kind] ?? 0) + 1;
+    }
+    expect(CATALOG).toHaveLength(1157);
+    expect(counts).toEqual(COUNTS);
+  });
+});
+
+describe("the drawing of the equipment", () => {
+  test.each(kinds)("of %s draws", (kind) => {
+    render(<Gear kind={kind} />);
+    expect(screen.getByTestId(`gear-${kind}`, hidden)).toBeTruthy();
+    expect(shapes()).toBeGreaterThan(0);
+  });
+
+  test("of the stack fits in its box, since Android cuts off the rest", () => {
+    render(<Gear kind="stack" />);
+    for (const { props } of screen.UNSAFE_getAllByType(Rect)) {
+      expect(props.y + props.height).toBeLessThanOrEqual(120);
+    }
+  });
+
   test("is skipped by a screen reader", () => {
-    render(<Gear equipment={["barbell"]} />);
+    render(<Gear kind="bar" />);
     expect(screen.queryByTestId("gear-bar")).toBeNull();
     const root = screen.getByTestId("gear-bar", hidden);
     expect(root.props.accessibilityElementsHidden).toBe(true);
@@ -118,34 +196,73 @@ describe("the drawing of the equipment", () => {
   test("is larger when asked", () => {
     const width = () =>
       StyleSheet.flatten(screen.getByTestId("gear-bar", hidden).props.style).width as number;
-    const small = render(<Gear equipment={["barbell"]} />);
+    const small = render(<Gear kind="bar" />);
     const before = width();
     small.unmount();
-    render(<Gear equipment={["barbell"]} large />);
+    render(<Gear kind="bar" large />);
     expect(width()).toBeGreaterThan(before);
+  });
+
+  test("of the stack has its cable whole while the stack rises", () => {
+    render(<Gear kind="stack" />);
+    const still = screen.UNSAFE_getAllByType(Svg)[0]!;
+    const cable = still.findAllByType(Rect).filter(({ props }) => props.x === 78.5);
+    expect(cable.map(({ props }) => [props.y, props.width, props.height, props.fill])).toEqual([
+      [0, 3, 14, "#5f6267"],
+    ]);
+  });
+
+  test.each([
+    ["ez", ["#1b8a4d", "#eceff3"]],
+    ["trap", ["#1257c9"]],
+  ] as const)("of the %s bar has plates of these colors", (kind, colors) => {
+    render(<Gear kind={kind} />);
+    const plates = screen.UNSAFE_getAllByType(Rect).filter(({ props }) => props.rx === 4);
+    expect([...new Set(plates.map(({ props }) => props.fill))]).toEqual(colors);
+  });
+
+  test("has a light ring around the black parts in the dark", () => {
+    const strokes = () => screen.UNSAFE_getAllByType(Circle).map(({ props }) => props.stroke);
+    const light = render(<Gear kind="ball" />);
+    expect(strokes()).not.toContain("rgba(255,255,255,.4)");
+    light.unmount();
+    jest.mocked(useColorScheme).mockReturnValue("dark");
+    render(<Gear kind="ball" />);
+    expect(strokes()).toContain("rgba(255,255,255,.4)");
+  });
+
+  test("brings its plates one after the other", () => {
+    const delay = jest.spyOn(Reanimated, "withDelay");
+    render(<Gear kind="bar" />);
+    expect(delay.mock.calls.map(([ms]) => ms)).toEqual([0, 70, 140, 0, 70, 140]);
+  });
+
+  test.each([
+    [false, 35],
+    [true, 84],
+  ])("starts farther out when large: %s", (large, far) => {
+    render(<Gear kind="bar" large={large} />);
+    expect(moves()[0]!.transform).toEqual([{ translateX: far }]);
   });
 
   test("comes in with a spring", () => {
     const spring = jest.spyOn(Reanimated, "withSpring");
-    render(<Gear equipment={["barbell"]} />);
+    render(<Gear kind="bar" />);
     expect(moves()).toHaveLength(6);
     expect(moves().every(offset)).toBe(true);
     expect(moves().every((style) => style.opacity === 0)).toBe(true);
     expect(spring).toHaveBeenCalledTimes(6);
   });
 
-  test.each([...DRAWINGS.map(([word]) => [word]), []])(
-    "stands still with reduced motion: %s",
-    (...equipment) => {
-      jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
-      const spring = jest.spyOn(Reanimated, "withSpring");
-      render(<Gear equipment={equipment as string[]} />);
-      expect(moves().length).toBeGreaterThan(0);
-      expect(moves().some(offset)).toBe(false);
-      expect(moves().every((style) => style.opacity === 1)).toBe(true);
-      expect(spring).not.toHaveBeenCalled();
-    },
-  );
+  test.each(kinds)("stands still with reduced motion: %s", (kind) => {
+    jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+    const spring = jest.spyOn(Reanimated, "withSpring");
+    render(<Gear kind={kind} />);
+    expect(moves().length).toBeGreaterThan(0);
+    expect(moves().some(offset)).toBe(false);
+    expect(moves().every((style) => style.opacity === 1)).toBe(true);
+    expect(spring).not.toHaveBeenCalled();
+  });
 });
 
 describe("the barbell", () => {
@@ -166,14 +283,14 @@ describe("the barbell", () => {
     const welcome = render(<WelcomeArt />);
     const there = sorted();
     welcome.unmount();
-    render(<Gear equipment={["barbell"]} />);
+    render(<Gear kind="bar" />);
     expect(sorted()).toEqual(there);
   });
 
-  test.each(["barbell", "ez-bar", "trap-bar", "smith-machine", "dumbbell"])(
+  test.each(["bar", "ez", "trap", "smith", "dumbbell"] as const)(
     "and its like are the same on both sides: %s",
-    (word) => {
-      render(<Gear equipment={[word]} />);
+    (kind) => {
+      render(<Gear kind={kind} />);
       for (const { from, to, look } of rects()) {
         expect(rects()).toContainEqual({ from: 0 - to, to: 0 - from, look });
       }
@@ -181,7 +298,7 @@ describe("the barbell", () => {
   );
 
   test("of the EZ bar bends the same way on both sides", () => {
-    render(<Gear equipment={["ez-bar"]} />);
+    render(<Gear kind="ez" />);
     const d: string = screen.UNSAFE_getByType(Path).props.d;
     expect(d).toBe("M-10 60H52L62 50L74 68H86L98 50L108 60H170");
   });
