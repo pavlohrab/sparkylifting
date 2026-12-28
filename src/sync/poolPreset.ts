@@ -12,6 +12,21 @@ import type { WorkoutPreset, WorkoutPresetCreatePayload } from "./serverTypes";
 
 const METERS_PER_KM = 1000;
 
+// The preset has no field for it, and without it a new phone would start the routine at once
+const WAITS = /^Not while "(.+)" loads an injured shoulder or arm\.$/;
+
+const waitsIn = (line: string): PoolPartId | null => {
+  const name = WAITS.exec(line.trim())?.[1];
+  const ids = Object.keys(PARTS) as PoolPartId[];
+  return ids.find((id) => PARTS[id].name === name) ?? null;
+};
+
+function withWaits(description: string | null, waits: PoolPartId | undefined): string | null {
+  const others = (description ?? "").split("\n").filter((line) => waitsIn(line) === null);
+  const line = waits ? [`Not while "${PARTS[waits].name}" loads an injured shoulder or arm.`] : [];
+  return [...others, ...line].filter(Boolean).join("\n") || null;
+}
+
 const sportOf = (keys: string[]) => (keys.some((key) => key.endsWith(":polo")) ? "polo" : "swim");
 
 /** The sport of exercises with these keys, when every one is of the pool. */
@@ -61,7 +76,7 @@ export function toPoolPreset(
   const theirs = left.filter((e) => poolPartOf(ourKeyOf(e.exercise_id) ?? "") === null);
   return {
     name: routine.name,
-    description: withMark(original?.description ?? null, routine.id),
+    description: withMark(withWaits(original?.description ?? null, routine.waits), routine.id),
     is_public: original?.is_public ?? false,
     workout_format: original?.workout_format ?? "standard",
     time_cap_seconds: positive(original?.time_cap_seconds),
@@ -95,6 +110,9 @@ function partsOf(key: string, part: PoolPartId, sets: PresetSet[]): PoolPart[] {
   return fromPoolSession([{ exercise, sets: done }]).map(({ done: _, ok: __, ...swum }) => swum);
 }
 
+/** Of a throwing step. With another dose it is no step, and waits like any other throw. */
+const doseKey = ({ part, repeats, reps }: PoolPart) => `${part} ${repeats} ${reps}`;
+
 /**
  * Null when the preset isn't one of the pool. `old` is the routine as the phone has it, and what
  * the preset can't say stays: the folder, the place and which throws are steps.
@@ -109,13 +127,18 @@ export function fromPoolPreset(
   const sport = poolSportOf(keys);
   if (!sport) return null;
   const parts = p.exercises.flatMap((e, i) => partsOf(keys[i]!, poolPartOf(keys[i]!)!, e.sets));
-  const steps = new Set(old?.parts.flatMap((part) => (part.step ? [part.part] : [])));
+  const steps = new Set(old?.parts.filter((part) => part.step).map(doseKey));
+  const waits = (p.description ?? "")
+    .split("\n")
+    .map(waitsIn)
+    .find((id) => id !== null);
   return {
     ...old,
     id,
     name: p.name,
     folder: old?.folder ?? null,
     sport,
-    parts: parts.map((part) => (steps.has(part.part) ? { ...part, step: true } : part)),
+    ...(waits && { waits }),
+    parts: parts.map((part) => (steps.has(doseKey(part)) ? { ...part, step: true } : part)),
   };
 }

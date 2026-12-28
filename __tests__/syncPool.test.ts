@@ -1,6 +1,8 @@
+import { NO_BODY } from "../src/core/body";
+import { READY, readyRoutine, waitText } from "../src/core/poolReady";
 import type { PoolPart } from "../src/core/poolTypes";
 import { poolExercise, toPoolSession } from "../src/core/poolSession";
-import type { Routine } from "../src/core/routineTypes";
+import type { PoolRoutine, Routine } from "../src/core/routineTypes";
 import type { DoneExercise, WorkoutRecord } from "../src/core/workoutTypes";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
@@ -215,9 +217,9 @@ const routine: Routine = {
   parts: [...PARTS_SWUM, PARTS_SWUM[0]!],
 };
 
-async function withRoutine(store: LocalStore) {
+async function withRoutine(store: LocalStore, value: Routine = routine) {
   await store.write([
-    { kind: "routine", id: routine.id, value: routine },
+    { kind: "routine", id: routine.id, value },
     {
       kind: "plan",
       id: "current",
@@ -284,4 +286,53 @@ test("an edit of a pool routine changes its preset", async () => {
 
   expect(server.data.presets).toHaveLength(1);
   expect(server.data.presets[0]!.exercises.map((e) => e.sets.length)).toEqual([1, 4]);
+});
+
+const SORE_ARM = {
+  ...NO_BODY,
+  injuries: [{ id: "i1", area: "shoulder", side: "right" }],
+} as unknown as typeof NO_BODY;
+
+test("a routine that waits for a healed arm still waits on a new phone", async () => {
+  const [mine, server] = [await phone(), fakeServer()];
+  const speed = READY.find((ready) => ready.waits)!;
+  await withRoutine(mine, readyRoutine(speed, 100, routine.id, "Water polo"));
+  await sync(mine, server);
+  // Renamed and saved again on the web, and sent again from here
+  server.data.presets[0]!.name = "Fridays";
+  await sync(mine, server);
+  await mine.write([
+    { kind: "routine", id: routine.id, value: { ...(await stored(mine)), name: "Fast" } },
+  ]);
+  await sync(mine, server);
+
+  const lines = server.data.presets[0]!.description!.split("\n");
+  expect(lines).toEqual([
+    'Not while "Sprints" loads an injured shoulder or arm.',
+    `SparkyLifting ${routine.id}`,
+  ]);
+  const other = await phone();
+  await sync(other, server);
+  const back = (await stored(other)) as PoolRoutine;
+  expect(waitText(back, SORE_ARM, null)).not.toBe("");
+});
+
+test("a throwing step whose repeats were changed on the web is no step anymore", async () => {
+  const [mine, server] = [await phone(), fakeServer()];
+  const throws: PoolPart = {
+    part: "easythrow",
+    repeats: 2,
+    reps: 5,
+    restSeconds: 60,
+    step: true,
+  };
+  await withRoutine(mine, { ...routine, parts: [PARTS_SWUM[0]!, throws] });
+  await sync(mine, server);
+  const sets = server.data.presets[0]!.exercises[1]!.sets;
+  sets.forEach((set) => (set.reps = 20));
+  await sync(mine, server);
+
+  const changed = (await stored(mine)) as PoolRoutine;
+  expect(changed.parts[1]).toMatchObject({ reps: 20 });
+  expect(changed.parts[1]).not.toHaveProperty("step");
 });
