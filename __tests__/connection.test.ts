@@ -325,14 +325,23 @@ describe("onStart", () => {
     await connection.onStart();
     expect(send).not.toHaveBeenCalled();
   });
-  it("sends the time zone once with one", async () => {
+  it("sends nothing without an account", async () => {
     await saveServer({ address: ADDRESS, key: KEY });
+    await connection.onStart();
+    expect(send).not.toHaveBeenCalled();
+  });
+  const saveConnection = async () => {
+    await saveServer({ address: ADDRESS, key: KEY });
+    await store.write([{ kind: "setting", id: "account", value: ACCOUNT }]);
+  };
+  it("sends the time zone once with both", async () => {
+    await saveConnection();
     await connection.onStart();
     expect(calls()).toHaveLength(1);
     expect(calls(ZONE)).toHaveLength(1);
   });
   it("never fails, because nobody waits for it", async () => {
-    await saveServer({ address: ADDRESS, key: KEY });
+    await saveConnection();
     send.mockRejectedValueOnce(new TypeError("Network request failed"));
     await expect(connection.onStart()).resolves.toBeUndefined();
   });

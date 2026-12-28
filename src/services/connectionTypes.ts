@@ -12,7 +12,10 @@ export type ConnectResult =
 export interface ConnectionServices {
   /** Saves the server only with `ok: true`. */
   connect(address: string, apiKey: string): Promise<ConnectResult>;
-  /** Removes the address and the key, and nothing else. */
+  /**
+   * Removes the address and the key, and nothing else. Throws when the phone can't delete the key,
+   * and the person is then still connected.
+   */
   disconnect(): Promise<void>;
   /** The user's id on the server, null when not connected. */
   account(): Promise<string | null>;

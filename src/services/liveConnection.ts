@@ -226,7 +226,11 @@ export function liveConnection(
       ),
     onStart: async () => {
       try {
-        const server = await inTurn(on.savedServer);
+        const server = await inTurn(async () => {
+          const saved = await on.savedServer();
+          // Without an account the person looks disconnected, so the key stays on the phone.
+          return saved && (await store.get<string>("setting", "account")) ? saved : null;
+        });
         if (server) await sendTimeZone(server);
       } catch {
         addLog("[Lifting] Could not send the time zone", "WARNING");
