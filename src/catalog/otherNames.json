@@ -1,0 +1,21 @@
+{
+  "Back Extension (Hyperextension)": "back-extension",
+  "Bench Press - Close Grip (Barbell)": "barbell-close-grip-bench-press",
+  "Bench Press - Wide Grip (Barbell)": "barbell-wide-grip-bench-press",
+  "Bicep Curl (Barbell)": "barbell-curl",
+  "Body Saw": null,
+  "Butterfly (Pec Deck)": "pec-deck-fly",
+  "Cable Crunch": "cable-kneeling-crunch",
+  "Cross Body Hammer Curl": "dumbbell-cross-body-hammer-curl",
+  "Face Pull": "cable-face-pull",
+  "Front Squat": "barbell-front-squat",
+  "Rack Pull": "barbell-rack-pull",
+  "Rear Delt Reverse Fly (Machine)": "reverse-pec-deck-fly",
+  "Seated Calf Raise": "seated-calf-raise",
+  "Skullcrusher (Barbell)": "barbell-lying-triceps-extension",
+  "Skullcrusher (Dumbbell)": "dumbbell-lying-triceps-extension",
+  "Suitcase Deadlift": null,
+  "Triceps Pushdown": "cable-triceps-pushdown",
+  "Triceps Pushdown (Cable - Straight Bar)": "cable-triceps-pushdown",
+  "Triceps Rope Pushdown": "cable-rope-triceps-pushdown"
+}

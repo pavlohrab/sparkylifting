@@ -112,6 +112,7 @@ async function start({
   from = "Builder" as "Builder" | "Workout",
   exercises = mockExercises({ own: OWN }),
   has = undefined as string[] | undefined,
+  behind = false,
 } = {}) {
   render(
     <GestureHandlerRootView>
@@ -120,6 +121,7 @@ async function start({
           <NavigationContainer
             initialState={{
               routes: [
+                ...(behind ? [{ name: "Workout" }] : []),
                 { name: from, params: from === "Builder" ? { routineId: "r1" } : undefined },
               ],
             }}
@@ -229,13 +231,44 @@ describe("choosing some", () => {
     expect(button("Add 1 exercise")).toBeTruthy();
   });
 
-  test("leaving asks nothing and brings nothing", async () => {
-    type("bench press");
-    mark("Barbell Bench Press");
+  test("leaving with none marked asks nothing", async () => {
     press("Back");
     await wait();
     expect(screen.getByText("Builder")).toBeTruthy();
     expect(got).not.toHaveBeenCalled();
+  });
+
+  test("leaving with some marked asks, and Keep choosing loses none", async () => {
+    type("bench press");
+    mark("Barbell Bench Press");
+    press("Back");
+    await wait();
+    expect(screen.getByText("Leave without adding?")).toBeTruthy();
+    press("Keep choosing");
+    await wait();
+    expect(row("Barbell Bench Press")).toBeChecked();
+    press("Back");
+    await wait();
+    press("Leave");
+    await wait();
+    expect(screen.getByText("Builder")).toBeTruthy();
+    expect(got).not.toHaveBeenCalled();
+  });
+
+  test("two quick taps on Leave close this screen only", async () => {
+    screen.unmount();
+    await start({ behind: true });
+    mark("Barbell Bench Press");
+    press("Back");
+    await wait();
+    const { onPress } = screen.UNSAFE_getByProps({ label: "Leave", kind: "danger" }).props;
+    act(() => {
+      onPress();
+      onPress();
+    });
+    await wait();
+    expect(screen.getByText("Builder")).toBeTruthy();
+    expect(screen.queryByText("Workout")).toBeNull();
   });
 
   test("two quick taps on the button bring them once", async () => {

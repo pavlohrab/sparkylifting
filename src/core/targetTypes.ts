@@ -1,6 +1,8 @@
 /**
  * The sets of an exercise, as they were done and as they are planned.
  */
+import type { Muscle } from "../catalog/types";
+import type { RoutineExercise } from "./routineTypes";
 
 /** kg 0: no weight */
 export type LoggedSet = {
@@ -12,3 +14,25 @@ export type LoggedSet = {
 
 /** `orMore`: the last set of a program, where you do as many reps as you can. */
 export type TargetSet = Omit<LoggedSet, "warmup"> & { orMore?: true };
+
+/** What an exercise needs to have to be checked against the body. */
+export type Lift = Pick<RoutineExercise, "catalogId" | "muscles"> & { ownId?: string | null };
+
+/** What today does with one exercise of a routine. */
+export type DayItem = {
+  /** The catalog id or the own id. */
+  key: string;
+  kind: "planned" | "out" | "light" | "hold";
+  /** The muscle that decided. */
+  muscle: Muscle | null;
+  why: string;
+  /** The start of `why` for a lighter day, such as "This also works your left shoulder". */
+  because: string | null;
+  /** What to do today, only for a lighter weight. */
+  sets: TargetSet[] | null;
+  /** The question before Do as planned, only for something left out because of an injury. */
+  ask: string | null;
+};
+
+/** An exercise that isn't as planned today. */
+export type Change = { key: string; name: string; kind: "out" | "light" | "hold"; why: string };

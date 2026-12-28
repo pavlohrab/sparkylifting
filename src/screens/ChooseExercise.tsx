@@ -1,3 +1,4 @@
+import { usePreventRemove } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import {
   type ComponentRef,
@@ -20,6 +21,7 @@ import { SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
+import { Sheet } from "../ui/Sheet";
 import { useToastAbove } from "../ui/Toast";
 import { useKeyboard } from "../ui/useKeyboard";
 import { counted } from "./ExerciseFilters";
@@ -37,6 +39,9 @@ export function ChooseExercise({
   const [own, setOwn] = useState<OwnExercise[] | null>(null);
   /** In the order of the taps. */
   const [marked, setMarked] = useState<readonly CatalogExercise[]>([]);
+  /** Goes back without them. Set while it asks. */
+  const [leave, setLeave] = useState<(() => void) | null>(null);
+  const adds = useRef(false);
   useEffect(() => {
     exercises.own().then(setOwn, (error: unknown) => {
       addLog(`[Lifting] Own exercises can't be read: ${String(error)}`, "ERROR");
@@ -49,6 +54,7 @@ export function ChooseExercise({
       // A second quick tap would add them again.
       if (!navigation.isFocused()) return;
       Keyboard.dismiss();
+      adds.current = true;
       const added = chosen.map((exercise) =>
         routineExercise(own?.find(({ id }) => id === exercise.id) ?? exercise),
       );
@@ -57,6 +63,12 @@ export function ChooseExercise({
     },
     [navigation, own, returnTo],
   );
+  usePreventRemove(marked.length > 0, ({ data }) => {
+    const go = () => navigation.dispatch(data.action);
+    if (adds.current) return go();
+    Keyboard.dismiss();
+    setLeave(() => go);
+  });
   const press = useCallback(
     (exercise: CatalogExercise) => {
       if (one) return bring([exercise]);
@@ -110,6 +122,23 @@ export function ChooseExercise({
           />
         )}
       </Foot>
+      <Sheet
+        title="Leave without adding?"
+        open={leave !== null}
+        onClose={() => setLeave(null)}
+        footer={
+          <>
+            <Button kind="soft" label="Keep choosing" onPress={() => setLeave(null)} />
+            <Button
+              kind="danger"
+              label="Leave"
+              onPress={() => navigation.isFocused() && leave?.()}
+            />
+          </>
+        }
+      >
+        {null}
+      </Sheet>
     </Screen>
   );
 }

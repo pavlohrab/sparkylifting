@@ -60,4 +60,9 @@ export function moment(): Promise<void> {
 }
 
 // A test that ran out of time can still be in an `act`, and nothing is drawn in the next test then.
-afterEach(() => waiting);
+afterEach(async () => {
+  const last = waiting;
+  waiting = undefined;
+  if ("clock" in setTimeout) jest.runOnlyPendingTimers();
+  await last?.catch(() => {});
+});

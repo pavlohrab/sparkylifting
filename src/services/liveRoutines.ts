@@ -3,9 +3,10 @@ import { routineExercise } from "../core/routineTypes";
 import type { OwnExercise, Routine, RoutineExercise } from "../core/routineTypes";
 import { addLog } from "../log";
 import type { RoutineServices } from "./routinesTypes";
-import type { Change, Kind, LocalStore } from "./store/storeTypes";
+import type { Change, Kind, LocalStore, Row } from "./store/storeTypes";
 
-const DRAFT = { kind: "setting", id: "draft" } as const;
+/** A row has no time of its own, so `at` says when the draft was kept. */
+type Draft = { at: number; routine: Routine };
 
 /** The last write of each store. Two services on one share their turns. */
 const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
@@ -27,7 +28,11 @@ export function liveRoutines(store: LocalStore): RoutineServices {
   }
 
   /** The new value of a row. An old one that can't be read is copied first. */
-  async function replacing(kind: Kind, id: string, value: Routine | null): Promise<Change[]> {
+  async function replacing(
+    kind: Kind,
+    id: string,
+    value: Routine | Draft | null,
+  ): Promise<Change[]> {
     // `unreadable` reads the whole file, so only when it can matter
     if (await store.row(kind, id)) return [{ kind, id, value }];
     const old = (await store.unreadable()).find(
@@ -69,10 +74,31 @@ export function liveRoutines(store: LocalStore): RoutineServices {
     }
   }
 
-  /** Whether the row is gone. A write that throws may still be saved. */
-  async function removed(id: string, change: number): Promise<boolean> {
+  /** Empty for a broken draft, as above. */
+  async function readableDraft(draft: Draft): Promise<Draft[]> {
     try {
-      return await store.write([{ kind: "routine", id, value: null, ifChange: change }]);
+      const { at, routine } = draft;
+      if (typeof at !== "number" || typeof routine.name !== "string") throw new Error("broken");
+      return [{ at, routine: await withMuscles(routine) }];
+    } catch {
+      const id = draft?.routine?.id;
+      addLog(`[Lifting] Could not read ${id ? `the draft of routine ${id}` : "a draft"}`, "ERROR");
+      return [];
+    }
+  }
+
+  /** The draft of this routine, if there is one that can be read. */
+  async function draftRow(id: string) {
+    const row = await store.row("draft", id);
+    return row && !row.deleted ? row : null;
+  }
+
+  /** Whether the routine is gone, and its draft with it. A write that throws may still be saved. */
+  async function removed(id: string, change: number, draft: Row | null): Promise<boolean> {
+    const changes: Change[] = [{ kind: "routine", id, value: null, ifChange: change }];
+    if (draft) changes.push({ kind: "draft", id, value: null, ifChange: draft.change });
+    try {
+      return await store.write(changes);
     } catch (error) {
       const now = await store.row("routine", id);
       if (now?.deleted && now.change === change + 1) return true;
@@ -92,8 +118,8 @@ export function liveRoutines(store: LocalStore): RoutineServices {
       await inTurn(() =>
         writeFitting(async () => {
           const changes = await replacing("routine", value.id, value);
-          const draft = await store.get<Routine>(DRAFT.kind, DRAFT.id);
-          return draft?.id === value.id ? [...changes, { ...DRAFT, value: null }] : changes;
+          const draft = await draftRow(value.id);
+          return draft ? [...changes, { kind: "draft", id: value.id, value: null }] : changes;
         }),
       );
     },
@@ -102,22 +128,32 @@ export function liveRoutines(store: LocalStore): RoutineServices {
         let old = await store.row("routine", id);
         while (old && !old.deleted) {
           const { value, change } = old;
-          if (await removed(id, change)) {
-            // Without a newer one in its place
-            const back: Change = { kind: "routine", id, value, ifChange: change + 1 };
-            return { undo: () => inTurn(async () => void (await store.write([back]))) };
+          const draft = await draftRow(id);
+          if (await removed(id, change, draft)) {
+            // Each without a newer one in its place
+            const undo = async () => {
+              const back: Change[] = [{ kind: "routine", id, value, ifChange: change + 1 }];
+              if (draft && (await store.row("draft", id))?.change === draft.change + 1)
+                back.push({ kind: "draft", id, value: draft.value });
+              await store.write(back);
+            };
+            return { undo: () => inTurn(undo) };
           }
           old = await store.row("routine", id);
         }
         return { undo: async () => {} };
       }),
-    draft: async () => {
-      const draft = await store.get<Routine>(DRAFT.kind, DRAFT.id);
-      return draft && ((await readable(draft))[0] ?? null);
+    drafts: async () => {
+      const drafts = await Promise.all((await store.list<Draft>("draft")).map(readableDraft));
+      return drafts
+        .flat()
+        .sort((a, b) => b.at - a.at)
+        .map(({ routine }) => routine);
     },
     keepDraft: async (routine) => {
-      const value = structuredClone(routine);
-      await inTurn(() => writeFitting(() => replacing(DRAFT.kind, DRAFT.id, value)));
+      const value = { at: Date.now(), routine: structuredClone(routine) };
+      await inTurn(() => writeFitting(() => replacing("draft", value.routine.id, value)));
     },
+    dropDraft: (id) => inTurn(() => writeFitting(() => replacing("draft", id, null))),
   };
 }

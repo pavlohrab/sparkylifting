@@ -14,6 +14,8 @@ type ExerciseRowProps = {
   onPress: (exercise: CatalogExercise) => void;
   /** Its words are green in the name. */
   typed?: string;
+  /** Stands above the name, in place of the muscles and the equipment. */
+  over?: string;
   right?: ReactNode;
   /** Whether it is chosen. Leave it out for a row that can't be marked. */
   marked?: boolean | undefined;
@@ -31,11 +33,13 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
   const known = byId(id) !== undefined;
   const muscles = musclesOf(p.exercise);
   const equipment = equipmentOf(p.exercise);
+  const sub = [styles.sub, { color: colors.ink2 }];
   const border = { borderColor: colors.line };
   const note = p.inRoutine ? "In your routine" : "";
+  const label = p.over ? [p.over, name, note] : [name, muscles, equipment, note];
   const row = (
     <Press
-      label={[name, muscles, equipment, note].filter(Boolean).join(", ")}
+      label={label.filter(Boolean).join(", ")}
       role={marked === undefined ? "button" : "checkbox"}
       state={marked === undefined ? undefined : { checked: marked }}
       onPress={() => p.onPress(p.exercise)}
@@ -56,6 +60,7 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
         </View>
       )}
       <View style={styles.text}>
+        {p.over && <Text style={sub}>{p.over}</Text>}
         <Text style={[styles.name, { color: colors.ink }]}>
           {inParts(name, p.typed).map((part, i) =>
             i % 2 ? (
@@ -67,9 +72,7 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
             ),
           )}
         </Text>
-        <Text style={[styles.sub, { color: colors.ink2 }]}>
-          {[muscles, equipment].filter(Boolean).join(" · ")}
-        </Text>
+        {!p.over && <Text style={sub}>{[muscles, equipment].filter(Boolean).join(" · ")}</Text>}
         {note !== "" && <Text style={[styles.sub, { color: colors.action }]}>{note}</Text>}
       </View>
       {p.right}
