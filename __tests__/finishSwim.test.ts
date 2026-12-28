@@ -401,3 +401,27 @@ test("swims in the log change no weight, review, reminder or recent sets", async
     expect({ run, ...(await look()) }).toEqual({ run, ...alone });
   }
 }, 120_000);
+
+test("the preview of the line is what the finish says, and it writes nothing", async () => {
+  for (const answers of [OK, SHOULDER_HURT]) {
+    await swim(plain, 0);
+    const before = await stored();
+    const why = await app.swims.preview(answers, dayOf(0));
+    expect(await log()).toEqual([]);
+    expect(await stored()).toEqual(before);
+    expect(app.workout.running()).not.toBeNull();
+    expect((await app.swims.finish(answers, dayOf(0))).why).toBe(why);
+    await app.workout.remove(app.workout.saved()!.sessionId);
+  }
+});
+
+test("it hurts in the water is saved in one write and survives a stop of the app", async () => {
+  await swim(plain);
+  expect(await app.workout.hurts("", "shoulder", dayOf(0))).toMatchObject({ saved: true });
+  app = services();
+  await app.workout.resume();
+  expect(app.workout.running()?.pool?.hurt).toMatchObject([{ area: "shoulder" }]);
+  expect(await openMarks()).not.toEqual([]);
+  await app.swims.finish(OK, dayOf(0));
+  expect((await log())[0]).toMatchObject({ pain: true });
+});

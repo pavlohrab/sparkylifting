@@ -62,4 +62,6 @@ export interface SwimServices {
    * when it can't be saved, and the swim goes on then.
    */
   finish(a: FinishAnswers, today: string): Promise<FinishResult>;
+  /** The line on the next swim that `finish` would give, or `null`. Writes nothing. */
+  preview(a: FinishAnswers, today: string): Promise<string | null>;
 }

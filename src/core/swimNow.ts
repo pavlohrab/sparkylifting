@@ -28,6 +28,8 @@ import { mostRepeats } from "./swim";
 
 /** The swim as it is written, and what this day changes. The numbers are places in `parts`. */
 export type SwimPlan = {
+  /** What was said in the water to hurt. It stays also after "It is healed". */
+  hurt?: { id: string; area: InjuryArea }[];
   parts: PoolPart[];
   place: Place;
   noBall: boolean;

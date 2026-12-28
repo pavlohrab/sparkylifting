@@ -120,7 +120,8 @@ export function swimFinisher(
       ({ kind, to, from }) =>
         kind === "hurt" && to === null && Date.parse(from.at) >= Date.parse(r.session.startedAt),
     );
-    const pain = said.length > 0 || r.hurt.length > 0 || inWater;
+    const water = plan.hurt ?? [];
+    const pain = said.length > 0 || water.length > 0 || inWater;
 
     const medley = swum.find(
       ({ planned, part }) => part.done > 0 && MEDLEYS.includes(planned.part) && SAVED_AS[part.part],
@@ -146,7 +147,7 @@ export function swimFinisher(
       swum.map(({ part }) => part),
       {
         feel: a.feel,
-        hurt: pain ? (said[0]?.area ?? "something else") : null,
+        hurt: pain ? (said[0]?.area ?? water.at(-1)?.area ?? "something else") : null,
         metersDone: metersOf(exercises),
         longestIn30Days: await longestSwim(store, now),
         level: state.level,

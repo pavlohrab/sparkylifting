@@ -52,7 +52,10 @@ export function runningSwim(
   bodies: Pick<BodyServices, "read">,
   workout: WorkoutServices,
   store: LocalStore,
-): Pick<SwimServices, "start" | "running" | "tick" | "notHere" | "keep" | "takeBack" | "finish"> {
+): Pick<
+  SwimServices,
+  "start" | "running" | "tick" | "notHere" | "keep" | "takeBack" | "finish" | "preview"
+> {
   const { swimmer } = swimmerFrom(settings, bodies);
   const finisher = swimFinisher(store, swimmer, async () => (await settings()).noBallOn);
   /** One change after another, because each one starts from the rows that the one before left. */
@@ -82,6 +85,7 @@ export function runningSwim(
     });
 
   return {
+    preview: (answers, today) => workout.previewWhy(structuredClone(answers), today, finisher),
     finish: (answers, today) => {
       const a = structuredClone(answers);
       // After the ticks that are still waiting

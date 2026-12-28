@@ -137,7 +137,7 @@ export interface WorkoutServices {
   /** The same object until something changes. A set with 0 kg can have a weight we don't know. */
   running(): Running | null;
   /**
-   * It hurts, in the middle of the workout. The open sets get lighter, the muscles are marked, and the
+   * It hurts, in the middle of the workout. In a swim `key` is not used. The open sets get lighter, the muscles are marked, and the
    * pain stays when the exercise goes or the workout is thrown away. A second one in the same exercise
    * takes the place of the first. `key` can also be an `entryId`. The reason for the sets is in
    * `day.targets`. Saving is as for `change`, and `saved` is false when the write failed.
@@ -161,6 +161,8 @@ export interface WorkoutServices {
    * write. `{}` when it can't be worked out.
    */
   preview(a: FinishAnswers, today: string): Promise<Record<string, TargetView>>;
+  /** The `why` that `finish` with `swim` would give, or `null`. Writes nothing. */
+  previewWhy(a: FinishAnswers, today: string, swim: SwimFinisher): Promise<string | null>;
   /**
    * Deletes a finished workout, of every sport. For the newest one, everything that its finish
    * changed goes back too. A second call gives the same Undo. Throws when it can't be saved.

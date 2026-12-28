@@ -277,24 +277,37 @@ export function liveWorkout(
     );
     // Nothing waits from here to `take`, so no change can come in between
     const before = current;
-    const said = withPain(before, given, area);
-    const next = lighterNow(said.running, said.now.key, liftDays(all, said.now.key), today);
+    // A swim has no sets to lighten: what hurt is kept in its plan, and the parts follow the marks
+    const lift = before.pool ? null : withPain(before, given, area);
+    const said = lift?.now ?? { id: newUuid(), area };
+    const next = lift
+      ? lighterNow(lift.running, lift.now.key, liftDays(all, lift.now.key), today)
+      : {
+          ...before,
+          pool: { ...before.pool!, hurt: [...(before.pool!.hurt ?? []), said as Water] },
+        };
     const now = { day: today, at: new Date().toISOString() };
     const marks = withMark(open, musclesOf(area), "hurt", now);
     const rows = markChanges(marks).map(({ value }) => value as Mark);
-    const isIt = ({ id }: SaidNow) => id === said.now.id;
-    const isSaved = () => !!inRow?.value.hurt.some(isIt);
+    const isIt = ({ id }: Said) => id === said.id;
+    const isSaved = () => !!inRow && saidIn(inRow.value).some(isIt);
     await take(
       next,
       rows.map((mark) => [mark.id, mark]),
       again.map((muscle) => [muscle, today]),
       () => {
         // Not one that was taken back, or thrown away with its workout, which keeps it
-        if (current?.hurt.some(isIt) && !isSaved()) stillUnsaved?.();
+        if (current && saidIn(current).some(isIt) && !isSaved()) stillUnsaved?.();
+        // The parts are read from the marks, which are in the store only now
+        tellAll();
       },
     );
     const saved = isSaved();
-    const undo = () => unsay(before, next, said.now, marks, saidBefore);
+    if (before.pool) tellAll();
+    const undo = async () => {
+      await unsay(before, next, said, marks, saidBefore);
+      if (before.pool) tellAll();
+    };
     return { saved, undo: () => inBothTurns(undo) };
   }
 
@@ -302,7 +315,7 @@ export function liveWorkout(
   async function unsay(
     before: Running,
     next: Running,
-    said: SaidNow,
+    said: Said,
     { opened, closed }: ReturnType<typeof withMark>,
     saidBefore: Map<Muscle, string | null>,
   ): Promise<void> {
@@ -313,9 +326,12 @@ export function liveWorkout(
 
     const now = current;
     // After a second pain in the same exercise, the first one is no longer there
-    if (now?.session.id !== before.session.id || !now.hurt.some(({ id }) => id === said.id)) return;
-    const back = takenBack(now, before, next, said);
-    const stillHurts = back.hurt.flatMap(({ area, areasBefore = [] }) =>
+    if (now?.session.id !== before.session.id || !saidIn(now).some(({ id }) => id === said.id))
+      return;
+    const back = now.pool
+      ? { ...now, pool: { ...now.pool, hurt: now.pool.hurt!.filter(({ id }) => id !== said.id) } }
+      : takenBack(now, before, next, said as SaidNow);
+    const stillHurts = saidIn(back).flatMap(({ area, areasBefore = [] }) =>
       [area, ...areasBefore].flatMap(musclesOf),
     );
     const marks = opened
@@ -503,6 +519,13 @@ export function liveWorkout(
     return { state: "started" };
   }
 
+  /** `finish` on a copy of the store, with what is only in memory. */
+  function onCopy(answers: FinishAnswers, today: string, swim?: SwimFinisher) {
+    const open = (on: LocalStore, its: BodyServices) => liveWorkout(on, its, NO_ALARM);
+    const now: RowChange[] = current ? [{ ...RUNNING, value: current }] : [];
+    return previewOf(open, store, body, [...now, ...markRows()], answers, today, swim);
+  }
+
   const services: WorkoutServices = {
     prepare: async (routine, today, asPlanned) => {
       if (routine.sport !== "lift") throw new Error("prepare is for lifts and not for a swim");
@@ -603,11 +626,9 @@ export function liveWorkout(
     preview: (answers, today) => {
       // A swim changes no target
       if (current?.pool) return Promise.resolve({});
-      const open = (on: LocalStore, its: BodyServices) => liveWorkout(on, its, NO_ALARM);
-      const now: RowChange[] = current ? [{ ...RUNNING, value: current }] : [];
-      const first = [...now, ...markRows()];
-      return previewOf(open, store, body, first, answers, today);
+      return onCopy(answers, today).then((result) => result?.targets ?? {});
     },
+    previewWhy: async (answers, today, swim) => (await onCopy(answers, today, swim))?.why ?? null,
     saved: () => last,
     remove: (id) =>
       inBothTurns(async () => {
@@ -673,6 +694,12 @@ export function liveWorkout(
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---- It hurts
+
+type Water = NonNullable<NonNullable<Running["pool"]>["hurt"]>[number];
+type Said = { id?: string; area: InjuryArea; areasBefore?: InjuryArea[] };
+
+/** What was said to hurt during the workout, of every sport. */
+const saidIn = (r: Running): Said[] => (r.pool ? (r.pool.hurt ?? []) : r.hurt);
 
 /** The running workout as a day for the rule. Throws when nothing was done and nothing hurt. */
 export function runningDay(r: Running, key: string): LiftDay {
