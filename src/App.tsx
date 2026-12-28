@@ -8,6 +8,7 @@ import { StatusBar, StyleSheet, Text, useWindowDimensions } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { type LiftingStackParamList, type LiftingTabParamList, LINKING } from "./navigation";
+import { License } from "./screens/License";
 import { Placeholder } from "./screens/Placeholder";
 import { Settings } from "./screens/Settings";
 import { Train } from "./screens/Train";
@@ -93,6 +94,7 @@ function Screens({ store }: { store: LocalStore }) {
             <Stack.Screen name="Workout" component={Placeholder} />
             <Stack.Screen name="Finish" component={Placeholder} />
             <Stack.Screen name="Saved" component={Placeholder} />
+            <Stack.Screen name="License" component={License} />
           </Stack.Navigator>
         </BehindSheet>
       </SheetHost>

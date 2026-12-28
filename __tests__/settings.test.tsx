@@ -1,10 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { Linking, StyleSheet } from "react-native";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { Linking, ScrollView, StyleSheet } from "react-native";
 import { Circle, Path } from "react-native-svg";
 import { App } from "../src/App";
 import { addLog } from "../src/log";
 import { openFile } from "../src/services/store/openFile";
 import { openStore } from "../src/services/store/openStore";
+import { FONT } from "../src/theme";
 import { ICONS } from "../src/ui/Icon";
 import { createRawTestDb } from "./helpers/testDb";
 
@@ -20,6 +23,10 @@ const NAME = "Open Exercises Dataset";
 const LICENSE = "CC BY 4.0";
 const URL = "https://github.com/laurentwu/open-exercises-dataset";
 const LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
+const SPARKY = "SparkyFitness";
+const SPARKY_LICENSE = "SparkyFitness license";
+const SPARKY_URL = "https://github.com/CodeWithCJ/SparkyFitness";
+const FULL_TEXT = readFileSync(join(__dirname, "..", "LICENSE"), "utf8");
 const NO_BROWSER = "Your phone couldn't open this page. Check that you have a browser.";
 
 let db: ReturnType<typeof createRawTestDb>;
@@ -55,6 +62,13 @@ const words = () =>
     .flat()
     .join("\n");
 
+/** The scrolling areas that have this text in them. */
+const scrollersWith = (text: string | RegExp) =>
+  screen.UNSAFE_getAllByType(ScrollView).filter((area) => within(area).queryByText(text));
+
+const styleOf = (element: { props: { style?: unknown } }) =>
+  StyleSheet.flatten(element.props.style as object) as Record<string, unknown>;
+
 test("the tab Settings comes after Train and has the gear", () => {
   const tab = screen.getByRole("button", { name: "Settings", selected: true });
   const paths = within(tab)
@@ -66,7 +80,7 @@ test("the tab Settings comes after Train and has the gear", () => {
   expect(words().endsWith("Train\nSettings")).toBe(true);
 });
 
-test("About names the dataset, its author, its license and our changes, and nothing else", () => {
+test("About names what comes from others, with authors, licenses and our changes, and no more", () => {
   expect(screen.getByRole("header", { name: "About" })).toBeTruthy();
   expect(words()).toBe(
     [
@@ -76,6 +90,10 @@ test("About names the dataset, its author, its license and our changes, and noth
       "Laurent Wu",
       LICENSE,
       "We changed some of the exercise data and made smaller animations and stills.",
+      SPARKY,
+      "codewithcj",
+      SPARKY_LICENSE,
+      "We use its rules for the next weight.",
       "Train",
       "Settings",
     ].join("\n"),
@@ -86,6 +104,7 @@ test("About names the dataset, its author, its license and our changes, and noth
 test.each([
   [NAME, URL],
   [LICENSE, LICENSE_URL],
+  [SPARKY, SPARKY_URL],
 ])("%s is a link of at least 44 that opens its page", (name, url) => {
   const link = screen.getByRole("link", { name });
   const style = StyleSheet.flatten(link.props.style) as { minHeight?: number };
@@ -104,4 +123,37 @@ test("a page that doesn't open is logged and said in a toast", async () => {
     ),
   );
   expect(within(screen.getByTestId("toast")).getByText(NO_BROWSER)).toBeTruthy();
+});
+
+test("the license of SparkyFitness in the app is the file LICENSE", () => {
+  expect(require("../src/catalog/license.json")).toBe(FULL_TEXT);
+});
+
+test("the SparkyFitness license is a screen of the app, and Back leads to Settings", async () => {
+  const settings = scrollersWith("About")[0];
+  const link = screen.getByRole("link", { name: SPARKY_LICENSE });
+  expect(styleOf(link).minHeight).toBeGreaterThanOrEqual(44);
+  fireEvent.press(link);
+  await screen.findByRole("header", { name: SPARKY_LICENSE });
+  expect(openURL).not.toHaveBeenCalled();
+
+  // All of the file, with only the breaks inside a paragraph taken out.
+  const shown = screen.getByText(/^Copyright/);
+  const oneSpace = (text: string) => text.replace(/\s+/g, " ");
+  expect(oneSpace(shown.props.children)).toBe(oneSpace(FULL_TEXT));
+  expect(shown.props.children).toContain("Use Only  \n   The Software");
+  expect(shown.props.children).toContain("indirectly, in any product, service, or project");
+  expect(styleOf(shown).fontFamily).toBe(FONT.medium);
+  expect(shown.props.numberOfLines).toBeUndefined();
+  expect(scrollersWith(/^Copyright/)).toHaveLength(1);
+  expect(words()).toBe([SPARKY_LICENSE, shown.props.children].join("\n"));
+
+  const back = screen.getByRole("button", { name: "Back" });
+  expect(styleOf(back).width).toBeGreaterThanOrEqual(44);
+  expect(styleOf(back).height).toBeGreaterThanOrEqual(44);
+  fireEvent.press(back);
+  await waitFor(() => expect(screen.queryByText(/^Copyright/)).toBeNull());
+  await screen.findByRole("header", { name: "Settings" });
+  // The same area, so it is where the person left it.
+  expect(scrollersWith("About")[0]).toBe(settings);
 });

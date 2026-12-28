@@ -1,7 +1,9 @@
+import { type NavigationProp, useNavigation } from "@react-navigation/native";
 import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CREDITS } from "../catalog/credits";
 import { addLog } from "../log";
+import type { LiftingStackParamList } from "../navigation";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "../ui/Press";
 import { useToast } from "../ui/Toast";
@@ -9,6 +11,14 @@ import { useToast } from "../ui/Toast";
 export function Settings() {
   const { colors } = useTheme();
   const { top } = useSafeAreaInsets();
+  const { navigate } = useNavigation<NavigationProp<LiftingStackParamList>>();
+  const { show } = useToast();
+  const open = (url: string) => {
+    Linking.openURL(url).catch((error: unknown) => {
+      addLog(`[Lifting] Could not open ${url}: ${error}`, "ERROR");
+      show("Your phone couldn't open this page. Check that you have a browser.");
+    });
+  };
   return (
     <ScrollView contentContainerStyle={[styles.screen, { paddingTop: top + 12 }]}>
       <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
@@ -20,9 +30,17 @@ export function Settings() {
         </Text>
         {CREDITS.map((credit) => (
           <View key={credit.url} style={[styles.credit, { borderColor: colors.line }]}>
-            <Link label={credit.name} url={credit.url} size={SIZE.h3} />
+            <Link label={credit.name} onPress={() => open(credit.url)} size={SIZE.h3} />
             <Text style={[styles.sub, { color: colors.ink2 }]}>{credit.author}</Text>
-            <Link label={credit.license} url={credit.licenseUrl} size={SIZE.small} />
+            <Link
+              label={credit.license}
+              onPress={() =>
+                "text" in credit
+                  ? navigate("License", { title: credit.license, text: credit.text })
+                  : open(credit.licenseUrl)
+              }
+              size={SIZE.small}
+            />
             <Text style={[styles.sub, { color: colors.ink2 }]}>{credit.changes}</Text>
           </View>
         ))}
@@ -31,21 +49,10 @@ export function Settings() {
   );
 }
 
-function Link({ label, url, size }: { label: string; url: string; size: number }) {
+function Link({ label, onPress, size }: { label: string; onPress: () => void; size: number }) {
   const { colors } = useTheme();
-  const { show } = useToast();
   return (
-    <Press
-      role="link"
-      label={label}
-      onPress={() => {
-        Linking.openURL(url).catch((error: unknown) => {
-          addLog(`[Lifting] Could not open ${url}: ${error}`, "ERROR");
-          show("Your phone couldn't open this page. Check that you have a browser.");
-        });
-      }}
-      style={styles.link}
-    >
+    <Press role="link" label={label} onPress={onPress} style={styles.link}>
       <Text style={[styles.linkText, { color: colors.action, fontSize: size }]}>{label}</Text>
     </Press>
   );
