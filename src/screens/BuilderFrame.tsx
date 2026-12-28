@@ -22,6 +22,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { CARDIO } from "../cardio/switch";
 import type { AnyRoutine } from "../core/routineTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -66,9 +67,15 @@ async function read<R extends AnyRoutine>(
   { routineId, start }: First,
   isOne: IsOne<R>,
   empty: () => R,
+  /** The routines of the other store. Only their folders are offered here. */
+  beside: RoutineServices<AnyRoutine> | null,
 ): Promise<Opened<R>> {
-  const [all, drafts] = await Promise.all([routines.list(), routines.drafts()]);
-  const folders = all.flatMap(({ folder }) => folder ?? []);
+  const [all, drafts, others] = await Promise.all([
+    routines.list(),
+    routines.drafts(),
+    beside?.list().catch((error: unknown) => (failed("read the folders", error), [])) ?? [],
+  ]);
+  const folders = [...all, ...others].flatMap(({ folder }) => folder ?? []);
   const id = routineId ?? start?.id;
   const draft = drafts.filter(isOne).find((each) => each.id === id);
   const saved = all.find((each) => each.id === id);
@@ -91,15 +98,18 @@ export function Opening<R extends AnyRoutine>(p: {
   routines?: RoutineServices<R>;
   children: (opened: Opened<R>) => ReactNode;
 }) {
-  const usual = useServices().routines as unknown as RoutineServices<R>;
+  const services = useServices();
+  const usual = services.routines as unknown as RoutineServices<R>;
   const routines = p.routines ?? usual;
+  const cardio = CARDIO ? services.cardioRoutines : null;
+  const beside = (p.routines ? services.routines : cardio) as RoutineServices<AnyRoutine> | null;
   const [opened, setOpened] = useState<Opened<R> | "failed" | null>(null);
   const [tries, setTries] = useState(0);
   // Only what it was opened with counts. `added` comes later.
   const [{ first, isOne, empty }] = useState(p);
   useEffect(() => {
     let gone = false;
-    read(routines, first, isOne, empty).then(
+    read(routines, first, isOne, empty, beside).then(
       (now) => {
         if (gone) return;
         setOpened(now);
@@ -113,7 +123,7 @@ export function Opening<R extends AnyRoutine>(p: {
     return () => {
       gone = true;
     };
-  }, [first, isOne, empty, routines, tries]);
+  }, [first, isOne, empty, routines, beside, tries]);
   if (opened && opened !== "failed") return p.children(opened);
   return (
     <>

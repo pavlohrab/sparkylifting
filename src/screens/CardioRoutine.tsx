@@ -26,16 +26,18 @@ export function CardioRoutine(props: Props) {
   const { cardioRoutines } = useServices();
   const empty = (): Kept => ({
     id: newUuid(),
-    name: MACHINES[machine].name,
+    name: "",
     folder: FOLDER,
     sport: "cardio",
     machine,
     workout: null,
   });
+  // The chosen machine is a start, like a ready-made swim: closing asks, and it is kept till then
+  const chosen = () => ({ start: { ...empty(), name: MACHINES[machine].name } });
   return (
     <Screen>
       <Opening
-        first={routineId === undefined ? {} : { routineId }}
+        first={routineId === undefined ? chosen() : { routineId }}
         isOne={isCardio}
         empty={empty}
         onClose={props.navigation.goBack}
@@ -75,10 +77,13 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Kept> }) {
     >
       <View style={styles.inside}>
         <Text style={[styles.text, { color: colors.ink }]}>{MACHINES[machine].name}</Text>
-        <View style={styles.chips}>
-          <Chip label="Suggested workout" on={workout === null} onPress={() => choose(null)} />
+        {/* The line belongs to the chip above it, and not to the list below */}
+        <View style={styles.suggested}>
+          <View style={styles.chips}>
+            <Chip label="Suggested workout" on={workout === null} onPress={() => choose(null)} />
+          </View>
+          <Text style={[styles.sub, { color: colors.ink2 }]}>Changes as you get better</Text>
         </View>
-        <Text style={[styles.sub, { color: colors.ink2 }]}>Changes as you get better</Text>
         <View style={styles.chips}>
           {ids.map((id) => (
             <Chip
@@ -95,7 +100,8 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Kept> }) {
 }
 
 const styles = StyleSheet.create({
-  inside: { gap: 12, marginTop: 12 },
+  inside: { gap: 16, marginTop: 12 },
+  suggested: { gap: 4 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   text: { fontFamily: FONT.bold, fontSize: SIZE.h3 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },

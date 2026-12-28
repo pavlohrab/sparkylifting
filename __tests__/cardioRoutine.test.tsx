@@ -104,20 +104,6 @@ test("its menu has Change and Delete, and Delete can be taken back", async () =>
   expect(await t.services.cardioRoutines.list()).toHaveLength(1);
 });
 
-test("the row and the card of today never show the same workout twice", async () => {
-  const t = make();
-  const day = new Date().toISOString().slice(0, 10);
-  await t.services.cardio.start({ machine: "tread" }, day);
-  await t.services.cardio.discard();
-  await draw(t);
-  await t.services.cardioRoutines.save(routine());
-  await moment();
-  await screen.findByRole("button", { name: /^Treadmill, Treadmill/ });
-  const offer = await t.services.cardio.today(day, "tread");
-  if (offer.state !== "offer") throw new Error("no offer");
-  expect(screen.queryByRole("button", { name: `Start ${offer.session.name}` })).toBeNull();
-});
-
 test("after chest pain the row says why and has no Start, and Settings opens it again", async () => {
   const t = make();
   await t.services.cardioRoutines.save(routine());

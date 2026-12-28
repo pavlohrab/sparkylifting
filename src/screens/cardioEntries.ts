@@ -1,5 +1,5 @@
 /** The rows on Train of the cardio routines. */
-import { sessionById } from "../cardio/core";
+import { sessionById, SESSIONS } from "../cardio/core";
 import { CARDIO } from "../cardio/switch";
 import { momentOf } from "../core/body";
 import type { CardioRoutine } from "../core/routineTypes";
@@ -12,10 +12,16 @@ import type { Entry } from "./TrainRow";
 const failed = (what: string, error: unknown) =>
   addLog(`[Lifting] Could not ${what}: ${error}`, "ERROR");
 
+/** A newer version can have machines and workouts that this one doesn't. Its row stays stored. */
+const isKnown = ({ machine, workout }: CardioRoutine) =>
+  Object.hasOwn(MACHINES, machine) && (!workout || Object.hasOwn(SESSIONS, workout));
+
 /** With cardio off, a cardio routine is as if it weren't there. */
 export async function readCardio({ cardio, cardioRoutines }: LiftingServices): Promise<Entry[]> {
   if (!CARDIO) return [];
-  const [saved, drafts] = await Promise.all([cardioRoutines.list(), cardioRoutines.drafts()]);
+  const [saved, drafts] = (await Promise.all([cardioRoutines.list(), cardioRoutines.drafts()])).map(
+    (routines) => routines.filter(isKnown),
+  ) as [CardioRoutine[], CardioRoutine[]];
   const unsaved = drafts.filter((draft) => !saved.some(({ id }) => id === draft.id));
   const today = momentOf(new Date()).day;
   const entry = async (routine: CardioRoutine): Promise<Entry> => {
