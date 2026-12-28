@@ -1,10 +1,12 @@
 /** The programs of a machine, and one of them with its week and one button. */
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
+import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
 import { useServices } from "../../services/types";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
+import { useToast } from "../../ui/Toast";
 import { type Machine, planOpen, PROGRAMS, programById, sessionById } from "../core";
 import { WHY } from "../core/words";
 import { dayNumber } from "../services/record";
@@ -70,6 +72,7 @@ export function ProgramPage(p: {
   onUsed: () => void;
 }) {
   const { cardio } = useServices();
+  const { show } = useToast();
   const { isTooSoon, wait } = useTaps();
   const [plan, setPlan] = useState<PlanView | null | undefined>(undefined);
   const [open, setOpen] = useState(true);
@@ -99,7 +102,10 @@ export function ProgramPage(p: {
   const tap = (work: () => Promise<unknown>, then: () => unknown) => {
     if (isTooSoon()) return;
     wait();
-    void work().then(then);
+    void work().then(then, (error: unknown) => {
+      addLog(`[Cardio] Could not change the plan: ${error}`, "ERROR");
+      show("That couldn’t be changed. Try again.");
+    });
   };
   const follow = (id: string) => tap(() => cardio.follow(id), p.onUsed);
   const needs =

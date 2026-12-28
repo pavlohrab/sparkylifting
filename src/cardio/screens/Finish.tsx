@@ -14,6 +14,7 @@ import { useServices } from "../../services/types";
 import { FONT, SIZE, useTheme } from "../../theme";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
+import { NotOpened } from "../../ui/NotOpened";
 import { useToast } from "../../ui/Toast";
 import { muscles } from "../core/rules/muscles";
 import { record } from "../services/clock";
@@ -32,12 +33,18 @@ export function FinishCardio(p: {
   const { show } = useToast();
   const { isTooSoon, wait } = useTaps();
   const [run, setRun] = useState<RunView | null>(null);
+  const [isUnread, setUnread] = useState(false);
+  const [tries, setTries] = useState(0);
   // Also kept with the running workout. Here it shows at once
   const [atFinish, setAtFinish] = useState<Said | null>(null);
   const saving = useRef(false);
   const [state, setState] = useState<"asking" | "saving" | "saved" | "failed">("asking");
 
-  const read = useEffectEvent((view: RunView | null) => (view ? setRun(view) : p.onGone()));
+  const read = useEffectEvent((view: RunView | null) => {
+    setUnread(false);
+    if (view) setRun(view);
+    else p.onGone();
+  });
   useEffect(() => {
     wait();
     const failed = (error: unknown) => addLog(`[Cardio] Could not read: ${error}`, "ERROR");
@@ -46,8 +53,11 @@ export function FinishCardio(p: {
       .pause()
       .catch(failed)
       .then(() => cardio.running())
-      .then(read, failed);
-  }, [cardio, wait]);
+      .then(read, (error: unknown) => {
+        failed(error);
+        setUnread(true);
+      });
+  }, [cardio, wait, tries]);
 
   // The Back button of the phone does what the arrow does
   const onBack = useEffectEvent(() => {
@@ -61,7 +71,21 @@ export function FinishCardio(p: {
     return () => listener.remove();
   }, []);
 
-  if (!run) return <BackBar onBack={p.onBack} />;
+  if (!run) {
+    return (
+      <>
+        <BackBar onBack={p.onBack} />
+        {isUnread && (
+          <Page>
+            <NotOpened
+              text="The workout couldn’t be opened."
+              again={() => setTries((before) => before + 1)}
+            />
+          </Page>
+        )}
+      </>
+    );
+  }
   const { running, done } = run;
   const { feel, answer } = atFinish ?? running.atFinish ?? NOTHING_SAID;
   const say = (next: Said) => {

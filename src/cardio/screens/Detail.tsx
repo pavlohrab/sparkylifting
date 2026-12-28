@@ -1,5 +1,5 @@
 /** One past cardio workout: its minutes, and how to correct or delete one of ours. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { addLog } from "../../log";
 import { dayText } from "../../screens/pastWords";
@@ -24,10 +24,16 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
   const [minutes, setMinutes] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const busy = useRef(false);
+  const failed = useEffectEvent((error: unknown) => {
+    addLog(`[Cardio] Could not read: ${error}`, "ERROR");
+    show("The workout couldn’t be opened. Try again.");
+    // Closed, so that a tap on the same workout reads it again
+    p.onClose();
+  });
   useEffect(() => {
     cardio
       .get(p.uid)
-      .then(setEntry, (error: unknown) => addLog(`[Cardio] Could not read: ${error}`, "ERROR"));
+      .then((found) => (found ? setEntry(found) : failed(`no workout ${p.uid}`)), failed);
   }, [cardio, p.uid]);
   if (!entry) return null;
 

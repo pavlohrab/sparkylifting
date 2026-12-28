@@ -13,35 +13,53 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Gear } from "../ui/Gear";
 import { Icon } from "../ui/Icon";
+import { NotOpened } from "../ui/NotOpened";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
+import { useToast } from "../ui/Toast";
 import { dayText, factsOf } from "./pastWords";
 import { WorkoutNumbers } from "./WorkoutNumbers";
 import { WorkoutSheet } from "./WorkoutSheet";
 
-const failed = (error: unknown) =>
+const log = (error: unknown) =>
   addLog(`[Lifting] Could not read the workouts: ${String(error)}`, "ERROR");
 
 export function PastWorkouts() {
   const { colors } = useTheme();
   const { history } = useServices();
-  const [read, setRead] = useState<Past | null>(null);
+  const [read, setRead] = useState<Past | "failed" | null>(null);
+  const { show: say } = useToast();
   const [day, setDay] = useState<{ date: string; entries: WorkoutEntry[] } | null>(null);
   const [open, setOpen] = useState<WorkoutRecord | null>(null);
   const [cardio, setCardio] = useState<string | null>(null);
   const pages = useRef(1);
 
   const load = useCallback(() => {
-    history.past(pages.current, momentOf(new Date()).day).then(setRead, failed);
+    history.past(pages.current, momentOf(new Date()).day).then(setRead, (error: unknown) => {
+      log(error);
+      setRead("failed");
+    });
   }, [history]);
   useFocusEffect(load);
 
+  const failed = (error: unknown) => {
+    log(error);
+    say("The workout couldn’t be opened. Try again.");
+  };
   const show = ({ sessionId, sport }: WorkoutEntry) => {
     setDay(null);
     if (sport === "cardio") setCardio(sessionId);
-    else history.workout(sessionId).then(setOpen, failed);
+    else {
+      history.workout(sessionId).then((found) => {
+        if (found) setOpen(found);
+        else failed(`no workout ${sessionId}`);
+      }, failed);
+    }
   };
   if (!read) return null;
+  if (read === "failed") {
+    return <NotOpened text="Your workouts couldn’t be opened." again={load} />;
+  }
   return (
     <>
       {read.entries.length > 0 && <WorkoutNumbers numbers={read.numbers} />}

@@ -14,9 +14,11 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { NotOpened } from "../ui/NotOpened";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Tabs } from "../ui/Tabs";
+import { useToast } from "../ui/Toast";
 import { PastWorkouts } from "./PastWorkouts";
 import { ProgressMuscles } from "./ProgressMuscles";
 import { Strength } from "./Strength";
@@ -36,12 +38,21 @@ export function Progress() {
   const [goal, setGoal] = useState<number | null>(null);
   const [watched, setWatched] = useState<readonly Muscle[]>(TRACKED);
   const [week, setWeek] = useState<Week | null>(null);
+  const [isUnread, setUnread] = useState(false);
+  const { show } = useToast();
   const [part, setPart] = useState<(typeof PARTS)[number]>("Muscles");
   const load = useCallback(() => {
     let gone = false;
     readWeek(history).then(
-      (read) => !gone && setWeek(read),
-      (error: unknown) => addLog(`[Lifting] Could not read the week: ${String(error)}`, "ERROR"),
+      (read) => {
+        if (gone) return;
+        setUnread(false);
+        setWeek(read);
+      },
+      (error: unknown) => {
+        addLog(`[Lifting] Could not read the week: ${String(error)}`, "ERROR");
+        if (!gone) setUnread(true);
+      },
     );
     reminders.read().then(
       (read) => {
@@ -68,11 +79,11 @@ export function Progress() {
   };
   const change = (next: number) => {
     setGoal(next);
-    reminders
-      .setGoal(next)
-      .catch((error: unknown) =>
-        addLog(`[Lifting] Could not save the goal: ${String(error)}`, "ERROR"),
-      );
+    reminders.setGoal(next).catch((error: unknown) => {
+      addLog(`[Lifting] Could not save the goal: ${String(error)}`, "ERROR");
+      show("The goal couldn’t be saved. Try again.");
+      load();
+    });
   };
   return (
     <Screen>
@@ -85,6 +96,9 @@ export function Progress() {
           Progress
         </Text>
         <ToBody />
+        {!week && isUnread && (
+          <NotOpened text="Your workouts couldn’t be opened." again={() => void load()} />
+        )}
         {week && !week.first && (
           <View style={styles.tabs}>
             {/* Without a lifted exercise there is no strength to show */}
