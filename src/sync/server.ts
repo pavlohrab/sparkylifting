@@ -26,12 +26,12 @@ const WORKOUTS = "/api/exercise-preset-entries";
 
 const exercisePageSchema = z.looseObject({
   exercises: z.array(z.looseObject({ id: z.string(), name: z.string() })),
-  pagination: z.looseObject({ hasMore: z.boolean() }),
+  pagination: z.looseObject({ hasMore: z.boolean(), totalCount: z.number() }),
 });
 
 /** Only the owner is read of every row. The rows of other people don't have to fit. */
 const presetPageSchema = z.looseObject({
-  presets: z.array(z.looseObject({ user_id: z.string() })),
+  presets: z.array(z.looseObject({ id: z.number(), user_id: z.string() })),
   total: z.number(),
 });
 
@@ -49,26 +49,47 @@ async function onPreset<T>(work: Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * The server cuts a list into pages anew for every request. When a row was added or removed in
+ * between, or two rows of one name changed places, a row can be on no page. The next run reads again.
+ */
+function pagesOfOneList() {
+  const ids = new Set<string | number>();
+  let total: number | undefined;
+  return (rows: { id: string | number }[], count: number): number => {
+    total ??= count;
+    for (const { id } of rows) {
+      if (ids.has(id)) throw new Error("The list changed while it was read");
+      ids.add(id);
+    }
+    if (count !== total) throw new Error("The list changed while it was read");
+    return ids.size;
+  };
+}
+
 async function exercises(): Promise<ServerExercise[]> {
   const all: ServerExercise[] = [];
+  const addPage = pagesOfOneList();
   for (let page = 1; ; page += 1) {
-    const answer = exercisePageSchema.parse(
+    const { exercises: rows, pagination } = exercisePageSchema.parse(
       await request(`/api/v2/exercises/search?page=${page}&pageSize=${PAGE_SIZE}`),
     );
-    all.push(...answer.exercises.map(toServerExercise));
-    if (!answer.pagination.hasMore) return all;
+    addPage(rows, pagination.totalCount);
+    all.push(...rows.map(toServerExercise));
+    if (!pagination.hasMore) return all;
+    if (rows.length === 0) throw new Error("A page of the exercises is missing");
   }
 }
 
 /** `total` counts every preset that the account can see, also those of other people. */
 async function presets(account: string): Promise<WorkoutPreset[]> {
   const own: WorkoutPreset[] = [];
-  let seen = 0;
+  const addPage = pagesOfOneList();
   for (let page = 1; ; page += 1) {
     const answer = presetPageSchema.parse(
       await request(`${PRESETS}?page=${page}&limit=${PAGE_SIZE}`),
     );
-    seen += answer.presets.length;
+    const seen = addPage(answer.presets, answer.total);
     const mine = answer.presets.filter((p) => p.user_id === account);
     own.push(...mine.map((p) => workoutPresetSchema.parse(p)));
     if (seen >= answer.total) return own;

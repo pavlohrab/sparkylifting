@@ -115,6 +115,35 @@ test.each([
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+test.each([
+  ["one was removed in between", exercisePage(101, 200, false), 199],
+  ["one was added in between", exercisePage(99, 200, false), 201],
+  ["a row comes twice", exercisePage(99, 199, false), 200],
+])("the exercises fail when %s", async (_, second, totalCount) => {
+  answer(
+    { ...exercisePage(0, 100, true), pagination: { totalCount: 200, hasMore: true } },
+    { ...second, pagination: { totalCount, hasMore: false } },
+  );
+  await expect(server.exercises()).rejects.toThrow("changed");
+});
+
+test("an empty page that promises more ends the exercises with an error", async () => {
+  answer(exercisePage(0, 100, true), exercisePage(100, 100, true));
+  // Without the rule, a third page is read.
+  fail(new Error("read too far"));
+  await expect(server.exercises()).rejects.toThrow("missing");
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  ["one was removed in between", [preset(3)], 2],
+  ["one was added in between", [preset(2), preset(3)], 4],
+  ["a row comes twice", [preset(2)], 3],
+])("the presets fail when %s, or one would look removed", async (_, second, total) => {
+  answer(presetPage([preset(1), preset(2)], 3), presetPage(second, total, 2));
+  await expect(server.presets()).rejects.toThrow("changed");
+});
+
 test("presets are read until `total`, and those of another user are left out", async () => {
   answer(presetPage([preset(1), preset(2, "friend")], 3), presetPage([preset(3)], 3, 2));
   expect((await server.presets()).map((p) => p.id)).toEqual([1, 3]);
