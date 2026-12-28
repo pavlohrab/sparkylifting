@@ -31,4 +31,6 @@ export interface HistoryServices {
    * left, with a message for the person.
    */
   change(sessionId: string, exercises: SetsChange[]): Promise<{ undo(): Promise<void> }>;
+  /** By the key of the exercise, the most kg done for five reps or more in the last 6 weeks. */
+  bestOfFive(today: string): Promise<Record<string, number>>;
 }

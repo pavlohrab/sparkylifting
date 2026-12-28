@@ -30,6 +30,7 @@ export function mockHistory(
     },
     workout: async (id) => structuredClone(kept.find((one) => one.id === id) ?? null),
     lastSets: async () => [],
+    bestOfFive: async () => ({}),
     recentSets: async (days, today) => {
       const from = dayBefore(today, days - 1);
       return structuredClone(all.filter(({ date }) => date >= from && date <= today));

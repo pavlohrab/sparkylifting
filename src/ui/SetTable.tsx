@@ -15,6 +15,8 @@ export type Typing = {
 };
 
 type Props = {
+  /** By the number of the working set: do as many reps as you can. */
+  orMore?: boolean[] | undefined;
   exercise: LiveExercise;
   /** The first open set of the workout. */
   nextId: string | undefined;
@@ -22,7 +24,7 @@ type Props = {
   typing: Typing;
 };
 
-export function SetTable({ exercise, nextId, onTick, typing }: Props) {
+export function SetTable({ exercise, nextId, onTick, typing, orMore }: Props) {
   const { colors } = useTheme();
   const { timed, sets, name } = exercise;
   const { cell } = typing;
@@ -48,6 +50,7 @@ export function SetTable({ exercise, nextId, onTick, typing }: Props) {
           <SetRow
             key={set.id}
             exercise={name}
+            orMore={!set.warmup && !!orMore?.[place]}
             number={set.warmup ? "W" : `${place + 1}`}
             set={set}
             last={set.warmup ? null : (last[place] ?? null)}

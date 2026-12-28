@@ -78,6 +78,19 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
     },
     lastSets: async (today) =>
       lastSetsOf((await workoutsSince(dayBefore(today, 59))).filter(({ date }) => date <= today)),
+    bestOfFive: async (today) => {
+      const best: Record<string, number> = {};
+      const workouts = await workoutsSince(dayBefore(today, 41));
+      for (const { date, exercises: all } of workouts) {
+        if (date > today) continue;
+        for (const { key, sets } of all) {
+          for (const { kg, reps, warmup } of sets) {
+            if (!warmup && (reps ?? 0) >= 5 && kg > (best[key] ?? 0)) best[key] = kg;
+          }
+        }
+      }
+      return best;
+    },
     recentSets: async (days, today) => {
       const workouts = await workoutsSince(dayBefore(today, days - 1));
       const done = workouts
