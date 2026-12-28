@@ -7,7 +7,8 @@ import { addLog } from "../log";
 import type { ExerciseServices } from "./exercisesTypes";
 import type { HistoryServices } from "./historyTypes";
 import { written } from "./livePlan";
-import type { LocalStore } from "./store/storeTypes";
+import type { Change, LocalStore } from "./store/storeTypes";
+import { repeatFollows } from "./takeBack";
 import { isWorkout } from "./workoutRow";
 
 export function liveHistory(store: LocalStore, exercises: ExerciseServices): HistoryServices {
@@ -26,12 +27,24 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
     if (!row || !isWorkout(row.value)) throw new Error("The workout is no longer there");
     const before = row.value;
     const value = changedWorkout(before, sets);
-    const write = (next: WorkoutRecord, ifChange: number) =>
-      written(store, [{ kind: "workout", id, value: next, ifChange }]);
-    if (!(await write(value, row.change))) throw new Error("The workout has changed");
+    const repeats = await repeatFollows(store, before, value);
+    const saved = await written(store, [
+      // First, because `written` looks at the first one after a write that threw
+      { kind: "workout", id, value, ifChange: row.change },
+      ...repeats.map(({ before: _, ...write }) => write),
+    ]);
+    if (!saved) throw new Error("The workout has changed");
     return {
       undo: async () => {
-        if (await write(before, row.change + 1)) return;
+        const back: Change[] = [{ kind: "workout", id, value: before, ifChange: row.change + 1 }];
+        // Not what a finish has written since
+        for (const { kind, id: key, before: old, ifChange } of repeats) {
+          const now = await store.row(kind, key);
+          if (now?.change === ifChange + 1) {
+            back.push({ kind, id: key, value: old, ifChange: now.change });
+          }
+        }
+        if (await written(store, back)) return;
         // Undone before
         const now = await store.get<unknown>("workout", id);
         if (JSON.stringify(now) !== JSON.stringify(before)) {

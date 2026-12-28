@@ -19,7 +19,11 @@ export type WorkoutEntry = {
   meters: number;
 };
 
-export type SetsChange = { entryId: string; sets: LoggedSet[] };
+/**
+ * `sets` goes by place. `null` removes the set of that place, and those after the last old one are
+ * new. So a set that stays keeps its own times and effort.
+ */
+export type SetsChange = { entryId: string; sets: (LoggedSet | null)[] };
 
 /** The best weight of each week that has one, the oldest first. With `help` less is better. */
 export type StrengthLine = { key: string; name: string; help: boolean; kgs: number[] };
@@ -85,10 +89,19 @@ export class NothingLeft extends Error {
   }
 }
 
-/** A set keeps what the change doesn't say. A new one was done with the set before it. */
-function changedSets(old: DoneSet[], sets: LoggedSet[], finishedAt: string): DoneSet[] {
+/**
+ * A set keeps what the change doesn't say. A new one was done with the set before it, and it is
+ * checked off only where the others are, because SparkyFitness takes the unchecked for not done.
+ */
+function changedSets(
+  old: DoneSet[],
+  sets: SetsChange["sets"],
+  checkedAt: string | null,
+): DoneSet[] {
   const result: DoneSet[] = [];
-  sets.forEach(({ kg, reps, seconds, warmup }, index) => {
+  sets.forEach((set, index) => {
+    if (!set) return;
+    const { kg, reps, seconds, warmup } = set;
     const said = { kg, reps, seconds, warmup };
     const same = old[index];
     if (same) {
@@ -99,30 +112,38 @@ function changedSets(old: DoneSet[], sets: LoggedSet[], finishedAt: string): Don
       ...said,
       ...{ meters: null, setType: null, restSeconds: null, rir: null, rpe: null },
       startedAt: null,
-      completedAt: result.at(-1)?.completedAt ?? finishedAt,
+      completedAt: checkedAt && (result.at(-1)?.completedAt ?? checkedAt),
     });
   });
   return result;
 }
 
 /** The pain stays. When no set before it is left, it has the sets that hurt. */
-function changedExercise(e: DoneExercise, sets: LoggedSet[], finishedAt: string): DoneExercise {
-  const next = { ...e, sets: changedSets(e.sets, sets, finishedAt) };
+function changedExercise(
+  e: DoneExercise,
+  sets: SetsChange["sets"],
+  checkedAt: string | null,
+): DoneExercise {
+  const next = { ...e, sets: changedSets(e.sets, sets, checkedAt) };
   if (!e.pain || e.pain.after === 0) return next;
-  const after = Math.min(e.pain.after, next.sets.filter((s) => !s.warmup).length);
-  if (after > 0) return { ...next, pain: { ...e.pain, after } };
-  const bar = e.sets
+  const hurt = e.sets
+    .map((set, place) => ({ ...set, place }))
     .filter((s) => !s.warmup)
-    .slice(0, e.pain.after)
-    .map(({ kg, reps, seconds }) => ({ kg, reps, seconds }));
+    .slice(0, e.pain.after);
+  // Not a count of what is left, because a set from after the pain didn't hurt
+  const after = hurt.filter(({ place }) => sets[place]).length;
+  if (after > 0) return { ...next, pain: { ...e.pain, after } };
+  const bar = hurt.map(({ kg, reps, seconds }) => ({ kg, reps, seconds }));
   return { ...next, pain: { after, bar } };
 }
 
 export function changedWorkout(w: WorkoutRecord, changes: SetsChange[]): WorkoutRecord {
+  const isChecked = w.exercises.some(({ sets }) => sets.some((set) => set.completedAt));
+  const checkedAt = isChecked ? w.finishedAt : null;
   const exercises = w.exercises
     .map((e) => {
       const change = changes.find(({ entryId }) => entryId === e.entryId);
-      return change ? changedExercise(e, change.sets, w.finishedAt) : e;
+      return change ? changedExercise(e, change.sets, checkedAt) : e;
     })
     .filter(({ sets, pain }) => sets.length > 0 || pain !== null);
   if (!exercises.some(({ sets }) => sets.length > 0)) throw new NothingLeft();

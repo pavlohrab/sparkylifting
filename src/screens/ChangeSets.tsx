@@ -40,9 +40,9 @@ export function changesOf({ exercises }: WorkoutRecord, edits: Edits): SetsChang
   for (const { entryId, sets } of exercises) {
     const next = sets.map((old, index) => setOf(old, edits[`${entryId}:${index}`]));
     if (next.includes(null)) return null;
-    const kept = next.filter((set) => set !== null && set !== "gone");
-    if (kept.length === sets.length && sets.every((old, i) => isSame(old, kept[i]!))) continue;
-    changes.push({ entryId, sets: kept });
+    const after = next.map((set) => (set === "gone" ? null : (set as LoggedSet)));
+    if (after.every((set, i) => set && isSame(sets[i]!, set))) continue;
+    changes.push({ entryId, sets: after });
   }
   return changes;
 }

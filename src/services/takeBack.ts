@@ -11,8 +11,11 @@ import { isPool } from "../core/routineTypes";
 import type { Routine } from "../core/routineTypes";
 import { bySnapshotAge, isSnapshot, newestSnapshot } from "../core/snapshot";
 import type { FinishSnapshot } from "../core/snapshot";
+import type { Hold } from "../core/targets";
 import type { TodayChoice } from "../core/week";
 import type { WorkoutRecord } from "../core/workoutTypes";
+import { sameSets } from "../core/history";
+import { toTarget } from "./finishRecord";
 import { written } from "./livePlan";
 import type { Change, Kind, LocalStore } from "./store/storeTypes";
 import { isRepeat, isWorkout } from "./workoutRow";
@@ -21,7 +24,7 @@ import type { Running } from "./workoutTypes";
 type Undo = { undo(): Promise<void> };
 type Turn = <T>(work: () => Promise<T>) => Promise<T>;
 /** A change, with what the row had before it. */
-type Step = Change & { ifChange: number; before: unknown };
+export type Step = Change & { ifChange: number; before: unknown };
 
 const CHOICE = { kind: "setting", id: "choice-today" } as const;
 const TRIES = 3;
@@ -205,6 +208,48 @@ async function putBack(store: LocalStore, [workout, ...rest]: Step[]): Promise<v
     if (await written(store, changes)) return;
   }
   throw new Error("The workout could not be brought back");
+}
+
+/**
+ * A repeat that the finish of `before` left has its sets, so it follows their correction to `after`.
+ * A later finish has it as its old value, and otherwise it is in the row.
+ */
+export async function repeatFollows(
+  store: LocalStore,
+  before: WorkoutRecord,
+  after: WorkoutRecord,
+): Promise<Step[]> {
+  const all = (await store.list<unknown>("snapshot")).filter(isSnapshot);
+  const own = all.find((s) => s.sessionId === before.id);
+  if (!own) return [];
+  const later = all.filter((s) => s !== own && bySnapshotAge(s, own) > 0).sort(bySnapshotAge);
+  const changed = new Map<string, FinishSnapshot>();
+  const steps: (Step | null)[] = [];
+  const workingSetsOf = ({ exercises }: WorkoutRecord, key: string) =>
+    exercises
+      .filter((e) => e.key === key)
+      .map(({ sets }) => sets.filter((set) => !set.warmup).map(toTarget))
+      .findLast((sets) => sets.length > 0) ?? [];
+  for (const key of new Set(before.exercises.map((e) => e.key))) {
+    if (!Object.hasOwn(own.holds, key)) continue;
+    const done = workingSetsOf(after, key);
+    if (JSON.stringify(done) === JSON.stringify(workingSetsOf(before, key))) continue;
+    const next = later.find((s) => Object.hasOwn(s.holds, key));
+    const left = next ? next.holds[key] : await store.get<unknown>("hold", key);
+    if (!isRepeat(left)) continue;
+    // Without a set there is nothing to repeat, and what was there before this finish is back
+    const to: Hold | null = done.length
+      ? { sets: sameSets(done, Math.max(left.sets.length, done.length)), reason: "repeat" }
+      : (own.holds[key] ?? null);
+    if (!next) {
+      steps.push(await step(store, "hold", key, to));
+      continue;
+    }
+    const now = changed.get(next.sessionId) ?? next;
+    changed.set(next.sessionId, { ...now, holds: { ...now.holds, [key]: to } });
+  }
+  for (const s of changed.values()) steps.push(await step(store, "snapshot", s.sessionId, s));
+  return steps.filter((s) => s !== null);
 }
 
 /** `inTurn` keeps it apart from every other change of workouts and marks. */

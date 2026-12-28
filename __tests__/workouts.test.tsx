@@ -3,6 +3,7 @@ import { dayBefore, momentOf } from "../src/core/body";
 import { liftDays, painCap } from "../src/core/painCap";
 import { byId } from "../src/catalog/types";
 import { routineExercise, type Routine } from "../src/core/routineTypes";
+import { changeSet, tick } from "../src/core/running";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "../src/core/workoutTypes";
 import { Progress } from "../src/screens/Progress";
 import { liveBody } from "../src/services/liveBody";
@@ -102,6 +103,38 @@ describe("change", () => {
     expect(await read(store, "a")).toEqual(before);
   });
 
+  const logged = ({ kg, reps, seconds, warmup }: DoneSet) => ({ kg, reps, seconds, warmup });
+  const three = [1, 2, 3].map((rir) =>
+    set(60, 10, { rir, rpe: 10 - rir, completedAt: `2026-01-05T10:0${rir}:00.000Z` }),
+  );
+
+  it("leaves each set its own times and effort when one in the middle goes", async () => {
+    const store = mockStore(rows(workout("a", ago(1), [done(BENCH, three)])));
+    const sets = [logged(three[0]!), null, logged(three[2]!)];
+    await historyOf(store).change("a", [{ entryId: `entry-${BENCH}`, sets }]);
+    expect((await read(store, "a"))!.exercises[0]!.sets).toEqual([three[0], three[2]]);
+  });
+
+  it("doesn't count a set from after the pain as one that hurt", async () => {
+    const sets = [set(40, 10), set(60, 10)];
+    const before = workout("a", ago(1), [done(BENCH, sets, { pain: { after: 1, bar: [] } })]);
+    const store = mockStore(rows(before));
+    await historyOf(store).change("a", [
+      { entryId: `entry-${BENCH}`, sets: [null, logged(sets[1]!)] },
+    ]);
+    expect((await read(store, "a"))!.exercises[0]!.pain).toEqual({
+      ...{ after: 0, bar: [{ kg: 40, reps: 10, seconds: null }] },
+    });
+  });
+
+  it("doesn't check off a new set where no set was checked off", async () => {
+    const imported = set(60, 10, { startedAt: null, completedAt: null });
+    const store = mockStore(rows(workout("a", ago(1), [done(BENCH, [imported])])));
+    const sets = [logged(imported), logged(imported)];
+    await historyOf(store).change("a", [{ entryId: `entry-${BENCH}`, sets }]);
+    expect((await read(store, "a"))!.exercises[0]!.sets[1]!.completedAt).toBeNull();
+  });
+
   it("keeps the pain when every set of that exercise goes", async () => {
     const before = workout("a", ago(1), [{ ...bench, pain }, done(HELPED, [set(20, 8)])]);
     const store = mockStore(rows(before));
@@ -174,6 +207,72 @@ describe("the next weight after a correction", () => {
   });
 });
 
+describe("a corrected workout that is repeated", () => {
+  const ROUTINE: Routine = {
+    ...{ id: "r1", name: "Upper", folder: null, sport: "lift" },
+    exercises: [routineExercise(byId(BENCH)!)],
+  };
+
+  /** A finished workout of the app where the person chose to repeat the sets. */
+  async function repeated(store: LocalStore, kg: number) {
+    const workouts = liveWorkout(store, liveBody(store, mockExercises()), {
+      set: async () => {},
+      exact: async () => true,
+      openExactSettings: async () => {},
+    });
+    await workouts.start(ROUTINE, TODAY, []);
+    await workouts.change((r) => ({
+      ...r,
+      session: r.session.exercises[0]!.sets.reduce(
+        (session, { id }) =>
+          tick(changeSet(session, id, { kg, reps: 10 }), id, new Date().toISOString()),
+        r.session,
+      ),
+    }));
+    const { sessionId } = await workouts.finish({ feel: "ok", hurt: "no", repeat: [BENCH] }, TODAY);
+    // Some days later, when the muscles are rested and nothing else holds the weight
+    const next = async () =>
+      (await workouts.prepare(ROUTINE, ago(-4), [])).targets[BENCH]!.sets.map((s) => s.kg);
+    return { workouts, sessionId, next };
+  }
+
+  async function correct(store: LocalStore, id: string, kg: number | null) {
+    const { entryId, sets } = (await read(store, id))!.exercises[0]!;
+    const to = sets.map(({ reps, seconds, warmup }) =>
+      kg === null ? null : { kg, reps, seconds, warmup },
+    );
+    return historyOf(store).change(id, [{ entryId, sets: to }]);
+  }
+
+  it("repeats the corrected weight, and after Undo the old one", async () => {
+    const store = await openStore(createRawTestDb());
+    const { sessionId, next } = await repeated(store, 200);
+    const { undo } = await correct(store, sessionId, 20);
+    expect(await next()).toEqual([20, 20, 20]);
+    await undo();
+    expect(await next()).toEqual([200, 200, 200]);
+  });
+
+  it("repeats nothing of an exercise whose sets are all removed", async () => {
+    const store = mockStore();
+    const { sessionId } = await repeated(store, 200);
+    const record = (await read(store, sessionId))!;
+    record.exercises.push(done(HELPED, [set(20, 8)]));
+    await store.write(rows(record));
+    await correct(store, sessionId, null);
+    expect(await store.get("hold", BENCH)).toBeNull();
+  });
+
+  it("stays corrected when a later workout is deleted", async () => {
+    const store = await openStore(createRawTestDb());
+    const first = await repeated(store, 200);
+    const second = await repeated(store, 100);
+    await correct(store, first.sessionId, 20);
+    await second.workouts.remove(second.sessionId);
+    expect(await first.next()).toEqual([20, 20, 20]);
+  });
+});
+
 describe("Strength", () => {
   it("has no line for one workout, and less help is better", async () => {
     const history = historyOf(
@@ -237,6 +336,17 @@ describe("Progress", () => {
     expect((await read(store, "Push"))!.exercises[0]!.sets[0]!.reps).toBe(9);
     await press("Undo");
     expect((await read(store, "Push"))!.exercises[0]!.sets[0]!.reps).toBe(10);
+  });
+
+  it("removes the set with 0 reps and leaves the others as they were", async () => {
+    const sets = [1, 2, 3].map((rir) => set(60, 10, { rir }));
+    const store = await draw(workout("Push", ago(0), [done(BENCH, sets)]));
+    await press("Workouts");
+    await press(/^Push/);
+    await press("Change sets");
+    fireEvent.changeText(screen.getByLabelText("Bench press, set 2, reps"), "0");
+    await press("Save changes");
+    expect((await read(store, "Push"))!.exercises[0]!.sets).toEqual([sets[0], sets[2]]);
   });
 
   it("shows what a swim was, and doesn't change it", async () => {
