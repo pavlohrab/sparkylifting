@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { liveBackup } from "./liveBackup";
 import { liveBody } from "./liveBody";
@@ -10,6 +10,7 @@ import { liveReminders } from "./liveReminders";
 import { liveRoutines } from "./liveRoutines";
 import { liveSettings } from "./liveSettings";
 import { liveSwims } from "./liveSwims";
+import { liveSync } from "./liveSync";
 import { liveWorkout } from "./liveWorkout";
 import type { LocalStore } from "./store/storeTypes";
 import { ServicesContext } from "./types";
@@ -22,15 +23,19 @@ export function LiveServices(p: {
   openAgain: () => Promise<void>;
   children: ReactNode;
 }): ReactElement {
-  const { store, openAgain, children } = p;
+  const { openAgain, children } = p;
+  const sync = useMemo(() => liveSync(p.store, liveConnection(p.store)), [p.store]);
+  useEffect(() => sync.listen(), [sync]);
   const services = useMemo<LiftingServices>(() => {
+    // Its writes start a sync
+    const store = sync.store;
     const exercises = liveExercises(store);
     const body = liveBody(store, exercises);
     const history = liveHistory(store, exercises);
     return {
       backup: liveBackup(store, openAgain),
       body,
-      connection: liveConnection(store),
+      connection: sync.connection,
       exercises,
       history,
       plan: livePlan(store),
@@ -38,8 +43,9 @@ export function LiveServices(p: {
       routines: liveRoutines(store),
       settings: liveSettings(store),
       swims: liveSwims(store, body),
+      sync,
       workout: liveWorkout(store, body),
     };
-  }, [store, openAgain]);
+  }, [sync, openAgain]);
   return <ServicesContext.Provider value={services}>{children}</ServicesContext.Provider>;
 }
