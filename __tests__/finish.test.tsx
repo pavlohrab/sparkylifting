@@ -122,6 +122,22 @@ async function draw(workouts?: WorkoutRecord[]) {
   await tickAll(BENCH);
   await openFinish();
 }
+/** The lines with sets, such as "40 kg × 10, 10, 10". */
+const shownSets = () => screen.queryAllByText(/^[\d.]+ kg ×/).map((one) => one.props.children);
+/** Makes every set of the running workout this heavy. */
+const lighten = (kg: number) =>
+  act(() =>
+    workout.change((r) => ({
+      ...r,
+      session: {
+        ...r.session,
+        exercises: r.session.exercises.map((e) => ({
+          ...e,
+          sets: e.sets.map((set) => ({ ...set, kg })),
+        })),
+      },
+    })),
+  );
 const injure = () => store.write([{ kind: "injury", id: shoulder.id, value: shoulder }]);
 const hurtsBench = () => act(async () => void (await workout.hurts(BENCH, "shoulder", today())));
 const answers = () => finish.mock.calls.at(-1)![0];
@@ -198,28 +214,12 @@ describe("Did something hurt?", () => {
     expect([isOn(bench), isOn("Shoulder")]).toEqual([true, true]);
   });
 
-  it("says that something hurt today when it was no exercise", async () => {
+  it("saves a pain that was no exercise", async () => {
     await draw();
     await tap("Something else");
     await tap("Knee");
-    expect(screen.getByText("Something hurt today, so the weight stays.")).toBeTruthy();
     await tap("Save workout");
     expect(answers().hurt).toEqual([{ key: null, area: "knee" }]);
-  });
-
-  it("doesn’t say today for a workout of another day", async () => {
-    await start();
-    await tickAll(BENCH);
-    await act(() =>
-      workout.change((r) => ({
-        ...r,
-        session: { ...r.session, startedAt: `${daysAgo(1)}T12:00:00.000Z` },
-      })),
-    );
-    await openFinish();
-    await tap("Something else");
-    await tap("Knee");
-    expect(screen.getByText("Something hurt, so the weight stays.")).toBeTruthy();
   });
 });
 
@@ -232,25 +232,57 @@ describe("Next time", () => {
     expect(screen.getByText("Next time 55 kg, because of your left shoulder.")).toBeTruthy();
   });
 
-  it("never previews more than was done today", async () => {
+  it("shows the weight that the finish then gives", async () => {
     await start([done(62.5, 7)]);
     await injure();
-    await act(() =>
-      workout.change((r) => ({
-        ...r,
-        session: {
-          ...r.session,
-          exercises: r.session.exercises.map((e) => ({
-            ...e,
-            sets: e.sets.map((set) => ({ ...set, kg: 40 })),
-          })),
-        },
-      })),
-    );
+    await lighten(40);
     await tickAll(BENCH);
     await openFinish();
-    expect(screen.getByText("Next time is no harder than today.")).toBeTruthy();
-    expect(screen.queryByText(/55/)).toBeNull();
+    const shown = shownSets();
+    await tap("No");
+    await tap("Save workout");
+    const { targets } = await finish.mock.results.at(-1)!.value;
+    const sets = targets[BENCH].sets as { kg: number; reps: number }[];
+    expect(shown).toEqual([`${sets[0]!.kg} kg × ${sets.map(({ reps }) => reps).join(", ")}`]);
+  });
+
+  it("says the lighter weight at once when a pain is chosen", async () => {
+    await draw();
+    expect(shownSets()[0]).toMatch(/^40 kg ×/);
+    await tap(bench);
+    // Without its place we can't say what comes, so nothing heavy stays on the screen
+    expect(shownSets()).toEqual([]);
+    await tap("Shoulder");
+    expect(shownSets()).toEqual(["35 kg × 11, 11, 11"]);
+    expect(screen.getByText(/It hurt, so next time it is lighter: 35 kg\./)).toBeTruthy();
+  });
+
+  it("keeps the answer of the newest question", async () => {
+    await start();
+    await tickAll(BENCH);
+    const late: (() => void)[] = [];
+    const real = workout.preview;
+    jest.spyOn(workout, "preview").mockImplementation(async (a, day) => {
+      const targets = await real(a, day);
+      if (a.hurt) return targets;
+      return new Promise((done) => late.push(() => done(targets)));
+    });
+    await openFinish();
+    await tap(bench);
+    await tap("Shoulder");
+    await act(async () => late.forEach((answer) => answer()));
+    expect(shownSets()).toEqual(["35 kg × 11, 11, 11"]);
+  });
+
+  it("says nothing about next time when it can’t be worked out, and saves", async () => {
+    await start();
+    await tickAll(BENCH);
+    jest.spyOn(workout, "preview").mockResolvedValue({});
+    await openFinish();
+    expect(shownSets()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Repeat today’s sets" })).toBeNull();
+    await tap("Save workout");
+    expect(screen.getByText("Saved is open")).toBeTruthy();
   });
 
   it("sends to a physiotherapist after the third pain in a row", async () => {
@@ -263,10 +295,13 @@ describe("Next time", () => {
 
   it("repeats today’s sets, and takes that back", async () => {
     await draw();
+    const suggested = shownSets();
     await tap("Repeat today’s sets");
     expect(screen.getByText("You repeat today’s sets.")).toBeTruthy();
+    expect(shownSets()).toEqual(["40 kg × 11, 11, 11"]);
     await tap("Use our suggestion");
     expect(screen.queryByText("You repeat today’s sets.")).toBeNull();
+    expect(shownSets()).toEqual(suggested);
     await tap("Repeat today’s sets");
     await tap("Use our suggestion");
     await tap("Save workout");
@@ -326,5 +361,25 @@ describe("Save workout", () => {
     await openFinish();
     expect(screen.getByText("No sets are ticked yet")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save workout" })).toBeNull();
+  });
+});
+
+describe("What was done", () => {
+  it("has the weight lifted as the big number, and the muscles", async () => {
+    await draw();
+    expect(screen.getByText("1,320")).toBeTruthy();
+    expect(screen.getByText("kg lifted")).toBeTruthy();
+    expect(screen.getByText(/3 sets, 1 exercise$/)).toBeTruthy();
+    expect(screen.getByText("Muscles you worked")).toBeTruthy();
+    expect(screen.getByRole("image", { name: /chest/i })).toBeTruthy();
+  });
+
+  it("counts the sets when nothing was lifted", async () => {
+    await start([]);
+    await lighten(0);
+    await tickAll(BENCH);
+    await openFinish();
+    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByText("sets done")).toBeTruthy();
   });
 });

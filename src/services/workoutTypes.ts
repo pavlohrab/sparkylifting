@@ -118,6 +118,11 @@ export interface WorkoutServices {
    * the first result. Throws when it can't be saved, and the workout goes on then.
    */
   finish(a: FinishAnswers, today: string): Promise<FinishResult>;
+  /**
+   * What `finish` with these answers would give as `targets`. Writes nothing and never waits for a
+   * write. `{}` when it can't be worked out.
+   */
+  preview(a: FinishAnswers, today: string): Promise<Record<string, TargetView>>;
   /** The result of the last `finish`, or `null`. */
   saved(): FinishResult | null;
   /**

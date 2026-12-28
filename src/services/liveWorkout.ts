@@ -32,6 +32,7 @@ import type { FinishAnswers, WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
+import { previewOf } from "./finishPreview";
 import { finishWorkout, painRecord, recordNow, toTarget } from "./finishRecord";
 import type { Finished } from "./finishRecord";
 import { inBodyTurn, markChanges, withMark } from "./liveBody";
@@ -60,6 +61,13 @@ const keyOf = ({ catalogId, ownId }: RoutineExercise): string => catalogId ?? ow
 const RETRY_AFTER = 5000;
 
 const RUNNING = { kind: "running", id: "current" } as const;
+
+/** For the finish of a preview, which must not touch the alarm of the rest. */
+const NO_ALARM: RestAlarm = {
+  set: async () => {},
+  exact: async () => true,
+  openExactSettings: async () => {},
+};
 
 /** The value of the row and its `change`, as this service last read or wrote them. */
 type Saved = { value: Running; change: number };
@@ -503,6 +511,12 @@ export function liveWorkout(
     finish: (answers, today) => {
       const a = structuredClone(answers);
       return inBothTurns(() => finishNow(a, today));
+    },
+    preview: (answers, today) => {
+      const open = (on: LocalStore, its: BodyServices) => liveWorkout(on, its, NO_ALARM);
+      const now: RowChange[] = current ? [{ ...RUNNING, value: current }] : [];
+      const first = [...now, ...markRows()];
+      return previewOf(open, store, body, first, answers, today);
     },
     saved: () => last,
     discard: () =>

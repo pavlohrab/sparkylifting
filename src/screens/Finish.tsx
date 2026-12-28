@@ -2,9 +2,7 @@ import { useNavigation, usePreventRemove, StackActions } from "@react-navigation
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { byId } from "../catalog/types";
 import { momentOf } from "../core/body";
-import { gearOf } from "../core/gear";
 import type { Feel, FinishAnswers } from "../core/workoutTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -14,16 +12,16 @@ import type { Running, WorkoutServices } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
-import { Gear } from "../ui/Gear";
 import { Screen } from "../ui/Screen";
 import { DiscardMenu } from "./DiscardMenu";
 import { type Answer, hurtOf, isWhole, NO_ANSWER } from "./finishHurt";
 import { canRepeat, doneSets, FinishNext } from "./FinishNext";
+import { FinishMuscles } from "./FinishMuscles";
+import { FinishTop } from "./FinishTop";
 import { FinishQuestions } from "./FinishQuestions";
 import { useBody } from "./useBody";
 import { useNextTime } from "./useNextTime";
-import { useRunning, useSecondsSince } from "./useRunning";
-import { clock, counted } from "./words";
+import { useRunning } from "./useRunning";
 
 type Said = { feel: Feel | null; answer: Answer; repeat: string[] };
 /** What was said for a workout that isn't saved yet, so a look back at it loses no pain. */
@@ -59,7 +57,6 @@ export function Finish() {
   const [running, setRunning] = useState(now);
   if (now && now !== running) setRunning(now);
   const body = useBody();
-  const lighter = useNextTime(running);
   const id = running?.session.id ?? "";
   const [{ feel, answer, repeat }, setSaid] = useState(() => unsaved.get(id) ?? NOTHING);
   const say = (part: Partial<Said>) => {
@@ -69,15 +66,27 @@ export function Finish() {
   };
   const [state, setState] = useState<"asking" | "saving" | "saved" | "failed">("asking");
   const saving = useRef(false);
-  const seconds = useSecondsSince(running?.session.startedAt);
 
   usePreventRemove(state === "saving", () => {});
   useEffect(() => {
     if (state === "saved") navigation.dispatch(StackActions.replace("Saved"));
   }, [state, navigation]);
 
+  const repeatable =
+    running && body
+      ? running.session.exercises
+          .filter((e) => doneSets(e).length > 0 && canRepeat(running, e, body, answer))
+          .map((e) => e.key)
+      : [];
+  const answers: FinishAnswers | null = running && {
+    ...{ feel, hurt: hurtOf(running, answer) },
+    repeat: repeat.filter((key) => repeatable.includes(key)),
+  };
+  // A pain without its place would show the weight as if nothing had hurt
+  const next = useNextTime(running, isWhole(answer) ? answers : null);
+
   // A swim is finished on this screen from Task 18d2 on
-  if (!running || running.pool) {
+  if (!answers || !running || running.pool) {
     return (
       <Screen>
         <BackBar onBack={navigation.goBack} />
@@ -93,21 +102,14 @@ export function Finish() {
       (live && doneSets(live).length > 0) || said.includes(key) || answer.chosen[key] !== undefined,
   );
   const sets = done.reduce((sum, e) => sum + doneSets(e).length, 0);
-  const open = session.exercises.flatMap((e) => e.sets).filter((s) => !s.warmup).length - sets;
-  const gear = [...new Set(done.map((e) => byId(e.key)).flatMap((e) => (e ? gearOf(e) : null)))];
-  const repeatable = body
-    ? done.filter((e) => canRepeat(running, e, body, answer)).map((e) => e.key)
-    : [];
-  const hurt = hurtOf(running, answer);
+  const { hurt } = answers;
   // TODO 19b: a comeback asks too
   const waits = !body || !isWhole(answer) || (hurt === null && needsPainAnswer(body, false));
-  const today = momentOf(new Date()).day;
 
   const onSave = async () => {
     if (saving.current || waits) return;
     saving.current = true;
     setState("saving");
-    const answers = { feel, hurt, repeat: repeat.filter((key) => repeatable.includes(key)) };
     const ok = await save(workout, answers);
     saving.current = ok;
     if (ok) unsaved.delete(id);
@@ -138,18 +140,7 @@ export function Finish() {
       <BackBar title={`Finish ${session.name}`} onBack={navigation.goBack} />
       <ScrollView>
         <View style={styles.page}>
-          <View style={styles.gear}>
-            {gear.map((kind) => kind && <Gear key={kind} kind={kind} large />)}
-          </View>
-          <Text style={[styles.head, { color: colors.ink }]}>{`${counted(sets, "set")} done`}</Text>
-          <Text style={[styles.text, { color: colors.ink2 }]}>
-            {`Time ${clock(seconds)}, ${counted(done.length, "exercise")}`}
-          </Text>
-          {open > 0 && (
-            <Text style={[styles.text, { color: colors.ink2 }]}>
-              {`${counted(open, "set")} ${open === 1 ? "isn’t" : "aren’t"} ticked and won’t be saved.`}
-            </Text>
-          )}
+          <FinishTop running={running} />
           <FinishQuestions
             feel={feel}
             onFeel={(next) => say({ feel: next })}
@@ -169,12 +160,10 @@ export function Finish() {
                 key={key}
                 running={running}
                 exercise={exercise}
-                lighter={lighter}
-                answer={answer}
+                next={next[key]}
                 repeats={repeats}
-                isToday={momentOf(new Date(session.startedAt)).day === today}
                 onRepeat={
-                  repeatable.includes(key) && !lighter[key]
+                  repeatable.includes(key)
                     ? () =>
                         say({
                           repeat: repeats ? repeat.filter((one) => one !== key) : [...repeat, key],
@@ -184,6 +173,7 @@ export function Finish() {
               />
             );
           })}
+          <FinishMuscles done={done.map((e) => ({ key: e.key, sets: doneSets(e).length }))} />
         </View>
       </ScrollView>
       <View style={[styles.foot, { borderColor: colors.line }]}>
@@ -210,7 +200,6 @@ export function Finish() {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
-  gear: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center" },
   head: { fontFamily: FONT.bold, fontSize: SIZE.h2, marginTop: 16 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   foot: { paddingHorizontal: SIZE.gutter, paddingVertical: 12, gap: 8, borderTopWidth: 1 },

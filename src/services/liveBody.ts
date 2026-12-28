@@ -287,6 +287,7 @@ export function liveBody(
   const firstOf = (today: string, days: number) => dayBefore(today, days - 1);
 
   return {
+    on: (other) => liveBody(other, exercises, newId),
     read: async (today) => {
       const marks = (await all("mark")).sort(oldestFirst);
       const injuries = (await all("injury")).sort(oldestFirst);

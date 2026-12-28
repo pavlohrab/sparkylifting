@@ -2,18 +2,16 @@ import { StyleSheet, Text, View } from "react-native";
 import { byId } from "../catalog/types";
 import { isHelp } from "../core/assisted";
 import { type Body, momentOf } from "../core/body";
-import { seeWhy } from "../core/capped";
 import { keyOf, stateToday } from "../core/dayPlan";
 import type { LiveExercise } from "../core/running";
 import { holdAfter } from "../core/targets";
-import type { LoggedSet, TargetSet } from "../core/targetTypes";
+import type { LoggedSet, TargetSet, TargetView } from "../core/targetTypes";
 import { toTarget } from "../services/finishRecord";
 import type { Running } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { type Answer, OTHER, withChosen } from "./finishHurt";
+import { type Answer, withChosen } from "./finishHurt";
 import { Still } from "./BuilderRow";
-import type { Lighter } from "./useNextTime";
 
 export const doneSets = ({ sets }: LiveExercise) =>
   sets.filter((set) => !set.warmup && set.completedAt !== null);
@@ -55,47 +53,33 @@ export function canRepeat(running: Running, e: LiveExercise, body: Body, answer:
 type Props = {
   running: Running;
   exercise: { key: string; name: string; live: LiveExercise | undefined };
-  lighter: Lighter;
-  answer: Answer;
+  /** What `finish` will give for it, when we know. */
+  next: TargetView | undefined;
   repeats: boolean;
   /** `undefined` when there is nothing to repeat. */
   onRepeat: (() => void) | undefined;
-  isToday: boolean;
 };
 
-export function FinishNext(p: Props) {
-  const { colors } = useTheme();
-  const { running, answer } = p;
-  const { key, name, live } = p.exercise;
-  const next = p.lighter[key];
-  const done = live ? doneSets(live) : [];
-  const said = running.hurt.some((one) => one.key === key);
-  const chosen = !said && answer.chosen[key] !== undefined;
-  const pains = running.day.targets[key]?.pains ?? 0;
+/** It hurt, it is left out, or it is less than what was done today. */
+function isLighter(key: string, done: LoggedSet[], { sets, pains, from }: TargetView) {
+  if (sets.length === 0 || pains > 0 || from === "pain" || from === "light") return true;
+  // More help is lighter
+  const sign = isHelp(key) ? -1 : 1;
+  const heaviest = (of: (LoggedSet | TargetSet)[]) => Math.max(...of.map(({ kg }) => sign * kg));
+  return heaviest(sets) < heaviest(done);
+}
 
-  let sets = done.length > 0 ? brief(done) : null;
-  let why: string | null = null;
-  if (chosen) {
-    sets = null;
-    why = seeWhy(pains + 1) ?? "It hurt, so it won’t get heavier.";
-  } else if (next) {
-    // Without what was done today, the preview must not ask for more than that
-    const help = isHelp(key);
-    const kgs = done.map((set) => set.kg);
-    const bound = help ? Math.min(...kgs) : Math.max(...kgs);
-    const isMore = done.length > 0 && next.sets.some(({ kg }) => (help ? kg < bound : kg > bound));
-    sets = next.sets.length > 0 && !isMore ? brief(next.sets) : null;
-    why = isMore
-      ? "Next time is no harder than today."
-      : (seeWhy(next.pains) ?? next.why.replace(/^Last time/, "Today"));
-  } else {
-    // Until the preview is read, and when it couldn't be
-    why = seeWhy(pains) ?? (said ? "It hurt, so it won’t get heavier." : null);
-    if (p.repeats) why = why ?? "You repeat today’s sets.";
-    else if (answer.chosen[OTHER]) {
-      why = `Something hurt${p.isToday ? " today" : ""}, so the weight stays.`;
-    }
-  }
+export function FinishNext({ running, exercise, next, repeats, onRepeat }: Props) {
+  const { colors } = useTheme();
+  const { key, name, live } = exercise;
+  const hurt = running.hurt.some((one) => one.key === key);
+  const offers =
+    onRepeat && (repeats || (!!next && !hurt && !isLighter(key, live ? doneSets(live) : [], next)));
+  const why =
+    next &&
+    (repeats && !isLighter(key, live ? doneSets(live) : [], next)
+      ? "You repeat today’s sets."
+      : next.why.replace(/^Last time/, "Today"));
   const catalogId = byId(key) ? key : null;
 
   return (
@@ -103,17 +87,15 @@ export function FinishNext(p: Props) {
       <Still catalogId={catalogId} name={name} />
       <View style={styles.grow}>
         <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
-        {sets && (
-          <Text style={[styles.name, { color: colors.ink }]}>
-            {next || p.repeats ? sets : `Today ${sets}`}
-          </Text>
+        {next && next.sets.length > 0 && (
+          <Text style={[styles.name, { color: colors.ink }]}>{brief(next.sets)}</Text>
         )}
         {why && <Text style={[styles.text, { color: colors.ink2 }]}>{why}</Text>}
-        {p.onRepeat && (
+        {offers && (
           <Button
             kind="quiet"
-            label={p.repeats ? "Use our suggestion" : "Repeat today’s sets"}
-            onPress={p.onRepeat}
+            label={repeats ? "Use our suggestion" : "Repeat today’s sets"}
+            onPress={onRepeat}
           />
         )}
       </View>
