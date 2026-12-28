@@ -19,7 +19,8 @@ jest.mock("../src/services/liveRoutines", () => ({ liveRoutines: jest.fn(() => (
 test("LiveServices listens while it is shown, and gives the others the store that tells", async () => {
   const { liveRoutines } = jest.requireMock("../src/services/liveRoutines");
   const store = await openStore(createRawTestDb());
-  made.store = { ...store };
+  // Not equal to the plain one, so the check below tells them apart
+  made.store = { ...store, tells: true };
   made.listen.mockReturnValue(made.stop);
   jest.mocked(liveSync).mockReturnValue(made as never);
   let seen: LiftingServices | undefined;

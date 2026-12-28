@@ -6,7 +6,7 @@ import { addNetworkStateListener } from "expo-network";
 import { AppState } from "react-native";
 import { momentOf } from "../core/body";
 import { addLog } from "../log";
-import { realServer } from "../sync/server";
+import { connectionChanged, realServer } from "../sync/server";
 import { syncOnce } from "../sync/syncOnce";
 import type { SyncServer } from "../sync/syncTypes";
 import type { ConnectionServices } from "./connectionTypes";
@@ -81,12 +81,13 @@ export function liveSync(
     addLog(`[Lifting] The sync stopped: ${what}`, "WARNING");
   }
 
-  async function count(account: string | null): Promise<void> {
+  /** After a connect or disconnect since `of`, only the total is still true. */
+  async function count(account: string | null, of = connections): Promise<void> {
     try {
       const total = (await store.list("workout")).length;
       const waiting = account === null ? [] : await store.waiting(account, "workout");
       const sent = account === null ? 0 : total - waiting.filter((w) => !w.deleted).length;
-      show({ total, sent });
+      show(of === connections ? { total, sent } : { total });
     } catch (error) {
       log(error);
     }
@@ -109,8 +110,6 @@ export function liveSync(
     };
   }
 
-  const isBlocked = () => status.state === "key" || status.state === "readonly";
-
   function pause(): void {
     // What the person asked for during the run still follows it
     if (want === "app") want = null;
@@ -129,13 +128,13 @@ export function liveSync(
   }
 
   /** Makes no request once the account is another one, or these services are gone. */
-  function serverFor(account: string, of: number): SyncServer {
+  function serverFor(account: string): SyncServer {
     const real = server(account);
     const guarded = Object.entries(real).map(([name, call]) => [
       name,
       async (...args: unknown[]) => {
         const isSame = (await connection.account()) === account;
-        if (!isSame || isGone || of !== connections) throw new Error("The connection changed");
+        if (!isSame || isGone) throw connectionChanged();
         return (call as (...a: unknown[]) => unknown)(...args);
       },
     ]);
@@ -161,7 +160,7 @@ export function liveSync(
     const by = want;
     want = null;
     const of = connections;
-    await count(account);
+    await count(account, of);
     if (isGone || of !== connections) return 0;
     if (account === null) {
       clearTimer();
@@ -170,7 +169,7 @@ export function liveSync(
       return 0;
     }
     if (by === "app") {
-      if (isBlocked()) return 0;
+      if (status.state === "key" || status.state === "readonly") return 0;
       if ((await store.get("running", "current")) !== null) {
         isHeld = true;
         if (status.state === "off" || status.state === "running") show({ state: "paused" });
@@ -183,8 +182,8 @@ export function liveSync(
     show({ state: "running" });
     try {
       const today = momentOf(new Date()).day;
-      const { more } = await syncOnce(forRun, serverFor(account, of), account, today);
-      await count(account);
+      const { more } = await syncOnce(forRun, serverFor(account), account, today);
+      await count(account, of);
       if (isGone || of !== connections) return 0;
       if (!more) {
         failures = 0;
@@ -198,7 +197,7 @@ export function liveSync(
       want ??= "app";
       return inARow + 1;
     } catch (error) {
-      await count(account);
+      await count(account, of);
       if (!isGone && of === connections) failed(error);
       return 0;
     }
@@ -228,9 +227,7 @@ export function liveSync(
   }
 
   /** The start, the front and a connection that returns don't wait for the end of a pause. */
-  function wake(): void {
-    if (!isBlocked()) void start("app");
-  }
+  const wake = () => void start("app");
 
   async function written(changes: Change[]): Promise<void> {
     const isSent = changes.some((c) => SENT.includes(c.kind));
@@ -238,9 +235,10 @@ export function liveSync(
     if (!isSent && !(isEnd && isHeld)) return;
     if (isEnd) isHeld = false;
     // A pause ends with a run that sends this too
-    if (!isBlocked() && !timer?.isPause) later(AFTER_AN_EDIT, false);
+    if (!timer?.isPause) later(AFTER_AN_EDIT, false);
     if (changes.some((c) => c.kind === "workout")) {
-      await count(await connection.account());
+      const of = connections;
+      await count(await connection.account(), of);
     }
   }
 
