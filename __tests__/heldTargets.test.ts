@@ -1,6 +1,7 @@
 import { byId } from "../src/catalog/types";
 import type { Muscle } from "../src/catalog/types";
 import type { Injury, Mark } from "../src/core/body";
+import { stateToday } from "../src/core/dayPlan";
 import { routineExercise } from "../src/core/routineTypes";
 import type { Routine, RoutineExercise } from "../src/core/routineTypes";
 import { holdAfter } from "../src/core/targets";
@@ -95,11 +96,14 @@ type Step = Done & {
   sets?: (asked: TargetSet[]) => TargetSet[];
   asPlanned?: boolean;
   repeat?: boolean;
+  /** What happens to the body before this day. */
+  before?: () => Promise<void>;
 };
 
 /** Asks for the target of a day, does it, and keeps what Finish would keep. */
 async function train(day: number, step: Step = {}) {
-  const { sets = (asked) => asked, asPlanned = false, repeat = false, ...more } = step;
+  const { sets = (asked) => asked, asPlanned = false, repeat = false, before, ...more } = step;
+  await before?.();
   const key = more.key ?? BENCH;
   const target = await next(day, key, asPlanned);
   const done = sets(target.sets);
@@ -424,4 +428,122 @@ it("is the same for two orders of the rows", async () => {
       kind === "workout" ? ([...rows].reverse() as never) : list(kind),
     );
   expect(await next(9)).toEqual(target);
+});
+
+describe("a muscle that isn't rested", () => {
+  const FLY = "dumbbell-fly";
+  const tenFlies = at(12, ...Array<number>(10).fill(12));
+
+  /** With what the log and the marks say about the body, and more sets for the chest after it. */
+  async function trainTired(day: number, { before, ...step }: Step = {}) {
+    await before?.();
+    const key = step.key ?? BENCH;
+    const body = await liveBody(store, mockExercises()).read(dateOf(day));
+    const target = await train(day, { ...step, state: stateToday(lift(key), body, dateOf(day)) });
+    // 10 sets or more need 3 days of rest
+    if (key === BENCH) await log(day, tenFlies, { key: FLY });
+    return target;
+  }
+
+  /** Bench press every other day after 40 kg for 10, 10, 10, as weight and reps. */
+  async function everyOtherDay(count: number, steps: Record<number, Step> = {}) {
+    await trainTired(0, { sets: () => three(40) });
+    const shown: string[] = [];
+    for (let time = 1; time <= count; time++) {
+      const { sets } = await trainTired(2 * time, steps[time]);
+      expect(sets).toEqual(three(sets[0]?.kg ?? 0, sets[0]?.reps ?? 0));
+      shown.push(`${sets[0]?.kg} x ${sets[0]?.reps}`);
+    }
+    return shown;
+  }
+
+  it("lets a plank each day go up every second time", async () => {
+    const seconds: (number | null | undefined)[] = [];
+    for (let day = 0; day < 10; day++)
+      seconds.push((await trainTired(day, { key: "plank" })).sets[0]?.seconds);
+    expect(seconds).toEqual([30, 30, 35, 35, 40, 40, 45, 45, 50, 50]);
+  });
+
+  it("lets bench press every other day go up every second time", async () => {
+    expect(await everyOtherDay(10)).toEqual([
+      ...["40 x 10", "40 x 11", "40 x 11", "40 x 12", "40 x 12"],
+      ...["42.5 x 8", "42.5 x 8", "42.5 x 9", "42.5 x 9", "42.5 x 10"],
+    ]);
+  });
+
+  it("does the same again after a workout that was too hard", async () => {
+    expect(await everyOtherDay(10, { 3: { feel: "hard" } })).toEqual([
+      ...["40 x 10", "40 x 11", "40 x 11", "40 x 11", "40 x 11"],
+      ...["40 x 12", "40 x 12", "42.5 x 8", "42.5 x 8", "42.5 x 9"],
+    ]);
+  });
+
+  it("gets lighter after two that were too hard, also when the first one kept the weight", async () => {
+    const hard: Step = { feel: "hard" };
+    expect(await everyOtherDay(5, { 3: hard, 4: hard })).toEqual([
+      ...["40 x 10", "40 x 11", "40 x 11", "40 x 11", "35 x 11"],
+    ]);
+  });
+
+  it("waits for a sore muscle, and then once more", async () => {
+    const before = () => mark(CHEST, "sore", 4, null);
+    expect(await everyOtherDay(10, { 2: { before } })).toEqual([
+      ...["40 x 10", "40 x 10", "40 x 10", "40 x 11", "40 x 11"],
+      ...["40 x 12", "40 x 12", "42.5 x 8", "42.5 x 8", "42.5 x 9"],
+    ]);
+  });
+
+  it("never goes up while the muscle is sore", async () => {
+    const soreOn = (day: number): Step => ({ before: () => mark(CHEST, "sore", day, null) });
+    const steps = { 1: soreOn(2), 2: soreOn(4), 3: soreOn(6), 4: soreOn(8) };
+    expect(await everyOtherDay(4, steps)).toEqual(Array(4).fill("40 x 10"));
+  });
+
+  it("is lighter with an injured shoulder, and goes on after it", async () => {
+    const steps = { 3: { before: () => injure(5, null) }, 5: { before: () => injure(5, 9) } };
+    // Workouts 3 and 4 are with the injury, and 5 is the first time back
+    expect(await everyOtherDay(10, steps)).toEqual([
+      ...["40 x 10", "40 x 11", "35 x 12", "35 x 12", "35 x 12"],
+      ...["40 x 11", "40 x 12", "40 x 12", "42.5 x 8", "42.5 x 8"],
+    ]);
+  });
+
+  it.each<[string, Step]>([
+    ["with a set missing", { sets: twoOf }],
+    ["with too few reps", { sets: () => at(40, 10, 10, 9) }],
+    ["that hurt", { hurt: true }],
+  ])("doesn't go up after a time %s", async (_name, step) => {
+    const [first, second] = await everyOtherDay(2, { 1: step });
+    expect(first).toBe("40 x 10");
+    expect(second).toBe(step.hurt ? "35 x 11" : "40 x 10");
+  });
+
+  it("keeps the full target when it was too hard and hurt", async () => {
+    await everyOtherDay(3, { 3: { feel: "hard", hurt: true } });
+    expect((await next(8)).full).toEqual(three(40, 12));
+  });
+
+  it("doesn't call the way back after a break a time that kept the weight", async () => {
+    await log(0, three(40, 12));
+    await log(21, tenFlies, { key: FLY });
+    // Under 28 days away, one good day at 0.8 of 42.5 kg is enough. That is 34, so 32.5 kg
+    expect((await trainTired(22)).sets).toEqual(three(32.5, 8));
+    expect((await next(24)).sets).toEqual(three(40, 12));
+  });
+
+  it("says why it stays and why it goes up", async () => {
+    await everyOtherDay(1);
+    const up = await next(4);
+    expect(up).toMatchObject({ sets: three(40, 11), full: three(40, 11) });
+    expect(up.item.kind).toBe("planned");
+    expect(up.why).toBe(
+      "Last time you did 40 kg for 10, 10, 10 reps. Try one more rep on every set.",
+    );
+    const { changes } = await service().prepare(routineOf([lift(BENCH)]), dateOf(4), []);
+    expect(changes).toEqual([]);
+    await trainTired(4);
+    const kept = await next(6);
+    expect(kept.item.kind).toBe("hold");
+    expect(kept.why).toBe("Your chest may not be rested yet, so we don't add weight today.");
+  });
 });

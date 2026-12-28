@@ -1,5 +1,5 @@
 import { isHelp } from "../core/assisted";
-import { capped } from "../core/capped";
+import { capped, mayGoUpTired, wasHeldTired } from "../core/capped";
 import { dayPlan, stateToday } from "../core/dayPlan";
 import { explain } from "../core/explain";
 import {
@@ -156,7 +156,10 @@ export function liveWorkout(
         full[keyOf(e)] = fullTarget(start.base, start.hold);
         return start;
       });
-      const plan = dayPlan(routine, bodyNow, today, full, asPlanned);
+      const mayGoUp = routine.exercises
+        .filter((e) => mayGoUpTired(liftDays(all, keyOf(e)), e))
+        .map(keyOf);
+      const plan = dayPlan(routine, bodyNow, today, full, asPlanned, mayGoUp);
 
       const targets: Record<string, TargetView> = {};
       const items: DayItem[] = [];
@@ -379,14 +382,18 @@ function startOf(
 ): Start {
   const key = keyOf(e);
   const past = pastSets(all, key, routineId);
-  const wait = waiting(liftDays(all, key));
+  const history = liftDays(all, key);
+  const wait = waiting(history);
   // While it waits, only what was known on the first of those days counts. Later the answers to the
-  // days before it are too old, and a weight that was too hard would come back
-  const waitsAt = new Set(wait?.days.map(({ at }) => at));
+  // days before it are too old, and a weight that was too hard would come back. A day that only
+  // repeated the weight can say that it was too hard
+  const wasHeld = (at: string) => wasHeldTired(history, e, at);
+  const waits = wait?.days.filter(({ at, hard }) => !(hard && wasHeld(at)));
+  const waitsAt = new Set(waits?.map(({ at }) => at));
   const known = all.filter(({ startedAt }) => !waitsAt.has(startedAt));
   // A weight that was too hard still is after a break, so the answers don't get too old
   const lastDay = liftDays(known, key).at(-1)?.date ?? today;
-  const answers = signal(known, key, lastDay);
+  const answers = signal(known, key, lastDay, wasHeld);
 
   const base = e.timed ? timedTarget(e, lastSets(past), answers) : baseTarget(e, past, answers);
   if (repeat) return { base, hold: { ...repeat, sets: sameSets(repeat.sets, e.sets) } };
@@ -422,16 +429,18 @@ export function targetOf(
 function whyOf(
   e: RoutineExercise,
   { sets }: TargetView,
-  { base, hold }: Start,
+  { base, hold: waits }: Start,
   history: LiftDay[],
 ): string {
+  // After a day that only waited for a muscle to rest, the target goes up from its sets
+  const hold = waits?.reason === "day" && mayGoUpTired(history, e) ? null : waits;
   const last = history.findLast((day) => day.sets.length > 0);
   // While the target waits, the last time isn't the one that it comes from
-  const done = hold && last ? last.sets : base.last.map((set) => ({ ...set, warmup: false }));
+  const done = waits && last ? last.sets : base.last.map((set) => ({ ...set, warmup: false }));
   return explain({
     ...{ last: done, next: sets, range: [e.repsMin, e.repsMax], hold },
     // Only a target that waits can miss sets. Without it, the routine may just have more of them now
-    planned: hold && last ? last.planned : done.length,
+    planned: waits && last ? last.planned : done.length,
     assisted: isHelp(e.catalogId) && e.stepKg > 0,
     tooHard: !hold && !!last && wasTooHard(last),
     weighted: e.stepKg > 0,

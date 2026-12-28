@@ -12,12 +12,12 @@ import type {
 } from "../sparkyfitness/types";
 import { daysBetween } from "./body";
 import type { BodyState } from "./bodyState";
+import { LONG_BREAK_DAYS } from "./capped";
 import { liftDays, wasLess } from "./painCap";
 import type { LiftDay } from "./painCap";
 import type { ProgramDone } from "./programs";
 import type { Hold } from "./targets";
 import type { LoggedSet, TargetSet } from "./targetTypes";
-import { LONG_BREAK_DAYS } from "./wayBack";
 import type { DoneExercise, DoneSet, Feel, WorkoutRecord } from "./workoutTypes";
 
 // The code outside core/ may not import it from sparkyfitness/.
@@ -192,11 +192,15 @@ type Answer = {
   pain: ExerciseCoachingSignal["last_pain"];
 };
 
-/** How the exercise went in the last 28 days, or `null` when it wasn't done. */
+/**
+ * How the exercise went in the last 28 days, or `null` when it wasn't done. `wasHeld` tells by the
+ * start of a workout if it only repeated the weight, because then "too hard" is about that weight.
+ */
 export function signal(
   all: WorkoutRecord[],
   key: string,
   today: string,
+  wasHeld: (at: string) => boolean = () => false,
 ): ExerciseCoachingSignal | null {
   // A date after today comes from a phone that went back over a time zone. It counts as today.
   const recent = sessionsOf(all, key)
@@ -210,7 +214,7 @@ export function signal(
   if (lastDate === undefined) return null;
 
   const sessionsOn = (date: string) => recent.filter(({ workout }) => workout.date === date);
-  const answers = days.slice(0, STREAK_DAYS).map((date) => answerOfDay(sessionsOn(date)));
+  const answers = days.slice(0, STREAK_DAYS).map((date) => answerOfDay(sessionsOn(date), wasHeld));
   const lastSets = sessionsOn(lastDate)
     .flatMap(({ done }) => done.sets)
     .filter(({ warmup }) => !warmup);
@@ -233,9 +237,12 @@ export function signal(
 }
 
 /** One answer for all workouts of a day: the newest `feel` that counts, and pain in any of them. */
-function answerOfDay(sessions: Session[]): Answer {
+function answerOfDay(sessions: Session[], wasHeld: (at: string) => boolean): Answer {
   const feel = sessions
-    .map(({ workout, done }) => (saysNothing(done) ? null : workout.feel))
+    .map(({ workout, done }) => {
+      const isHard = workout.feel === "hard" && wasHeld(workout.startedAt);
+      return saysNothing(done) && !isHard ? null : workout.feel;
+    })
     .find((given) => given !== null);
   const hurtHere = sessions.some(({ done }) => done.pain !== null);
   const hurtSomewhere = sessions.some(({ workout }) => workout.pain);
