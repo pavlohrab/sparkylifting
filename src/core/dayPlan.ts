@@ -24,7 +24,7 @@ export * from "./dayPlanLists";
 const onlyWith = (entry: Mark | Injury): Body =>
   "muscle" in entry ? { ...NO_BODY, marks: [entry] } : { ...NO_BODY, injuries: [entry] };
 
-const keyOf = ({ catalogId, ownId }: Lift): string => catalogId ?? ownId ?? "";
+export const keyOf = ({ catalogId, ownId }: Lift): string => catalogId ?? ownId ?? "";
 
 /**
  * 5. The first time back: the last pain or injury that is over, that changed this exercise on its
