@@ -131,6 +131,17 @@ export function nextRoutine(
   return null;
 }
 
+/** The routines of the plan, each once, from `next` on. Fixed days go by day. */
+export function fromNext(plan: Plan, next: string): string[] {
+  const order = [...new Set(plan.order)];
+  const fixed = withFixedDay(plan, order);
+  const start = plan.weekday[next] ?? 0;
+  const daysAfter = (id: string) => (plan.weekday[id]! - start + DAYS_IN_WEEK) % DAYS_IN_WEEK;
+  const turns = fixed.length > 0 ? [...fixed].sort((a, b) => daysAfter(a) - daysAfter(b)) : order;
+  const at = turns.indexOf(next);
+  return at < 0 ? turns : [...turns.slice(at), ...turns.slice(0, at)];
+}
+
 /** The plan as it is after the routine is deleted. */
 export function withoutRoutine(plan: Plan, routineId: string): Plan {
   return {
