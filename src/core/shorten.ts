@@ -9,7 +9,8 @@ const CHANGE_SECONDS = 60;
 
 /** The first exercises are the most important ones, so these stay. */
 const KEPT_EXERCISES = 2;
-const LEAST_SETS = 2;
+/** One set is hardly worth setting up the exercise. */
+export const LEAST_SETS = 2;
 
 export function routineMinutes(exercises: RoutineExercise[]): number {
   const seconds = exercises.reduce(

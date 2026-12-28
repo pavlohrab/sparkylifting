@@ -1,100 +1,29 @@
 /**
- * A routine for the muscles, the time and the equipment that a person chose.
+ * Exercises for a workout: for the muscles, the time and the equipment that a person chose, for
+ * today without a plan, or to add to a routine.
  */
-import { CATALOG } from "../catalog/types";
+import { byId } from "../catalog/types";
 import type { CatalogExercise, Muscle, Pattern } from "../catalog/types";
-import { biomech } from "./biomech";
-import { routineExercise } from "./routineTypes";
-import { inEquipmentGroup } from "./search";
-import { routineMinutes } from "./shorten";
-import { familyOf } from "./variations";
+import {
+  BACK_SQUAT,
+  BIG_LIFT,
+  CHOSEN,
+  COMMON,
+  fitsKit,
+  goesWith,
+  isHeavyDeadlift,
+  minutesOf,
+  placeOf,
+  trains,
+  TRUNK,
+} from "./liftRules";
+import { LEAST_SETS } from "./shorten";
+import type { Kit } from "./liftRules";
 
-export type Kit = "gym" | "dumbbells" | "none";
+export type { Kit };
 
 /** More exercises than this for one muscle in one workout add little, so the time can stay open. */
 const ROUNDS = 4;
-
-/** The lower back and the shoulders get enough from this many in one workout. */
-const MOST_DEADLIFTS = 1;
-const MOST_HIP_BENDS = 2;
-const MOST_LUNGES = 1;
-const MOST_PRESSES = 3;
-
-/**
- * Many people can't do a pull-up, chin-up or dip yet, and the bench dip loads the front of the
- * shoulder a lot. So only the person adds them, by hand.
- */
-const NOT_CHOSEN = ["pull-up", "chin-up", "chest-dip", "triceps-dip", "bench-dip"];
-
-/** Only common exercises that a beginner can do, the most common first. */
-const COMMON = CATALOG.filter(
-  ({ id, rank, category }) =>
-    rank > 0 &&
-    category === "strength" &&
-    biomech(id).level !== "expert" &&
-    !NOT_CHOSEN.includes(id),
-).sort((a, b) => b.rank - a.rank);
-
-const BACK_SQUAT = "barbell-back-squat";
-const ROMANIAN_DEADLIFT = "romanian deadlift";
-/** Of any kind, because the names of these families all end in it. */
-const isDeadlift = ({ id }: CatalogExercise): boolean => !!familyOf(id)?.endsWith("deadlift");
-/** A deadlift, swing, back extension or good morning. A hip thrust spares the lower back. */
-const isHipBend = ({ pattern, primary, secondary }: CatalogExercise): boolean =>
-  pattern === "hinge" && [...primary, ...secondary].includes("lower-back");
-/** Split squats have this pattern too. */
-const isLunge = ({ pattern }: CatalogExercise): boolean => pattern === "lunge";
-/** Dips and push-ups count too. */
-const isPress = ({ pattern }: CatalogExercise): boolean =>
-  pattern === "horizontal-push" || pattern === "vertical-push";
-
-const LIMITS: [kind: (exercise: CatalogExercise) => boolean, most: number][] = [
-  [isDeadlift, MOST_DEADLIFTS],
-  [isHipBend, MOST_HIP_BENDS],
-  [isLunge, MOST_LUNGES],
-  [isPress, MOST_PRESSES],
-];
-
-/** A sumo deadlift has the quads as a main muscle, but nobody chooses it for them. */
-const trains = ({ primary, pattern }: CatalogExercise, muscle: Muscle): boolean =>
-  primary.includes(muscle) && !(muscle === "quads" && pattern === "hinge");
-
-/** Whether the workout can have the exercise beside the others, apart from the time. */
-const goesWith = (exercise: CatalogExercise, others: CatalogExercise[]): boolean =>
-  !others.some((each) => familyOf(each.id) === familyOf(exercise.id)) &&
-  LIMITS.every(([isKind, most]) => !isKind(exercise) || others.filter(isKind).length < most);
-
-const BIG_PATTERNS: Pattern[] = [
-  "squat",
-  "hinge",
-  "lunge",
-  "horizontal-push",
-  "vertical-push",
-  "horizontal-pull",
-  "vertical-pull",
-];
-
-/** The order in a workout. The trunk comes last, because the big lifts need it fresh. */
-const BIG_LIFT = 0;
-const ONE_JOINT = 1;
-const TRUNK = 2;
-
-function placeOf({ pattern, mechanic }: CatalogExercise): number {
-  if (pattern) return BIG_PATTERNS.includes(pattern) ? BIG_LIFT : TRUNK;
-  return mechanic === "isolation" ? ONE_JOINT : TRUNK;
-}
-
-function fitsKit(exercise: CatalogExercise, kit: Kit): boolean {
-  switch (kit) {
-    case "gym":
-      return true;
-    case "dumbbells":
-      // Bodyweight has the exercises that need only a bench
-      return inEquipmentGroup(exercise, "dumbbell") || inEquipmentGroup(exercise, "bodyweight");
-    case "none":
-      return exercise.equipment.length === 0;
-  }
-}
 
 /**
  * Gives each muscle a big lift first, and then in turns another movement for each until the time
@@ -106,19 +35,16 @@ export function buildRoutine(
   minutes: 30 | 45 | 60,
   kit: Kit,
 ): { exercises: CatalogExercise[]; noTime: Muscle[]; noExercise: Muscle[] } {
-  const inKit = COMMON.filter((exercise) => fitsKit(exercise, kit));
+  const inKit = CHOSEN.filter((exercise) => fitsKit(exercise, kit));
   // The back squat comes with these muscles, and a heavy deadlift beside it is too much
   const hasBackSquat = inKit.some(
     (each) => each.id === BACK_SQUAT && muscles.some((muscle) => trains(each, muscle)),
   );
-  const usable = inKit.filter(
-    (each) => !hasBackSquat || !isDeadlift(each) || familyOf(each.id) === ROMANIAN_DEADLIFT,
-  );
+  const usable = inKit.filter((each) => !hasBackSquat || !isHeavyDeadlift(each));
   const picked: CatalogExercise[] = [];
   const pickedFor = (muscle: Muscle) => picked.filter((each) => trains(each, muscle));
   const canAdd = (exercise: CatalogExercise) =>
-    goesWith(exercise, picked) &&
-    routineMinutes([...picked, exercise].map(routineExercise)) <= minutes;
+    goesWith(exercise, picked) && minutesOf([...picked, exercise]) <= minutes;
 
   /** The next exercise for the muscle, or nothing when no other one fits in the time. */
   const nextFor = (muscle: Muscle, round: number): CatalogExercise | undefined => {
@@ -149,4 +75,180 @@ export function buildRoutine(
     noTime: missing.filter(hasExercise),
     noExercise: missing.filter((muscle) => !hasExercise(muscle)),
   };
+}
+
+export type TodayArea = "whole" | "upper" | "lower" | "push" | "pull";
+
+/**
+ * The movements of the big lifts, the most important first, and the muscles that get an exercise
+ * of one joint. A movement that comes twice gets two different lifts.
+ */
+const AREAS: Record<TodayArea, { movements: Pattern[]; small: Muscle[] }> = {
+  whole: {
+    movements: [
+      "squat",
+      "horizontal-push",
+      "horizontal-pull",
+      "hinge",
+      "vertical-push",
+      "vertical-pull",
+    ],
+    small: ["calves", "abs", "side-delts"],
+  },
+  upper: {
+    movements: [
+      "horizontal-push",
+      "horizontal-pull",
+      "vertical-push",
+      "vertical-pull",
+      "horizontal-push",
+      "horizontal-pull",
+    ],
+    small: ["side-delts", "biceps", "triceps"],
+  },
+  lower: {
+    movements: ["squat", "hinge", "lunge", "squat", "hinge"],
+    small: ["calves", "hamstrings", "quads"],
+  },
+  push: {
+    movements: ["horizontal-push", "vertical-push", "horizontal-push"],
+    small: ["side-delts", "triceps"],
+  },
+  pull: {
+    movements: ["vertical-pull", "horizontal-pull", "vertical-pull", "horizontal-pull"],
+    small: ["biceps", "rear-delts"],
+  },
+};
+
+/** With small exercises too, no big lift starts after this part of the time. */
+const BIG_LIFT_SHARE = 0.6;
+
+/**
+ * The big lifts for an area that fit in the time, one for each movement. Without `onlyCompound`
+ * the last part of the time is for exercises of one joint. It is for a gym, so nothing here goes
+ * without equipment. The time can stay open, and the caller may give it to more sets.
+ */
+export function today(area: TodayArea, minutes: number, onlyCompound: boolean): CatalogExercise[] {
+  const { movements, small } = AREAS[area];
+  const loaded = CHOSEN.filter(({ equipment }) => equipment.length > 0);
+  const picked: CatalogExercise[] = [];
+  const add = (fits: (exercise: CatalogExercise) => boolean): void => {
+    const next = loaded.find(
+      (each) => fits(each) && goesWith(each, picked) && minutesOf([...picked, each]) <= minutes,
+    );
+    if (next) picked.push(next);
+  };
+
+  const bigLiftMinutes = onlyCompound ? minutes : minutes * BIG_LIFT_SHARE;
+  for (const movement of movements) {
+    if (minutesOf(picked) >= bigLiftMinutes) break;
+    add(({ pattern, mechanic }) => pattern === movement && mechanic === "compound");
+  }
+  if (!onlyCompound) {
+    for (const muscle of small) {
+      add((each) => each.mechanic === "isolation" && trains(each, muscle));
+    }
+  }
+  return picked.sort((a, b) => placeOf(a) - placeOf(b));
+}
+
+/** So a common lift comes before a rare one that trains one new muscle more. */
+const NEW_MUSCLE_SCORE = 5;
+const RANK_SCORE = 0.4;
+
+/**
+ * At most `count` compound lifts that add something to a routine. A movement that it doesn't have
+ * comes first, then a lift for `watched` muscles that nothing in it trains. A pull-up can be one of
+ * them, because the person chooses here.
+ */
+export function suggest(ids: string[], watched: Muscle[], count: number): CatalogExercise[] {
+  const routine = ids.map(byId).filter((each) => each !== undefined);
+  const trained = new Set(routine.flatMap(({ primary, secondary }) => [...primary, ...secondary]));
+  const score = ({ primary, secondary, rank }: CatalogExercise): number => {
+    const added = [...primary, ...secondary].filter(
+      (muscle) => watched.includes(muscle) && !trained.has(muscle),
+    );
+    return added.length * NEW_MUSCLE_SCORE + rank * RANK_SCORE;
+  };
+  const lifts = COMMON.filter(
+    (each) => each.mechanic === "compound" && placeOf(each) === BIG_LIFT,
+  ).sort((a, b) => score(b) - score(a));
+
+  const found: CatalogExercise[] = [];
+  while (found.length < count) {
+    const all = [...routine, ...found];
+    const fitting = lifts.filter((each) => goesWith(each, all));
+    const next =
+      fitting.find(({ pattern }) => !all.some((each) => each.pattern === pattern)) ?? fitting[0];
+    if (!next) break;
+    found.push(next);
+  }
+  return found;
+}
+
+/** Twice a week this gives a muscle at least 4 sets. */
+const ENOUGH_SETS = 2;
+const HELPING_SHARE = 0.5;
+/** Less than the smallest step in sets, so these only decide between lifts that train the same. */
+const SAME_EXERCISE_BONUS = 0.2;
+const COMPOUND_BONUS = 0.1;
+
+/** What one set counts for the muscle. */
+function shareOf(exercise: CatalogExercise, muscle: Muscle): number {
+  if (trains(exercise, muscle)) return 1;
+  return [...exercise.primary, ...exercise.secondary].includes(muscle) ? HELPING_SHARE : 0;
+}
+
+/**
+ * The fewest sets that give every muscle enough. It adds one set at a time where that helps most,
+ * and then takes away what isn't needed. `noExercise` has the muscles that have no exercise for
+ * this equipment, or none that goes with the others.
+ */
+export function fewest(
+  muscles: Muscle[],
+  kit: Kit,
+): { exercises: { id: string; sets: number }[]; noExercise: Muscle[]; sets: number } {
+  const inKit = CHOSEN.filter((exercise) => fitsKit(exercise, kit));
+  const sets = new Map<CatalogExercise, number>();
+  const missing = (muscle: Muscle): number => {
+    const done = [...sets].reduce((sum, [each, n]) => sum + n * shareOf(each, muscle), 0);
+    return Math.max(0, ENOUGH_SETS - done);
+  };
+  /** How much one more set of the exercise helps, and 0 when it does nothing. */
+  const gainOf = (exercise: CatalogExercise): number => {
+    const gain = muscles.reduce(
+      (sum, muscle) => sum + Math.min(missing(muscle), shareOf(exercise, muscle)),
+      0,
+    );
+    if (!gain) return 0;
+    return (
+      gain +
+      (sets.has(exercise) ? SAME_EXERCISE_BONUS : 0) +
+      (exercise.mechanic === "compound" ? COMPOUND_BONUS : 0)
+    );
+  };
+  /** The most common one of those that help most. */
+  const best = (): CatalogExercise | undefined => {
+    const gains = inKit
+      .filter((each) => sets.has(each) || goesWith(each, [...sets.keys()]))
+      .map((exercise) => ({ exercise, gain: gainOf(exercise) }))
+      .filter(({ gain }) => gain > 0);
+    const most = Math.max(...gains.map(({ gain }) => gain));
+    return gains.find(({ gain }) => gain === most)?.exercise;
+  };
+
+  for (let next = best(); next; next = best()) sets.set(next, (sets.get(next) ?? 0) + 1);
+  const noExercise = muscles.filter((muscle) => missing(muscle) > 0);
+
+  for (const [each, n] of sets) sets.set(each, Math.max(n, LEAST_SETS));
+  const isEnough = () => muscles.every((each) => noExercise.includes(each) || !missing(each));
+  for (const each of [...sets.keys()].reverse()) {
+    sets.delete(each);
+    for (let fewer = LEAST_SETS; !isEnough(); fewer++) sets.set(each, fewer);
+  }
+
+  const exercises = [...sets]
+    .sort(([a], [b]) => placeOf(a) - placeOf(b) || b.rank - a.rank)
+    .map(([{ id }, n]) => ({ id, sets: n }));
+  return { exercises, noExercise, sets: exercises.reduce((sum, each) => sum + each.sets, 0) };
 }
