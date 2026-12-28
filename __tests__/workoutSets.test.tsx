@@ -11,8 +11,10 @@ import * as card from "../src/screens/WorkoutExercise";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
 import { mockPlan } from "../src/services/mockPlan";
+import { mockSettings } from "../src/services/mockSettings";
 import { mockWorkout } from "../src/services/mockWorkout";
 import { mockStore } from "../src/services/store/mockStore";
+import type { Effort } from "../src/services/settingsTypes";
 import type { WorkoutServices } from "../src/services/workoutTypes";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
@@ -60,13 +62,15 @@ const shoulder: Injury = {
 };
 
 let workout: WorkoutServices;
+let store: ReturnType<typeof mockStore>;
 
 async function draw(
   routine: Routine,
   body: { injuries?: Injury[] } = {},
   workouts: WorkoutRecord[] = [],
+  effort: Effort = "words",
 ) {
-  const store = mockStore();
+  store = mockStore();
   await store.write([{ kind: "routine", id: routine.id, value: routine }]);
   const services = mockBody(body, { workouts });
   for (const value of workouts) await store.write([{ kind: "workout", id: value.id, value }]);
@@ -74,7 +78,10 @@ async function draw(
   drawScreen(
     Train,
     { Workout, Exercise: () => <Text>How to is open</Text> },
-    { routines: liveRoutines(store), plan: mockPlan({}, store), body: services, workout },
+    {
+      ...{ routines: liveRoutines(store), plan: mockPlan({}, store), body: services, workout },
+      settings: mockSettings({ training: { effort } }),
+    },
   );
   await moment();
 }
@@ -190,6 +197,21 @@ test("a lift that is lighter after a long break has Do as planned, which asks no
   expect(screen.queryByRole("button", { name: "Do Barbell Bench Press as planned" })).toBeNull();
 });
 
+test("Do as planned in a workout with fewer sets adds no set that counts as missed", async () => {
+  await draw(routineOf(lift(BENCH)), {}, [done(BENCH, 90)]);
+  const at = `${daysAgo(2)}T10:00:00.000Z`;
+  await store.write([
+    { kind: "setting", id: "review", value: { lighter: { routineId: "r1", at } } },
+  ]);
+  await start();
+  expect(sets()).toHaveLength(2);
+  await press("Do Barbell Bench Press as planned");
+  expect(sets().map(({ kg }) => kg)).toEqual([40, 40]);
+  const target = workout.running()!.day.targets[BENCH]!;
+  expect(target.sets).toHaveLength(2);
+  expect(target.left).toBe(1);
+});
+
 test("an exercise that is lighter for the body has no Do as planned", async () => {
   await draw(routineOf(lift(BENCH)), { injuries: [shoulder] }, [done(BENCH, 3)]);
   await start();
@@ -257,4 +279,36 @@ test("How it works talks of seconds for a weight that is held", () => {
   drawScreen(Sheets);
   expect(screen.getByText(/seconds\. Then the weight goes up/)).toBeOnTheScreen();
   expect(screen.queryByText(/reps/)).toBeNull();
+});
+
+test("the reps you had left are noted on the set, and a second tap takes them back", async () => {
+  await draw(routineOf(lift(BENCH)), {}, [done(BENCH, 3)]);
+  await start();
+  fireEvent.press(screen.getAllByRole("button", { name: /^\d+ reps$/ })[0]!);
+  await moment();
+  await press("2 reps left");
+  expect(sets()[0]!.rir).toBe(2);
+  await press("2 reps left");
+  expect(sets()[0]!.rir).toBeNull();
+});
+
+test("with effort after a set off, the number keys ask nothing", async () => {
+  await draw(routineOf(lift(BENCH)), {}, [done(BENCH, 3)], "off");
+  await start();
+  fireEvent.press(screen.getAllByRole("button", { name: /^\d+ reps$/ })[0]!);
+  await moment();
+  expect(screen.getByRole("button", { name: "Hide" })).toBeOnTheScreen();
+  expect(screen.queryByText("Reps you had left")).toBeNull();
+});
+
+test("a number that was typed is noted on the set, also when it is the same", async () => {
+  await draw(routineOf(lift(BENCH)), {}, [done(BENCH, 3)]);
+  await start();
+  fireEvent.press(screen.getAllByRole("button", { name: /^\d+ reps$/ })[0]!);
+  await moment();
+  for (const key of ["1", "0"]) {
+    fireEvent.press(screen.getAllByRole("button", { name: key }).at(-1)!);
+    await moment();
+  }
+  expect(sets()[0]!.typed).toBe(true);
 });
