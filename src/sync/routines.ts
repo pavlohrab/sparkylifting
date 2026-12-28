@@ -1,17 +1,17 @@
 /** Sends the routines to SparkyFitness as presets. */
 import type { ProgramStart } from "../core/programs";
-import type { Routine } from "../core/routineTypes";
+import { isPool, type Routine } from "../core/routineTypes";
 import { addLog } from "../log";
 import type { Link, LocalStore } from "../services/store/storeTypes";
 import { exerciseIds, type ExerciseIds } from "./exercises";
 import { ApiError } from "./http";
+import { poolKeys, toPoolPreset } from "./poolPreset";
 import { routineIdIn, toPreset } from "./routineBody";
 import type { WorkoutPreset } from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
 
 const KIND = "routine";
 
-type LiftRoutine = Extract<Routine, { sport: "lift" }>;
 type Presets = () => Promise<WorkoutPreset[]>;
 
 /** Read at most once, and only when a routine needs it. */
@@ -31,8 +31,10 @@ const saveLink = (store: LocalStore, account: string, id: string, link: Link | n
   store.write([], [{ account, kind: KIND, id, link }]);
 
 /** Null while an exercise has no id on the server. */
-function keysOnServer({ exercises }: LiftRoutine, ids: ExerciseIds): string[] | null {
-  const keys = exercises.map((e) => e.catalogId ?? e.ownId);
+function keysOnServer(routine: Routine, ids: ExerciseIds): string[] | null {
+  const keys = isPool(routine)
+    ? poolKeys(routine)
+    : routine.exercises.map((e) => e.catalogId ?? e.ownId);
   const isKnown = (key: string | null): key is string =>
     key !== null && ids.serverIdOf(key) !== null;
   return keys.every(isKnown) ? keys : null;
@@ -61,7 +63,6 @@ async function pushOne(
   const row = await store.row(KIND, id);
   if (!row || row.deleted) return;
   const routine = row.value as Routine;
-  if (routine.sport !== "lift") return;
   const keys = keysOnServer(routine, ids);
   if (!keys) return;
 
@@ -76,14 +77,16 @@ async function pushOne(
   }
 
   const starts: Record<string, ProgramStart> = {};
-  for (const key of keys) {
+  for (const key of isPool(routine) ? [] : keys) {
     const start = await store.get<ProgramStart>("program", `${id}:${key}`);
     if (start) starts[key] = start;
   }
   // The newest one, else what somebody added on the web since our last answer would be lost
   const original = link && (await presetOf(presets, id, link));
   const serverIdOf = (key: string) => ids.serverIdOf(key)!;
-  const body = toPreset({ routine, starts }, serverIdOf, original, ids.keyOf);
+  const body = isPool(routine)
+    ? toPoolPreset(routine, serverIdOf, original, ids.keyOf)
+    : toPreset({ routine, starts }, serverIdOf, original, ids.keyOf);
   const serverId = original ? String(original.id) : null;
   const sent = { sentChange: row.change, revision: null };
   if (serverId === null) {
@@ -118,7 +121,7 @@ async function eachOne(id: string, work: () => Promise<void>): Promise<void> {
   }
 }
 
-/** Sends the new and changed lift routines. Their exercises have to be on the server already. */
+/** Sends the new and changed routines. Their exercises have to be on the server already. */
 export async function pushRoutines(
   store: LocalStore,
   server: SyncServer,

@@ -589,9 +589,8 @@ describe("pushWorkouts", () => {
     expect(stored(server)[0]!.exercises).toHaveLength(1);
   });
 
-  test("a workout without any set, and one of the pool, aren't sent", async () => {
+  test("a workout without any set isn't sent", async () => {
     await save(workout({ id: uuid(201), exercises: [exercise(1, BENCH, { sets: [] })] }));
-    await save(workout({ id: uuid(202), sport: "swim" }));
     const server = fakeServer();
     expect(await push(server)).toEqual({ sent: 0 });
     expect(server.requests).toEqual([]);

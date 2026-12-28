@@ -1,5 +1,6 @@
 /** A workout of SparkyFitness as one of ours, for those that were made elsewhere. */
 import type { DoneExercise, DoneSet, Feel, PainSaid, WorkoutRecord } from "../core/workoutTypes";
+import { poolSportOf } from "./poolPreset";
 import type { ExerciseSessionResponse, WorkoutSessionFeedbackResponse } from "./serverTypes";
 
 const METERS_PER_KM = 1000;
@@ -121,7 +122,7 @@ export function fromSession(
     startedAt,
     finishedAt: new Date(end ?? noon).toISOString(),
     name: s.name ?? exercises[0]!.name,
-    sport: "lift",
+    sport: poolSportOf(exercises.map((e) => e.key)) ?? "lift",
     routineId:
       s.type === "preset" && s.workout_preset_id !== null
         ? routineIdOf(String(s.workout_preset_id))

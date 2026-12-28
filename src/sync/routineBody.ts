@@ -37,7 +37,7 @@ const keyOf = ({ catalogId, ownId, name }: RoutineExercise): string => {
 const isNormal = ({ set_type }: { set_type?: string | null }) => !isWarmupOrDropSetType(set_type);
 
 /** SparkyFitness reads a missing number as 0. */
-const positive = (value: number | null | undefined): number | null =>
+export const positive = (value: number | null | undefined): number | null =>
   value != null && value > 0 ? value : null;
 
 /** In these modes `rep_goal` counts the reps of all sets together, 24 for 3 sets of 8. The server
@@ -50,7 +50,7 @@ const countsReps = (mode: Mode, type: PresetExercise["increment_type"]) =>
   mode === "step_load" || (type === "reps" && mode !== "double_progression");
 
 /** Only the fields of a request. An answer has more, and the ones that are missing stay missing. */
-function pick<K extends string, T extends { [key in K]?: unknown }>(
+export function pick<K extends string, T extends { [key in K]?: unknown }>(
   fields: Record<K, unknown>,
   from: T,
 ): Pick<T, K> {
@@ -71,7 +71,7 @@ export function routineIdIn(description: string | null): string | null {
   return ids.filter((id) => id !== null).at(-1) ?? null;
 }
 
-function withMark(description: string | null, id: string): string {
+export function withMark(description: string | null, id: string): string {
   const mark = `SparkyLifting ${id}`;
   if (!description) return mark;
   // Another line that starts with our name can be a sentence of a person
