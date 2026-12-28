@@ -65,16 +65,23 @@ async function pushOne(
   const keys = keysOnServer(routine, ids);
   if (!keys) return;
 
+  // It is there already when a copy from before it was sent is brought back. It is newer than the
+  // copy and may have changes from the web, so neither side is written until an edit here
+  const there = link ? null : madeFor(await presets(), id);
+  if (there) {
+    const serverId = String(there.id);
+    const asItIs = { sentChange: row.change, revision: null, original: there };
+    await saveLink(store, account, id, { ...asItIs, serverId, state: "linked" });
+    return;
+  }
+
   const starts: Record<string, ProgramStart> = {};
   for (const key of keys) {
     const start = await store.get<ProgramStart>("program", `${id}:${key}`);
     if (start) starts[key] = start;
   }
   // The newest one, else what somebody added on the web since our last answer would be lost
-  // Without a link it may be there already, when a copy from before it was sent is brought back
-  const original = link
-    ? await presetOf(presets, id, link)
-    : (madeFor(await presets(), id) ?? null);
+  const original = link && (await presetOf(presets, id, link));
   const serverIdOf = (key: string) => ids.serverIdOf(key)!;
   const body = toPreset({ routine, starts }, serverIdOf, original, ids.keyOf);
   const serverId = original ? String(original.id) : null;

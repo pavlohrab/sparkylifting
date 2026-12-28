@@ -233,6 +233,20 @@ test("a workout that was deleted or corrected since the copy is not doubled", as
   expect(server.data.workouts.find((w) => w.id === uuid(203))).toMatchObject({ name: "Again" });
 });
 
+test("a preset that was changed on the web isn't written over by a copy from before the sync", async () => {
+  const { server, copy } = await oldPhone("before");
+  const preset = server.data.presets[0]!;
+  preset.name = "Changed on the web";
+  preset.exercises.push(structuredClone(server.data.presets[1]!.exercises[0]!));
+  const there = structuredClone(server.data.presets);
+  const phone = await newPhone();
+  await bringBack(phone, copy);
+  await runAll(phone.store, server);
+  await runAll(phone.store, server);
+  expect(server.data.presets).toEqual(there);
+  expect(await names(phone.store, "routine")).toEqual(["Routine a", "Routine b"]);
+});
+
 test("a copy of another account goes to the account that is connected", async () => {
   const { copy } = await oldPhone("after");
   const server = fakeServer();
