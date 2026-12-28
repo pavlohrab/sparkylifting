@@ -159,6 +159,20 @@ describe("baseTarget", () => {
     expect(sets).toEqual(setsOf(42.5, [5, 5, 5]));
   });
 
+  it.each<[string, ExerciseRecentSessionSet[][]]>([
+    ["one workout with only a warm-up", [session(20, [15], "warmup")]],
+    ["two of them", [session(20, [15], "warmup"), session(30, [8], "drop")]],
+    ["a workout without sets", [[]]],
+  ])("goes back to the last working set after %s", (_case, skipped) => {
+    const past = [...skipped, session(40, [10, 9, 9]), session(60, [12, 12, 12])];
+    expect(baseTarget(bench, past, null)).toEqual({
+      sets: setsOf(40, [11, 10, 10]),
+      last: setsOf(40, [10, 9, 9]),
+      why: "",
+      from: "rule",
+    });
+  });
+
   it("has as many sets as the routine", () => {
     const past = [session(40, [10, 9, 9])];
     expect(baseTarget({ ...bench, sets: 2 }, past, null).sets).toEqual(setsOf(40, [11, 10]));

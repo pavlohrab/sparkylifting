@@ -31,6 +31,9 @@ const LEAST_SECONDS = 10;
 const times = <T>(count: number, make: (index: number) => T): T[] =>
   Array.from({ length: count }, (_, index) => make(index));
 
+const workingSets = (session: Session): Session =>
+  session.filter((set) => !isWarmupOrDropSetType(set.setType));
+
 const withWeight = (past: Session[], change: (kg: number | null) => number | null): Session[] =>
   past.map((session) => session.map((set) => ({ ...set, weight: change(set.weight) })));
 
@@ -73,7 +76,9 @@ export function baseTarget(
   past: Session[],
   signal: ExerciseCoachingSignal | null,
 ): BaseTarget {
-  const previous = (past[0] ?? []).filter((set) => !isWarmupOrDropSetType(set.setType));
+  // A workout with only warm-ups says nothing, so the one before it is the last time
+  const lastTime = past.findIndex((session) => workingSets(session).length > 0);
+  const previous = workingSets(past[lastTime] ?? []);
   if (previous.length === 0) {
     const sets = times(e.sets, () => ({ kg: 0, reps: e.repsMin, seconds: null }));
     return { sets, last: [], why: "", from: "rule" };
@@ -81,8 +86,9 @@ export function baseTarget(
 
   const helps = isHelp(e.catalogId) && e.stepKg !== 0;
   const forRules = (kg: number | null) => (helps ? HELP_FROM_KG - (kg ?? 0) : kg);
-  const answers = askRules(e, withWeight(past, forRules), signal);
-  const noWeight = withWeight(past, () => null);
+  const sessions = past.slice(lastTime);
+  const answers = askRules(e, withWeight(sessions, forRules), signal);
+  const noWeight = withWeight(sessions, () => null);
   const repsWithoutWeight = askRules(e, noWeight, signal).map((answer) => answer.reps);
 
   // Without a weight of its own from last time, a set takes the one of the set before it
