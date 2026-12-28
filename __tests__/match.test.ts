@@ -1,4 +1,5 @@
-import { byId } from "../src/catalog/types";
+import otherNames from "../src/catalog/otherNames.json";
+import { CATALOG, byId } from "../src/catalog/types";
 import { matchExercise, matchServer } from "../src/core/match";
 import type { ServerExercise } from "../src/core/match";
 import type { OwnExercise } from "../src/core/routineTypes";
@@ -84,4 +85,152 @@ test("an own exercise matches by its name and the same equipment", () => {
     none,
   );
   expect(matchExercise(climb, [ours("1", "rope climb", bench.id)])).toEqual(none);
+});
+
+/** Names as Hevy and Strong write them, and ours for each. */
+const NAMES: [name: string, ourId: string][] = [
+  ["Bench Press (Barbell)", "barbell-bench-press"],
+  ["Bench Press (Dumbbell)", "dumbbell-bench-press"],
+  ["Incline Bench Press (Barbell)", "barbell-incline-bench-press"],
+  ["Incline Bench Press (Dumbbell)", "dumbbell-incline-bench-press"],
+  ["Decline Bench Press (Barbell)", "barbell-decline-bench-press"],
+  ["Bench Press - Close Grip (Barbell)", "barbell-close-grip-bench-press"],
+  ["Chest Press (Machine)", "machine-chest-press"],
+  ["Chest Fly (Dumbbell)", "dumbbell-fly"],
+  ["Butterfly (Pec Deck)", "pec-deck-fly"],
+  ["Cable Fly Crossovers", "none"],
+  ["Push Up", "push-up"],
+  ["Chest Dip", "chest-dip"],
+  ["Overhead Press (Barbell)", "barbell-overhead-press"],
+  ["Overhead Press (Dumbbell)", "dumbbell-shoulder-press"],
+  ["Shoulder Press (Dumbbell)", "dumbbell-shoulder-press"],
+  ["Shoulder Press (Machine Plates)", "none"],
+  ["Arnold Press (Dumbbell)", "dumbbell-arnold-press"],
+  ["Lateral Raise (Dumbbell)", "dumbbell-lateral-raise"],
+  ["Front Raise (Dumbbell)", "dumbbell-front-raise"],
+  ["Reverse Fly (Dumbbell)", "dumbbell-reverse-fly"],
+  ["Face Pull", "cable-face-pull"],
+  ["Shrug (Barbell)", "barbell-shrug"],
+  ["Upright Row (Barbell)", "barbell-upright-row"],
+  ["Pull Up", "pull-up"],
+  ["Chin Up", "chin-up"],
+  ["Lat Pulldown (Cable)", "lat-pulldown"],
+  ["Seated Cable Row - V Grip (Cable)", "cable-seated-row"],
+  ["Seated Row (Cable)", "cable-seated-row"],
+  ["Bent Over Row (Barbell)", "barbell-bent-over-row"],
+  ["Dumbbell Row", "none"],
+  ["T Bar Row", "none"],
+  ["Deadlift (Barbell)", "barbell-deadlift"],
+  ["Romanian Deadlift (Barbell)", "barbell-romanian-deadlift"],
+  ["Sumo Deadlift", "barbell-sumo-deadlift"],
+  ["Deadlift (Trap Bar)", "trap-bar-deadlift"],
+  ["Squat (Barbell)", "barbell-back-squat"],
+  ["Front Squat", "barbell-front-squat"],
+  ["Hack Squat (Machine)", "hack-squat"],
+  ["Goblet Squat", "none"],
+  ["Leg Press (Machine)", "leg-press"],
+  ["Bulgarian Split Squat", "none"],
+  ["Lunge (Dumbbell)", "dumbbell-forward-lunge"],
+  ["Leg Extension (Machine)", "leg-extension"],
+  ["Lying Leg Curl (Machine)", "lying-leg-curl"],
+  ["Seated Leg Curl (Machine)", "seated-leg-curl"],
+  ["Hip Thrust (Barbell)", "barbell-hip-thrust"],
+  ["Standing Calf Raise (Machine)", "machine-standing-calf-raise"],
+  ["Seated Calf Raise", "seated-calf-raise"],
+  ["Bicep Curl (Barbell)", "barbell-curl"],
+  ["Bicep Curl (Dumbbell)", "dumbbell-curl"],
+  ["Hammer Curl (Dumbbell)", "dumbbell-hammer-curl"],
+  ["Preacher Curl (Barbell)", "barbell-preacher-curl"],
+  ["EZ Bar Biceps Curl", "ez-bar-curl"],
+  ["Triceps Pushdown", "cable-triceps-pushdown"],
+  ["Triceps Rope Pushdown", "cable-rope-triceps-pushdown"],
+  ["Skullcrusher (Barbell)", "barbell-lying-triceps-extension"],
+  ["Triceps Extension (Cable)", "none"],
+  ["Plank", "plank"],
+  ["Hanging Leg Raise", "hanging-leg-raise"],
+  ["Cable Crunch", "cable-kneeling-crunch"],
+  ["Russian Twist (Bodyweight)", "russian-twist"],
+  ["Back Extension (Hyperextension)", "back-extension"],
+  ["Kettlebell Swing", "kettlebell-swing"],
+  ["Running", "running"],
+  ["Cycling", "none"],
+  ["Rowing Machine", "rowing-machine"],
+];
+
+test.each(NAMES)("%s is %s", (name, ourId) => {
+  expect(matchServer(server("1", name))?.id ?? "none").toBe(ourId);
+});
+
+test("an equipment word counts wherever it stands, and as a whole word", () => {
+  const names = ["Lateral Raise (Dumbbell)", "Dumbbell Lateral Raise", "Lateral Dumbbell Raise"];
+  for (const name of names)
+    expect(matchServer(server("1", name))?.id).toBe("dumbbell-lateral-raise");
+  const said = server("1", "Lateral Raise", { equipment: ["dumbbell"] });
+  expect(matchServer(said)?.id).toBe("dumbbell-lateral-raise");
+  expect(matchServer(server("1", "Dumbbell Lateral Raise (Cable)"))).toBeNull();
+  expect(matchServer(server("1", "Lateral Raise (Dumbbellish)"))).toBeNull();
+});
+
+test("a name that is only equipment stays whole", () => {
+  expect(matchServer(server("1", "Rowing Machine"))?.id).toBe("rowing-machine");
+  expect(matchServer(server("1", "Foam Roll"))).toBeNull();
+  expect(matchServer(server("1", "Barbell"))).toBeNull();
+});
+
+test("what holds the body is ignored, and rings and straps are not", () => {
+  const pullUp = (equipment: string[]) => matchServer(server("1", "Pull Up", { equipment }))?.id;
+  expect(pullUp(["body only"])).toBe("pull-up");
+  expect(pullUp(["pull-up bar"])).toBe("pull-up");
+  expect(pullUp(["gymnastic rings"])).toBe("ring-pull-up");
+  expect(pullUp(["suspension trainer"])).toBeUndefined();
+});
+
+test("no equipment said matches only a name that one of ours has", () => {
+  expect(matchServer(server("1", "Lat Pulldown"))).toBeNull();
+  expect(matchServer(server("1", "Lying Leg Curl"))).toBeNull();
+  expect(matchServer(server("1", "Zercher Squat"))?.id).toBe("barbell-zercher-squat");
+  expect(matchServer(server("1", "Zercher Squat", { equipment: ["body only"] }))).toBeNull();
+  // Ours without equipment has just this name, and `Barbell Forward Lunge` says more
+  expect(matchServer(server("1", "Forward Lunge"))?.id).toBe("forward-lunge");
+});
+
+test("every name of the list has an exercise, and other equipment turns it off", () => {
+  for (const [name, id] of Object.entries(otherNames)) {
+    expect([name, byId(id)?.id]).toEqual([name, id]);
+    expect([name, matchServer(server("1", name))?.id]).toEqual([name, id]);
+  }
+  const front = (equipment: string[]) => matchServer(server("1", "Front Squat", { equipment }))?.id;
+  expect(front(["barbell"])).toBe("barbell-front-squat");
+  expect(front(["dumbbell"])).toBe("dumbbell-front-squat");
+  expect(front(["body only"])).toBeUndefined();
+});
+
+test("every exercise of ours finds itself on a server, with and without its link", () => {
+  const ids = CATALOG.map((e) => e.id);
+  for (const source of ["sparkylifting", "Hevy"]) {
+    const all = CATALOG.map((e) =>
+      server(e.id, e.name, { source, source_id: e.id, equipment: e.equipment }),
+    );
+    expect(all.map((s) => matchServer(s)?.id)).toEqual(ids);
+  }
+  // Without equipment a name may find nothing, and never another one
+  const bare = CATALOG.map((e) => [e.id, matchServer(server("1", e.name))?.id ?? e.id]);
+  expect(bare).toEqual(ids.map((id) => [id, id]));
+});
+
+test("an own exercise that says bodyweight is not one that says nothing", () => {
+  const own = (name: string, equipment: string[] = []): OwnExercise => ({
+    id: "made-up-id",
+    name,
+    muscles: null,
+    equipment,
+    metric: "reps",
+  });
+  const said = server("1", "Rope Climb", { equipment: ["body only"] });
+  expect(matchExercise(own("Rope Climb"), [said])).toEqual(exact("1"));
+  expect(matchExercise(own("Bodyweight Rope Climb"), [said])).toEqual(exact("1"));
+  expect(matchExercise(own("Bodyweight Squat"), [server("1", "Squat")])).toEqual(none);
+  expect(matchExercise(own("Squat", ["barbell"]), [server("1", "Squat")])).toEqual(none);
+  const hevy = server("1", "Rope Row (Cable)");
+  expect(matchExercise(own("Rope Row", ["cable-machine"]), [hevy])).toEqual(exact("1"));
 });
