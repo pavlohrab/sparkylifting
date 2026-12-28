@@ -120,6 +120,12 @@ test("Use a ready-made plan shows the ready-made plans, also when you have one",
   expect(screen.queryByText("Days a week")).toBeNull();
 });
 
+test("Train without a routine opens the ready-made plans", async () => {
+  await draw();
+  await go("Ready-made plans");
+  expect(screen.getByRole("header", { name: "Ready-made plans" })).toBeTruthy();
+});
+
 test("the days a week of your plan change the counted sets", async () => {
   await draw(undefined, "full_body_3");
   await go(/^Your plan/);

@@ -186,6 +186,11 @@ export function Train() {
                   label="New routine"
                   onPress={() => setMaking(true)}
                 />
+                <Button
+                  kind="soft"
+                  label="Ready-made plans"
+                  onPress={() => navigation.navigate("Plans", { readyOnly: true })}
+                />
               </View>
             )}
           </View>
