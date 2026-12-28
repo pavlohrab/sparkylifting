@@ -109,6 +109,11 @@ export interface LocalStore {
    * One without a date comes too, so that the caller can log it.
    */
   workoutsSince(day: string): Promise<unknown[]>;
+  /**
+   * How often workouts were written since the app started. What was calculated from the workouts
+   * still fits while it is the same.
+   */
+  workoutWrites(): number;
   /** Also a tombstone. Null for a missing or unreadable row. */
   row(kind: Kind, id: string): Promise<Row | null>;
   /** All kinds, with tombstones. Leaves out unreadable rows. */

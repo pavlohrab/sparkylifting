@@ -522,6 +522,36 @@ describe("in the file", () => {
     ]);
   });
 
+  it("reads old workouts once, until one is written or deleted by any store", async () => {
+    await live().addInjury({ ...left, from: on(1) });
+    await live().healed("shoulder", "left", on(2));
+    const since = jest.spyOn(store, "workoutsSince");
+    const state = async () => stateOf("front-delts", await live().read(today), today);
+    expect([await state(), await state()]).toEqual(["back", "back"]);
+    await live().mark(["chest"], "sore", now);
+    await state();
+    expect(since).toHaveBeenCalledTimes(1);
+    const press = workout(on(10), [done(PRESS)]);
+    const other = await openStore(db);
+    await other.write([{ kind: "workout", id: press.id, value: press }]);
+    expect(await state()).toBeNull();
+    await store.write([{ kind: "workout", id: press.id, value: null }]);
+    expect(await state()).toBe("back");
+    expect(since).toHaveBeenCalledTimes(3);
+  });
+
+  it("sees a workout whose write threw after it was saved", async () => {
+    const press = workout(now, [done(PRESS)]);
+    expect((await live().read(today)).trained).toEqual({});
+    const { transaction } = db;
+    jest.spyOn(db, "transaction").mockImplementationOnce(async (task) => {
+      await transaction(task);
+      throw new Error("disk error");
+    });
+    await expect(save(press)).rejects.toThrow("disk error");
+    expect((await live().read(today)).trained).toEqual({ [PRESS]: now.at });
+  });
+
   it("reads only the workouts that count", async () => {
     await save(...[1, 5, 12, 26].map((day) => workout(on(day), [done(BENCH)])));
     const list = jest.spyOn(store, "list");

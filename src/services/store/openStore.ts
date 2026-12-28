@@ -28,15 +28,24 @@ WHERE r.kind = ? AND CASE
 END
 ORDER BY r.id`;
 
-// SQLite looks for the date, so the app doesn't have to load years of workouts.
-// Text that isn't JSON would make json_type throw, and CASE stops before it.
+// The day of a workout. One that has none counts as late, so it is found and
+// logged. Text that isn't JSON would make json_type throw, and CASE stops before it.
+const WORKOUT_DAY = `CASE
+  WHEN NOT json_valid(value) THEN '9999'
+  WHEN json_type(value, '$.date') IS NOT 'text' THEN '9999'
+  ELSE json_extract(value, '$.date')
+END`;
+
+// Not a step of the version, because it changes no data and an older app can
+// still open the file.
+const WORKOUT_DAYS = `
+CREATE INDEX IF NOT EXISTS store_workout_days
+ON store_rows (kind, ${WORKOUT_DAY}) WHERE kind = 'workout' AND value IS NOT NULL`;
+
+// SQLite uses the index only for the same expression.
 const WORKOUTS_SINCE = `
 SELECT * FROM store_rows
-WHERE kind = 'workout' AND value IS NOT NULL AND CASE
-  WHEN NOT json_valid(value) THEN 1
-  WHEN json_type(value, '$.date') IS NOT 'text' THEN 1
-  ELSE json_extract(value, '$.date') >= ?
-END
+WHERE kind = 'workout' AND value IS NOT NULL AND ${WORKOUT_DAY} >= ?
 ORDER BY id`;
 
 type StoredRow = {
@@ -295,9 +304,27 @@ function inTurn<T>(db: Db, write: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** How often workouts were written to each database. Two stores on one share it. */
+const workoutWrites = new WeakMap<Db, number>();
+
+/** Without the index everything works, only slower. */
+async function indexDays(db: Db): Promise<void> {
+  try {
+    const there = await db.first(
+      "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'store_workout_days'",
+    );
+    if (!there) await db.transaction((tx) => tx.exec(WORKOUT_DAYS));
+  } catch (error) {
+    addLog(`[Lifting] Could not make the index of the days: ${error}`, "ERROR");
+  }
+}
+
 /** Brings an older file to the newest version of `steps` first. */
 export async function openStore(db: Db, steps: Steps = STEPS): Promise<LocalStore> {
-  await inTurn(db, () => update(db, steps));
+  await inTurn(db, async () => {
+    await update(db, steps);
+    await indexDays(db);
+  });
 
   const read = (stored: StoredRow) => toRow(stored, steps);
 
@@ -322,6 +349,7 @@ export async function openStore(db: Db, steps: Steps = STEPS): Promise<LocalStor
     },
     workoutsSince: async (day) =>
       readable(await db.all<StoredRow>(WORKOUTS_SINCE, [day]), read).map(({ value }) => value),
+    workoutWrites: () => workoutWrites.get(db) ?? 0,
     rows: async () =>
       readable(await db.all<StoredRow>("SELECT * FROM store_rows ORDER BY kind, id"), read),
     write: async (changes, links = []) => {
@@ -341,6 +369,11 @@ export async function openStore(db: Db, steps: Steps = STEPS): Promise<LocalStor
       } catch (error) {
         if (error instanceof DoesNotFit) return false;
         throw error;
+      } finally {
+        // Also after an error, because the write may still be saved.
+        if (texts.some(({ kind }) => kind === "workout")) {
+          workoutWrites.set(db, (workoutWrites.get(db) ?? 0) + 1);
+        }
       }
     },
     link: async (account, kind, id) => {

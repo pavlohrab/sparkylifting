@@ -9,14 +9,34 @@ import type { Body } from "./body";
 import type { TrainingDay } from "./rested";
 import type { ExerciseMuscles } from "./routineTypes";
 import { setsPerMuscle } from "./volume";
-import type { DoneExercise, WorkoutRecord } from "./workoutTypes";
+import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
 
 /** The muscles of each exercise by its key. */
 export type MusclesOf = ReadonlyMap<string, ExerciseMuscles | null>;
 
-const workingSets = ({ sets }: DoneExercise) => sets.filter(({ warmup }) => !warmup).length;
+type TrainedExercise = Pick<DoneExercise, "key" | "planned" | "pain"> & {
+  sets: Pick<DoneSet, "warmup">[];
+};
+/** What the body needs of a workout. Years of them fit into memory. */
+export type Training = Pick<
+  WorkoutRecord,
+  "date" | "startedAt" | "finishedAt" | "name" | "sport" | "feel" | "pain"
+> & { exercises: TrainedExercise[] };
 
-export function trainingDayOf(workout: WorkoutRecord, muscles: MusclesOf): TrainingDay {
+export function trainingOf(workout: WorkoutRecord): Training {
+  const { date, startedAt, finishedAt, name, sport, feel, pain } = workout;
+  const exercises = workout.exercises.map(({ key, planned, pain, sets }) => ({
+    key,
+    planned,
+    pain,
+    sets: sets.map(({ warmup }) => ({ warmup })),
+  }));
+  return { date, startedAt, finishedAt, name, sport, feel, pain, exercises };
+}
+
+const workingSets = ({ sets }: TrainedExercise) => sets.filter(({ warmup }) => !warmup).length;
+
+export function trainingDayOf(workout: Training, muscles: MusclesOf): TrainingDay {
   const { date, name, feel, exercises } = workout;
   const items = exercises.map((done) => ({
     muscles: muscles.get(done.key) ?? null,
@@ -27,7 +47,7 @@ export function trainingDayOf(workout: WorkoutRecord, muscles: MusclesOf): Train
 
 /** `workouts` are the oldest first. */
 export function trainedIn(
-  workouts: WorkoutRecord[],
+  workouts: Training[],
   muscles: MusclesOf,
 ): Pick<Body, "trained" | "trainedMuscles" | "workouts"> {
   const trained: Record<string, string> = {};
@@ -52,7 +72,7 @@ export function trainedIn(
   };
 }
 
-function wentWell({ feel, pain, exercises }: WorkoutRecord): boolean {
+function wentWell({ feel, pain, exercises }: Training): boolean {
   return (
     feel !== "hard" &&
     !pain &&

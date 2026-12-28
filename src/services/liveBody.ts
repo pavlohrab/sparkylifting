@@ -4,8 +4,8 @@ import { dayBefore, daysBetween, isArea } from "../core/body";
 import type { Injury, Mark, Moment } from "../core/body";
 import { SORE_DAYS } from "../core/bodyState";
 import { notRested } from "../core/rested";
-import { firstDayAfter, trainedIn, trainingDayOf } from "../core/trained";
-import type { MusclesOf } from "../core/trained";
+import { firstDayAfter, trainedIn, trainingDayOf, trainingOf } from "../core/trained";
+import type { MusclesOf, Training } from "../core/trained";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { newUuid } from "../newUuid";
@@ -17,7 +17,10 @@ import { isWorkout } from "./workoutRow";
 type Marks = { opened: Mark[]; closed: Mark[] };
 /** The kinds of rows that are written here. */
 type Entry = { mark: Mark; injury: Injury };
-export type BodyStore = Pick<LocalStore, "list" | "row" | "write" | "workoutsSince" | "unreadable">;
+export type BodyStore = Pick<
+  LocalStore,
+  "list" | "row" | "write" | "workoutsSince" | "workoutWrites" | "unreadable"
+>;
 
 /** A workout tires a muscle for three days at most, and today is one more. */
 const TIRED_DAYS = 4;
@@ -102,6 +105,12 @@ export function markChanges({ opened, closed }: Marks): Change[] {
 
 /** The last write of each store. Two services on one share their turns. */
 const lastWrites = new WeakMap<BodyStore, Promise<unknown>>();
+
+/** What the last `read` of each store loaded. An old injury needs all workouts since then. */
+const lastTrainings = new WeakMap<
+  BodyStore,
+  { day: string; writes: number; trainings: Training[] }
+>();
 
 export function liveBody(
   store: BodyStore,
@@ -221,7 +230,17 @@ export function liveBody(
       (a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt),
     );
 
-  async function musclesIn(workouts: WorkoutRecord[]): Promise<MusclesOf> {
+  /** As `workoutsSince`, and from memory until a workout is written. */
+  async function trainingsSince(day: string): Promise<Training[]> {
+    const writes = store.workoutWrites();
+    const last = lastTrainings.get(store);
+    if (last?.day === day && last.writes === writes) return last.trainings;
+    const trainings = (await workoutsSince(day)).map(trainingOf);
+    lastTrainings.set(store, { day, writes, trainings });
+    return trainings;
+  }
+
+  async function musclesIn(workouts: Training[]): Promise<MusclesOf> {
     const keys = new Set(workouts.flatMap((workout) => workout.exercises.map(({ key }) => key)));
     const known = [...keys].map(async (key) => {
       const muscles = await exercises.muscles(key);
@@ -241,7 +260,7 @@ export function liveBody(
       const over = [...marks, ...injuries].filter(({ to }) => to !== null).sort(oldestFirst);
       const tiredFrom = firstOf(today, TIRED_DAYS);
       const healedFrom = firstDayAfter(over) ?? tiredFrom;
-      const workouts = await workoutsSince(healedFrom < tiredFrom ? healedFrom : tiredFrom);
+      const workouts = await trainingsSince(healedFrom < tiredFrom ? healedFrom : tiredFrom);
       const muscles = await musclesIn(workouts);
       const days = workouts
         .filter(({ date }) => date >= tiredFrom)

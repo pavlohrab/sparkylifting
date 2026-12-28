@@ -27,6 +27,8 @@ function rowsInMemory(start: Start[]): BodyStore {
     list,
     workoutsSince: async (day) =>
       (await list<WorkoutRecord>("workout")).filter(({ date }) => date >= day),
+    // Nothing writes a workout here
+    workoutWrites: () => 0,
     unreadable: async () => [],
     row: async (kind, id) => structuredClone(row(kind, id)),
     write: async (changes) => {
