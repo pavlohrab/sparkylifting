@@ -180,3 +180,27 @@ test("Saved shows the muscles of a cardio workout", async () => {
   await moment();
   expect(screen.getByRole("image").props.accessibilityLabel).toMatch(/quads/i);
 });
+
+test("an effort that only a newer version knows fills no muscle", async () => {
+  const newer = { ...run, uid: "newer", steps: [{ sec: 600, effort: 6, run: true }] };
+  const store = mockStore();
+  await store.write(
+    [walk, newer].map((value) => ({ kind: "cardio" as never, id: value.uid, value })),
+  );
+  const week = await liveHistory(store, mockExercises()).week(7, TODAY);
+  expect(week.cardio?.quads).toBe(1.2);
+});
+
+test("a swim that felt hard reaches the week as hard", async () => {
+  const set = lift.exercises[0]!.sets[0]!;
+  const swim: WorkoutRecord = {
+    ...lift,
+    ...{ id: "swim", sport: "swim", feel: "hard" },
+    exercises: [
+      { ...lift.exercises[0]!, key: "pool:steady", sets: [{ ...set, meters: 100, reps: null }] },
+    ],
+  };
+  const store = mockStore([{ kind: "workout", id: swim.id, value: swim }]);
+  const week = await liveHistory(store, mockExercises()).week(7, TODAY);
+  expect(week.swims).toMatchObject([{ part: "steady", hard: true }]);
+});

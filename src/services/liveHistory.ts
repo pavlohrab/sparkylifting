@@ -43,6 +43,8 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
     const sum: Partial<Record<Muscle, number>> = {};
     for (const record of records) {
       for (const [muscle, minutes] of Object.entries(cardioMinutes(record, cardioMuscles))) {
+        // An effort of a newer version gives no number, which would show as "A lot"
+        if (!Number.isFinite(minutes)) continue;
         sum[muscle as Muscle] = (sum[muscle as Muscle] ?? 0) + minutes;
       }
     }
