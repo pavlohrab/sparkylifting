@@ -97,6 +97,9 @@ function detailsOf(exercise: CatalogExercise | OwnExercise) {
   };
 }
 
+/** A person can set no more in a routine. */
+export const MOST_SETS = 20;
+
 /** The exercise as it goes into a routine, before the person changes anything. */
 export function routineExercise(exercise: CatalogExercise | OwnExercise): RoutineExercise {
   const { catalogId, ownId, muscles, timed, hasWeight, isCompound } = detailsOf(exercise);

@@ -43,7 +43,12 @@ export function BuilderRow(p: BuilderRowProps) {
       style={[styles.row, { borderColor: colors.line, backgroundColor: colors.bg }]}
     >
       <View style={styles.head}>
-        <Press label={`How to do ${name}`} onPress={p.onShow} style={styles.picture}>
+        <Press
+          // The page of an own exercise has no how to.
+          label={exercise.catalogId === null ? `Open ${name}` : `How to do ${name}`}
+          onPress={p.onShow}
+          style={styles.picture}
+        >
           <Still catalogId={exercise.catalogId} name={name} />
         </Press>
         <Press
