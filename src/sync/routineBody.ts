@@ -218,21 +218,29 @@ function countingOf(e: RoutineExercise): Counting {
   return { progression_mode: "fixed", rep_range_min: null, rep_goal: e.repsMax };
 }
 
+/** Another number of sets changes a total with it, else 24 would stay the goal for 2 sets of 8. */
+function totalFor(e: RoutineExercise, goal: number, normal: PresetExercise["sets"]): number {
+  const last = normal.at(-1);
+  if (!last || normal.length === e.sets) return goal;
+  // Without reps in the sets, the total alone says how many each one has
+  if (positive(normal[0]?.reps) === null) return e.repsMax * e.sets;
+  const repsIn = (count: number) =>
+    Array.from({ length: count }, (_, i) => positive((normal[i] ?? last).reps) ?? e.repsMax).reduce(
+      (sum, reps) => sum + reps,
+      0,
+    );
+  return Math.max(1, Math.round((goal * repsIn(e.sets)) / repsIn(normal.length)));
+}
+
 function mergedCounting(e: RoutineExercise, original: PresetExercise, keepsRange: boolean) {
   const { progression_mode, rep_range_min, rep_goal } = original;
   if (keepsRange) {
-    const normal = original.sets.filter(isNormal);
-    // Without reps in the sets, the total alone says how many each one has
-    const isShared =
-      !e.timed && !e.program && isTotal(progression_mode) && positive(normal[0]?.reps) === null;
     const goal = positive(rep_goal);
+    const isShared = goal !== null && !e.timed && !e.program && isTotal(progression_mode);
     return {
       progression_mode,
       rep_range_min: positive(rep_range_min),
-      rep_goal:
-        goal !== null && isShared && normal.length > 0 && normal.length !== e.sets
-          ? e.repsMax * e.sets
-          : goal,
+      rep_goal: isShared ? totalFor(e, goal, original.sets.filter(isNormal)) : goal,
     };
   }
   const ours = countingOf(e);

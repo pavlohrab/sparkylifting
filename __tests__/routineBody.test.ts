@@ -258,6 +258,8 @@ describe("an edit", () => {
     const [warmup, first, second, last, drop] = sets;
     expect(body.exercises?.[1]).toEqual({
       ...rest,
+      // A total of 10 for 10, 8 and 6 reps, and 6 more
+      rep_goal: 13,
       sets: [warmup, first, second, last, { ...last, set_number: 5 }, { ...drop, set_number: 6 }],
     });
   });
@@ -557,6 +559,31 @@ describe("what the numbers of the web mean", () => {
       progression_mode: mode,
       rep_goal: 30,
     });
+  });
+
+  it.each([
+    { mode: "rep_goal", goal: 24, reps: [8, 8, 8], more: 32, fewer: 16 },
+    { mode: "step_load", goal: 24, reps: [8, 8, 8], more: 32, fewer: 16 },
+    { mode: null, goal: 24, reps: [8, 8, 8], more: 32, fewer: 16 },
+    { mode: "rep_goal", goal: 25, reps: [8, 8, 8], more: 33, fewer: 17 },
+    { mode: "rep_goal", goal: 30, reps: [12, 10, 8], more: 38, fewer: 22 },
+  ] as const)("changes a total of $goal for $reps only with the sets", (row) => {
+    const sets = row.reps.map((reps, i) => webSet(i + 1, { reps }));
+    const e = webExercise(BENCH, { progression_mode: row.mode, rep_goal: row.goal, sets });
+    const bench = readOne(e);
+    const sent = (part: Partial<RoutineExercise>) => {
+      const {
+        progression_mode,
+        rep_goal,
+        sets: all,
+      } = sendOne({ ...bench, ...part }, presetOf([e]));
+      return { mode: progression_mode, goal: rep_goal, reps: all?.map(({ reps }) => reps) };
+    };
+    const { mode, goal, reps } = row;
+    expect(sent({})).toEqual({ mode, goal, reps });
+    expect(sent({ restSeconds: 150 })).toEqual({ mode, goal, reps });
+    expect(sent({ sets: 4 })).toEqual({ mode, goal: row.more, reps: [...reps, reps[2]] });
+    expect(sent({ sets: 2 })).toEqual({ mode, goal: row.fewer, reps: reps.slice(0, 2) });
   });
 
   it("reads the reps of a set before a goal that manual doesn't use", () => {
