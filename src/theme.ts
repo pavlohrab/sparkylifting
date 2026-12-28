@@ -107,6 +107,9 @@ export function useTheme(): Theme {
   return useColorScheme() === "dark" ? DARK : LIGHT;
 }
 
+/** The same in both themes. Only for lines and areas, because no text can be read on or in them. */
+export const SPORT_COLOR = { swim: "#46b7d6", polo: "#f6b05a" };
+
 /** Each weight is its own family. Never set `fontWeight` next to it. */
 export const FONT = {
   medium: "HankenGrotesk-Medium",

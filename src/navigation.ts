@@ -1,6 +1,6 @@
 import type { LinkingOptions } from "@react-navigation/native";
 import type { Muscle } from "./catalog/types";
-import type { Routine, RoutineExercise } from "./core/routineTypes";
+import type { PoolRoutine, Routine, RoutineExercise } from "./core/routineTypes";
 
 export type LiftingStackParamList = {
   Tabs: undefined;
@@ -15,6 +15,7 @@ export type LiftingStackParamList = {
    */
   Builder:
     { routineId?: string; start?: Routine; note?: string; added?: RoutineExercise[] } | undefined;
+  PoolRoutine: { routineId?: string; sport: PoolRoutine["sport"] };
   /** `one`: a tap chooses, for a swap. `has`: catalog and own ids that are in the routine. */
   ChooseExercise: { returnTo: "Builder" | "Workout"; one?: boolean; has?: string[] };
   License: { title: string; text: string };

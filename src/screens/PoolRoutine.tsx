@@ -1,0 +1,236 @@
+/** The builder of a swim or a water polo routine, and what it becomes today. */
+import { useFocusEffect } from "@react-navigation/native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { useCallback, useState } from "react";
+import { AccessibilityInfo, Keyboard, StyleSheet, Text, View } from "react-native";
+import { momentOf } from "../core/body";
+import type { Place } from "../core/poolPlace";
+import { affected } from "../core/poolSubstitute";
+import type { PoolPart } from "../core/poolTypes";
+import { isPool, type PoolRoutine as Pool } from "../core/routineTypes";
+import type { Swimmer, SwimRow } from "../core/swimNow";
+import { addLog } from "../log";
+import type { LiftingStackParamList } from "../navigation";
+import { newUuid } from "../newUuid";
+import { useServices } from "../services/types";
+import { FONT, SIZE, SPORT_COLOR, useTheme } from "../theme";
+import { Button } from "../ui/Button";
+import { useToast } from "../ui/Toast";
+import { AddParts } from "./AddParts";
+import { BuilderFrame, type Opened, Opening, Problem, useEditor } from "./BuilderFrame";
+import { LevelGate } from "./LevelGate";
+import { Choice } from "./NewRoutine";
+import { PoolPartRow } from "./PoolPartRow";
+import { changeText, formOf, noteOf, placeOf, planOf, sizeText, SPORT_NAME } from "./poolWords";
+
+type Props = NativeStackScreenProps<LiftingStackParamList, "PoolRoutine">;
+type Read = { swimmer: Swimmer; rows: SwimRow[] };
+
+const PLACES = { "Public pool": "alone", "Team training": "team" } as const;
+const PLACE_NAMES = Object.keys(PLACES) as (keyof typeof PLACES)[];
+const TITLE = { swim: "swim routine", polo: "water polo routine" };
+
+export function PoolRoutine(props: Props) {
+  const { sport, routineId } = props.route.params;
+  const empty = (): Pool => ({
+    id: newUuid(),
+    name: "",
+    folder: SPORT_NAME[sport],
+    sport,
+    place: "team",
+    parts: [],
+  });
+  return (
+    <Opening
+      first={routineId === undefined ? {} : { routineId }}
+      isOne={isPool}
+      empty={empty}
+      onClose={props.navigation.goBack}
+    >
+      {(opened) => <Editor {...props} opened={opened} />}
+    </Opening>
+  );
+}
+
+function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
+  const editor = useEditor(navigation, opened);
+  const { routine, isSaved, now, change } = editor;
+  const { sport, parts } = routine;
+  return (
+    <BuilderFrame
+      editor={editor}
+      title={`${isSaved ? "Edit" : "New"} ${TITLE[sport]}`}
+      canSave={parts.length > 0}
+      folders={Object.values(SPORT_NAME)}
+      line={<View testID="sport" style={[styles.sport, { backgroundColor: SPORT_COLOR[sport] }]} />}
+    >
+      <View style={styles.inside}>
+        <LevelGate>
+          <Parts
+            sport={sport}
+            parts={parts}
+            place={placeOf(routine)}
+            onPlace={(place) => change({ place })}
+            onParts={(next) => change({ parts: next(now.current.parts) })}
+          />
+        </LevelGate>
+      </View>
+    </BuilderFrame>
+  );
+}
+
+/** What the plan becomes today, read again after each change. `null` until the first answer. */
+function useToday(parts: PoolPart[], place: Place) {
+  const { swims } = useServices();
+  const [read, setRead] = useState<Read | null>(null);
+  const [isBroken, setBroken] = useState(false);
+  const [tries, setTries] = useState(0);
+  const today = momentOf(new Date()).day;
+  useFocusEffect(
+    useCallback(() => {
+      let gone = false;
+      Promise.all([swims.swimmer(today), swims.show(planOf(parts, place), today)]).then(
+        ([swimmer, rows]) => {
+          if (gone) return;
+          setRead({ swimmer, rows });
+          setBroken(false);
+        },
+        (error: unknown) => {
+          addLog(`[Lifting] Could not show the pool routine for today: ${error}`, "ERROR");
+          if (!gone) setBroken(true);
+        },
+      );
+      return () => {
+        gone = true;
+      };
+      // `tries` only reads again
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [swims, parts, place, today, tries]),
+  );
+  return { read, retry: isBroken ? () => setTries(tries + 1) : null };
+}
+
+function Parts(p: {
+  sport: Pool["sport"];
+  parts: PoolPart[];
+  place: Place;
+  onPlace: (place: Place) => void;
+  /** Gets the parts as they are by then. */
+  onParts: (next: (parts: PoolPart[]) => PoolPart[]) => void;
+}) {
+  const { sport, parts, place, onParts } = p;
+  const { colors } = useTheme();
+  const { show } = useToast();
+  const { read, retry } = useToday(parts, place);
+  const [openRow, setOpenRow] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
+  if (!read) {
+    return (
+      retry && (
+        <>
+          <Problem text="The routine couldn’t be opened." />
+          <Button kind="soft" label="Try again" onPress={retry} />
+        </>
+      )
+    );
+  }
+  const { swimmer, rows } = read;
+  const { poolMeters, level, pace } = swimmer;
+  const changes = parts.length ? changeText(rows) : "";
+  const lowHands = affected(swimmer.body, swimmer.comeback).some(
+    ({ area }) => area === "shoulder" || area === "arm",
+  );
+  const formed = (part: PoolPart) => formOf(part, place, poolMeters, level);
+
+  const move = (index: number, by: -1 | 1) => {
+    const part = parts[index]!;
+    onParts((old) => old.toSpliced(index, 1).toSpliced(index + by, 0, old[index]!));
+    setOpenRow(index + by);
+    AccessibilityInfo.announceForAccessibility(
+      `${formed(part).name}, ${index + by + 1} of ${parts.length}`,
+    );
+  };
+  const remove = (index: number) => {
+    const part = parts[index]!;
+    onParts((old) => old.toSpliced(index, 1));
+    setOpenRow(null);
+    show(`${formed(part).name} removed.`, {
+      undo: () => {
+        setOpenRow(null);
+        onParts((old) => old.toSpliced(index, 0, part));
+      },
+    });
+  };
+  const keys = keysOf(parts);
+  return (
+    <>
+      {parts.length > 0 && rows.length > 0 && (
+        <Text style={[styles.size, { color: colors.ink }]}>{sizeText(rows, pace)}</Text>
+      )}
+      {changes !== "" && <Text style={[styles.text, { color: colors.ink }]}>{changes}</Text>}
+      <Choice
+        names={PLACE_NAMES}
+        chosen={PLACE_NAMES.find((name) => PLACES[name] === place)!}
+        onChoose={(name) => p.onPlace(PLACES[name])}
+      />
+      <View>
+        {parts.map((part, index) => (
+          <PoolPartRow
+            key={keys[index]}
+            part={part}
+            place={place}
+            poolMeters={poolMeters}
+            level={level}
+            note={noteOf(rows, index, formed(part).part)}
+            lowHands={lowHands}
+            open={openRow === index}
+            onToggle={() => {
+              Keyboard.dismiss();
+              setOpenRow(openRow === index ? null : index);
+            }}
+            onChange={(next) => onParts((old) => old.with(index, next(old[index]!)))}
+            onUp={index > 0 ? () => move(index, -1) : null}
+            onDown={index < parts.length - 1 ? () => move(index, 1) : null}
+            onRemove={() => remove(index)}
+          />
+        ))}
+      </View>
+      <Button
+        kind={parts.length ? "soft" : "main"}
+        icon="plus"
+        label="Add parts"
+        onPress={() => {
+          Keyboard.dismiss();
+          // Its drawing would go on under the sheet
+          setOpenRow(null);
+          setAdding(true);
+        }}
+      />
+      <AddParts
+        sport={sport}
+        parts={parts}
+        swimmer={swimmer}
+        open={adding}
+        onClose={() => setAdding(false)}
+        onAdd={(part) => onParts((old) => [...old, part])}
+      />
+    </>
+  );
+}
+
+/** The same part can be there twice. */
+function keysOf(parts: PoolPart[]): string[] {
+  const seen = new Map<string, number>();
+  return parts.map(({ part }) => {
+    const times = seen.get(part) ?? 0;
+    seen.set(part, times + 1);
+    return `${part} ${times}`;
+  });
+}
+
+const styles = StyleSheet.create({
+  sport: { height: 4 },
+  inside: { gap: 12, marginTop: 12 },
+  size: { fontFamily: FONT.semibold, fontSize: SIZE.text },
+  text: { fontFamily: FONT.medium, fontSize: SIZE.text },
+});

@@ -23,6 +23,7 @@ import { ImportPlan } from "./screens/ImportPlan";
 import { License } from "./screens/License";
 import { Placeholder } from "./screens/Placeholder";
 import { Plans } from "./screens/Plans";
+import { PoolRoutine } from "./screens/PoolRoutine";
 import { Progress } from "./screens/Progress";
 import { Settings } from "./screens/Settings";
 import { Train } from "./screens/Train";
@@ -177,6 +178,7 @@ function Screens({ store }: { store: LocalStore }) {
             <Stack.Screen name="ChooseExercise" component={ChooseExercise} />
             <Stack.Screen name="License" component={License} />
             <Stack.Screen name="Builder" component={Builder} />
+            <Stack.Screen name="PoolRoutine" component={PoolRoutine} />
             <Stack.Screen name="Plans" component={Plans} />
             <Stack.Screen name="ImportPlan" component={ImportPlan} />
           </Stack.Navigator>
