@@ -3,17 +3,30 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
 
+type Props = {
+  title?: string;
+  onBack: () => void;
+  /** The most lines the title gets. */
+  lines?: number;
+};
+
 /** The top of a screen that opens above the tabs. */
-export function BackBar({ title, onBack }: { title: string; onBack: () => void }) {
+export function BackBar({ title, onBack, lines }: Props) {
   const { colors } = useTheme();
   return (
     <View style={styles.bar}>
       <Press label="Back" onPress={onBack} style={styles.back}>
         <Icon name="chevron-left" />
       </Press>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-        {title}
-      </Text>
+      {!!title && (
+        <Text
+          accessibilityRole="header"
+          numberOfLines={lines}
+          style={[styles.title, { color: colors.ink }]}
+        >
+          {title}
+        </Text>
+      )}
     </View>
   );
 }
