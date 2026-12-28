@@ -35,7 +35,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { addLog } from "../log";
-import { FONT, SHEET_SPRING, SIZE, useTheme } from "../theme";
+import { FONT, SHEET_SPRING, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
 import { useToastAbove } from "./Toast";
@@ -49,6 +49,8 @@ type SheetProps = {
    * for something that always ends, such as saving on the phone.
    */
   onClose: () => void | Promise<void>;
+  /** For a sheet that follows another one: an arrow, and what the Back button of the phone does. */
+  onBack?: () => void;
   children: ReactNode;
   footer?: ReactNode;
 };
@@ -167,8 +169,8 @@ function Layer({
   const lift = useSharedValue(0);
   const leaving = useSharedValue(false);
 
-  /** Every way of closing. */
-  const close = () => {
+  /** Every way out. */
+  const leave = (how: SheetProps["onClose"]) => {
     if (asking.current) return;
     asking.current = true;
     const answered = () => {
@@ -177,13 +179,15 @@ function Layer({
     };
     let saving: void | Promise<void> = undefined;
     try {
-      if (live) saving = sheet.onClose();
+      if (live) saving = how();
     } finally {
       if (saving) void saving.catch((e) => addLog(String(e), "ERROR")).then(answered);
       else answered();
     }
   };
-  const back = useEffectEvent(close);
+  const close = () => leave(sheet.onClose);
+  const goBack = () => leave(sheet.onBack ?? sheet.onClose);
+  const back = useEffectEvent(goBack);
   // Never renewed while its screen is in front, so the last one is always the sheet on top.
   useEffect(() => {
     if (!here) return;
@@ -315,6 +319,11 @@ function Layer({
             style={styles.top}
             onLayout={(e) => setHead(e.nativeEvent.layout.height)}
           >
+            {sheet.onBack && (
+              <Press label="Back" onPress={goBack} hitSlop={TOUCH_SLOP} style={styles.back}>
+                <Icon name="chevron-left" />
+              </Press>
+            )}
             <Text
               ref={heading}
               accessibilityRole="header"
@@ -361,6 +370,14 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   title: { flex: 1, fontFamily: FONT.bold, fontSize: SIZE.h2 },
+  back: {
+    width: SIZE.touch,
+    minHeight: SIZE.touch,
+    marginLeft: -12,
+    marginRight: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   close: {
     minWidth: SIZE.touch,
     minHeight: SIZE.touch,

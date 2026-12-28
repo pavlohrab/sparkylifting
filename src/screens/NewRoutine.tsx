@@ -109,6 +109,7 @@ export function NewRoutine(p: { open: boolean; onClose: () => void; onStart: OnS
     setStep("ways");
     p.onClose();
   };
+  const back = () => setStep("ways");
   const start: OnStart = (routine, note) => {
     close();
     p.onStart(routine, note);
@@ -131,8 +132,13 @@ export function NewRoutine(p: { open: boolean; onClose: () => void; onStart: OnS
           <Way icon="plus" title="Start with an empty routine" onPress={() => start()} />
         </View>
       </Sheet>
-      <Muscles open={p.open && step === "muscles"} onClose={close} onStart={start} />
-      <Compound open={p.open && step === "compound"} onClose={close} onStart={start} />
+      <Muscles open={p.open && step === "muscles"} onClose={close} onBack={back} onStart={start} />
+      <Compound
+        open={p.open && step === "compound"}
+        onClose={close}
+        onBack={back}
+        onStart={start}
+      />
     </>
   );
 }
@@ -154,9 +160,9 @@ function Way(p: { icon: IconName; title: string; text?: string; onPress: () => v
   );
 }
 
-type QuestionProps = { open: boolean; onClose: () => void; onStart: OnStart };
+type QuestionProps = { open: boolean; onClose: () => void; onBack: () => void; onStart: OnStart };
 
-function Muscles({ open, onClose, onStart }: QuestionProps) {
+function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
   const { colors } = useTheme();
   const [muscles, setMuscles] = useState<Muscle[]>([]);
   const [time, setTime] = useState<keyof typeof TIMES>("45 min");
@@ -187,6 +193,7 @@ function Muscles({ open, onClose, onStart }: QuestionProps) {
       title="Choose muscles and time"
       open={open}
       onClose={onClose}
+      onBack={onBack}
       footer={
         <>
           {problem !== "" && <Text style={[styles.text, { color: colors.redInk }]}>{problem}</Text>}
@@ -238,7 +245,7 @@ function Muscles({ open, onClose, onStart }: QuestionProps) {
   );
 }
 
-function Compound({ open, onClose, onStart }: QuestionProps) {
+function Compound({ open, onClose, onBack, onStart }: QuestionProps) {
   const { colors } = useTheme();
   const [area, setArea] = useState<keyof typeof AREAS>("Whole body");
   const [time, setTime] = useState<keyof typeof MINUTES>("45 min");
@@ -248,6 +255,7 @@ function Compound({ open, onClose, onStart }: QuestionProps) {
       title="Compound lifts"
       open={open}
       onClose={onClose}
+      onBack={onBack}
       footer={
         <Button
           kind="main"

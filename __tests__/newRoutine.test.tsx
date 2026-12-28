@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
-import { Dimensions, StyleSheet, Text } from "react-native";
+import { BackHandler, Dimensions, StyleSheet, Text } from "react-native";
 import { byId } from "../src/catalog/types";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
 import { Builder } from "../src/screens/Builder";
@@ -55,6 +55,21 @@ const builderIsOpen = (title: string) =>
   expect(screen.getByRole("header", { name: title })).toBeTruthy();
 const nameField = () => screen.getByLabelText("Routine name").props.value;
 const window = (size: typeof BIG) => act(() => Dimensions.set({ window: size, screen: size }));
+
+/** Takes the phone's Back button. The function presses it. */
+function phoneBack() {
+  const listeners: Parameters<typeof BackHandler.addEventListener>[1][] = [];
+  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, listener) => {
+    listeners.unshift(listener);
+    return { remove: () => listeners.splice(listeners.indexOf(listener), 1) };
+  });
+  return async () => {
+    act(() => {
+      listeners.some((listener) => listener({ type: "hardwareBackPress", timeStamp: 0 }));
+    });
+    await moment();
+  };
+}
 
 const before = Dimensions.get("window");
 beforeEach(() => window(USUAL));
@@ -194,6 +209,36 @@ describe("New routine", () => {
     await go("Close");
     expect(screen.getByText(EMPTY)).toBeTruthy();
     expect(await routines.drafts()).toEqual([]);
+  });
+
+  describe.each(["the phone", "the arrow"])("Back on %s", (where) => {
+    const COMPOUND = "Compound lifts, You need a gym for these.";
+    test.each([
+      ["Choose muscles and time", ["Chest", "60 min", "Dumbbells"]],
+      [COMPOUND, ["Upper body", "60 min"]],
+    ])("goes from %s to New routine, and then to Train", async (way, chosen) => {
+      const onPhone = phoneBack();
+      const back = where === "the phone" ? onPhone : () => go("Back");
+      await open(way);
+      chosen.forEach(pick);
+      await back();
+      expect(screen.getByTestId("ways")).toBeTruthy();
+      expect(screen.queryByText("How long")).toBeNull();
+
+      await go(way);
+      chosen.forEach((name) => expect(screen.getByLabelText(name)).toBeSelected());
+      await back();
+      expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+      await onPhone();
+      expect(screen.queryByTestId("ways")).toBeNull();
+      expect(words()).toEqual(["Train", EMPTY, "New routine"]);
+    });
+  });
+
+  test("Close on a question goes to Train at once", async () => {
+    await open("Choose muscles and time");
+    await go("Close");
+    expect(words()).toEqual(["Train", EMPTY, "New routine"]);
   });
 
   test("a saved one stands on Train", async () => {
