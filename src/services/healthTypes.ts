@@ -1,6 +1,8 @@
 /** Writing finished workouts into Android's Health Connect. */
 export interface HealthServices {
   isOn(): Promise<boolean>;
+  /** What we may do now. A permission can be taken away while the switch is on. */
+  access(): Promise<"allowed" | "refused" | "missing">;
   /** Asks for the permissions. `missing`: the phone has no Health Connect. */
   turnOn(): Promise<"on" | "refused" | "missing">;
   turnOff(): Promise<void>;

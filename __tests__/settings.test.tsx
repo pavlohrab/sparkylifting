@@ -13,6 +13,7 @@ import { openStore } from "../src/services/store/openStore";
 import { ServicesContext } from "../src/services/types";
 import { FONT, SIZE } from "../src/theme";
 import { ICONS } from "../src/ui/Icon";
+import { SheetHost } from "../src/ui/Sheet";
 import { ToastProvider } from "../src/ui/Toast";
 import { createRawTestDb } from "./helpers/testDb";
 
@@ -130,9 +131,11 @@ test.each([1, 1.3, 2])("the lines have the same space above and below, text %s",
   render(
     <NavigationContainer>
       <ToastProvider>
-        <ServicesContext.Provider value={mockServices()}>
-          <Settings />
-        </ServicesContext.Provider>
+        <SheetHost>
+          <ServicesContext.Provider value={mockServices()}>
+            <Settings />
+          </ServicesContext.Provider>
+        </SheetHost>
       </ToastProvider>
     </NavigationContainer>,
   );

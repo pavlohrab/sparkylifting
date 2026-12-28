@@ -4,6 +4,7 @@ export function mockHealth(overrides: Partial<HealthServices> = {}): HealthServi
   let isOn = false;
   return {
     isOn: async () => isOn,
+    access: async () => "allowed",
     turnOn: async () => {
       isOn = true;
       return "on";

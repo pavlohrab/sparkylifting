@@ -367,3 +367,14 @@ test("a copy of the data has neither the switch nor the written ids", async () =
   await train(phone, "09:00", "10:00");
   expect(await writeBackup(store, null)).not.toContain('"health');
 });
+
+test("the row learns what Health Connect allows, also after it was turned on", async () => {
+  const { health } = app();
+  expect(await health.access()).toBe("refused");
+  await health.turnOn();
+  expect(await health.access()).toBe("allowed");
+  mockGranted = ALL.slice(1);
+  expect(await health.access()).toBe("refused");
+  mockStatus = 1;
+  expect(await health.access()).toBe("missing");
+});
