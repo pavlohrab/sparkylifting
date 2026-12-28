@@ -1,7 +1,7 @@
 /** The running workout, paused too, and "It hurts". */
 import { useKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
-import { Linking, StyleSheet, Text, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
@@ -13,7 +13,7 @@ import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { Sheet } from "../../ui/Sheet";
 import { useToast } from "../../ui/Toast";
-import { little, stepValues } from "../core";
+import { adjust, little, stepValues } from "../core";
 import type { RunView } from "../services/types";
 import { useCardio } from "./context";
 import { Shape } from "./parts";
@@ -28,6 +28,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
   useKeepAwake();
   const cardio = useCardio();
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const { show } = useToast();
   const { isTooSoon, wait } = useTaps();
@@ -70,7 +71,19 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
   if (!run) return null;
   const { running, step, paused } = run;
   const { session, steps, me } = running;
-  const [main, ...more] = stepValues(step, session, me);
+  const values = stepValues(step, session, me);
+  const [main, ...more] = values;
+  /** A button that would change nothing now is not offered. */
+  const canNotch = (by: -1 | 1) => {
+    if (session.machine === "timer" || Math.abs(running.notch + by) > 4) return false;
+    const [changed, you] = adjust({ ...session, steps }, me, by);
+    const then = stepValues(changed.steps[steps.indexOf(step)]!, changed, you);
+    return then.map((v) => v.big).join() !== values.map((v) => v.big).join();
+  };
+  const [easierCan, harderCan] = [canNotch(-1), canNotch(1)];
+  const now = values.map((v) => v.short || v.big).join(", ");
+  /* A number fills the width, words wrap */
+  const words = (main?.big.length ?? 0) > 6;
   const after = steps[steps.indexOf(step) + 1];
   const next = !after
     ? "Then you are done"
@@ -103,33 +116,58 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
         }
       />
       <View style={[styles.body, { paddingBottom: bottom + 16 }]}>
-        {paused ? (
-          <Text style={[styles.what, ink]}>Paused</Text>
-        ) : (
-          <>
-            <Text style={[styles.big, ink]}>{main?.big}</Text>
-            <Text style={[styles.what, ink]}>
-              {[main?.unit, ...more.map((v) => `${v.big} ${v.unit}`.trim())]
-                .filter(Boolean)
-                .join(", ")}
-            </Text>
-            <Text style={[styles.left, ink]}>{clockText(run.left)}</Text>
-            <Text style={[styles.what, { color: colors.ink2 }]}>left</Text>
-            <Text style={[styles.what, ink]}>{next}</Text>
-          </>
-        )}
-        <View style={styles.grow} />
+        {/* It scrolls with large text, so that Pause never leaves the screen */}
+        <ScrollView style={styles.grow} contentContainerStyle={styles.numbers}>
+          {paused ? (
+            <>
+              <Text style={[styles.next, ink]}>Paused</Text>
+              {session.machine !== "timer" && (
+                <Text style={[styles.unit, ink]}>{now.charAt(0).toUpperCase() + now.slice(1)}</Text>
+              )}
+            </>
+          ) : (
+            <>
+              {words ? (
+                <Text style={[styles.words, ink]}>{main?.big}</Text>
+              ) : (
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  maxFontSizeMultiplier={1}
+                  style={[styles.big, { fontSize: Math.min(168, width * 0.42) }, ink]}
+                >
+                  {main?.big}
+                </Text>
+              )}
+              <Text style={[styles.unit, ink]}>
+                {[main?.unit, ...more.map((v) => `${v.big} ${v.unit}`.trim())]
+                  .filter(Boolean)
+                  .join(", ")}
+              </Text>
+              <View accessible style={styles.time}>
+                <Text
+                  maxFontSizeMultiplier={1.2}
+                  style={[styles.left, { fontSize: width <= 380 ? 54 : 64 }, ink]}
+                >
+                  {clockText(run.left)}
+                </Text>
+                <Text style={[styles.unit, { color: colors.ink2 }]}>left</Text>
+              </View>
+              <Text style={[styles.next, ink]}>{next}</Text>
+            </>
+          )}
+        </ScrollView>
         <Shape steps={steps} at={run.position} />
         {paused ? (
           <>
             <Button kind="main" label="Go on" onPress={() => void tap(() => cardio.goOn())} />
-            {session.machine !== "timer" && (
+            {(easierCan || harderCan) && (
               <View style={styles.duo}>
                 <View style={styles.half}>
                   <Button
                     kind="soft"
                     label="Easier"
-                    disabled={running.notch <= -4}
+                    disabled={!easierCan}
                     onPress={() => void tap(() => cardio.change(-1))}
                   />
                 </View>
@@ -137,7 +175,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
                   <Button
                     kind="soft"
                     label="Harder"
-                    disabled={running.notch >= 4}
+                    disabled={!harderCan}
                     onPress={() => void tap(() => cardio.change(1))}
                   />
                 </View>
@@ -217,7 +255,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
           {place && (
             <Button
               kind="soft"
-              label="Finish here"
+              label="Finish"
               onPress={() =>
                 void tap(async () => {
                   await cardio.hurt(place, "worse");
@@ -251,8 +289,13 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
 
 const styles = StyleSheet.create({
   body: { flex: 1, gap: 10, paddingHorizontal: SIZE.gutter },
-  big: { textAlign: "center", fontFamily: FONT.bold, fontSize: 80 },
-  left: { textAlign: "center", fontFamily: FONT.bold, fontSize: 40 },
+  numbers: { gap: 8 },
+  big: { textAlign: "center", fontFamily: FONT.bold },
+  words: { textAlign: "center", fontFamily: FONT.bold, fontSize: 44 },
+  unit: { textAlign: "center", fontFamily: FONT.semibold, fontSize: 22 },
+  time: { flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 12 },
+  left: { fontFamily: FONT.bold },
+  next: { textAlign: "center", fontFamily: FONT.bold, fontSize: 24 },
   what: { textAlign: "center", fontFamily: FONT.medium, fontSize: SIZE.text },
   grow: { flex: 1 },
   duo: { flexDirection: "row", gap: 10 },

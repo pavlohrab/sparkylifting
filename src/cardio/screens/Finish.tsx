@@ -6,6 +6,7 @@ import { useTaps } from "../../screens/ChangeSheets";
 import { DiscardMenu } from "../../screens/DiscardMenu";
 import type { Answer } from "../../screens/finishHurt";
 import { FinishQuestions } from "../../screens/FinishQuestions";
+import { PLACES } from "../../screens/places";
 import { FONT, SIZE, useTheme } from "../../theme";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
@@ -41,6 +42,12 @@ export function FinishCardio(p: {
   if (!run) return null;
   const { running, done } = run;
   const { name, steps } = running.session;
+  /* What was said in Pause stands and is not asked again */
+  const where = running.hurt;
+  const label = [...PLACES, ["Head", "head"]].find(([, area]) => area === where)?.[0];
+  const names = label ? [{ key: where!, name: label }] : [];
+  // "" is the key of "Something else" in the questions
+  const said = where === "other" ? [""] : names.map((one) => one.key);
   const short = done < 60;
   const chest = running.hurt === "chest-pain";
   const canBack = !run.over;
@@ -105,14 +112,14 @@ export function FinishCardio(p: {
             until a doctor says yes.
           </Note>
         )}
-        {short ? (
-          <Note>A workout under one minute isn’t saved.</Note>
-        ) : (
+        {short && <Note>A workout under one minute isn’t saved.</Note>}
+        {/* After chest pain nothing is asked */}
+        {!short && !chest && (
           <FinishQuestions
             feel={feel}
             onFeel={setFeel}
-            names={[]}
-            said={[]}
+            names={names}
+            said={said}
             answer={answer}
             onAnswer={setAnswer}
           />

@@ -91,8 +91,21 @@ test("Easier changes the workout", async () => {
   await toRunning();
   await wait(5000);
   await press("Pause");
+  const numbers = () => screen.getByText(/km\/h/).props.children;
+  const before = numbers();
   await press("Easier");
   expect((await cardio.running())?.running.notch).toBe(-1);
+  // Paused says what was changed
+  expect(numbers()).not.toBe(before);
+});
+
+test("on a bike without levels there is no Easier that does nothing", async () => {
+  await draw();
+  await press("Bike");
+  await press("Start");
+  await wait();
+  await press("Pause");
+  expect(screen.queryByRole("button", { name: "Easier" })).toBeNull();
 });
 
 test("it hurts marks the place and goes on easier", async () => {
@@ -112,14 +125,17 @@ test("it hurts and Finish goes to the finish screen", async () => {
   await press("Pause");
   await press("It hurts");
   await press("Knee");
-  await press("Finish here");
+  await press("Finish");
   await wait();
   expect(screen.getByRole("button", { name: "Save workout" })).toBeOnTheScreen();
+  // It was said already, so it stands and is not asked again
+  expect(screen.getByRole("button", { name: "Knee" })).toBeSelected();
   expect((await cardio.running())?.running.hurt).toBe("knee");
 });
 
 test("the chest gives the stop card and closes cardio", async () => {
   await toRunning();
+  await wait(90_000);
   await press("Pause");
   await press("It hurts");
   await press("Chest pain or pressure");
@@ -127,6 +143,7 @@ test("the chest gives the stop card and closes cardio", async () => {
   expect((await cardio.you()).warning).not.toBeNull();
   await press("Close");
   expect(screen.getByText(/No more training today/)).toBeOnTheScreen();
+  expect(screen.queryByText("Did something hurt?")).toBeNull();
 });
 
 test("Save keeps the workout without an answer about pain, once", async () => {
@@ -186,6 +203,10 @@ test("a program is followed with one tap and can be stopped", async () => {
   await press(`${PROGRAMS[name].name}, ${PROGRAMS[name].weeks.length} weeks`);
   await press("Use this plan");
   expect((await cardio.you()).plan?.id).toBe(name);
+  // On to the workout of the plan, where Start is
+  expect(screen.getByRole("button", { name: "Start" })).toBeOnTheScreen();
+  await press("Programs");
+  await press(`${PROGRAMS[name].name}, Your plan`);
   await press("Stop this plan");
   expect((await cardio.you()).plan).toBeNull();
 });

@@ -129,7 +129,14 @@ export function Cardio() {
           onProgram={(id) => open({ at: "program", machine: view.machine, id })}
         />
       )}
-      {view?.at === "program" && <ProgramPage key={view.id} id={view.id} onBack={back} />}
+      {view?.at === "program" && (
+        <ProgramPage
+          key={view.id}
+          id={view.id}
+          onBack={back}
+          onUsed={() => go([{ at: "machines" }, { at: "machine", machine: view.machine }])}
+        />
+      )}
       {view?.at === "running" && (
         <Running
           onLeave={back}

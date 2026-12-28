@@ -62,7 +62,12 @@ export function Programs(p: {
   );
 }
 
-export function ProgramPage(p: { id: string; onBack: () => void }) {
+export function ProgramPage(p: {
+  id: string;
+  onBack: () => void;
+  /** On to the workout of the plan, where Start is. */
+  onUsed: () => void;
+}) {
   const cardio = useCardio();
   const [plan, setPlan] = useState<PlanView | null | undefined>(undefined);
   const [open, setOpen] = useState(true);
@@ -91,7 +96,11 @@ export function ProgramPage(p: { id: string; onBack: () => void }) {
       ? Object.values(PROGRAMS).find((one) => one.weeks.some((w) => w.s.includes(plan.next!)))
       : undefined;
   const rows = plan?.workouts ?? program.weeks[0]!.s.map((id) => ({ id, done: false }));
-  const follow = (id: string) => void cardio.follow(id).then(read);
+  const follow = (id: string) => void cardio.follow(id).then(p.onUsed);
+  const needs =
+    program.needs?.text ??
+    sessionById(program.weeks[0]!.s[0]!).needs?.text ??
+    "After six easy workouts";
   return (
     <>
       <BackBar title={program.name} onBack={p.onBack} />
@@ -110,7 +119,7 @@ export function ProgramPage(p: { id: string; onBack: () => void }) {
             />
           ) : (
             <>
-              {!open && <Note>Not open yet</Note>}
+              {!open && <Note>{`Not open yet. ${needs}`}</Note>}
               <Button
                 kind="main"
                 label="Use this plan"
@@ -122,7 +131,7 @@ export function ProgramPage(p: { id: string; onBack: () => void }) {
         }
       >
         <Note>{program.line}</Note>
-        <Note>{`Week ${plan?.week ?? 1} of ${program.weeks.length}`}</Note>
+        <Note>{plan ? `Week ${plan.week} of ${program.weeks.length}` : "Week 1"}</Note>
         <View>
           {rows.map((row, i) => {
             const session = sessionById(row.id);

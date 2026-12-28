@@ -151,7 +151,7 @@ export function AllWorkouts(p: {
   }, [cardio, p.machine]);
   return (
     <>
-      <BackBar title="All workouts" onBack={p.onBack} />
+      <BackBar title={`All workouts, ${machineName(p.machine).toLowerCase()}`} onBack={p.onBack} />
       <Page>
         <View>
           {ids.map((id) => (
