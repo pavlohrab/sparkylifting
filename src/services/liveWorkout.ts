@@ -172,13 +172,12 @@ export function liveWorkout(
         supersetGroup: from?.supersetGroup ?? null,
       };
       const routine: Routine = { ...liftOf(before.day.routine), exercises: [e] };
-      const [one, all, bodyNow] = await Promise.all([
-        services.prepare(routine, today, isAsPlanned ? [key] : []),
-        finished(),
-        body.read(today),
-      ]);
+      const bodyBefore = await body.read(today);
+      const one = await services.prepare(routine, today, isAsPlanned ? [key] : []);
+      const all = await finished();
+      const bodyNow = await body.read(today);
       // A tick, a pain or another exercise can have come in between, so all of it is asked again
-      if (current !== before) continue;
+      if (current !== before || JSON.stringify(bodyNow) !== JSON.stringify(bodyBefore)) continue;
 
       const item = one.items[0];
       const target = one.targets[key];

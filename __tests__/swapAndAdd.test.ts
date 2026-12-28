@@ -296,6 +296,24 @@ describe("the body", () => {
     expect(row?.states[PRESS]).toBe("injury");
   });
 
+  it.each(calls)("counts an injury that is saved in the meantime: %s", async (_name, call) => {
+    const lifting = await started(lift(BENCH));
+    const before = lifting.running();
+    // Workouts are listed after the body was read for the first time
+    const list = store.list;
+    let isInjured = false;
+    jest.spyOn(store, "list").mockImplementation(async (kind) => {
+      if (kind === "workout" && !isInjured) {
+        isInjured = true;
+        await new Promise(setImmediate);
+        await injure();
+      }
+      return list(kind);
+    });
+    expect(await call(lifting, false)).toMatchObject({ state: "left-out", item: { key: PRESS } });
+    expect(lifting.running()).toBe(before);
+  });
+
   it("asks again for one that was left out at the start or taken out", async () => {
     await injure();
     const lifting = await started(lift(PRESS), lift(BENCH));
