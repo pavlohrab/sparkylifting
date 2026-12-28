@@ -86,7 +86,16 @@ export function liveSync(
     try {
       const total = (await store.list("workout")).length;
       const waiting = account === null ? [] : await store.waiting(account, "workout");
-      const sent = account === null ? 0 : total - waiting.filter((w) => !w.deleted).length;
+      const notThere = new Set(waiting.filter((w) => !w.deleted).map((w) => w.id));
+      // A `kept` one never waits. It is there only as it came from the server: the server has it,
+      // and the phone never changed it.
+      for (const { account: of, kind, id, link } of account === null ? [] : await store.links()) {
+        if (of !== account || kind !== "workout" || link?.state !== "kept") continue;
+        const row = await store.row(kind, id);
+        if (!row || row.value === null) continue;
+        if (link.serverId === null || row.change !== 1) notThere.add(id);
+      }
+      const sent = account === null ? 0 : total - notThere.size;
       show(of === connections ? { total, sent } : { total });
     } catch (error) {
       log(error);

@@ -124,8 +124,6 @@ test.each(["", "/", "/api", "/diary/today"])("a server in a folder, with %j", as
 });
 
 test.each([
-  "http://fitness.example",
-  "HTTP://fitness.example",
   "ftp://fitness.example",
   "",
   " / ",
@@ -138,6 +136,37 @@ test.each([
   expect(send).not.toHaveBeenCalled();
   await expectNothingSaved();
 });
+
+test.each(["http://fitness.example", " HTTP://fitness.example/api "])(
+  "the address %j needs https, and nothing is asked",
+  async (address) => {
+    expect(await connection.connect(address, KEY)).toEqual({ ok: false, reason: "https" });
+    expect(send).not.toHaveBeenCalled();
+    expect(getNetworkStateAsync).not.toHaveBeenCalled();
+    await expectNothingSaved();
+  },
+);
+
+test.each([VERSION, PRESETS, USER])(
+  "no answer to %s within 30 seconds gives busy",
+  async (slow) => {
+    jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask", "setImmediate"] });
+    let isAsked = false;
+    global.fetch = ((url: string, init: RequestInit) => {
+      if (!url.endsWith(slow)) return send(url, init);
+      isAsked = true;
+      return new Promise((_, reject) => {
+        init.signal!.addEventListener("abort", () => reject(new Error("Aborted")));
+      });
+    }) as typeof fetch;
+    const result = connection.connect(ADDRESS, KEY);
+    while (!isAsked) await new Promise(setImmediate);
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(await result).toEqual({ ok: false, reason: "busy" });
+    jest.useRealTimers();
+    await expectNothingSaved();
+  },
+);
 
 test.each(["192.168.1.5:3004", "Fitness.Example:8443/api"])(
   "the address %j keeps its port",
@@ -432,7 +461,7 @@ describe("two at the same time", () => {
       secrets.set(name, value);
     });
     expect(await connection.connect(ADDRESS, "key-2")).toEqual(STOPPED);
-    expect(await later).toEqual({ ok: false, reason: "address" });
+    expect(await later).toEqual({ ok: false, reason: "https" });
     expect(await savedServer()).toEqual({ address: ADDRESS, key: KEY });
     expect(await connection.account()).toBe(ACCOUNT);
   });
@@ -564,7 +593,7 @@ describe("the phone doesn't save", () => {
       secureStore.setItemAsync.mockImplementation(refuses);
     });
     expect(await connectSecond()).toEqual(STOPPED);
-    expect(await later).toEqual({ ok: false, reason: "address" });
+    expect(await later).toEqual({ ok: false, reason: "https" });
     await expectNotConnected();
   });
 
@@ -592,7 +621,7 @@ describe("the mock", () => {
     expect(await mockConnection({ connected: true }).account()).toBe(ACCOUNT);
   });
   it.each<[Parameters<typeof mockConnection>[0], string, string, ConnectResult]>([
-    [{}, "http://fitness.example", KEY, { ok: false, reason: "address" }],
+    [{}, "http://fitness.example", KEY, { ok: false, reason: "https" }],
     [{}, "https://unknown.example", KEY, { ok: false, reason: "address" }],
     [{}, ADDRESS, "wrong", { ok: false, reason: "key" }],
     [{ readOnly: true }, ADDRESS, KEY, { ok: false, reason: "readOnly" }],

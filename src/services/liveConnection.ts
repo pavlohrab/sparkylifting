@@ -1,6 +1,6 @@
 import { getNetworkStateAsync, NetworkStateType } from "expo-network";
 import { addLog } from "../log";
-import { ApiError, request, savedServer, saveServer } from "../sync/http";
+import { ApiError, NoAnswerError, request, savedServer, saveServer } from "../sync/http";
 import type { Server } from "../sync/http";
 import { OLDEST_VERSION } from "./connectionTypes";
 import type { ConnectionServices, ConnectResult } from "./connectionTypes";
@@ -50,6 +50,8 @@ const phone: Phone = {
       return { status: 200, body: await request<unknown>(path, { method, body, server }) };
     } catch (error) {
       if (error instanceof ApiError) return { status: error.statusCode, body: parsed(error.body) };
+      // As a server says it that was too slow
+      if (error instanceof NoAnswerError && error.isLate) return { status: 408, body: undefined };
       return error instanceof SyntaxError ? { status: 200, body: undefined } : null;
     }
   },
@@ -98,14 +100,16 @@ type Checked = { ok: true; version: string; server: Server; account: string };
 async function check(on: Phone, typed: string, apiKey: string): Promise<Checked | Failure> {
   const failed = (reason: Failure["reason"]): Failure => ({ ok: false, reason });
   const noAnswer = async () => failed((await on.isOffline()) ? "offline" : "address");
+  const isBusy = (status: number) => status === 408 || status === 429 || status >= 500;
   const refused = ({ status, body }: Answer) => {
-    if (status === 429 || status >= 500) return failed("busy");
+    if (isBusy(status)) return failed("busy");
     if (status === 401) return failed("key");
     if (status !== 403) return failed("address");
     // Any other 403 is a key that is switched off.
     return failed(field(body, "error") === "This API key is read-only." ? "readOnly" : "key");
   };
 
+  if (/^\s*http:\/\//i.test(typed)) return failed("https");
   let address = cleanAddress(typed);
   if (!address) return failed("address");
   if (await on.isOffline()) return failed("offline");
@@ -121,7 +125,7 @@ async function check(on: Phone, typed: string, apiKey: string): Promise<Checked 
   while (!numbers) {
     const answer = await on.ask({ address, key: "" }, "/api/version/current");
     if (!answer) return noAnswer();
-    if (answer.status === 429 || answer.status >= 500) return refused(answer);
+    if (isBusy(answer.status)) return refused(answer);
     version = answer.status === 200 ? field(answer.body, "version") : null;
     numbers = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version ?? "");
     if (numbers) break;

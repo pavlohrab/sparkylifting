@@ -384,6 +384,55 @@ test("a run with a refused workout is done, and sent leaves it out", async () =>
   expect(sync.status()).toEqual({ state: "done", sent: 1, total: 2 });
 });
 
+test("a workout with an id that the server refuses for good doesn't count as sent", async () => {
+  const { sync, server } = await setup();
+  await put(sync.store, 1);
+  server.failNext("createWorkout", 409);
+  await sync.now();
+  expect(sync.status()).toEqual({ state: "done", sent: 0, total: 1 });
+});
+
+test("an edit of a workout that the server no longer has doesn't count as sent", async () => {
+  const { sync, server } = await setup();
+  await put(sync.store, 1);
+  await put(sync.store, 2);
+  await sync.now();
+  server.failNext("updateWorkout", 404);
+  await sync.store.write([
+    { kind: "workout", id: record(1).id, value: { ...record(1), name: "Renamed" } },
+  ]);
+  await sync.now();
+  expect(sync.status()).toEqual({ state: "done", sent: 1, total: 2 });
+});
+
+test("one from elsewhere that takes no edit counts as sent until it is edited here", async () => {
+  const { sync, store } = await setup();
+  await store.write(
+    [{ kind: "workout", id: record(1).id, value: record(1) }],
+    [
+      {
+        account: "ann",
+        kind: "workout",
+        id: record(1).id,
+        link: {
+          serverId: record(1).id,
+          state: "kept",
+          sentChange: 1,
+          revision: null,
+          original: { source: "garmin" },
+        },
+      },
+    ],
+  );
+  await sync.now();
+  expect(sync.status()).toEqual({ state: "done", sent: 1, total: 1 });
+  await sync.store.write([
+    { kind: "workout", id: record(1).id, value: { ...record(1), name: "Renamed" } },
+  ]);
+  await sync.now();
+  expect(sync.status()).toEqual({ state: "done", sent: 0, total: 1 });
+});
+
 test("more runs again at once, and stops after 50 runs", async () => {
   const { sync, start } = await setup();
   jest.mocked(syncOnce).mockImplementation(async () => ({ more: true }));
