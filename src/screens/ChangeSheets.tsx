@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { StyleSheet, Text, View } from "react-native";
 import { byId, type CatalogExercise } from "../catalog/types";
 import { momentOf, type InjuryArea } from "../core/body";
-import { outPlace } from "../core/dayPlan";
+import { notToday } from "../core/dayPlan";
 import { type OwnExercise, type RoutineExercise, routineExercise } from "../core/routineTypes";
 import type { LiveExercise } from "../core/running";
 import { otherMovement } from "../core/similar";
@@ -48,8 +48,7 @@ async function tryToBring(
   try {
     const result = await bring(asPlanned);
     if (result.state === "added") return null;
-    const place = outPlace(exercise, await body.read(today()));
-    const note = place ? `Not today. It loads ${place}.` : result.item.why;
+    const note = notToday(exercise, await body.read(today())) ?? result.item.why;
     return { exercise, note, ask: result.item.ask, bring };
   } catch (error) {
     addLog(`[Lifting] Could not put an exercise into the workout: ${error}`, "ERROR");

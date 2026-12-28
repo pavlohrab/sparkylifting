@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { isPool, type Routine } from "../core/routineTypes";
-import { swum } from "../core/swimNow";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { isEmptyName } from "../services/exercisesTypes";
@@ -20,9 +19,10 @@ import { useToast } from "../ui/Toast";
 import { counted } from "./BuilderRow";
 import { DueCard } from "./DueCard";
 import { NewRoutine } from "./NewRoutine";
-import { hasLowHands, placeOf, planOf, sizeText } from "./poolWords";
-import { type Entry, RoutineRow } from "./TrainRow";
-import { LeftOutSheet, RunningCard, useStart } from "./TrainWorkout";
+import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
+import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
+import { ShortSheet, TodayStarts } from "./TrainToday";
+import { RunningCard, StartSheets, useStart } from "./TrainWorkout";
 import { useRunning } from "./useRunning";
 import { YourPlan } from "./YourPlan";
 
@@ -51,10 +51,7 @@ async function read({ routines, swims }: LiftingServices): Promise<Read> {
     const today = momentOf(new Date()).day;
     try {
       const [rows, swimmer] = await Promise.all([swims.show(plan, today), swims.swimmer(today)]);
-      const left = swum(rows);
-      // Not the easy swim that most of them start with
-      const main = left.find(({ part }) => part !== "easy") ?? left[0];
-      const drawing = main ? { part: main.part, lowHands: hasLowHands(swimmer) } : null;
+      const drawing = drawingOf(rows, swimmer, placeOf(routine));
       return [{ ...about, routine, size: sizeText(rows, settings.pace), drawing }];
     } catch (error) {
       failed("show a pool routine for today", error);
@@ -87,7 +84,10 @@ export function Train() {
   const [making, setMaking] = useState(false);
   const [menu, setMenu] = useState<Entry | null>(null);
   const running = useRunning();
-  const { start, leftOut, close } = useStart();
+  const starting = useStart();
+  const { start } = starting;
+  const [other, setOther] = useState(false);
+  const [short, setShort] = useState<LiftRoutine | null>(null);
   const page = useRef<ScrollViewInstance>(null);
   const runningId = running?.session.id;
 
@@ -226,6 +226,7 @@ export function Train() {
                 />
               </View>
             )}
+            <TodayStarts open={other} setOpen={setOther} start={start} />
           </View>
         )}
       </ScrollView>
@@ -234,14 +235,27 @@ export function Train() {
         onClose={() => setMaking(false)}
         onPlans={() => navigation.navigate("Plans", { readyOnly: true })}
         onImport={() => navigation.navigate("ImportPlan")}
-        onPool={swimming ? (sport) => navigation.navigate("PoolRoutine", { sport }) : undefined}
+        onPool={
+          swimming
+            ? (sport, start) =>
+                navigation.navigate("PoolRoutine", { sport, ...(start && { start }) })
+            : undefined
+        }
         onStart={(start, note) =>
           navigation.navigate("Builder", start && { start, ...(note && { note }) })
         }
       />
-      <LeftOutSheet leftOut={leftOut} onClose={close} />
+      <StartSheets starting={starting} onOther={() => setOther(true)} />
+      <ShortSheet routine={short} onClose={() => setShort(null)} start={start} />
       <Sheet title={menu?.name ?? ""} open={menu !== null} onClose={() => setMenu(null)}>
         <Action icon="pencil" label="Change" onPress={fromMenu(open)} />
+        {menu && starter(menu) && (
+          <Action
+            icon="timer"
+            label="I have less time"
+            onPress={fromMenu(({ routine }) => !isPool(routine) && setShort(routine))}
+          />
+        )}
         <Action
           icon="delete"
           label="Delete"

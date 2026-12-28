@@ -136,6 +136,8 @@ export function Opening<R extends Routine>(p: {
 export function useEditor<R extends Routine>(
   navigation: NativeStackNavigationProp<LiftingStackParamList>,
   opened: Opened<R>,
+  /** What is saved with the routine and isn't a part of it. */
+  also?: { changed: boolean; save: () => Promise<void> },
 ) {
   const { before, isSaved } = opened;
   const { routines } = useServices();
@@ -162,7 +164,7 @@ export function useEditor<R extends Routine>(
     [routines],
   );
 
-  usePreventRemove(!leave && !same(routine, before), ({ data }) => {
+  usePreventRemove(!leave && (!same(routine, before) || !!also?.changed), ({ data }) => {
     if (busy.current) return;
     takeTyped();
     waiting.current = () => navigation.dispatch(data.action);
@@ -176,7 +178,7 @@ export function useEditor<R extends Routine>(
   };
   const close = () => {
     if (busy.current) return navigation.goBack();
-    if (same(now.current, before)) return goAway(navigation.goBack);
+    if (same(now.current, before) && !also?.changed) return goAway(navigation.goBack);
     // Asks here, because a number typed just now isn't drawn yet, and nothing holds the screen
     waiting.current = navigation.goBack;
     Keyboard.dismiss();
@@ -206,6 +208,7 @@ export function useEditor<R extends Routine>(
     try {
       // It forgets the draft too
       await routines.save({ ...now.current, name: now.current.name.trim() });
+      if (also?.changed) await also.save();
     } catch (error) {
       failed("save the routine", error);
       busy.current = false;

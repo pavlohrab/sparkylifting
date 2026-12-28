@@ -1,17 +1,18 @@
-/** Sends the finished workouts of this phone to SparkyFitness. */
+/** Sends the finished workouts of this phone to SparkyFitness, and their edits and deletes. */
 import type { DoneExercise, DoneSet, Feel, WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
-import type { LocalStore, Row } from "../services/store/storeTypes";
-import { exerciseIds } from "./exercises";
+import type { Link, LocalStore, Row } from "../services/store/storeTypes";
+import { exerciseIds, type ExerciseIds } from "./exercises";
 import { ApiError } from "./http";
+import { madeElsewhere, sameInstant, sameNumber, theirFeedback, withTheirs } from "./keepTheirs";
+import type { SentExercise } from "./keepTheirs";
+import { canEditGroupedWorkout } from "./serverTypes";
 import type {
   CreatePresetSessionRequest,
   PresetSessionResponse,
   UpdateWorkoutSessionFeedbackRequest,
 } from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
-
-type SentExercise = NonNullable<CreatePresetSessionRequest["exercises"]>[number];
 
 /** One without a set is in the record only because it hurt, and isn't sent. */
 const sentOf = (w: WorkoutRecord) => w.exercises.filter((e) => e.sets.length > 0);
@@ -91,22 +92,6 @@ export function toFeedback(
 
 // From SparkyFitness v1.14.1 (cb7c3f260), SparkyFitnessMobile/src/offline/sessionsEqual.ts
 // Copyright and license: see LICENSE.
-const sameNumber = (
-  a: number | string | null | undefined,
-  b: number | string | null | undefined,
-): boolean => {
-  const left = a == null || a === "" ? null : Number(a);
-  const right = b == null || b === "" ? null : Number(b);
-  if (left === null || right === null) return left === right;
-  // Weights are stored to two decimals; ignore what rounding changes.
-  return Math.abs(left - right) < 0.005;
-};
-
-const sameInstant = (a: string | null | undefined, b: string | null | undefined): boolean => {
-  if (a == null || b == null) return (a ?? null) === (b ?? null);
-  return new Date(a).getTime() === new Date(b).getTime();
-};
-
 /**
  * True when the server's copy of a workout holds exactly the exercises and
  * sets this phone sent: same exercises in the same order, same sets, same
@@ -207,6 +192,70 @@ const sameDetails = (server: PresetSessionResponse, sent: readonly SentExercise[
     );
   });
 
+const statusOf = (error: unknown) => (error instanceof ApiError ? error.statusCode : null);
+
+/** SparkyFitness says this with a 404 for a workout with an exercise that it no longer has. */
+const isExerciseGone = (error: unknown) =>
+  error instanceof ApiError && error.statusCode === 404 && /exercise not found/i.test(error.body);
+
+/** What `original` of the link says of a workout that the server has. */
+const originalOf = (link: Link) => link.original as { source?: string; entry?: true } | null;
+
+async function setLink(store: LocalStore, account: string, id: string, link: Link | null) {
+  await store.write([], [{ account, kind: "workout", id, link }]);
+}
+
+/** A single exercise of the server is deleted on another path than a workout. */
+async function deleteThere(server: SyncServer, link: Link): Promise<void> {
+  try {
+    if (originalOf(link)?.entry) await server.deleteEntry(link.serverId!);
+    else await server.deleteWorkout(link.serverId!);
+  } catch (error) {
+    if (statusOf(error) !== 404) throw error;
+  }
+}
+
+/** The link is `deleting` until the server answers, so an Undo knows to send it again. */
+async function remove(
+  store: LocalStore,
+  server: SyncServer,
+  account: string,
+  id: string,
+  link: Link,
+): Promise<void> {
+  await setLink(store, account, id, { ...link, state: "deleting" });
+  await deleteThere(server, link);
+  await setLink(store, account, id, null);
+}
+
+/**
+ * Clears the links of the exercises of this workout that the server no longer lists, so that
+ * `pushExercises` finds or makes them again.
+ */
+async function forgetGone(
+  store: LocalStore,
+  server: SyncServer,
+  account: string,
+  w: WorkoutRecord,
+): Promise<void> {
+  const there = new Set((await server.exercises()).map((e) => e.id));
+  const keys = new Set(sentOf(w).map((e) => e.key));
+  const gone = (await store.links()).filter(
+    (l) =>
+      l.account === account &&
+      l.kind === "own-exercise" &&
+      l.link?.state === "linked" &&
+      l.link.serverId !== null &&
+      !there.has(l.link.serverId) &&
+      // A second exercise of the server for one key has the server's id after a `+`.
+      keys.has(l.id.split("+")[0]!),
+  );
+  await store.write(
+    [],
+    gone.map((l) => ({ ...l, link: null })),
+  );
+}
+
 /** A 404 with a preset means that the preset is gone. */
 async function create(
   server: SyncServer,
@@ -215,10 +264,39 @@ async function create(
   try {
     return await server.createWorkout(body);
   } catch (error) {
-    const isGone = error instanceof ApiError && error.statusCode === 404;
+    const isGone = statusOf(error) === 404 && !isExerciseGone(error);
     if (!isGone || body.workout_preset_id == null) throw error;
     return server.createWorkout({ ...body, workout_preset_id: null });
   }
+}
+
+/**
+ * For a workout from elsewhere, `exercises` are what `withTheirs` gave. `clears`: also send an
+ * empty feedback, which takes back what was there.
+ */
+async function sendFeedback(
+  server: SyncServer,
+  serverId: string,
+  w: WorkoutRecord,
+  answer: PresetSessionResponse,
+  exercises: SentExercise[],
+  clears: boolean,
+): Promise<void> {
+  // The server can have more exercises than we do, so by our ids and not by its order.
+  if (madeElsewhere(w)) {
+    const ours = toFeedback(
+      w,
+      sentOf(w).map((e) => e.entryId),
+    );
+    const there = await server.readFeedback(serverId);
+    return server.feedback(serverId, theirFeedback(w, ours, there, exercises));
+  }
+  const feedback = toFeedback(
+    w,
+    answer.exercises.map((e) => e.id),
+  );
+  if (feedback || clears)
+    await server.feedback(serverId, feedback ?? { session: null, exercises: [] });
 }
 
 /**
@@ -232,24 +310,14 @@ async function send(
   { id, change }: Row,
   w: WorkoutRecord,
   body: CreatePresetSessionRequest,
+  ids: ExerciseIds,
 ): Promise<boolean> {
   const save = (
     state: "sending" | "linked" | "kept",
     serverId: string | null,
     revision: number | null,
     original: unknown,
-  ) =>
-    store.write(
-      [],
-      [
-        {
-          account,
-          kind: "workout",
-          id,
-          link: { serverId, state, sentChange: change, revision, original },
-        },
-      ],
-    );
+  ) => setLink(store, account, id, { serverId, state, sentChange: change, revision, original });
 
   await save("sending", w.id, null, body);
   let answer: PresetSessionResponse;
@@ -261,68 +329,169 @@ async function send(
     await save("kept", null, null, body);
     return false;
   }
-  // An earlier try can have left an older copy there.
-  if (
-    !serverSessionMatchesSent(answer, body.exercises!, body) ||
-    !sameDetails(answer, body.exercises!)
-  ) {
-    answer = await server.updateWorkout(w.id, {
-      name: w.name,
-      entry_date: w.date,
-      finished_at: w.finishedAt,
-      exercises: body.exercises,
-      revision: answer.revision,
-    });
+  // An earlier try can have left an older copy there. One from elsewhere can still be there when
+  // its delete never arrived.
+  const exercises = madeElsewhere(w)
+    ? withTheirs(w, answer, body.exercises!, ids.keyOf)
+    : body.exercises!;
+  if (!serverSessionMatchesSent(answer, exercises, body) || !sameDetails(answer, exercises)) {
+    try {
+      answer = await server.updateWorkout(w.id, {
+        name: w.name,
+        entry_date: w.date,
+        finished_at: w.finishedAt,
+        exercises,
+        revision: answer.revision,
+      });
+    } catch (error) {
+      // One from elsewhere whose delete never arrived: the server takes no new sets for it.
+      if (statusOf(error) !== 409 || canEditGroupedWorkout(answer.source)) throw error;
+      await save("kept", w.id, answer.revision ?? null, { source: answer.source });
+      return false;
+    }
   }
-  const feedback = toFeedback(
-    w,
-    answer.exercises.map((e) => e.id),
-  );
-  if (feedback) await server.feedback(w.id, feedback);
+  await sendFeedback(server, w.id, w, answer, exercises, false);
   await save("linked", w.id, answer.revision ?? null, { source: answer.source });
   return true;
 }
 
+/** Sends the phone's version of a workout that the server has. */
+async function sendEdit(
+  store: LocalStore,
+  server: SyncServer,
+  account: string,
+  { id, change }: Row,
+  w: WorkoutRecord,
+  link: Link,
+  ids: ExerciseIds,
+): Promise<void> {
+  const serverId = link.serverId!;
+  const save = (state: "linked" | "kept", revision: number | null) =>
+    setLink(store, account, id, { ...link, state, sentChange: change, revision });
+  const keep = () => save("kept", link.revision);
+
+  if (originalOf(link)?.entry) return keep();
+  const exercises = sentOf(w);
+  // The server takes no workout without an exercise. It waits for a set.
+  if (!exercises.length) return;
+  // Without this exercise in the body, the server would delete it.
+  if (exercises.some((e) => e.key.startsWith("gone:"))) return keep();
+  if (exercises.some((e) => ids.serverIdOf(e.key) === null)) return;
+
+  const body = toSession(w, (key) => ids.serverIdOf(key)!, null);
+  let sentExercises = body.exercises!;
+  const update = (revision: number | null | undefined) =>
+    server.updateWorkout(serverId, {
+      name: w.name,
+      entry_date: w.date,
+      finished_at: w.finishedAt,
+      exercises: sentExercises,
+      ...(revision == null ? {} : { revision }),
+    });
+  /** Over the copy that is there now, keeping what a workout from elsewhere has only there. */
+  const updateThere = async () => {
+    const there = await server.getWorkout(serverId);
+    if (madeElsewhere(w)) sentExercises = withTheirs(w, there, body.exercises!, ids.keyOf);
+    return update(there.revision);
+  };
+  try {
+    let answer: PresetSessionResponse;
+    try {
+      answer = madeElsewhere(w) ? await updateThere() : await update(link.revision);
+    } catch (error) {
+      if (statusOf(error) !== 409) throw error;
+      // One from elsewhere, whose sets the server doesn't take, or an old revision.
+      if (!canEditGroupedWorkout(originalOf(link)?.source)) return keep();
+      answer = await updateThere();
+    }
+    await sendFeedback(server, serverId, w, answer, sentExercises, true);
+    await save("linked", answer.revision ?? null);
+  } catch (error) {
+    if (statusOf(error) !== 404 || isExerciseGone(error)) throw error;
+    return keep();
+  }
+}
+
 /**
- * Sends the workouts that the server doesn't have yet, the oldest first. One that the server refuses
- * waits for the next run. A 401, a 429 and no answer end this run.
+ * Sends the workouts that the server doesn't have yet, then the edits, then the deletes, each the
+ * oldest first. One that the server refuses waits for the next run. A 401, a 429 and no answer end
+ * this run.
  */
 export async function pushWorkouts(
   store: LocalStore,
   server: SyncServer,
   account: string,
 ): Promise<{ sent: number }> {
-  const waiting = await store.waiting(account, "workout");
-  const due: { row: Row; w: WorkoutRecord }[] = [];
-  for (const { id, deleted, link } of waiting) {
-    if (deleted || link?.state === "linked" || link?.state === "kept") continue;
+  const due: { row: Row; w: WorkoutRecord; link: Link | null }[] = [];
+  const edits: { row: Row; w: WorkoutRecord; link: Link }[] = [];
+  const deletes: { id: string; link: Link }[] = [];
+  for (const { id, deleted, link } of await store.waiting(account, "workout")) {
+    if (deleted) {
+      if (link && link.serverId !== null) deletes.push({ id, link });
+      continue;
+    }
+    if (link?.state === "kept") continue;
     const row = await store.row("workout", id);
-    if (row && !row.deleted) due.push({ row, w: row.value as WorkoutRecord });
+    if (!row || row.deleted) continue;
+    const w = row.value as WorkoutRecord;
+    if (link?.state === "linked") edits.push({ row, w, link });
+    else due.push({ row, w, link });
   }
-  const when = ({ w }: (typeof due)[number]) => `${w.date} ${w.startedAt}`;
+  const when = ({ w }: { w: WorkoutRecord }) => `${w.date} ${w.startedAt}`;
   due.sort((a, b) => when(a).localeCompare(when(b)));
+  edits.sort((a, b) => when(a).localeCompare(when(b)));
 
-  const ids = await exerciseIds(store, account);
+  let ids = await exerciseIds(store, account);
   const presets = new Map(
     (await store.links())
       .filter((l) => l.account === account && l.kind === "routine" && l.link?.state === "linked")
       .map((l) => [l.id, l.link!.serverId]),
   );
 
+  /** A refusal is for this workout only, and the run goes on with the next one. */
+  const attempt = async (work: () => Promise<void>, w?: WorkoutRecord) => {
+    try {
+      await work();
+    } catch (error) {
+      const status = statusOf(error);
+      if (status === null || status === 401 || status === 429) throw error;
+      addLog(`[Lifting] The server answered ${status} for a workout`, "ERROR");
+      if (w && isExerciseGone(error)) {
+        await forgetGone(store, server, account, w);
+        ids = await exerciseIds(store, account);
+      }
+    }
+  };
+
   let sent = 0;
-  for (const { row, w } of due) {
+  for (const { row, w, link } of due) {
     const exercises = sentOf(w);
-    // The pool comes later, and the server takes no workout without an exercise.
-    if (w.sport !== "lift" || !exercises.length) continue;
+    // The pool comes later.
+    if (w.sport !== "lift") continue;
+    if (!exercises.length) {
+      // The server takes no workout without an exercise. One that may be there goes.
+      // Not one from elsewhere that an Undo brought back: what it has there isn't on the phone.
+      if (link?.serverId != null && !(link.state === "deleting" && madeElsewhere(w))) {
+        await attempt(() => remove(store, server, account, row.id, link));
+      }
+      continue;
+    }
     if (exercises.some((e) => ids.serverIdOf(e.key) === null)) continue;
     const presetId = w.routineId === null ? null : (presets.get(w.routineId) ?? null);
     const body = toSession(w, (key) => ids.serverIdOf(key)!, presetId);
-    try {
-      if (await send(store, server, account, row, w, body)) sent += 1;
-    } catch (error) {
-      const status = error instanceof ApiError ? error.statusCode : null;
-      if (status === null || status === 401 || status === 429) throw error;
-      addLog(`[Lifting] The server answered ${status} for a workout`, "ERROR");
+    await attempt(async () => {
+      // A single exercise can still be there, and the create wouldn't find it.
+      if (link?.state === "deleting" && originalOf(link)?.entry) await deleteThere(server, link);
+      if (await send(store, server, account, row, w, body, ids)) sent += 1;
+    }, w);
+  }
+  for (const { row, w, link } of edits) {
+    await attempt(() => sendEdit(store, server, account, row, w, link, ids), w);
+  }
+  for (const { id, link } of deletes) {
+    // Not one that an Undo brought back since the list was read.
+    if ((await store.row("workout", id))?.deleted) {
+      await attempt(() => remove(store, server, account, id, link));
     }
   }
   return { sent };

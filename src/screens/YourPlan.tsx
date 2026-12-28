@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { dayPlan } from "../core/dayPlan";
-import type { Routine, RoutineExercise } from "../core/routineTypes";
+import { isPool, type PoolRoutine, type Routine, type RoutineExercise } from "../core/routineTypes";
+import { doseText } from "../core/swim";
 import type { DayItem } from "../core/targetTypes";
 import { nextRoutine, type Plan } from "../core/week";
 import { addLog } from "../log";
@@ -15,6 +16,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { aboutMinutes } from "./BuilderVolume";
+import { placeOf, planOf, sizeText } from "./poolWords";
 import { useBody } from "./useBody";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -26,7 +28,12 @@ export function setsText({ sets, repsMin, repsMax, timed }: RoutineExercise): st
   return `${sets} × ${reps}${timed ? " s" : ""}`;
 }
 
-type Next = { routine: Extract<Routine, { sport: "lift" }>; title: string };
+type Row = { name: string; text: string };
+type Lift = Extract<Routine, { sport: "lift" }>;
+/** A swim is read with today's rules at once. A lift is worked out from the body when drawn. */
+type Next = { title: string } & (
+  { routine: Lift } | { routine: PoolRoutine; size: string; rows: Row[] }
+);
 type Read = { line: string; next: Next | null };
 
 function planLine(plan: Plan, routines: Routine[]): string {
@@ -63,13 +70,25 @@ export function YourPlan() {
       const found = nextRoutine(plan, history, today, choice, saved);
       const routine = saved.find(({ id }) => id === found?.routineId);
       let next: Next | null = null;
-      if (found && routine?.sport === "lift") {
+      if (found && routine) {
         const { weekday } = found;
         const isToday = weekday === new Date(`${today}T00:00:00Z`).getUTCDay();
         const when = weekday === null ? "next" : isToday ? "today" : `on ${DAYS[weekday]}`;
-        next = { routine, title: `${routine.name} is ${when}` };
+        const title = `${routine.name} is ${when}`;
+        next = isPool(routine) ? { title, routine, ...(await swim(routine)) } : { title, routine };
       }
       return { line: planLine(plan, saved), next };
+    };
+    const swim = async (routine: PoolRoutine) => {
+      const [{ pace }, shown] = await Promise.all([
+        swims.swimmer(today),
+        swims.show(planOf(routine.parts, placeOf(routine)), today),
+      ]);
+      // A part that is swum together with an earlier one has no line of its own
+      const rows = shown
+        .filter(({ now, joined }) => now || joined === null)
+        .map(({ name, now }) => ({ name, text: now ? doseText(now) : "Not today" }));
+      return { size: sizeText(shown, pace), rows };
     };
     const update = () => {
       const now = ++last;
@@ -93,10 +112,24 @@ export function YourPlan() {
   const { line, next } = read;
   return (
     <View style={styles.all}>
-      {next && body && (
+      {next && "rows" in next && (
         <NextWorkout
-          next={next}
-          items={dayPlan(next.routine, body, today, {}, []).items}
+          title={next.title}
+          size={next.size}
+          rows={next.rows}
+          onPress={() =>
+            navigation.navigate("PoolRoutine", {
+              routineId: next.routine.id,
+              sport: next.routine.sport,
+            })
+          }
+        />
+      )}
+      {next && !("rows" in next) && body && (
+        <NextWorkout
+          title={next.title}
+          size={aboutMinutes(next.routine.exercises)}
+          rows={liftRows(next.routine, dayPlan(next.routine, body, today, {}, []).items)}
           onPress={() => navigation.navigate("Builder", { routineId: next.routine.id })}
         />
       )}
@@ -115,17 +148,18 @@ export function YourPlan() {
   );
 }
 
-function NextWorkout(p: { next: Next; items: DayItem[]; onPress: () => void }) {
-  const { colors } = useTheme();
-  const { routine, title } = p.next;
-  const rows = routine.exercises.map((exercise, i) => {
-    const kind = p.items[i]?.kind ?? "planned";
+const liftRows = (routine: Lift, items: DayItem[]): Row[] =>
+  routine.exercises.map((exercise, i) => {
+    const kind = items[i]?.kind ?? "planned";
     return { name: exercise.name, text: TODAY_SAYS[kind] ?? setsText(exercise) };
   });
-  const minutes = aboutMinutes(routine.exercises);
+
+function NextWorkout(p: { title: string; size: string; rows: Row[]; onPress: () => void }) {
+  const { colors } = useTheme();
+  const { title, size, rows } = p;
   return (
     <Press
-      label={[title, minutes, ...rows.map(({ name, text }) => `${name} ${text}`)].join(", ")}
+      label={[title, size, ...rows.map(({ name, text }) => `${name} ${text}`)].join(", ")}
       onPress={p.onPress}
       scale={0.98}
       style={{ ...styles.card, backgroundColor: colors.soft }}
@@ -133,7 +167,7 @@ function NextWorkout(p: { next: Next; items: DayItem[]; onPress: () => void }) {
       <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
         {title}
       </Text>
-      <Text style={[styles.sub, { color: colors.ink2 }]}>{minutes}</Text>
+      <Text style={[styles.sub, { color: colors.ink2 }]}>{size}</Text>
       {rows.map(({ name, text }, i) => (
         <View key={i} style={styles.exercise}>
           <Text style={[styles.text, styles.grow, { color: colors.ink }]}>{name}</Text>

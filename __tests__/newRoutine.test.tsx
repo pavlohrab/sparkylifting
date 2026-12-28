@@ -41,6 +41,8 @@ const lifting = (id: string, name: string, folder: string | null = null): Liftin
   exercises: [PRESS, CURL].map((each) => routineExercise(byId(each)!)),
 });
 const EMPTY = "You have no routines yet.";
+/** On Train with routines and without. */
+const ALWAYS = ["Something else today", "Start an empty workout"];
 const BIG = { fontScale: 2, width: 320, height: 640, scale: 2 };
 const USUAL = { fontScale: 1, width: 412, height: 915, scale: 2 };
 
@@ -328,14 +330,14 @@ describe("New routine", () => {
       expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
       await onPhone();
       expect(screen.queryByTestId("ways")).toBeNull();
-      expect(words()).toEqual(["Train", EMPTY, "New routine", "Ready-made plans"]);
+      expect(words()).toEqual(["Train", EMPTY, "New routine", "Ready-made plans", ...ALWAYS]);
     });
   });
 
   test("Close on a question goes to Train at once", async () => {
     await open("Choose muscles and time");
     await go("Close");
-    expect(words()).toEqual(["Train", EMPTY, "New routine", "Ready-made plans"]);
+    expect(words()).toEqual(["Train", EMPTY, "New routine", "Ready-made plans", ...ALWAYS]);
   });
 
   test("a saved one stands on Train", async () => {
@@ -348,10 +350,10 @@ describe("New routine", () => {
 });
 
 describe("Train", () => {
-  test("with nothing saved has one sentence and two buttons", async () => {
+  test("with nothing saved has one sentence and four buttons", async () => {
     await start();
-    expect(words()).toEqual(["Train", EMPTY, "New routine", "Ready-made plans"]);
-    expect(screen.getAllByRole("button")).toHaveLength(2);
+    expect(words()).toEqual(["Train", EMPTY, "New routine", "Ready-made plans", ...ALWAYS]);
+    expect(screen.getAllByRole("button")).toHaveLength(4);
   });
 
   test("shows the routines in their folders, and those without one below", async () => {
@@ -367,10 +369,11 @@ describe("Train", () => {
         ["Gym", "Legs", about, "Start", "Push", about, "Start"],
         ["Home", "Floor", about, "Start"],
         ["Arms", about, "Start"],
+        ALWAYS,
       ),
     );
     expect(screen.queryByText(/SparkyFitness/)).toBeNull();
-    expect(screen.getAllByRole("button", { name: /^Start / })).toHaveLength(4);
+    expect(screen.getAllByRole("button", { name: /^Start / })).toHaveLength(5);
   });
 
   test("a saved routine opens in the builder", async () => {
@@ -512,7 +515,7 @@ describe.each([USUAL, BIG])("the buttons on a screen of $width with text $fontSc
   test("are at least 48 high", async () => {
     window(size);
     await start({ routines: [lifting("p", "Push")] });
-    expect(heights().map(([label]) => label)).toHaveLength(4);
+    expect(heights().map(([label]) => label)).toHaveLength(6);
     expect(tooSmall(/./)).toEqual([]);
     await go("More for Push");
     expect(tooSmall(/Change|Delete/)).toEqual([]);

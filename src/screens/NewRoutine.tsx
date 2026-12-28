@@ -1,18 +1,21 @@
 /** The sheets that lead to a new routine: the ways to start, and the questions of two of them. */
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { MUSCLE_NAME, musclesOf } from "../catalog/labels";
 import { byId, type Muscle } from "../catalog/types";
-import type { Body } from "../core/body";
+import { momentOf, type Body } from "../core/body";
 import { buildRoutine, fewest, type Kit, today, type TodayArea } from "../core/build";
 import { noneBecause } from "../core/liftRules";
+import { READY, type Ready, readyRoutine } from "../core/poolReady";
 import {
   type PoolRoutine,
   type Routine,
   type RoutineExercise,
   routineExercise,
 } from "../core/routineTypes";
+import { addLog } from "../log";
 import { newUuid } from "../newUuid";
+import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 import { Button } from "../ui/Button";
@@ -23,8 +26,9 @@ import { Sheet } from "../ui/Sheet";
 import { Tabs } from "../ui/Tabs";
 import { WATCHED } from "./Builder";
 import { Still } from "./BuilderRow";
+import { LevelGate } from "./LevelGate";
 import { Figure } from "./PoolPartRow";
-import { SPORT_NAME } from "./poolWords";
+import { type Drawing, drawingOf, planOf, sizeText, SPORT_NAME } from "./poolWords";
 import { useBody } from "./useBody";
 
 /** Without a routine it starts with an empty one. `note` says which muscles got no exercise. */
@@ -155,9 +159,9 @@ export function NewRoutine(p: {
   onPlans: () => void;
   onImport: () => void;
   /** Left out while swimming is off. */
-  onPool?: ((sport: PoolRoutine["sport"]) => void) | undefined;
+  onPool?: ((sport: PoolRoutine["sport"], start?: PoolRoutine) => void) | undefined;
 }) {
-  const [step, setStep] = useState<"ways" | "muscles" | "compound">("ways");
+  const [step, setStep] = useState<"ways" | "muscles" | "compound" | PoolRoutine["sport"]>("ways");
   const close = () => {
     setStep("ways");
     p.onClose();
@@ -196,10 +200,7 @@ export function NewRoutine(p: {
                 key={sport}
                 picture={<Figure part={sport === "swim" ? "steady" : "egg"} moving={false} />}
                 title={SPORT_NAME[sport]}
-                onPress={() => {
-                  close();
-                  p.onPool?.(sport);
-                }}
+                onPress={() => setStep(sport)}
               />
             ))}
           <Way
@@ -220,6 +221,26 @@ export function NewRoutine(p: {
         onBack={back}
         onStart={start}
       />
+      {p.onPool &&
+        (["swim", "polo"] as const).map((sport) => (
+          <Sheet
+            key={sport}
+            title={SPORT_NAME[sport]}
+            open={p.open && step === sport}
+            onClose={close}
+            onBack={back}
+          >
+            <LevelGate>
+              <ReadyList
+                sport={sport}
+                onStart={(routine) => {
+                  close();
+                  p.onPool?.(sport, routine);
+                }}
+              />
+            </LevelGate>
+          </Sheet>
+        ))}
     </>
   );
 }
@@ -245,6 +266,60 @@ function Way(p: {
         {p.text && <Text style={[styles.sub, { color: colors.ink2 }]}>{p.text}</Text>}
       </View>
     </Press>
+  );
+}
+
+type ReadyRow = { ready: Ready; routine: PoolRoutine; size: string; drawing: Drawing | null };
+
+/** Every ready-made one with what is left of it today, and an empty one. */
+function ReadyList(p: { sport: PoolRoutine["sport"]; onStart: (start?: PoolRoutine) => void }) {
+  const { sport } = p;
+  const { swims } = useServices();
+  const [rows, setRows] = useState<ReadyRow[] | null>(null);
+  useEffect(() => {
+    let gone = false;
+    const today = momentOf(new Date()).day;
+    const read = async () => {
+      const swimmer = await swims.swimmer(today);
+      return Promise.all(
+        READY.filter((each) => each.sport === sport).map(async (ready) => {
+          const folder = SPORT_NAME[sport];
+          const routine = readyRoutine(ready, swimmer.level, newUuid(), folder);
+          const shown = await swims.show(planOf(routine.parts, ready.place), today);
+          const size = sizeText(shown, swimmer.pace);
+          const drawing = drawingOf(shown, swimmer, ready.place);
+          return { ready, routine, size, drawing };
+        }),
+      );
+    };
+    read().then(
+      (next) => {
+        if (!gone) setRows(next);
+      },
+      (error: unknown) => {
+        addLog(`[Lifting] Could not show the ready-made routines: ${error}`, "ERROR");
+        // Without today's sizes none of them is offered, and the empty one still is
+        if (!gone) setRows([]);
+      },
+    );
+    return () => {
+      gone = true;
+    };
+  }, [swims, sport]);
+  if (!rows) return null;
+  return (
+    <View>
+      {rows.map(({ ready, routine, size, drawing }) => (
+        <Way
+          key={ready.name}
+          picture={drawing && <Figure {...drawing} moving={false} />}
+          title={ready.name}
+          text={size}
+          onPress={() => p.onStart(routine)}
+        />
+      ))}
+      <Way icon="plus" title="Start with an empty routine" onPress={() => p.onStart()} />
+    </View>
   );
 }
 
