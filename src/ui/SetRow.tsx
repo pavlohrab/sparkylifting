@@ -1,9 +1,11 @@
+import type { ComponentRef, RefObject } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { LiveSet } from "../core/running";
 import type { LoggedSet } from "../core/targetTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
+import type { Field } from "./SetTable";
 
 type Props = {
   exercise: string;
@@ -17,16 +19,24 @@ type Props = {
   /** The first open set of the workout. */
   next: boolean;
   onTick: () => void;
+  /** Set when the number pad types into this row. */
+  open: { field: Field; text: string | null } | null;
+  onCell: (field: Field) => void;
+  rowRef: RefObject<ComponentRef<typeof View> | null>;
 };
 
 /** One set. The whole height of the row belongs to the tick, so that it is easy to hit. */
-export function SetRow({ exercise, number, set, last, timed, weighted, next, onTick }: Props) {
+export function SetRow(p: Props) {
+  const { exercise, number, set, last, timed, weighted, next, onTick, open } = p;
   const { colors, dark } = useTheme();
   const done = set.completedAt !== null;
-  const amount = (timed ? set.seconds : set.reps) ?? 0;
+  const amount = timed ? set.seconds : set.reps;
+  const unit = timed ? "seconds" : "reps";
   const said = number === "W" ? "warm-up" : `set ${number}`;
   return (
     <View
+      ref={open ? p.rowRef : undefined}
+      collapsable={false}
       testID={`set ${set.id}`}
       style={[styles.row, done && { backgroundColor: colors.greenSoft }]}
     >
@@ -41,20 +51,22 @@ export function SetRow({ exercise, number, set, last, timed, weighted, next, onT
       </View>
       <Text style={[styles.last, { color: colors.ink2 }]}>{lastSaid(last, timed, weighted)}</Text>
       {weighted && (
-        // A weight of 0 isn't known, so its field is empty
-        <Text
-          accessibilityLabel={set.kg ? `${set.kg} kg` : "Weight not set"}
-          style={[styles.field, styles.value, { color: colors.ink }]}
-        >
-          {set.kg || ""}
-        </Text>
+        <Cell
+          // A weight of 0 isn't known, so its field is empty
+          value={`${set.kg || ""}`}
+          said={set.kg ? `${set.kg} kg` : "Weight not set"}
+          where={`${exercise}, ${said}`}
+          open={open?.field === "kg" ? open : null}
+          onPress={() => p.onCell("kg")}
+        />
       )}
-      <Text
-        accessibilityLabel={`${amount} ${timed ? "seconds" : "reps"}`}
-        style={[styles.field, styles.value, { color: colors.ink }]}
-      >
-        {amount}
-      </Text>
+      <Cell
+        value={`${amount ?? ""}`}
+        said={`${amount ?? "no"} ${unit}`}
+        where={`${exercise}, ${said}`}
+        open={open?.field === "amount" ? open : null}
+        onPress={() => p.onCell("amount")}
+      />
       <Press
         label={`${exercise}, ${said} done`}
         role="checkbox"
@@ -79,6 +91,32 @@ export function SetRow({ exercise, number, set, last, timed, weighted, next, onT
   );
 }
 
+/** A tap opens the number pad on it. */
+function Cell(p: {
+  value: string;
+  said: string;
+  where: string;
+  open: { text: string | null } | null;
+  onPress: () => void;
+}) {
+  const { colors, dark } = useTheme();
+  const ink = p.open && dark ? colors.bg : colors.ink;
+  return (
+    <View style={styles.field}>
+      <Press
+        label={`${p.where}, ${p.said}`}
+        state={{ selected: p.open !== null }}
+        onPress={p.onPress}
+        style={{ ...styles.cell, backgroundColor: p.open ? colors.goal : "transparent" }}
+      >
+        <Text accessibilityLabel={p.said} style={[styles.value, { color: ink }]}>
+          {p.open?.text ?? p.value}
+        </Text>
+      </Press>
+    </View>
+  );
+}
+
 function lastSaid(last: LoggedSet | null, timed: boolean, weighted: boolean): string {
   if (!last) return "None";
   const amount = (timed ? last.seconds : last.reps) ?? 0;
@@ -89,7 +127,7 @@ function lastSaid(last: LoggedSet | null, timed: boolean, weighted: boolean): st
 export const COLUMNS = StyleSheet.create({
   number: { width: 52, alignItems: "center" },
   last: { flex: 1, textAlign: "center" },
-  field: { flex: 1, textAlign: "center" },
+  field: { flex: 1, alignItems: "center" },
   tick: { width: 72, minHeight: 56, alignItems: "center", justifyContent: "center" },
 });
 
@@ -105,6 +143,13 @@ const styles = StyleSheet.create({
   },
   last: { ...COLUMNS.last, fontFamily: FONT.medium, fontSize: SIZE.small },
   field: COLUMNS.field,
+  cell: {
+    alignSelf: "stretch",
+    minHeight: SIZE.button,
+    borderRadius: SIZE.fieldRadius,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   value: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
   tick: COLUMNS.tick,
   circle: {

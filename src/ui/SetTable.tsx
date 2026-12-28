@@ -1,20 +1,35 @@
+import type { ComponentRef, RefObject } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { LiveExercise, LiveSet } from "../core/running";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { COLUMNS, SetRow } from "./SetRow";
 
+export type Field = "kg" | "amount";
+
+/** The field that the number pad types into. */
+export type Typing = {
+  /** `text` is what is typed so far, or `null` before the first key. */
+  cell: { setId: string; field: Field; text: string | null } | null;
+  onCell: (set: LiveSet, field: Field) => void;
+  /** For the row of that field. */
+  rowRef: RefObject<ComponentRef<typeof View> | null>;
+};
+
 type Props = {
   exercise: LiveExercise;
   /** The first open set of the workout. */
   nextId: string | undefined;
   onTick: (set: LiveSet) => void;
+  typing: Typing;
 };
 
-export function SetTable({ exercise, nextId, onTick }: Props) {
+export function SetTable({ exercise, nextId, onTick, typing }: Props) {
   const { colors } = useTheme();
   const { timed, sets, name } = exercise;
-  const weighted = exercise.stepKg > 0 || sets.some(({ kg }) => kg > 0);
+  const { cell } = typing;
+  // An erased weight keeps its column while it is typed
+  const weighted = exercise.stepKg > 0 || sets.some(({ id, kg }) => kg > 0 || id === cell?.setId);
   const last = exercise.last.filter(({ warmup }) => !warmup);
   const working = sets.filter(({ warmup }) => !warmup);
   const head = [styles.head, { color: colors.ink2 }];
@@ -23,8 +38,8 @@ export function SetTable({ exercise, nextId, onTick }: Props) {
       <View style={styles.row}>
         <Text style={[head, COLUMNS.number, styles.center]}>Set</Text>
         <Text style={[head, COLUMNS.last]}>Previous</Text>
-        {weighted && <Text style={[head, COLUMNS.field]}>kg</Text>}
-        <Text style={[head, COLUMNS.field]}>{timed ? "Sec" : "Reps"}</Text>
+        {weighted && <Text style={[head, COLUMNS.field, styles.center]}>kg</Text>}
+        <Text style={[head, COLUMNS.field, styles.center]}>{timed ? "Sec" : "Reps"}</Text>
         <View style={styles.check}>
           <Icon name="check" size={18} color={colors.ink2} />
         </View>
@@ -42,6 +57,9 @@ export function SetTable({ exercise, nextId, onTick }: Props) {
             weighted={weighted}
             next={set.id === nextId}
             onTick={() => onTick(set)}
+            open={cell?.setId === set.id ? cell : null}
+            onCell={(field) => typing.onCell(set, field)}
+            rowRef={typing.rowRef}
           />
         );
       })}

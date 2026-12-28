@@ -1,10 +1,14 @@
+import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { isHelp } from "../core/assisted";
+import { easier, lighterKg } from "../core/loads";
 import type { RoutineExercise } from "../core/routineTypes";
 import type { LiveExercise, LiveSet } from "../core/running";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
-import { SetTable } from "../ui/SetTable";
+import { Button } from "../ui/Button";
+import { SetTable, type Typing } from "../ui/SetTable";
 import { Still } from "./BuilderRow";
 import { clock } from "./words";
 
@@ -20,7 +24,32 @@ type Props = {
   onAsPlanned: (() => void) | undefined;
   onTick: (set: LiveSet) => void;
   onAddSet: () => void;
+  /** These open sets get this weight. */
+  onLighter: (setIds: string[], kg: number) => void;
+  typing: Typing;
 };
+
+/**
+ * After a set with fewer reps than the range, a lighter weight for the working sets that are left.
+ * `null` when there is none, and for a program, which has its own rules.
+ */
+function lighterFor({ key, stepKg, sets }: LiveExercise, planned: RoutineExercise | undefined) {
+  if (!planned || planned.program || planned.timed) return null;
+  const working = sets.filter((set) => !set.warmup);
+  let done: LiveSet | undefined;
+  for (const set of working) {
+    if (set.completedAt !== null && set.completedAt >= (done?.completedAt ?? "")) done = set;
+  }
+  if (!done || done.reps === null || done.reps >= planned.repsMin) return null;
+  const e = { catalogId: key, stepKg };
+  const kg = lighterKg(e, done.kg);
+  if (kg === done.kg) return null;
+  const left = working.filter(
+    (set) => set.completedAt === null && easier(e, set.kg, kg) !== set.kg,
+  );
+  if (left.length === 0) return null;
+  return { after: done.id, kg, setIds: left.map((set) => set.id), help: isHelp(key) };
+}
 
 /** "Rest 2:00, 8 to 12 reps" */
 function scheme({ restSeconds, program, timed, repsMin, repsMax }: RoutineExercise): string {
@@ -33,6 +62,9 @@ function scheme({ restSeconds, program, timed, repsMin, repsMax }: RoutineExerci
 export function WorkoutExercise(p: Props) {
   const { colors } = useTheme();
   const { exercise, planned } = p;
+  /** The set after which the person keeps the weight. */
+  const [kept, setKept] = useState("");
+  const offer = lighterFor(exercise, planned);
   const { name, supersetGroup } = exercise;
   const sub = [planned && scheme(planned), supersetGroup !== null && "Superset"];
   return (
@@ -64,7 +96,27 @@ export function WorkoutExercise(p: Props) {
           <Text style={[styles.button, { color: colors.ink }]}>Do as planned</Text>
         </Press>
       )}
-      <SetTable exercise={exercise} nextId={p.nextId} onTick={p.onTick} />
+      {offer && offer.after !== kept && (
+        <View style={[styles.offer, { backgroundColor: colors.amberSoft }]}>
+          <Text style={[styles.name, { color: colors.ink }]}>
+            {offer.help ? "That was hard." : "That was heavy."}
+          </Text>
+          <Text style={[styles.offerText, { color: colors.ink }]}>
+            {`Use ${offer.kg} kg${offer.help ? " of help" : ""} for the sets that are left?`}
+          </Text>
+          <Button
+            kind="main"
+            label={`Use ${offer.kg} kg`}
+            onPress={() => p.onLighter(offer.setIds, offer.kg)}
+          />
+          <Button
+            kind="soft"
+            label={offer.help ? "Keep the help" : "Keep the weight"}
+            onPress={() => setKept(offer.after)}
+          />
+        </View>
+      )}
+      <SetTable exercise={exercise} nextId={p.nextId} onTick={p.onTick} typing={p.typing} />
       <View style={styles.add}>
         {/* The name is for a screen reader, which hears one button for each exercise */}
         <Press label={`Add set to ${name}`} onPress={p.onAddSet} style={styles.addSet}>
@@ -92,6 +144,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   reason: { flex: 1, fontFamily: FONT.medium, fontSize: 15 },
+  offerText: { fontFamily: FONT.medium, fontSize: 15 },
   planned: {
     alignSelf: "flex-start",
     justifyContent: "center",
@@ -100,6 +153,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZE.buttonRadius,
   },
   button: { fontFamily: FONT.bold, fontSize: SIZE.text },
+  offer: { gap: 6, padding: 12, borderRadius: 18 },
   add: { flexDirection: "row" },
   addSet: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: SIZE.button },
 });
