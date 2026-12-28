@@ -1,7 +1,8 @@
 /**
- * An exercise in a routine, and how we start one that is new there.
+ * A routine and its exercises, and how we start an exercise that is new there.
  */
 import type { CatalogExercise, Metric, Muscle } from "../catalog/types";
+import type { PoolPart } from "./poolTypes";
 
 /** The place of a lift in GZCLP (`t1` to `t3`) or 5/3/1, with its back-off sets. */
 export type ProgramLift = { kind: "t1" | "t2" | "t3" | "w531"; back?: "fsl" | "bbb" };
@@ -36,6 +37,17 @@ export type RoutineExercise = {
   supersetGroup: number | null;
   program: ProgramLift | null;
 };
+
+type RoutineBase = {
+  /** From `newUuid`, and it never changes. */
+  id: string;
+  name: string;
+  /** The name of its folder, `null` outside a folder. */
+  folder: string | null;
+};
+
+export type Routine = RoutineBase &
+  ({ sport: "lift"; exercises: RoutineExercise[] } | { sport: "swim" | "polo"; parts: PoolPart[] });
 
 const START_SETS = 3;
 const START_REPS = { repsMin: 8, repsMax: 12 };
