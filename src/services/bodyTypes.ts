@@ -23,6 +23,10 @@ export interface BodyServices {
   updateInjury(id: string, to: Partial<Pick<Injury, "side" | "cleared">>): Promise<void>;
   /** Closes the injury of this side only. An undo keeps what was corrected later. */
   healed(area: InjuryArea, side: Side | null, now: Moment): Promise<Done>;
+  /** The answer "Yes, still" to whether a pain still hurts. */
+  stillHurts(today: string): Promise<void>;
+  /** The day of the last one. */
+  lastAnswer(): Promise<string | null>;
   /** The workouts of the last `days` days with today, the newest first. */
   trainingDays(today: string, days: number): Promise<TrainingDay[]>;
   /**

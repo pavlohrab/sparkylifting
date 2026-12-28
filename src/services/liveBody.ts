@@ -125,6 +125,9 @@ const lastTrainings = new WeakMap<
 /** The row with what `seenUnreadable` was told about. */
 const SEEN = { kind: "setting", id: "seen-unreadable-body" } as const;
 
+/** The row with the day of the last "Yes, still". */
+const STILL_HURTS = { kind: "setting", id: "still-hurts" } as const;
+
 /** One after another with every other write of the body, also for the marks of a workout. */
 export function inBodyTurn<T>(store: BodyStore, work: () => Promise<T>): Promise<T> {
   const run = (lastWrites.get(store) ?? Promise.resolve()).then(work);
@@ -391,6 +394,14 @@ export function liveBody(
           return [{ kind: "injury", id, value: { ...row.value, to: null }, ifChange: row.change }];
         },
       );
+    },
+    stillHurts: (today) =>
+      inTurn(async () => {
+        await store.write([{ ...STILL_HURTS, value: today }]);
+      }),
+    lastAnswer: async () => {
+      const day = await store.get<unknown>(STILL_HURTS.kind, STILL_HURTS.id);
+      return typeof day === "string" ? day : null;
     },
     trainingDays: async (today, days) => {
       const workouts = await workoutsSince(firstOf(today, days));

@@ -20,6 +20,7 @@ import { counted } from "./BuilderRow";
 import { DueCard } from "./DueCard";
 import { NewRoutine } from "./NewRoutine";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
+import { StillHurts } from "./StillHurts";
 import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
 import { ShortSheet, TodayStarts } from "./TrainToday";
 import { RunningCard, StartSheets, useStart } from "./TrainWorkout";
@@ -173,6 +174,7 @@ export function Train() {
         {entries && (
           <View style={styles.inside}>
             <RunningCard />
+            <StillHurts />
             <YourPlan />
             <DueCard />
             {entries === "failed" ? (
