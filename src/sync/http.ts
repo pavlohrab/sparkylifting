@@ -22,6 +22,13 @@ export class ApiError extends Error {
 
 export class NoAnswerError extends Error {
   override readonly name = "NoAnswerError";
+  constructor(
+    message?: string,
+    /** The time limit is over. */
+    readonly isLate = false,
+  ) {
+    super(message);
+  }
 }
 
 type Options = {
@@ -91,7 +98,7 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
   } catch {
     addLog(`[Lifting] ${name}: no answer`, "WARNING");
     // Without the first error, which can name the address.
-    throw new NoAnswerError(`No answer to ${name}`);
+    throw new NoAnswerError(`No answer to ${name}`, stop.signal.aborted);
   } finally {
     clearTimeout(timer);
   }

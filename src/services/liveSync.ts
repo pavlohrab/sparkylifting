@@ -84,9 +84,23 @@ export function liveSync(
   /** After a connect or disconnect since `of`, only the total is still true. */
   async function count(account: string | null, of = connections): Promise<void> {
     try {
-      const total = (await store.list("workout")).length;
+      // In one read, because there can be a `kept` link for every workout of the server
+      const changes = new Map(
+        (await store.rows()).flatMap((r) =>
+          r.kind === "workout" && !r.deleted ? [[r.id, r.change] as const] : [],
+        ),
+      );
+      const total = changes.size;
       const waiting = account === null ? [] : await store.waiting(account, "workout");
-      const sent = account === null ? 0 : total - waiting.filter((w) => !w.deleted).length;
+      const notThere = new Set(waiting.filter((w) => !w.deleted).map((w) => w.id));
+      // A `kept` one never waits. It is there only as it came from the server: the server has it,
+      // and the phone never changed it.
+      for (const { account: of, kind, id, link } of account === null ? [] : await store.links()) {
+        if (of !== account || kind !== "workout" || link?.state !== "kept") continue;
+        const change = changes.get(id);
+        if (change !== undefined && (link.serverId === null || change !== 1)) notThere.add(id);
+      }
+      const sent = account === null ? 0 : total - notThere.size;
       show(of === connections ? { total, sent } : { total });
     } catch (error) {
       log(error);
