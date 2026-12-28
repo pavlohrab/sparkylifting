@@ -19,7 +19,6 @@ async function levelsOf(exercises: ExerciseServices, done: Done[]): Promise<Body
 }
 
 export function FinishMuscles({ done }: { done: Done[] }) {
-  const { colors } = useTheme();
   const { exercises } = useServices();
   const [levels, setLevels] = useState<BodyLevels>();
   const asked = JSON.stringify(done);
@@ -28,7 +27,11 @@ export function FinishMuscles({ done }: { done: Done[] }) {
       addLog(`[Lifting] Could not show the muscles: ${error}`, "ERROR"),
     );
   }, [exercises, asked]);
-  if (!levels) return null;
+  return levels ? <MusclesWorked levels={levels} /> : null;
+}
+
+export function MusclesWorked({ levels }: { levels: BodyLevels }) {
+  const { colors } = useTheme();
   return (
     <>
       <Text accessibilityRole="header" style={[styles.head, { color: colors.ink }]}>

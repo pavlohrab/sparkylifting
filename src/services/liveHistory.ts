@@ -1,3 +1,8 @@
+import type { Muscle } from "../catalog/types";
+import { muscles as cardioMinutes } from "../cardio/core/rules/muscles";
+import { entryOf } from "../cardio/services/record";
+import type { Record_ } from "../cardio/services/types";
+import { CARDIO } from "../cardio/switch";
 import { dayBefore } from "../core/body";
 import { changedWorkout, entriesOf, strengthOf } from "../core/pastWorkouts";
 import { newBests, pastOf } from "../core/lookingBack";
@@ -6,6 +11,7 @@ import { lastSetsOf } from "../core/planGuide";
 import type { ExerciseMuscles } from "../core/routineTypes";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
+import { cardioMuscles } from "./cardioTired";
 import type { ExerciseServices } from "./exercisesTypes";
 import type { HistoryServices } from "./historyTypes";
 import { written } from "./livePlan";
@@ -23,6 +29,27 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
     });
 
   const all = () => workoutsSince("");
+
+  const cardioRecords = async (): Promise<Record_[]> =>
+    CARDIO ? (await store.list<Record_>("cardio")).map(entryOf) : [];
+
+  const cardioDone = (records: Record_[]) =>
+    records.map(({ uid, date, name, startedAt, finishedAt = startedAt, done }) => ({
+      ...{ uid, date, name, finishedAt },
+      minutes: Math.max(1, Math.round(done / 60)),
+    }));
+
+  function musclesOfCardio(records: Record_[]) {
+    const sum: Partial<Record<Muscle, number>> = {};
+    for (const record of records) {
+      for (const [muscle, minutes] of Object.entries(cardioMinutes(record, cardioMuscles))) {
+        // An effort of a newer version gives no number, which would show as "A lot"
+        if (!Number.isFinite(minutes)) continue;
+        sum[muscle as Muscle] = (sum[muscle as Muscle] ?? 0) + minutes;
+      }
+    }
+    return sum;
+  }
 
   /** Writes what `make` gives for the workout. Only a lift has something to repeat. */
   async function correct(id: string, make: (before: WorkoutRecord) => WorkoutRecord) {
@@ -87,9 +114,13 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
       const said = structuredClone(parts);
       return correct(id, (before) => changedSwim(before, said));
     },
-    past: async (pages, today) => pastOf(await all(), pages, today),
-    onDay: async (date) =>
-      entriesOf((await workoutsSince(date)).filter((workout) => workout.date === date)),
+    past: async (pages, today) =>
+      pastOf(await all(), pages, today, cardioDone(await cardioRecords())),
+    onDay: async (date) => {
+      const lifted = (await workoutsSince(date)).filter((workout) => workout.date === date);
+      const cardio = (await cardioRecords()).filter((record) => record.date === date);
+      return entriesOf(lifted, 0, Infinity, cardioDone(cardio));
+    },
     strength: async (today) => {
       // One read for both
       const found = await all();
@@ -124,13 +155,19 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
       const found = (await all()).filter(({ date }) => date <= today);
       const from = dayBefore(today, days - 1);
       const swims = found.filter(({ sport }) => sport !== "lift");
+      const records = (await cardioRecords()).filter(({ date }) => date <= today);
+      const cardio = musclesOfCardio(records.filter(({ date }) => date >= from));
       return {
         sets: await setsOf(found, from, today),
         swims: swims
           .filter(({ date }) => date >= from)
-          .flatMap(({ exercises: done }) => swimParts(done)),
+          .flatMap(({ exercises: done, feel }) =>
+            swimParts(done).map((part) => ({ ...part, ...(feel === "hard" && { hard: true }) })),
+          ),
+        ...(records.length > 0 && { cardio }),
         swam: swims.length > 0,
-        first: !found.some(({ exercises: done }) => done.length > 0),
+        lifted: found.some((one) => one.sport === "lift" && one.exercises.length > 0),
+        first: !records.length && !found.some(({ exercises: done }) => done.length > 0),
       };
     },
   };

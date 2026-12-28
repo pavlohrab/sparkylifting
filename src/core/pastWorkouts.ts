@@ -15,7 +15,7 @@ export type WorkoutEntry = {
   sessionId: string;
   date: string;
   name: string;
-  sport: Sport;
+  sport: Sport | "cardio";
   minutes: number;
   kgLifted: number;
   meters: number;
@@ -41,12 +41,23 @@ const gearFor = (key: string): GearKind[] => {
   return kind ? [kind] : [];
 };
 
-const newestFirst = (a: WorkoutRecord, b: WorkoutRecord): number =>
+/** A finished cardio workout, as far as the list and the numbers need it. */
+export type CardioDone = {
+  uid: string;
+  date: string;
+  name: string;
+  finishedAt: string;
+  minutes: number;
+};
+
+type Placed = Pick<WorkoutRecord, "id" | "date" | "finishedAt">;
+
+const newestFirst = (a: Placed, b: Placed): number =>
   b.date.localeCompare(a.date) ||
   Date.parse(b.finishedAt) - Date.parse(a.finishedAt) ||
   b.id.localeCompare(a.id);
 
-export const oldestFirst = (a: WorkoutRecord, b: WorkoutRecord): number => newestFirst(b, a);
+export const oldestFirst = (a: Placed, b: Placed): number => newestFirst(b, a);
 
 export const metersOf = (exercises: DoneExercise[]): number =>
   exercises.flatMap(({ sets }) => sets).reduce((sum, set) => sum + (set.meters ?? 0), 0);
@@ -64,8 +75,22 @@ function entryOf(w: WorkoutRecord): WorkoutEntry {
 }
 
 /** Only those that are shown are worked out, because a long log has many. */
-export const entriesOf = (all: WorkoutRecord[], from = 0, to = all.length): WorkoutEntry[] =>
-  [...all].sort(newestFirst).slice(from, to).map(entryOf);
+export const entriesOf = (
+  all: WorkoutRecord[],
+  from = 0,
+  to = Infinity,
+  cardio: CardioDone[] = [],
+): WorkoutEntry[] =>
+  [
+    ...all.map((w) => ({ ...w, entry: () => entryOf(w) })),
+    ...cardio.map(({ uid, date, name, finishedAt, minutes }) => {
+      const same = { date, name, minutes, sport: "cardio" as const, kgLifted: 0, meters: 0 };
+      return { id: uid, date, finishedAt, entry: () => ({ sessionId: uid, ...same, gear: [] }) };
+    }),
+  ]
+    .sort(newestFirst)
+    .slice(from, to)
+    .map((one) => one.entry());
 
 /** The Monday of the week of a day. */
 export const mondayOf = (day: string): string =>

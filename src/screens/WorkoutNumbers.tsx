@@ -15,6 +15,7 @@ const CHARTS = [
     note: "Only finished sets count, without warm-ups. Two dumbbells count as two.",
   },
   { of: "meters", title: "Meters each week", unit: "m", note: undefined },
+  { of: "minutes", title: "Cardio minutes each week", unit: "min", note: undefined },
 ] as const;
 
 export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
@@ -45,13 +46,15 @@ export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
           );
         })}
       </View>
-      {CHARTS.filter(({ of }) => weeks.some((week) => week[of] > 0)).map(({ of, ...chart }) => (
-        <WeekBars
-          key={of}
-          {...chart}
-          weeks={weeks.map((week) => ({ monday: week.monday, value: week[of] }))}
-        />
-      ))}
+      {CHARTS.filter(({ of }) => weeks.some((week) => (week[of] ?? 0) > 0)).map(
+        ({ of, ...chart }) => (
+          <WeekBars
+            key={of}
+            {...chart}
+            weeks={weeks.map((week) => ({ monday: week.monday, value: week[of] ?? 0 }))}
+          />
+        ),
+      )}
     </>
   );
 }

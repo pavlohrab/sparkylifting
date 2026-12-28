@@ -39,6 +39,11 @@ export type PartInfo = {
   trains: Trains;
   main: Muscle[];
   helping: Muscle[];
+  /**
+   * The muscles of a part before they followed the study, where they differ. Injuries and rest still
+   * go by them, so that nothing opens or comes back heavier than before.
+   */
+  before?: { main: Muscle[]; helping: Muscle[] };
   loads: Load[];
   /** The dose before it is fitted to what the person can swim. */
   usual: PoolPart;
@@ -63,8 +68,18 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Swimming",
     sport: "swim",
     trains: "stamina",
-    main: ["lats"],
-    helping: ["chest", "triceps", "side-delts"],
+    main: ["lats", "chest", "triceps"],
+    before: { main: ["lats"], helping: ["chest", "triceps", "side-delts"] },
+    helping: [
+      "side-delts",
+      "front-delts",
+      "rear-delts",
+      "upper-back",
+      "forearms",
+      "traps",
+      "serratus",
+      "rotator-cuff",
+    ],
     loads: ["stroke"],
     usual: { part: "easy", repeats: 1, meters: 200, restSeconds: 0 },
     pace: 15,
@@ -76,8 +91,18 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Swimming",
     sport: "swim",
     trains: "stamina",
-    main: ["lats", "chest"],
-    helping: ["triceps", "side-delts", "abs"],
+    main: ["lats", "chest", "triceps"],
+    before: { main: ["lats", "chest"], helping: ["triceps", "side-delts", "abs"] },
+    helping: [
+      "side-delts",
+      "front-delts",
+      "rear-delts",
+      "upper-back",
+      "forearms",
+      "traps",
+      "serratus",
+      "rotator-cuff",
+    ],
     loads: ["stroke"],
     usual: { part: "steady", repeats: 6, meters: 100, restSeconds: 20 },
   },
@@ -87,8 +112,20 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Swimming",
     sport: "swim",
     trains: "stamina",
-    main: ["lats", "chest"],
-    helping: ["triceps", "side-delts", "quads", "glutes"],
+    main: ["lats", "chest", "triceps"],
+    before: { main: ["lats", "chest"], helping: ["triceps", "side-delts", "quads", "glutes"] },
+    helping: [
+      "side-delts",
+      "front-delts",
+      "rear-delts",
+      "upper-back",
+      "forearms",
+      "traps",
+      "serratus",
+      "rotator-cuff",
+      "quads",
+      "hamstrings",
+    ],
     loads: ["arms"],
     usual: { part: "four", repeats: 4, seconds: 240, restSeconds: 180 },
     pace: -3,
@@ -100,7 +137,19 @@ const WRITTEN: Record<PoolPartId, Written> = {
     sport: "swim",
     trains: "power",
     main: ["lats", "chest", "triceps"],
-    helping: ["quads", "glutes"],
+    before: { main: ["lats", "chest", "triceps"], helping: ["quads", "glutes"] },
+    helping: [
+      "side-delts",
+      "front-delts",
+      "rear-delts",
+      "upper-back",
+      "forearms",
+      "traps",
+      "serratus",
+      "rotator-cuff",
+      "quads",
+      "hamstrings",
+    ],
     loads: ["arms"],
     usual: { part: "fast", repeats: 8, meters: 25, restSeconds: 45 },
     pace: -15,
@@ -124,7 +173,17 @@ const WRITTEN: Record<PoolPartId, Written> = {
     sport: "swim",
     trains: "stamina",
     main: ["chest", "quads"],
-    helping: ["lats", "biceps", "adductors"],
+    before: { main: ["chest", "quads"], helping: ["lats", "biceps", "adductors"] },
+    helping: [
+      "lats",
+      "biceps",
+      "triceps",
+      "adductors",
+      "hamstrings",
+      "calves",
+      "serratus",
+      "rotator-cuff",
+    ],
     loads: ["arms", "breastkick"],
     usual: { part: "breast", repeats: 4, meters: 50, restSeconds: 20 },
     pace: 25,
@@ -135,8 +194,18 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Swimming",
     sport: "swim",
     trains: "stamina",
-    main: ["lats", "chest", "side-delts"],
-    helping: ["abs", "lower-back"],
+    main: ["lats", "chest", "serratus"],
+    before: { main: ["lats", "chest", "side-delts"], helping: ["abs", "lower-back"] },
+    helping: [
+      "side-delts",
+      "front-delts",
+      "triceps",
+      "rotator-cuff",
+      "abs",
+      "lower-back",
+      "quads",
+      "hamstrings",
+    ],
     loads: ["arms", "overhead", "flykick", "back"],
     usual: { part: "fly", repeats: 4, meters: 25, restSeconds: 30 },
     pace: 10,
@@ -147,8 +216,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Legs or arms only",
     sport: "swim",
     trains: "stamina",
-    main: ["quads", "glutes"],
-    helping: ["hamstrings", "calves"],
+    main: ["quads"],
+    before: { main: ["quads", "glutes"], helping: ["hamstrings", "calves"] },
+    helping: ["glutes", "hamstrings", "calves", "shins"],
     loads: ["kick", "front"],
     usual: { part: "kick", repeats: 6, meters: 50, restSeconds: 20 },
     pace: 45,
@@ -159,8 +229,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Legs or arms only",
     sport: "swim",
     trains: "stamina",
-    main: ["quads", "glutes"],
-    helping: ["hamstrings", "calves"],
+    main: ["quads"],
+    before: { main: ["quads", "glutes"], helping: ["hamstrings", "calves"] },
+    helping: ["glutes", "hamstrings", "calves", "shins"],
     loads: ["kick"],
     usual: { part: "backkick", repeats: 8, meters: 25, restSeconds: 30 },
     pace: 45,
@@ -171,8 +242,18 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Legs or arms only",
     sport: "swim",
     trains: "stamina",
-    main: ["lats", "chest"],
-    helping: ["triceps", "side-delts"],
+    main: ["lats", "chest", "triceps"],
+    before: { main: ["lats", "chest"], helping: ["triceps", "side-delts"] },
+    helping: [
+      "side-delts",
+      "front-delts",
+      "rear-delts",
+      "upper-back",
+      "forearms",
+      "traps",
+      "serratus",
+      "rotator-cuff",
+    ],
     loads: ["arms"],
     usual: { part: "pull", repeats: 6, meters: 50, restSeconds: 20 },
     pace: 8,
@@ -183,8 +264,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Technique",
     sport: "swim",
     trains: "technique",
-    main: ["lats"],
-    helping: ["triceps", "side-delts"],
+    main: ["lats", "chest", "triceps"],
+    before: { main: ["lats"], helping: ["triceps", "side-delts"] },
+    helping: ["side-delts"],
     loads: ["arms", "front"],
     usual: { part: "catchup", repeats: 4, meters: 50, restSeconds: 20 },
     pace: 25,
@@ -196,8 +278,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Technique",
     sport: "swim",
     trains: "technique",
-    main: ["lats"],
-    helping: ["chest", "abs"],
+    main: ["lats", "chest", "triceps"],
+    before: { main: ["lats"], helping: ["chest", "abs"] },
+    helping: ["side-delts"],
     loads: ["arms", "front"],
     usual: { part: "single", repeats: 4, meters: 25, restSeconds: 20 },
     pace: 35,
@@ -209,8 +292,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Technique",
     sport: "swim",
     trains: "technique",
-    main: ["forearms"],
-    helping: ["side-delts", "chest"],
+    main: ["chest", "triceps"],
+    before: { main: ["forearms"], helping: ["side-delts", "chest"] },
+    helping: ["forearms", "biceps", "front-delts"],
     loads: ["arms", "hands"],
     usual: { part: "scull", repeats: 4, meters: 25, restSeconds: 20 },
     pace: 70,
@@ -222,8 +306,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Technique",
     sport: "swim",
     trains: "technique",
-    main: ["abs", "quads"],
-    helping: ["glutes"],
+    main: ["quads"],
+    before: { main: ["abs", "quads"], helping: ["glutes"] },
+    helping: ["abs", "glutes", "hamstrings"],
     loads: ["kick", "front"],
     usual: { part: "side", repeats: 4, meters: 25, restSeconds: 20 },
     pace: 50,
@@ -235,8 +320,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Water polo legs",
     sport: "polo",
     trains: "stay",
-    main: ["quads", "hamstrings"],
-    helping: ["adductors", "glutes", "abs"],
+    main: ["quads", "hamstrings", "adductors"],
+    before: { main: ["quads", "hamstrings"], helping: ["adductors", "glutes", "abs"] },
+    helping: ["glutes", "abs", "abductors", "calves", "shins"],
     loads: ["eggbeater"],
     usual: { part: "egg", repeats: 6, seconds: 30, restSeconds: 30 },
   },
@@ -247,7 +333,8 @@ const WRITTEN: Record<PoolPartId, Written> = {
     sport: "polo",
     trains: "stay",
     main: ["quads", "adductors"],
-    helping: ["hamstrings", "glutes"],
+    before: { main: ["quads", "adductors"], helping: ["hamstrings", "glutes"] },
+    helping: ["hamstrings", "glutes", "abductors"],
     loads: ["eggbeater"],
     usual: { part: "eggmove", repeats: 6, meters: 25, restSeconds: 30 },
     pace: 90,
@@ -269,8 +356,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Water polo swimming",
     sport: "polo",
     trains: "stamina",
-    main: ["lats", "chest", "traps"],
-    helping: ["lower-back", "triceps"],
+    main: ["lats", "chest", "traps", "triceps"],
+    before: { main: ["lats", "chest", "traps"], helping: ["lower-back", "triceps"] },
+    helping: ["lower-back"],
     loads: ["arms", "trunk"],
     usual: { part: "headup", repeats: 8, meters: 25, restSeconds: 30 },
   },
@@ -280,8 +368,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Water polo swimming",
     sport: "polo",
     trains: "power",
-    main: ["lats", "chest", "quads"],
-    helping: ["glutes", "triceps"],
+    main: ["lats", "chest", "triceps", "quads"],
+    before: { main: ["lats", "chest", "quads"], helping: ["glutes", "triceps"] },
+    helping: ["glutes"],
     loads: ["arms"],
     usual: { part: "sprint", repeats: 10, meters: 15, restSeconds: 40 },
     pace: -25,
@@ -303,8 +392,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "With the ball",
     sport: "polo",
     trains: "technique",
-    main: ["lats", "chest"],
-    helping: ["traps", "triceps"],
+    main: ["lats", "chest", "triceps"],
+    before: { main: ["lats", "chest"], helping: ["traps", "triceps"] },
+    helping: ["traps"],
     loads: ["arms", "trunk"],
     usual: { part: "dribble", repeats: 8, meters: 25, restSeconds: 30 },
     pace: 10,
@@ -316,8 +406,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "With the ball",
     sport: "polo",
     trains: "technique",
-    main: ["quads", "side-delts"],
-    helping: ["rotator-cuff", "abs", "triceps"],
+    main: ["quads", "triceps", "chest"],
+    before: { main: ["quads", "side-delts"], helping: ["rotator-cuff", "abs", "triceps"] },
+    helping: ["forearms", "rotator-cuff", "serratus", "traps", "abs"],
     loads: ["throw", "eggbeater", "trunk"],
     usual: { part: "pass", repeats: 5, seconds: 60, restSeconds: 30 },
     ball: true,
@@ -364,8 +455,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Legs or arms only",
     sport: "swim",
     trains: "stamina",
-    main: ["quads", "glutes"],
-    helping: ["hamstrings", "calves"],
+    main: ["quads"],
+    before: { main: ["quads", "glutes"], helping: ["hamstrings", "calves"] },
+    helping: ["glutes", "hamstrings", "calves", "shins"],
     loads: ["kick", "front"],
     usual: { part: "wallkick", repeats: 6, seconds: 20, restSeconds: 30 },
   },
@@ -375,8 +467,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Water polo legs",
     sport: "polo",
     trains: "stay",
-    main: ["quads", "hamstrings"],
-    helping: ["adductors", "side-delts", "abs"],
+    main: ["quads", "hamstrings", "adductors"],
+    before: { main: ["quads", "hamstrings"], helping: ["adductors", "side-delts", "abs"] },
+    helping: ["side-delts", "abs", "abductors", "calves", "shins"],
     loads: ["eggbeater", "overhead"],
     usual: { part: "egghands", repeats: 5, seconds: 20, restSeconds: 40 },
   },
@@ -386,8 +479,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Water polo legs",
     sport: "polo",
     trains: "stay",
-    main: ["quads", "hamstrings"],
-    helping: ["side-delts", "adductors", "abs"],
+    main: ["quads", "hamstrings", "adductors"],
+    before: { main: ["quads", "hamstrings"], helping: ["side-delts", "adductors", "abs"] },
+    helping: ["side-delts", "abs", "abductors", "calves", "shins"],
     loads: ["eggbeater", "overhead"],
     usual: { part: "eggball", repeats: 5, seconds: 20, restSeconds: 40 },
     ball: true,
@@ -398,8 +492,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Water polo legs",
     sport: "polo",
     trains: "stay",
-    main: ["quads", "hamstrings"],
-    helping: ["glutes", "adductors"],
+    main: ["quads", "hamstrings", "adductors"],
+    before: { main: ["quads", "hamstrings"], helping: ["glutes", "adductors"] },
+    helping: ["glutes", "abductors", "calves", "shins"],
     loads: ["eggbeater"],
     usual: { part: "eggfwd", repeats: 6, meters: 15, restSeconds: 30 },
     pace: 100,
@@ -455,8 +550,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Water polo swimming",
     sport: "polo",
     trains: "power",
-    main: ["lats", "chest", "quads"],
-    helping: ["obliques", "triceps", "glutes"],
+    main: ["lats", "chest", "triceps", "quads"],
+    before: { main: ["lats", "chest", "quads"], helping: ["obliques", "triceps", "glutes"] },
+    helping: ["obliques", "glutes"],
     loads: ["arms", "trunk"],
     usual: { part: "break", repeats: 8, meters: 25, restSeconds: 40 },
   },
@@ -501,8 +597,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Water polo swimming",
     sport: "polo",
     trains: "power",
-    main: ["lats", "chest", "quads"],
-    helping: ["triceps", "glutes"],
+    main: ["lats", "chest", "triceps", "quads"],
+    before: { main: ["lats", "chest", "quads"], helping: ["triceps", "glutes"] },
+    helping: ["glutes"],
     loads: ["arms"],
     usual: { part: "repeat", repeats: 8, meters: 20, restSeconds: 20 },
     pace: -15,
@@ -537,8 +634,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "With the ball",
     sport: "polo",
     trains: "technique",
-    main: ["side-delts", "quads"],
-    helping: ["rotator-cuff", "triceps", "chest"],
+    main: ["quads", "triceps", "chest"],
+    before: { main: ["side-delts", "quads"], helping: ["rotator-cuff", "triceps", "chest"] },
+    helping: ["forearms", "rotator-cuff", "serratus", "traps", "abs"],
     loads: ["throw", "eggbeater", "trunk"],
     usual: { part: "easythrow", repeats: 3, seconds: 45, reps: 10, restSeconds: 60 },
     ball: true,
@@ -549,8 +647,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "With the ball",
     sport: "polo",
     trains: "power",
-    main: ["chest", "side-delts", "quads"],
-    helping: ["rotator-cuff", "triceps", "abs"],
+    main: ["chest", "triceps", "quads"],
+    before: { main: ["chest", "side-delts", "quads"], helping: ["rotator-cuff", "triceps", "abs"] },
+    helping: ["forearms", "rotator-cuff", "serratus", "traps", "abs"],
     loads: ["throw", "eggbeater", "trunk"],
     usual: { part: "shoot", repeats: 4, seconds: 45, reps: 5, restSeconds: 60 },
     ball: true,
@@ -561,8 +660,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "With the ball",
     sport: "polo",
     trains: "power",
-    main: ["lats", "quads", "chest"],
-    helping: ["side-delts", "rotator-cuff"],
+    main: ["lats", "chest", "triceps", "quads"],
+    before: { main: ["lats", "quads", "chest"], helping: ["side-delts", "rotator-cuff"] },
+    helping: ["rotator-cuff"],
     loads: ["throw", "arms", "eggbeater", "trunk"],
     usual: { part: "driveshot", repeats: 6, seconds: 25, restSeconds: 45 },
     ball: true,
@@ -574,7 +674,8 @@ const WRITTEN: Record<PoolPartId, Written> = {
     sport: "polo",
     trains: "stay",
     main: ["quads", "adductors"],
-    helping: ["chest", "abs", "glutes"],
+    before: { main: ["quads", "adductors"], helping: ["chest", "abs", "glutes"] },
+    helping: ["chest", "abs", "glutes", "abductors"],
     loads: ["contact", "eggbeater", "trunk"],
     usual: { part: "press", repeats: 5, seconds: 20, restSeconds: 40 },
     partner: true,
@@ -597,8 +698,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "With a partner",
     sport: "polo",
     trains: "stamina",
-    main: ["lats", "side-delts"],
-    helping: ["quads", "triceps"],
+    main: ["lats", "chest", "triceps"],
+    before: { main: ["lats", "side-delts"], helping: ["quads", "triceps"] },
+    helping: ["quads", "forearms", "rotator-cuff"],
     loads: ["throw", "arms", "trunk"],
     usual: { part: "longpass", repeats: 5, seconds: 60, restSeconds: 30 },
     ball: true,
@@ -624,7 +726,8 @@ const WRITTEN: Record<PoolPartId, Written> = {
     sport: "polo",
     trains: "stay",
     main: ["adductors", "quads"],
-    helping: ["hamstrings", "side-delts"],
+    before: { main: ["adductors", "quads"], helping: ["hamstrings", "side-delts"] },
+    helping: ["hamstrings", "side-delts", "abductors"],
     loads: ["eggbeater"],
     usual: { part: "kside", repeats: 6, seconds: 20, restSeconds: 40 },
   },
@@ -645,8 +748,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Goalkeeper",
     sport: "polo",
     trains: "stay",
-    main: ["quads", "hamstrings"],
-    helping: ["side-delts", "adductors"],
+    main: ["quads", "hamstrings", "adductors"],
+    before: { main: ["quads", "hamstrings"], helping: ["side-delts", "adductors"] },
+    helping: ["side-delts", "abductors", "calves", "shins"],
     loads: ["eggbeater", "overhead"],
     usual: { part: "khands", repeats: 5, seconds: 20, restSeconds: 40 },
   },
@@ -668,8 +772,9 @@ const WRITTEN: Record<PoolPartId, Written> = {
     group: "Swimming",
     sport: "swim",
     trains: "stamina",
-    main: ["abs", "glutes"],
-    helping: ["quads", "lower-back"],
+    main: ["quads", "abs", "lower-back"],
+    before: { main: ["abs", "glutes"], helping: ["quads", "lower-back"] },
+    helping: ["glutes", "hamstrings", "calves", "obliques"],
     loads: ["flykick", "back"],
     usual: { part: "flykick", repeats: 4, meters: 25, restSeconds: 30 },
     pace: 45,
@@ -775,12 +880,12 @@ export function loadsArea(
   hurt = false,
   opened: Load[] = [],
 ): boolean {
-  const { loads, main } = PARTS[part];
+  const { loads, main, before } = PARTS[part];
   const closed = AREA_LOADS[area].filter((load) => !opened.includes(load));
   if (closed.some((load) => loads.includes(load))) return true;
   if (hurt && (area === "shoulder" || area === "arm") && loads.includes("stroke")) return true;
   const own = NO_JOINT[area];
-  return !!own && (muscles ?? own).some((muscle) => main.includes(muscle));
+  return !!own && (muscles ?? own).some((muscle) => (before?.main ?? main).includes(muscle));
 }
 
 /** The longest swim without stopping, in meters. 400 also stands for more. */
@@ -836,20 +941,38 @@ export function fitToLevel(part: PoolPart, level: SwimLevel): PoolPart {
   };
 }
 
+/** As for cardio, by the effort from 2 to 5. */
+const WEIGHT = [0, 0, 0.3, 0.6, 1.2, 2];
+
+function effortOf({ id, trains }: PartInfo): number {
+  if (id === "easy" || trains === "technique") return 2;
+  if (id === "four" || id === "counter" || trains === "stay") return 4;
+  return trains === "power" ? 5 : 3;
+}
+
 /**
- * The minutes of work for each muscle, without the rests. A helping muscle gets 0.4 of them.
- * `pace` is the steady pace of the person, in seconds per 100 m.
+ * The minutes of work for each muscle, without the rests, weighted by the effort of the part. A
+ * helping muscle gets 0.4 of them. `pace` is the steady pace of the person, in seconds per 100 m.
+ * In a swim that felt `hard`, easy and steady count one effort higher. `plain`: just the minutes.
+ * `rest`: as rest was always judged, by the muscles of before and three times a hard effort.
  */
-export function poolMinutes(parts: PoolPart[], pace: number): Partial<Record<Muscle, number>> {
+export function poolMinutes(
+  parts: (PoolPart & { hard?: boolean })[],
+  pace: number,
+  { plain = false, rest = false } = {},
+): Partial<Record<Muscle, number>> {
   const minutes: Partial<Record<Muscle, number>> = {};
-  for (const { part, repeats, meters = 0, seconds } of parts) {
+  for (const { part, repeats, meters = 0, seconds, hard } of parts) {
     const info = PARTS[part];
     const each = seconds || (meters / 100) * (pace + info.pace);
-    // A short hard effort tires more than its seconds say.
-    const weight = info.trains === "power" || info.trains === "stay" ? 3 : 1;
+    const felt = effortOf(info);
+    const effort = hard && felt < 4 ? felt + 1 : felt;
+    const short = info.trains === "power" || info.trains === "stay" ? 3 : 1;
+    const weight = plain ? 1 : rest ? short : WEIGHT[effort]!;
     const work = (repeats * each * weight) / 60;
-    for (const muscle of info.main) minutes[muscle] = (minutes[muscle] ?? 0) + work;
-    for (const muscle of info.helping) minutes[muscle] = (minutes[muscle] ?? 0) + work * 0.4;
+    const { main, helping } = (rest && info.before) || info;
+    for (const muscle of main) minutes[muscle] = (minutes[muscle] ?? 0) + work;
+    for (const muscle of helping) minutes[muscle] = (minutes[muscle] ?? 0) + work * 0.4;
   }
   return minutes;
 }

@@ -2,6 +2,7 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { CardioSheet } from "../cardio/screens/Detail";
 import { dayBefore, momentOf } from "../core/body";
 import { firstDayShown, type WorkoutEntry } from "../core/pastWorkouts";
 import type { WorkoutRecord } from "../core/workoutTypes";
@@ -27,6 +28,7 @@ export function PastWorkouts() {
   const [read, setRead] = useState<Past | null>(null);
   const [day, setDay] = useState<{ date: string; entries: WorkoutEntry[] } | null>(null);
   const [open, setOpen] = useState<WorkoutRecord | null>(null);
+  const [cardio, setCardio] = useState<string | null>(null);
   const pages = useRef(1);
 
   const load = useCallback(() => {
@@ -34,9 +36,10 @@ export function PastWorkouts() {
   }, [history]);
   useFocusEffect(load);
 
-  const show = (id: string) => {
+  const show = ({ sessionId, sport }: WorkoutEntry) => {
     setDay(null);
-    history.workout(id).then(setOpen, failed);
+    if (sport === "cardio") setCardio(sessionId);
+    else history.workout(sessionId).then(setOpen, failed);
   };
   if (!read) return null;
   return (
@@ -76,17 +79,18 @@ export function PastWorkouts() {
       {open && (
         <WorkoutSheet key={open.id} workout={open} onClose={() => setOpen(null)} onDone={load} />
       )}
+      {cardio && <CardioSheet uid={cardio} onClose={() => setCardio(null)} onDone={load} />}
     </>
   );
 }
 
-function Row({ entry, onPress }: { entry: WorkoutEntry; onPress: (id: string) => void }) {
+function Row({ entry, onPress }: { entry: WorkoutEntry; onPress: (entry: WorkoutEntry) => void }) {
   const { colors } = useTheme();
   const said = `${dayText(entry.date)}, ${factsOf(entry)}`;
   return (
     <Press
       label={`${entry.name}, ${said}`}
-      onPress={() => onPress(entry.sessionId)}
+      onPress={() => onPress(entry)}
       style={{ ...styles.row, borderColor: colors.line }}
     >
       <View style={styles.grow}>
