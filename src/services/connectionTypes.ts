@@ -1,9 +1,16 @@
 export type ConnectResult =
   | { ok: true; version: string }
-  | { ok: false; reason: "address" | "key" | "offline" | "readOnly" | "version" };
+  | {
+      ok: false;
+      /**
+       * busy: try again later. phone: the phone couldn't save it. stopped: a later connect or
+       * disconnect took its place.
+       */
+      reason: "address" | "busy" | "key" | "offline" | "phone" | "readOnly" | "stopped" | "version";
+    };
 
 export interface ConnectionServices {
-  /** Saves the server only with `ok: true`. A connect or disconnect that was called later wins. */
+  /** Saves the server only with `ok: true`. */
   connect(address: string, apiKey: string): Promise<ConnectResult>;
   /** Removes the address and the key, and nothing else. */
   disconnect(): Promise<void>;

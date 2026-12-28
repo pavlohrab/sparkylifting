@@ -22,8 +22,6 @@ export interface Phone {
   turns: {
     /** The number of the newest connect or disconnect. */
     newest: number;
-    /** The number of the one that was saved last. */
-    saved: number;
     /** Ends with the last read or write of the server and its account. */
     before: Promise<unknown>;
   };
@@ -31,7 +29,6 @@ export interface Phone {
 
 export const newTurns = (): Phone["turns"] => ({
   newest: 0,
-  saved: 0,
   before: Promise.resolve(),
 });
 
@@ -66,12 +63,16 @@ const phone: Phone = {
   turns: newTurns(),
 };
 
-/** With https://, and without spaces, a slash at the end, or what follows a ? or #. */
+/**
+ * With https://, and without spaces, a slash at the end, or what follows a ? or #. Null with a
+ * user name, because the host is then not what it looks like.
+ */
 function cleanAddress(typed: string): string | null {
   const address = typed.trim().replace(/[?#].*$/s, "");
   const [, scheme = "https", rest = ""] = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(.*)$/is.exec(address)!;
-  const clean = rest.replace(/\/+$/, "");
-  return scheme.toLowerCase() === "https" && /^[^/]/.test(clean) ? `https://${clean}` : null;
+  const [, host = "", folder = ""] = /^([^/@\\\s]+?)\.?((?::\d+)?(?:\/[^\\]*)?)$/.exec(rest) ?? [];
+  if (scheme.toLowerCase() !== "https" || !host) return null;
+  return `https://${host}${folder}`.replace(/\/+$/, "");
 }
 
 /** The address without its last folder, or null when it has none. */
@@ -95,24 +96,29 @@ async function check(on: Phone, typed: string, apiKey: string): Promise<Checked 
   const failed = (reason: Failure["reason"]): Failure => ({ ok: false, reason });
   const noAnswer = async () => failed((await on.isOffline()) ? "offline" : "address");
   const refused = ({ status, body }: Answer) => {
+    if (status === 429 || status >= 500) return failed("busy");
     if (status === 401) return failed("key");
-    const readOnly = status === 403 && field(body, "error") === "This API key is read-only.";
-    return failed(readOnly ? "readOnly" : "address");
+    if (status !== 403) return failed("address");
+    // Any other 403 is a key that is switched off.
+    return failed(field(body, "error") === "This API key is read-only." ? "readOnly" : "key");
   };
 
   let address = cleanAddress(typed);
   if (!address) return failed("address");
   if (await on.isOffline()) return failed("offline");
   const key = apiKey.trim();
+  // No key has a space or a character outside ASCII, and a header can't carry one.
+  if (!/^[!-~]+$/.test(key)) return failed("key");
 
   // A pasted address can end in /api or in a page of the web app, and a server can be in a
-  // folder. So we go up a folder until a server answers with its version.
+  // folder. So we go up a folder until a server answers with its version. Only that one gets
+  // the key, because another app can be in the folder above.
   let version: string | null = null;
   let numbers: RegExpExecArray | null = null;
   while (!numbers) {
-    const answer = await on.ask({ address, key }, "/api/version/current");
+    const answer = await on.ask({ address, key: "" }, "/api/version/current");
     if (!answer) return noAnswer();
-    if (answer.status === 401) return failed("key");
+    if (answer.status === 429 || answer.status >= 500) return refused(answer);
     version = answer.status === 200 ? field(answer.body, "version") : null;
     numbers = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version ?? "");
     if (numbers) break;
@@ -146,17 +152,29 @@ export function liveConnection(
     return run;
   }
 
-  /** Saves in the order of the taps. False when a later one was saved already. */
-  const save = (tap: number, work: () => Promise<void>) =>
-    inTurn(async () => {
-      if (tap < turns.saved) return false;
-      turns.saved = tap;
-      await work();
-      return true;
-    });
+  async function save(server: Server | null, account: string | null): Promise<void> {
+    // First without a server, so it never stands next to the account of another one.
+    await on.saveServer(null);
+    await store.write([{ kind: "setting", id: "account", value: account }]);
+    if (server) await on.saveServer(server);
+  }
 
-  const setAccount = (value: string | null) =>
-    store.write([{ kind: "setting", id: "account", value }]);
+  /** Not connected when that fails too. Never throws. */
+  async function putBack(server: Server | null, account: string | null): Promise<void> {
+    try {
+      const now = await on.savedServer();
+      const isThere = now?.address === server?.address && now?.key === server?.key;
+      // A write that failed can still have saved the new server.
+      if (now && !isThere) await on.saveServer(null);
+      await store.write([{ kind: "setting", id: "account", value: account }]);
+      if (server && !isThere) await on.saveServer(server);
+    } catch {
+      addLog("[Lifting] Could not put back the connection", "ERROR");
+      // Each by itself, because without one of them the person isn't connected.
+      await on.saveServer(null).catch(() => {});
+      await store.write([{ kind: "setting", id: "account", value: null }]).catch(() => {});
+    }
+  }
 
   async function sendTimeZone(server: Server): Promise<void> {
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -167,23 +185,40 @@ export function liveConnection(
   return {
     connect: async (address, apiKey) => {
       const tap = ++turns.newest;
+      const isStopped = () => tap !== turns.newest;
       const checked = await check(on, address, apiKey);
+      if (isStopped()) return { ok: false, reason: "stopped" };
       if (!checked.ok) return checked;
       const { version, server, account } = checked;
-      const isSaved = await save(tap, async () => {
-        // First without a server, so it never stands next to the account of another one.
-        await on.saveServer(null);
-        await setAccount(account);
-        await on.saveServer(server);
+      const failure = await inTurn(async (): Promise<Failure["reason"] | null> => {
+        if (isStopped()) return "stopped";
+        const before = await on.savedServer();
+        let accountBefore: string | null;
+        try {
+          accountBefore = await store.get<string>("setting", "account");
+        } catch {
+          return "phone";
+        }
+        let isSaved = true;
+        try {
+          await save(server, account);
+        } catch {
+          // The error isn't in the log, because its text could have the key.
+          addLog("[Lifting] Could not save the connection", "ERROR");
+          isSaved = false;
+        }
+        if (isSaved && !isStopped()) return null;
+        await putBack(before, accountBefore);
+        return isStopped() ? "stopped" : "phone";
       });
-      if (isSaved) await sendTimeZone(server);
+      if (failure) return { ok: false, reason: failure };
+      // Nobody waits for it, because the connection is there without it.
+      void sendTimeZone(server);
       return { ok: true, version };
     },
     disconnect: async () => {
-      await save(++turns.newest, async () => {
-        await on.saveServer(null);
-        await setAccount(null);
-      });
+      turns.newest += 1;
+      await inTurn(() => save(null, null));
     },
     account: () =>
       inTurn(async () =>

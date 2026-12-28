@@ -5,6 +5,7 @@ import { addLog } from "../log";
 export type Server = {
   /** With https:// and without a slash at the end. */
   address: string;
+  /** Empty when the server isn't known yet. It is then left out. */
   key: string;
 };
 
@@ -71,9 +72,11 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
       method,
       signal: stop.signal,
       credentials: "omit",
+      // Another address could be of another host, and Android leaves out the key there.
+      redirect: "manual",
       ...(method === "GET" ? { cache: "no-store" as const } : {}),
       headers: {
-        Authorization: `Bearer ${server.key}`,
+        ...(server.key ? { Authorization: `Bearer ${server.key}` } : {}),
         // The fetch of Expo doesn't read `cache`.
         ...(method === "GET" ? { "Cache-Control": "no-store" } : {}),
         ...(body === undefined || isForm ? {} : { "Content-Type": "application/json" }),

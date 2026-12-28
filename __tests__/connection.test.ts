@@ -37,13 +37,14 @@ let answers: Record<string, () => Answer | Promise<Answer>>;
 let folder: string;
 const PAGE = { status: 200, body: "<!doctype html><html></html>" };
 
-const send = jest.fn(async (url: string, _options: RequestInit) => {
+const send = jest.fn(async (url: string, { headers }: RequestInit) => {
   if (!url.startsWith(ADDRESS)) throw new TypeError(`Unable to resolve host ${url}`);
   const path = url.slice(ADDRESS.length);
   const known = path.startsWith(folder) ? answers[path.slice(folder.length)] : undefined;
-  // As the real one: an unknown path under /api is a 404, and any other the web app.
+  // As the real one: an unknown path under /api asks for a key first, and any other is the web app.
   if (known) return json(await known());
-  return json(path.startsWith(`${folder}/api/`) ? { status: 404 } : PAGE);
+  const status = new Headers(headers).has("Authorization") ? 404 : 401;
+  return json(path.startsWith(`${folder}/api/`) ? { status } : PAGE);
 });
 const calls = (path?: string) =>
   send.mock.calls
@@ -108,6 +109,9 @@ test.each([
   "https://fitness.example/settings",
   "https://fitness.example/reports/week?day=1#top",
   "https://fitness.example/?tab=1",
+  "https://fitness.example.",
+  "fitness.example./settings",
+  "https://fitness.example/@me",
 ])("the address %j is that of the server", async (address) => {
   expect((await connection.connect(address, `  ${KEY}\n`)).ok).toBe(true);
   expect(await savedServer()).toEqual({ address: ADDRESS, key: KEY });
@@ -119,14 +123,53 @@ test.each(["", "/", "/api", "/diary/today"])("a server in a folder, with %j", as
   expect(await savedServer()).toEqual({ address: `${ADDRESS}/fitness`, key: KEY });
 });
 
-test.each(["http://fitness.example", "HTTP://fitness.example", "ftp://fitness.example", "", " / "])(
-  "the address %j gives address and sends nothing",
+test.each([
+  "http://fitness.example",
+  "HTTP://fitness.example",
+  "ftp://fitness.example",
+  "",
+  " / ",
+  "fitness example",
+  "https://person:password@fitness.example",
+  "https://fitness.example@other.example",
+  "https://fitness.example\\@other.example",
+])("the address %j gives address and sends nothing", async (address) => {
+  expect(await connection.connect(address, KEY)).toEqual({ ok: false, reason: "address" });
+  expect(send).not.toHaveBeenCalled();
+  await expectNothingSaved();
+});
+
+test.each(["192.168.1.5:3004", "Fitness.Example:8443/api"])(
+  "the address %j keeps its port",
   async (address) => {
-    expect(await connection.connect(address, KEY)).toEqual({ ok: false, reason: "address" });
-    expect(send).not.toHaveBeenCalled();
-    await expectNothingSaved();
+    await connection.connect(address, KEY);
+    expect(calls()[0]!.url).toBe(`https://${address}${VERSION}`);
   },
 );
+
+test.each(["", " ", "made-up\nkey", "made-up-k\u00e9y"])(
+  "the key %j gives key and sends nothing",
+  async (key) => {
+    expect(await connection.connect(ADDRESS, key)).toEqual({ ok: false, reason: "key" });
+    expect(send).not.toHaveBeenCalled();
+  },
+);
+
+const withKey = () =>
+  send.mock.calls
+    .filter(([, { headers }]) => new Headers(headers).has("Authorization"))
+    .map(([url]) => url);
+
+test("only a server that said its version gets the key", async () => {
+  folder = "/fitness";
+  await connection.connect(`${ADDRESS}/fitness/settings`, KEY);
+  expect(withKey()).toEqual([PRESETS, USER, ZONE].map((path) => `${ADDRESS}/fitness${path}`));
+  send.mockClear();
+  // Another app, and one in the folder above it.
+  await connection.connect(`${ADDRESS}/other/app`, KEY);
+  expect(calls().length).toBeGreaterThan(1);
+  expect(withKey()).toEqual([]);
+});
 
 test("an unknown host gives address after one request", async () => {
   expect(await connection.connect("https://unknown.example/a/b", KEY)).toEqual({
@@ -143,7 +186,20 @@ test.each<[string, string, Answer, ConnectResult]>([
   ["a 401", PRESETS, { status: 401 }, { ok: false, reason: "key" }],
   ["a 401 for the user", USER, { status: 401 }, { ok: false, reason: "key" }],
   ["the 403 of a key that only reads", PRESETS, READ_ONLY, { ok: false, reason: "readOnly" }],
-  ["another 403", PRESETS, { status: 403, body: "no" }, { ok: false, reason: "address" }],
+  [
+    "a key that is switched off",
+    PRESETS,
+    { status: 403, body: { error: "API key is disabled." } },
+    { ok: false, reason: "key" },
+  ],
+  ["another 403", USER, { status: 403, body: "no" }, { ok: false, reason: "key" }],
+  ["too many requests", PRESETS, { status: 429 }, { ok: false, reason: "busy" }],
+  ["a 429 for the version", VERSION, { status: 429 }, { ok: false, reason: "busy" }],
+  ["a server that starts", VERSION, { status: 502, body: "no" }, { ok: false, reason: "busy" }],
+  ["a 503", PRESETS, { status: 503 }, { ok: false, reason: "busy" }],
+  ["a 500 for the user", USER, { status: 500 }, { ok: false, reason: "busy" }],
+  ["another address", VERSION, { status: 302 }, { ok: false, reason: "address" }],
+  ["a login in front", VERSION, { status: 401 }, { ok: false, reason: "address" }],
   ["a preset that was made", PRESETS, { status: 201 }, { ok: false, reason: "address" }],
   ["no presets", PRESETS, { status: 404 }, { ok: false, reason: "address" }],
   ["no user", USER, { status: 200, body: {} }, { ok: false, reason: "address" }],
@@ -293,6 +349,8 @@ const asks = async (path: string, times = 1) => {
   expect(calls(path)).toHaveLength(times);
 };
 
+const STOPPED = { ok: false, reason: "stopped" };
+
 describe("two at the same time", () => {
   it("a disconnect during connect wins", async () => {
     const user = held({ status: 200, body: { authenticatedUserId: ACCOUNT } });
@@ -301,7 +359,7 @@ describe("two at the same time", () => {
     await asks(USER);
     await connection.disconnect();
     user.go();
-    await connecting;
+    expect(await connecting).toEqual(STOPPED);
     expect(secrets.size).toBe(0);
     expect(await connection.account()).toBeNull();
     expect(await store.get("setting", "account")).toBeNull();
@@ -315,7 +373,7 @@ describe("two at the same time", () => {
       await new Promise(setImmediate);
       secrets.set(name, value);
     });
-    await connection.connect(ADDRESS, KEY);
+    expect(await connection.connect(ADDRESS, KEY)).toEqual(STOPPED);
     await disconnecting;
     expect(disconnecting).toBeDefined();
     expect(secrets.size).toBe(0);
@@ -332,17 +390,59 @@ describe("two at the same time", () => {
     const two = liveConnection(store).connect(ADDRESS, "second-key");
     expect((await two).ok).toBe(true);
     first.go();
-    await one;
+    expect(await one).toEqual(STOPPED);
     expect(await savedServer()).toEqual({ address: ADDRESS, key: "second-key" });
     expect(await connection.account()).toBe("second");
   });
 
-  it("two taps give the same answer", async () => {
+  it("a connect that was overtaken saves nothing, also when the later one fails", async () => {
+    const first = held({ status: 200, body: { authenticatedUserId: ACCOUNT } });
+    answers[USER] = first.answer;
+    const one = connection.connect(ADDRESS, KEY);
+    await asks(USER);
+    expect((await connection.connect("http://fitness.example", KEY)).ok).toBe(false);
+    first.go();
+    expect(await one).toEqual(STOPPED);
+    await expectNothingSaved();
+  });
+
+  it("a connect that is overtaken while it saves brings back what was there", async () => {
+    await connection.connect(ADDRESS, KEY);
+    answers[USER] = () => ({ status: 200, body: { authenticatedUserId: "account-2" } });
+    let later: Promise<ConnectResult> | undefined;
+    secureStore.setItemAsync.mockImplementationOnce(async (name, value) => {
+      later = connection.connect("http://fitness.example", KEY);
+      secrets.set(name, value);
+    });
+    expect(await connection.connect(ADDRESS, "key-2")).toEqual(STOPPED);
+    expect(await later).toEqual({ ok: false, reason: "address" });
+    expect(await savedServer()).toEqual({ address: ADDRESS, key: KEY });
+    expect(await connection.account()).toBe(ACCOUNT);
+  });
+
+  it("a disconnect stays when the connect after it fails", async () => {
+    await connection.connect(ADDRESS, KEY);
+    const disconnecting = connection.disconnect();
+    expect((await connection.connect("http://fitness.example", KEY)).ok).toBe(false);
+    await disconnecting;
+    expect(await connection.account()).toBeNull();
+    expect(secrets.size).toBe(0);
+  });
+
+  it("nobody waits for the time zone", async () => {
+    const zone = held({ status: 200 });
+    answers[ZONE] = zone.answer;
+    expect((await connection.connect(ADDRESS, KEY)).ok).toBe(true);
+    expect(calls(ZONE)).toHaveLength(1);
+    zone.go();
+  });
+
+  it("of two taps the first one stops", async () => {
     const results = await Promise.all([
       connection.connect(ADDRESS, KEY),
       connection.connect(ADDRESS, KEY),
     ]);
-    expect(results.map(({ ok }) => ok)).toEqual([true, true]);
+    expect(results).toEqual([STOPPED, { ok: true, version: "1.14.1" }]);
     expect(await connection.account()).toBe(ACCOUNT);
   });
 
@@ -364,16 +464,97 @@ describe("two at the same time", () => {
     await connection.account();
     expect(seen).toEqual(["account-2"]);
   });
+});
 
-  it("a key never stands next to the account of another one when saving fails", async () => {
+describe("the phone doesn't save", () => {
+  const PHONE = { ok: false, reason: "phone" };
+  const refuses = async () => {
+    throw new Error(`disk ${KEY}`);
+  };
+  /** As the real one when the disk is full: it fails, but the new value can be read. */
+  const refusesLate = async (name: string, value: string) => {
+    secrets.set(name, value);
+    throw new Error("disk");
+  };
+  const expectFirst = async () => {
+    expect(await savedServer()).toEqual({ address: ADDRESS, key: KEY });
+    expect(await connection.account()).toBe(ACCOUNT);
+  };
+  const expectNotConnected = async () => {
+    expect(secrets.size).toBe(0);
+    expect(await connection.account()).toBeNull();
+    expect(await store.get("setting", "account")).toBeNull();
+  };
+  const connectSecond = () => connection.connect(ADDRESS, "key-2");
+
+  beforeEach(async () => {
     await connection.connect(ADDRESS, KEY);
     answers[USER] = () => ({ status: 200, body: { authenticatedUserId: "account-2" } });
-    secureStore.setItemAsync.mockRejectedValueOnce(new Error("disk"));
-    await expect(connection.connect(ADDRESS, "key-2")).rejects.toThrow();
-    expect(await connection.account()).toBeNull();
+    send.mockClear();
+  });
+  afterEach(() => {
+    secureStore.setItemAsync.mockImplementation(async (name, value) => {
+      secrets.set(name, value);
+    });
+    secureStore.deleteItemAsync.mockImplementation(async (name) => {
+      secrets.delete(name);
+    });
+  });
+
+  it.each([refuses, refusesLate])("the old connection stays (%p)", async (fails) => {
+    secureStore.setItemAsync.mockImplementationOnce(fails);
+    expect(await connectSecond()).toEqual(PHONE);
+    await expectFirst();
+    expect(calls(ZONE)).toEqual([]);
     // The next one still gets its turn.
-    expect((await connection.connect(ADDRESS, "key-2")).ok).toBe(true);
+    expect((await connectSecond()).ok).toBe(true);
     expect(await connection.account()).toBe("account-2");
+  });
+
+  it("the old connection stays when it can't be removed", async () => {
+    secureStore.deleteItemAsync.mockImplementation(refuses);
+    expect(await connectSecond()).toEqual(PHONE);
+    await expectFirst();
+  });
+
+  it("the old connection stays when the account can't be written", async () => {
+    jest.spyOn(store, "write").mockRejectedValueOnce(new Error("disk"));
+    expect(await connectSecond()).toEqual(PHONE);
+    await expectFirst();
+  });
+
+  it.each([refuses, refusesLate])(
+    "not connected when the old one can't be put back (%p)",
+    async (fails) => {
+      secureStore.setItemAsync.mockImplementation(fails);
+      expect(await connectSecond()).toEqual(PHONE);
+      await expectNotConnected();
+    },
+  );
+
+  it("without an old connection nothing is there", async () => {
+    await connection.disconnect();
+    secureStore.setItemAsync.mockImplementationOnce(refuses);
+    expect(await connectSecond()).toEqual(PHONE);
+    await expectNotConnected();
+  });
+
+  it("an overtaken connect doesn't throw when the old one can't be put back", async () => {
+    let later: Promise<ConnectResult> | undefined;
+    secureStore.setItemAsync.mockImplementationOnce(async (name, value) => {
+      later = connection.connect("http://fitness.example", KEY);
+      secrets.set(name, value);
+      secureStore.setItemAsync.mockImplementation(refuses);
+    });
+    expect(await connectSecond()).toEqual(STOPPED);
+    expect(await later).toEqual({ ok: false, reason: "address" });
+    await expectNotConnected();
+  });
+
+  it("the key isn't in the log", async () => {
+    secureStore.setItemAsync.mockImplementation(refuses);
+    await connectSecond();
+    expect(JSON.stringify(jest.mocked(addLog).mock.calls)).not.toMatch(/made-up-key|key-2/);
   });
 });
 

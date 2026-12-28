@@ -62,6 +62,19 @@ test("no cookie goes along, because the server could take it for another account
   expect(sent().options.credentials).toBe("omit");
 });
 
+test("another address that the server names is never followed", async () => {
+  answer(307);
+  const error = await failure(request("/api/workouts", { method: "POST", body: {}, server }));
+  expect(error).toMatchObject({ statusCode: 307 });
+  expect(sent().options.redirect).toBe("manual");
+});
+
+test("without a key there is no header for it", async () => {
+  answer(200, "{}");
+  await request(PATH, { server: { ...server, key: "" } });
+  expect(sent().headers.has("Authorization")).toBe(false);
+});
+
 test.each([{}, { name: "Push" }, false])("the body %j goes as JSON", async (body) => {
   answer(201, "{}");
   await request("/api/workout-presets", { method: "POST", body, server });
