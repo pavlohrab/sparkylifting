@@ -216,6 +216,11 @@ let madeIndex: Entry[] | null = null;
 /** Made once, at the first search or before it by `prepareSearch`, not when the app starts. */
 const index = (): Entry[] => (madeIndex ??= CATALOG.map(entryOf));
 
+let madeById: Map<string, Entry> | null = null;
+
+const entryFor = ({ id }: CatalogExercise): Entry =>
+  (madeById ??= new Map(index().map((entry) => [entry.exercise.id, entry]))).get(id)!;
+
 const bodyOf = (entry: Entry): Biomech => (entry.body ??= biomech(entry.exercise.id));
 
 /** Call it when the search screen opens, so the first letter doesn't wait for the index. */
@@ -237,7 +242,7 @@ const EQUIPMENT_OF: Record<
   band: ["resistance-band"],
 };
 
-const BENCHES = ["bench", "adjustable-bench"];
+export const BENCHES = ["bench", "adjustable-bench"];
 
 /** Things that you use as they are, without choosing a load. */
 const STATION = [
@@ -255,7 +260,8 @@ const STATION = [
 /** Every group but `other`, which takes what is left. */
 const NAMED_GROUPS = [...Object.keys(EQUIPMENT_OF), "bodyweight", "station"] as EquipmentGroup[];
 
-function needs(exercise: CatalogExercise, group: EquipmentGroup): boolean {
+/** Whether the exercise belongs to the group of equipment. */
+export function inEquipmentGroup(exercise: CatalogExercise, group: EquipmentGroup): boolean {
   const { equipment } = exercise;
   switch (group) {
     case "bodyweight":
@@ -263,7 +269,7 @@ function needs(exercise: CatalogExercise, group: EquipmentGroup): boolean {
     case "station":
       return equipment.length > 0 && equipment.every((item) => STATION.includes(item));
     case "other":
-      return !NAMED_GROUPS.some((named) => needs(exercise, named));
+      return !NAMED_GROUPS.some((named) => inEquipmentGroup(exercise, named));
     default:
       return equipment.some((item) => EQUIPMENT_OF[group].includes(item));
   }
@@ -279,7 +285,7 @@ function passes(entry: Entry, f: Filters): boolean {
   return (
     (!f.muscles.length || f.muscles.some(wanted)) &&
     !f.without.some(loaded) &&
-    (!f.equipment.length || f.equipment.some((group) => needs(exercise, group))) &&
+    (!f.equipment.length || f.equipment.some((group) => inEquipmentGroup(exercise, group))) &&
     (!f.patterns.length || (pattern !== null && f.patterns.includes(pattern))) &&
     (!f.joints.length || f.joints.some((joint) => bodyOf(entry).joints.includes(joint))) &&
     (!f.plane || bodyOf(entry).plane === f.plane) &&
@@ -289,6 +295,20 @@ function passes(entry: Entry, f: Filters): boolean {
     (!f.sides || (f.sides === "both") === (laterality === "bilateral"))
   );
 }
+
+/**
+ * A pull or a press names two movements of the upper arm, the leading one first. `true` when the
+ * joint filter finds the exercise only by the other one, so a push-up stands after a front raise.
+ */
+function onlyFollows(entry: Entry, f: Filters): boolean {
+  if (!f.joints.length) return false;
+  const { joints } = bodyOf(entry);
+  return f.joints.every(
+    (joint) => !joints.includes(joint) || (UPPER_ARM.test(joint) && joints.indexOf(joint) > 0),
+  );
+}
+
+const UPPER_ARM = /^Shoulder (?!blades)/;
 
 // Typing mistakes
 
@@ -395,7 +415,13 @@ export function search(f: Filters): CatalogExercise[] {
   const query = readQuery(f.q);
   const entries = index().filter((entry) => passes(entry, f));
   const exact = ranked(entries, query, false);
-  if (exact.length || !query.words.length) return exact;
+  // Typed words say more about what is wanted than the order of the movements does
+  if (!query.words.length) {
+    return exact.sort(
+      (a, b) => Number(onlyFollows(entryFor(a), f)) - Number(onlyFollows(entryFor(b), f)),
+    );
+  }
+  if (exact.length) return exact;
   const finished = finishShortForm(f.q);
   const short = finished ? ranked(entries, readQuery(finished), false) : [];
   return short.length ? short : ranked(entries, query, true);

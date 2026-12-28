@@ -109,6 +109,15 @@ for (const { id, name } of ORDERED) {
   FAMILIES.set(key, [...(FAMILIES.get(key) ?? []), id]);
 }
 
+const FAMILY_BY_ID = new Map(
+  [...FAMILIES].flatMap(([key, members]) => members.map((id) => [id, key] as const)),
+);
+
+/** The name of the family, the same for two versions of one exercise. */
+export function familyOf(id: string): string | undefined {
+  return FAMILY_BY_ID.get(id);
+}
+
 /** At most 12 other exercises of the same family, the most common first. */
 export function variations(id: string): string[] {
   const exercise = byId(id);
