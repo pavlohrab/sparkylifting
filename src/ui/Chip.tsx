@@ -5,6 +5,8 @@ import { Press } from "./Press";
 
 type ChipProps = {
   label: string;
+  /** What a screen reader says in place of the label. */
+  spoken?: string;
   onPress: () => void;
   /** Leave it out for a chip that opens something. */
   on?: boolean;
@@ -15,13 +17,13 @@ type ChipProps = {
   icon?: IconName;
 };
 
-export function Chip({ label, onPress, on, out, removes, icon }: ChipProps) {
+export function Chip({ label, spoken, onPress, on, out, removes, icon }: ChipProps) {
   const { colors } = useTheme();
   const ink = on && !out ? colors.onSel : colors.ink;
   const back = on && !out ? colors.sel : colors.soft;
   return (
     <Press
-      label={removes ? `Remove ${label}` : label}
+      label={removes ? `Remove ${label}` : (spoken ?? label)}
       state={on === undefined || removes ? undefined : { selected: on }}
       onPress={onPress}
       hitSlop={TOUCH_SLOP}

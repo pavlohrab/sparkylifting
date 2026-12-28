@@ -29,8 +29,8 @@ export function dueTitle(muscles: Muscle[]): string {
 export const MIN_GOAL = 4;
 export const MAX_GOAL = 20;
 
-/** `goal`: sets a week for each muscle. `notification`: whether the phone tells you. */
-export type ReminderSettings = { goal: number; notification: boolean };
+/** `watched`: the muscles that we remind of. `goal`: sets a week for each muscle. `notification`: whether the phone tells you. */
+export type ReminderSettings = { goal: number; notification: boolean; watched: Muscle[] };
 
 export interface ReminderServices {
   /** The three muscles with the fewest sets. Also brings the notification up to date. */
@@ -41,4 +41,5 @@ export interface ReminderServices {
   setNotification(on: boolean): Promise<boolean>;
   read(): Promise<ReminderSettings>;
   setGoal(goal: number): Promise<void>;
+  setWatched(watched: Muscle[]): Promise<void>;
 }

@@ -5,11 +5,14 @@ import { useReducedMotion } from "react-native-reanimated";
 import { isHelp } from "../core/assisted";
 import { stepped } from "../core/loads";
 import { changeSet, type LiveSet } from "../core/running";
+import { addLog } from "../log";
+import type { Effort } from "../services/settingsTypes";
 import { useServices } from "../services/types";
 import type { Running } from "../services/workoutTypes";
 import { type Key, MOST, NumberPad, typed } from "../ui/NumberPad";
 import type { Field } from "../ui/SetRow";
 import type { Typing } from "../ui/SetTable";
+import { EffortRow } from "./EffortRow";
 
 /** `text` is `null` until something is typed, and the set says the number then. */
 type Cursor = {
@@ -26,6 +29,8 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
   const reduced = useReducedMotion();
   const focused = useIsFocused();
   const [cursor, setCursor] = useState<Cursor | null>(null);
+  const { settings } = useServices();
+  const [effort, setEffort] = useState<Effort>("off");
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const content = useRef<ComponentRef<typeof View>>(null);
   const row = useRef<ComponentRef<typeof View>>(null);
@@ -36,6 +41,13 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
   );
   const set = exercise?.sets.find((s) => s.id === cursor?.setId);
   const hide = () => setCursor(null);
+  useEffect(() => {
+    if (!focused) return;
+    settings.training().then(
+      (training) => setEffort(training.effort),
+      (error: unknown) => addLog(`[Lifting] Could not read the effort setting: ${error}`, "ERROR"),
+    );
+  }, [focused, settings]);
 
   /** The open set goes to the middle of what is left of the list. */
   const keepInView = () => {
@@ -96,7 +108,8 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
         const session = [now, ...also].reduce((s, one) => {
           // An erased weight isn't passed on, so the later sets get theirs back
           const back = kg && !number && one !== now;
-          return changeSet(s, one.id, back ? { kg: was[one.id] ?? one.kg } : to);
+          const next = back ? { kg: was[one.id] ?? one.kg } : to;
+          return changeSet(s, one.id, { ...next, typed: true });
         }, r.session);
         return { ...r, session };
       });
@@ -134,6 +147,23 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
         onStep={onStep}
         onNext={onNext}
         onHide={hide}
+        above={
+          !kg &&
+          !exercise.timed &&
+          !set.warmup &&
+          effort !== "off" && (
+            <EffortRow
+              effort={effort}
+              set={set}
+              onChange={(to) =>
+                void workout.change((r) => ({
+                  ...r,
+                  session: changeSet(r.session, setId, to),
+                }))
+              }
+            />
+          )
+        }
       />
     );
   }
