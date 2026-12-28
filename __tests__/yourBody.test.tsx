@@ -19,6 +19,8 @@ jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 
 const NOW = momentOf(new Date());
 const past = { day: "2026-12-01", at: "2026-12-01T10:00:00.000Z" };
+/** A pain from then isn't over by itself yet. */
+const lately = momentOf(new Date(Date.now() - 5 * 86_400_000));
 const injury = (area: Injury["area"], side: Side | null, parts: Partial<Injury> = {}): Injury => ({
   id: `injury-${area}-${side}`,
   area,
@@ -185,7 +187,7 @@ describe("marks", () => {
   });
 
   test("a muscle whose pain is over shows as just healed", async () => {
-    await draw({ marks: [{ ...hurting("chest"), from: NOW }] });
+    await draw({ marks: [{ ...hurting("chest"), from: lately }] });
     await press("It hurts here");
     await press("Chest");
     expect(await marks()).toEqual([]);
