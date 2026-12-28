@@ -63,7 +63,7 @@ export function WelcomeArt() {
         <View style={styles.barbell}>
           <Svg width="100%" height="100%" viewBox="-20 0 200 120">
             <Rect x={-20} y={57} width={200} height={6} fill={STEEL} />
-            <Rect x={112} y={53} width={60} height={14} rx={2} fill={SLEEVE} />
+            <Rect x={112} y={53} width={68} height={14} rx={2} fill={SLEEVE} />
             <Rect x={46} y={51} width={5} height={18} rx={2} fill={SLEEVE} />
             <Rect x={109} y={51} width={5} height={18} rx={2} fill={SLEEVE} />
             <Rect x={-20} y={53} width={68} height={14} rx={2} fill={SLEEVE} />

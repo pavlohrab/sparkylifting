@@ -24,6 +24,7 @@ import {
   getByGestureTestId,
 } from "react-native-gesture-handler/jest-utils";
 import * as Reanimated from "react-native-reanimated";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { mockServices } from "../src/services/mockServices";
 import { ServicesContext, useServices } from "../src/services/types";
 import { Button } from "../src/ui/Button";
@@ -291,6 +292,20 @@ describe("Sheet", () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["480 dp/s down stays open", 480, 0],
+    ["500 dp/s down closes", 500, 1],
+    ["520 dp/s down closes", 520, 1],
+    ["900 dp/s upwards stays open", -900, 0],
+  ])("a short swipe that ends at %s", (_, velocity, times) => {
+    const onClose = jest.fn();
+    render(<Screen onClose={onClose} />);
+    settle();
+    swipe(40, velocity);
+    wait(1000);
+    expect(onClose).toHaveBeenCalledTimes(times);
   });
 
   test("a swipe that the phone takes over closes nothing", () => {
@@ -676,6 +691,28 @@ describe("Sheet", () => {
     keyboard(0);
     wait(300);
     expect(down()).toBeCloseTo(0);
+  });
+
+  test("it also goes up by the navigation bar, which Android leaves out of the keyboard", () => {
+    const insets = { top: 24, right: 0, bottom: 24, left: 0 };
+    render(
+      <SafeAreaInsetsContext.Provider value={insets}>{sheet(true)}</SafeAreaInsetsContext.Provider>,
+    );
+    settle();
+    keyboard(312);
+    wait(300);
+    expect(down()).toBeCloseTo(-336);
+    expect(styleOf(bodyOf(-1)).maxHeight).toBeCloseTo(PHONE - 336 - 24);
+    // Another height could move the footer into the content and out again, and the field is lost.
+    expect(styleOf(screen.getByTestId("foot"))).toMatchObject({ paddingBottom: 42 });
+    // Android scrolls a field to the edge of the scroll view and no further.
+    const scroll = () => screen.UNSAFE_getByType(ScrollView);
+    expect(styleOf(scroll()).marginBottom).toBe(12);
+    keyboard(0);
+    wait(300);
+    expect(down()).toBeCloseTo(0);
+    expect(styleOf(screen.getByTestId("foot"))).toMatchObject({ paddingBottom: 42 });
+    expect(styleOf(scroll()).marginBottom).toBe(0);
   });
 
   test.each([

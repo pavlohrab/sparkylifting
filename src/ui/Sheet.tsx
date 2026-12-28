@@ -68,6 +68,8 @@ const Covered = createContext(false);
 const Here = createContext(true);
 /** With less height than this for the content, the footer scrolls with it. */
 const ROOM = 120;
+/** Android scrolls a field to the edge of the scroll view, so the edge stays above the keyboard. */
+const GAP = 12;
 const SLIDE = { duration: 200 };
 let openings = 0;
 
@@ -164,6 +166,10 @@ function Layer({
   const [answers, setAnswers] = useState(0);
   const shown = open && here;
   const live = shown && top;
+  // Android reports the keyboard without the navigation bar, which lies behind it.
+  const covered = keyboard && keyboard + insets.bottom;
+  const bottom = keyboard ? 0 : insets.bottom;
+  const gap = keyboard ? GAP : 0;
 
   const height = useSharedValue(screen);
   const y = useSharedValue(screen);
@@ -254,8 +260,8 @@ function Layer({
     return () => clearTimeout(soon);
   }, [answers, shown]);
   useEffect(() => {
-    lift.set(reduced ? keyboard : withTiming(keyboard, SLIDE));
-  }, [keyboard, lift, reduced]);
+    lift.set(reduced ? covered : withTiming(covered, SLIDE));
+  }, [covered, lift, reduced]);
   useToastAbove(front && footer ? foot : 0);
 
   const swipe = usePanGesture({
@@ -269,7 +275,7 @@ function Layer({
     onDeactivate: (e) => {
       "worklet";
       if (leaving.get()) return;
-      if (!e.canceled && (e.translationY > height.get() / 3 || e.velocityY > 800))
+      if (!e.canceled && (e.translationY > height.get() / 3 || e.velocityY >= 500))
         scheduleOnRN(close); // It waits here for the answer.
       else rise(e.velocityY);
     },
@@ -281,8 +287,8 @@ function Layer({
     opacity: Math.min(1, Math.max(0, 1 - y.get() / height.get())),
   }));
 
-  const maxHeight = Math.min(screen * 0.9, screen - keyboard - insets.top);
-  const cramped = maxHeight - head - foot < ROOM;
+  const maxHeight = Math.min(screen * 0.9, screen - covered - insets.top);
+  const cramped = maxHeight - head - foot - gap < ROOM;
   const under = footer && (
     <View
       testID="foot"
@@ -329,8 +335,11 @@ function Layer({
             </Press>
           </View>
         </GestureDetector>
-        <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
-          <View style={[styles.content, { paddingBottom: 16 + (footer ? 0 : insets.bottom) }]}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          style={[styles.scroll, { marginBottom: gap }]}
+        >
+          <View style={[styles.content, { paddingBottom: 16 + (footer ? 0 : bottom) }]}>
             {children}
           </View>
           {cramped && under}
