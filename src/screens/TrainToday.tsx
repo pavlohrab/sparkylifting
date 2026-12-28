@@ -160,7 +160,9 @@ function TodaySheet(p: {
       ))}
       {why && (
         <Text style={[styles.note, { color: colors.ink2 }]}>
-          {`We left some out, because ${why}.`}
+          {list.length
+            ? `We left some out, because ${why}.`
+            : `No exercise is left for today, because ${why}. Choose another part of the body.`}
         </Text>
       )}
       {list.length > 0 && (

@@ -13,6 +13,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
+import { counted } from "./BuilderRow";
 import { TodayList } from "./TodayList";
 import { useRunning, useSecondsSince } from "./useRunning";
 import { clock } from "./words";
@@ -20,8 +21,9 @@ import { clock } from "./words";
 type Navigation = NativeStackNavigationProp<LiftingStackParamList>;
 type LeftOut = { changes: Change[]; items: DayItem[] };
 /** The one exercise of an empty workout, which the body leaves out. */
-type Refused = { routine: Routine; name: string; why: string; ask: string | null };
-type How = { asPlanned?: string[]; isFirst?: boolean };
+type Refused = { routine: Routine; how: How; name: string; why: string; ask: string | null };
+/** `replaces`: the running workout is to be discarded for it. */
+type How = { asPlanned?: string[]; isFirst?: boolean; replaces?: boolean };
 type Busy = { routine: Routine; how: How; running: string };
 
 /**
@@ -36,8 +38,24 @@ export function useStart() {
   const [refused, setRefused] = useState<Refused | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const starting = useRef(false);
+  /** Asks or says what the body leaves out. */
+  const tell = async (routine: Routine, how: How, items: DayItem[], today: string) => {
+    const [first] = routine.sport === "lift" ? routine.exercises : [];
+    const why = how.isFirst && first && notToday(first, await body.read(today));
+    if (first && why) {
+      const ask = items[0]?.ask ?? null;
+      setRefused({ routine, how, name: first.name, why, ask });
+      return;
+    }
+    const changes = items.map((item): Change => {
+      const exercises = routine.sport === "lift" ? routine.exercises : [];
+      const exercise = exercises.find((e) => keyOf(e) === item.key);
+      return { key: item.key, name: exercise?.name ?? "", kind: "out", why: item.why };
+    });
+    setLeftOut({ changes, items });
+  };
   const start = async (routine: Routine, how: How = {}) => {
-    const { asPlanned = [], isFirst = false } = how;
+    const { asPlanned = [] } = how;
     if (starting.current || routine.sport !== "lift") return;
     starting.current = true;
     try {
@@ -45,20 +63,7 @@ export function useStart() {
       const result = await workout.start(routine, today, asPlanned);
       if (result.state === "started") navigation.navigate("Workout");
       else if (result.state === "running") setBusy({ routine, how, running: result.name });
-      else {
-        const [first] = routine.exercises;
-        const why = isFirst && first && notToday(first, await body.read(today));
-        if (first && why) {
-          const ask = result.items[0]?.ask ?? null;
-          setRefused({ routine, name: first.name, why, ask });
-          return;
-        }
-        const changes = result.items.map((item): Change => {
-          const exercise = routine.exercises.find((e) => keyOf(e) === item.key);
-          return { key: item.key, name: exercise?.name ?? "", kind: "out", why: item.why };
-        });
-        setLeftOut({ changes, items: result.items });
-      }
+      else await tell(routine, how, result.items, today);
     } catch (error) {
       addLog(`[Lifting] Could not start the workout: ${error}`, "ERROR");
       show("The workout couldn’t be started. Try again.");
@@ -66,14 +71,27 @@ export function useStart() {
       starting.current = false;
     }
   };
-  const discardAndStart = async ({ routine, how }: Busy) => {
+  const discardAndStart = async (routine: Routine, how: How) => {
     setBusy(null);
+    if (starting.current) return;
+    starting.current = true;
+    let done = "started";
     try {
+      // First what the body says, so the running one stays until nothing is left to ask
+      const today = momentOf(new Date()).day;
+      const { items } = await workout.prepare(routine, today, how.asPlanned ?? []);
+      if (items.length && items.every((item) => item.kind === "out")) {
+        await tell(routine, { ...how, replaces: true }, items, today);
+        return;
+      }
+      done = "discarded";
       await workout.discard();
     } catch (error) {
-      addLog(`[Lifting] Could not discard the workout: ${error}`, "ERROR");
-      show("The workout couldn’t be discarded. Try again.");
+      addLog(`[Lifting] Could not replace the workout: ${error}`, "ERROR");
+      show(`The workout couldn’t be ${done}. Try again.`);
       return;
+    } finally {
+      starting.current = false;
     }
     await start(routine, how);
   };
@@ -123,15 +141,16 @@ export function StartSheets({
 
 function RefusedSheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   const { colors } = useTheme();
-  const { refused, close, start } = starting;
+  const { refused, close, start, discardAndStart } = starting;
   const [asked, setAsked] = useState<Refused | null>(null);
   const isAsking = refused !== null && asked === refused;
   const doIt = () => {
     if (!refused) return;
     close();
-    void start(refused.routine, {
-      asPlanned: refused.routine.sport === "lift" ? refused.routine.exercises.map(keyOf) : [],
-    });
+    const { routine } = refused;
+    const asPlanned = routine.sport === "lift" ? routine.exercises.map(keyOf) : [];
+    const how = { ...refused.how, asPlanned };
+    void (how.replaces ? discardAndStart(routine, how) : start(routine, how));
   };
   return (
     <Sheet
@@ -140,9 +159,10 @@ function RefusedSheet({ starting }: { starting: ReturnType<typeof useStart> }) {
       onClose={close}
       footer={
         isAsking ? (
+          // The safe one is where Do as planned was, so a second quick tap starts nothing
           <>
-            <Button kind="soft" label="Not today" onPress={close} />
             <Button kind="danger" label="Do it anyway" onPress={doIt} />
+            <Button kind="soft" label="Not today" onPress={close} />
           </>
         ) : (
           <Button
@@ -173,7 +193,13 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
       open={busy !== null}
       onClose={close}
       footer={
+        // Back is at the bottom, where Start was, so a second quick tap discards nothing
         <>
+          <Button
+            kind="danger"
+            label={`Discard ${name} and start ${busy?.routine.name ?? ""}`}
+            onPress={() => busy && void discardAndStart(busy.routine, busy.how)}
+          />
           <Button
             kind="main"
             label={`Back to ${name}`}
@@ -182,16 +208,11 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
               navigation.navigate("Workout");
             }}
           />
-          <Button
-            kind="danger"
-            label={`Discard ${name} and start ${busy?.routine.name ?? ""}`}
-            onPress={() => busy && void discardAndStart(busy)}
-          />
         </>
       }
     >
       <Text style={[styles.text, { color: colors.ink }]}>
-        {`You ticked ${done} of ${sets.length} sets.${lost}`}
+        {`You ticked ${done} of ${counted(sets.length, "set")}.${lost}`}
       </Text>
     </Sheet>
   );

@@ -152,15 +152,74 @@ test("Start an empty workout asks for the first exercise and starts with it", as
   expect(keys()).toEqual([BENCH]);
 });
 
-test("an empty workout that replaces the running one still asks", async () => {
-  await draw(routineOf(BENCH), { injuries: [shoulder] });
+const runUpper = async () => {
   await act(async () => {
     await workout.start(routineOf(BENCH), momentOf(new Date()).day, []);
   });
+  return running()!.id;
+};
+/** At the bottom of the sheet, where a second quick tap lands. */
+const lowest = () =>
+  within(screen.getByTestId("foot")).getAllByRole("button").at(-1)!.props.accessibilityLabel;
+
+test("a second tap where Start was doesn't discard the running workout", async () => {
+  await draw();
+  await runUpper();
+  await press("Something else today");
+  await press("Start");
+  expect(lowest()).toBe("Back to Upper");
+});
+
+test("a second tap on Do as planned doesn't start the overhead press", async () => {
+  await draw(routineOf(BENCH), { injuries: [shoulder] });
+  await chooseFirst("Barbell Overhead Press");
+  await press("Do as planned");
+  expect(lowest()).toBe("Not today");
+});
+
+test("the running workout stays until the question about the shoulder has a yes", async () => {
+  await draw(routineOf(BENCH), { injuries: [shoulder] });
+  const first = await runUpper();
   await chooseFirst("Barbell Overhead Press");
   await press("Discard Upper and start Workout");
   expect(screen.getByText("Not today. It loads your left shoulder.")).toBeOnTheScreen();
-  expect(running()).toBeUndefined();
+  expect(running()!.id).toBe(first);
+  await press("Do as planned");
+  await press("Not today");
+  expect(running()!.id).toBe(first);
+
+  await chooseFirst("Barbell Overhead Press");
+  await press("Discard Upper and start Workout");
+  await press("Do as planned");
+  await press("Do it anyway");
+  expect(running()!.name).toBe("Workout");
+  expect(keys()).toEqual([PRESS]);
+});
+
+test("the running workout stays when the new one can’t be started", async () => {
+  await draw();
+  const first = await runUpper();
+  await press("Something else today");
+  await press("Start");
+  jest.spyOn(workout, "prepare").mockRejectedValueOnce(new Error("no"));
+  await press("Discard Upper and start Whole body");
+  expect(running()!.id).toBe(first);
+  expect(screen.getByText("The workout couldn’t be started. Try again.")).toBeOnTheScreen();
+});
+
+test("when the body leaves nothing, Something else today says why", async () => {
+  const injuries = (["shoulder", "back", "hip", "knee", "chest", "lats"] as const).flatMap((area) =>
+    (["left", "right"] as const).map((side): Injury => ({
+      ...shoulder,
+      id: area + side,
+      area,
+      side,
+    })),
+  );
+  await draw(routineOf(BENCH), { injuries });
+  await press("Something else today");
+  expect(screen.getByText(/^No exercise is left for today, because /)).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
 });
 
 test("with an injured left shoulder, a routine starts without the overhead press", async () => {
