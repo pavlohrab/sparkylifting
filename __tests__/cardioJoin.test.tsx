@@ -248,6 +248,12 @@ test("Saved after cardio names the next workout of the plan, never the lift", as
   await press("Save workout");
   await wait();
   expect(screen.getByText(`${next.name} is next`)).toBeOnTheScreen();
+  // The day as after a lift or a swim
+  expect(
+    await screen.findByLabelText(
+      /, \d+ (January|February|March|April|May|June|July|August|September|October|November|December), /,
+    ),
+  ).toBeOnTheScreen();
   expect(screen.queryByText(/Push is/)).toBeNull();
 });
 

@@ -2,7 +2,7 @@
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import type { Offer } from "../cardio/services/types";
 import { CARDIO } from "../cardio/switch";
 import { momentOf } from "../core/body";
@@ -13,6 +13,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "../ui/Press";
 import { Still } from "./BuilderRow";
 import { MACHINES } from "./cardioNames";
+import { LARGE_TEXT } from "./TrainRow";
 import type { useStart } from "./TrainWorkout";
 
 export function CardioToday(p: {
@@ -23,6 +24,7 @@ export function CardioToday(p: {
   const { start } = p;
   const { cardio } = useServices();
   const { colors } = useTheme();
+  const isLarge = useWindowDimensions().fontScale > LARGE_TEXT;
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const focused = useIsFocused();
   const [offer, setOffer] = useState<Offer | null>(null);
@@ -55,15 +57,15 @@ export function CardioToday(p: {
   const { machine } = session;
   const text = line || `${MACHINES[machine].name}, ${min} min`;
   return (
-    <View style={[styles.row, { borderColor: colors.line }]}>
+    <View style={[styles.row, isLarge && styles.wraps, { borderColor: colors.line }]}>
       <Press
         label={`${session.name}, ${text}`}
         onPress={() => navigation.navigate("Cardio", { machine })}
         scale={0.98}
-        style={styles.open}
+        style={isLarge ? { ...styles.open, ...styles.alone } : styles.open}
       >
         <Still catalogId={MACHINES[machine].catalogId} name={session.name} />
-        <View style={styles.grow}>
+        <View style={[styles.grow, isLarge && styles.wide]}>
           <Text style={[styles.name, { color: colors.ink }]}>{session.name}</Text>
           <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>
         </View>
@@ -100,6 +102,9 @@ const styles = StyleSheet.create({
   },
   startText: { fontFamily: FONT.bold, fontSize: SIZE.text },
   grow: { flex: 1 },
+  wraps: { flexWrap: "wrap", justifyContent: "flex-end", paddingBottom: 9 },
+  alone: { flex: 0, width: "100%", flexWrap: "wrap" },
+  wide: { minWidth: 200 },
   name: { fontFamily: FONT.bold, fontSize: 18 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
 });

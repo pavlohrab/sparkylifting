@@ -118,7 +118,7 @@ function Calendar({ days, onDay }: { days: string[]; onDay: (date: string) => vo
   return (
     <View style={styles.calendar}>
       {["M", "T", "W", "T", "F", "S", "S"].map((letter, index) => (
-        <Text key={index} style={[styles.cell, styles.sub, { color: colors.ink2 }]}>
+        <Text key={index} style={[styles.sub, styles.cell, { color: colors.ink2 }]}>
           {letter}
         </Text>
       ))}
