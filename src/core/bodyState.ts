@@ -44,26 +44,16 @@ export function stateOf(muscle: Muscle, body: Body, today: string): BodyState {
   const marks = body.marks.filter((mark) => mark.muscle === muscle);
   if (body.injuries.some(({ area }) => musclesOf(area).includes(muscle))) return "injury";
   if (marks.some(({ kind }) => kind === "hurt")) return "hurt";
-  if (isBack(muscle, body)) return "back";
-  const isSore = marks.some(({ from }) => daysBetween(from.day, today) < SORE_DAYS);
-  if (isSore) return "sore";
-  return body.tired[muscle] ? "tired" : null;
-}
-
-/** It healed, and since then it wasn't trained or marked again. */
-function isBack(muscle: Muscle, body: Body): boolean {
+  const sore = marks.filter(({ from }) => daysBetween(from.day, today) < SORE_DAYS);
   const healed = lastOver(body, body.trainedMuscles[muscle] ?? null, (entry) =>
     isMark(entry) ? entry.muscle === muscle : musclesOf(entry.area).includes(muscle),
   );
-  if (!healed?.to) return false;
-  const end = timeOf(healed.to.at);
-  return ![...body.marks, ...body.over].some(
-    (entry) =>
-      isMark(entry) &&
-      entry.muscle === muscle &&
-      timeOf(entry.from.at) > end &&
-      !wasMistake(entry, body),
-  );
+  // Only training ends `back`. A soreness that came later stands before it while it lasts. It has
+  // the same moment when a pain was changed to a soreness.
+  const end = healed?.to && timeOf(healed.to.at);
+  if (end && !sore.some(({ from }) => timeOf(from.at) >= end)) return "back";
+  if (sore.length > 0) return "sore";
+  return body.tired[muscle] ? "tired" : null;
 }
 
 /**
@@ -88,13 +78,13 @@ export function lastOver(
   return entries[0] ?? null;
 }
 
-/** Opened and closed on the same day, and no workout was finished in between. */
+/** Opened and closed on the same day, and no workout was finished in between or as it was opened. */
 function wasMistake({ from, to }: Mark | Injury, { workouts }: Body): boolean {
   if (from.day !== to?.day) return false;
   const [start, end] = [timeOf(from.at), timeOf(to.at)];
   return !workouts.some(({ finishedAt }) => {
     const finished = timeOf(finishedAt);
-    return start < finished && finished < end;
+    return start <= finished && finished < end;
   });
 }
 
