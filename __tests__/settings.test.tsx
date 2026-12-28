@@ -69,6 +69,12 @@ const scrollersWith = (text: string | RegExp) =>
 const styleOf = (element: { props: { style?: unknown } }) =>
   StyleSheet.flatten(element.props.style as object) as Record<string, unknown>;
 
+type Part = ReturnType<typeof screen.UNSAFE_getByType>;
+const textOf = (part: Part): string =>
+  part.children.map((child) => (typeof child === "string" ? child : textOf(child))).join("");
+const insideText = ({ parent }: Part): boolean =>
+  !!parent && ((parent.type as unknown) === "Text" || insideText(parent));
+
 test("the tab Settings comes after Train and has the gear", () => {
   const tab = screen.getByRole("button", { name: "Settings", selected: true });
   const paths = within(tab)
@@ -142,16 +148,37 @@ test("the SparkyFitness license is a screen of the app, and Back leads to Settin
   await screen.findByRole("header", { name: SPARKY_LICENSE });
   expect(openURL).not.toHaveBeenCalled();
 
-  // All of the file, with only the breaks inside a paragraph taken out.
-  const shown = screen.getByText(/^Copyright/);
-  const oneSpace = (text: string) => text.replace(/\s+/g, " ");
-  expect(oneSpace(shown.props.children)).toBe(oneSpace(FULL_TEXT));
-  expect(shown.props.children).toContain("Use Only  \n   The Software");
-  expect(shown.props.children).toContain("indirectly, in any product, service, or project");
-  expect(styleOf(shown).fontFamily).toBe(FONT.medium);
-  expect(shown.props.numberOfLines).toBeUndefined();
-  expect(scrollersWith(/^Copyright/)).toHaveLength(1);
-  expect(words()).toBe([SPARKY_LICENSE, shown.props.children].join("\n"));
+  // Every word of the file, in its order. Only the signs of Markdown are drawn and not written.
+  const [area, ...others] = scrollersWith(/^Copyright/);
+  expect(others).toHaveLength(0);
+  const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean);
+  const paragraphs = area!.findAll(
+    (part) => (part.type as unknown) === "Text" && !insideText(part),
+  );
+  const shown = paragraphs.map(textOf);
+  const plain = FULL_TEXT.replace(/^---$/gm, "").replace(/^> /gm, "").replace(/\*\*/g, "");
+  expect(wordsOf(shown.join("\n"))).toEqual(wordsOf(plain));
+  expect(shown.join("\n")).not.toMatch(/\*\*|---|^>/m);
+  expect(shown.join("\n")).toContain("Use Only  \n   The Software");
+  expect(shown.join("\n")).toContain("indirectly, in any product, service, or project");
+  for (const paragraph of paragraphs) {
+    expect(styleOf(paragraph).fontFamily).toBe(FONT.medium);
+    expect(paragraph.props.numberOfLines).toBeUndefined();
+  }
+
+  const bold = area!.findAll(
+    (part) => (part.type as unknown) === "Text" && styleOf(part).fontFamily === FONT.bold,
+  );
+  expect(bold.map(textOf)).toEqual(["non-commercial purposes only", "all", "Note:"]);
+  // The line is between "in your possession." and "For commercial use".
+  const line = within(area!).getByTestId("line");
+  expect(styleOf(line)).toMatchObject({ height: 1, backgroundColor: "#dce9f0" });
+  const parts = area!.findAll((part) => part === line || paragraphs.includes(part));
+  const at = parts.indexOf(line);
+  expect(textOf(parts[at - 1]!)).toMatch(/in your possession\.$/);
+  expect(textOf(parts[at + 1]!)).toMatch(/^For commercial use/);
+  const indented = paragraphs.filter((part) => Number(styleOf(part).marginLeft) > 0);
+  expect(indented.map(textOf)).toEqual([expect.stringMatching(/^Note: “codewithcj” refers/)]);
 
   const back = screen.getByRole("button", { name: "Back" });
   expect(styleOf(back).width).toBeGreaterThanOrEqual(44);
