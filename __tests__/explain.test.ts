@@ -12,7 +12,16 @@ const why = (
   more: Partial<Parameters<typeof explain>[0]> = {},
 ) =>
   explain({
-    ...{ last, next, range: [8, 12], planned: 3, hold: null, assisted: false, tooHard: false },
+    ...{
+      last,
+      next,
+      range: [8, 12],
+      planned: 3,
+      hold: null,
+      assisted: false,
+      tooHard: false,
+      weighted: true,
+    },
     ...more,
   });
 
@@ -93,5 +102,41 @@ describe("explain", () => {
       kind: "same",
       text: `${UNEVEN} It felt too hard, so do the same again.`,
     });
+  });
+
+  it("asks to pick a weight the first time with one", () => {
+    expect(why([], sets(0, 8, 8, 8)).text).toBe(
+      "This is your first time, so pick a weight that leaves you about two more reps.",
+    );
+    expect(why([], sets(0, 8, 8, 8), { weighted: false }).text).toBe(
+      "This is your first time, so stop when you have about two more reps left.",
+    );
+  });
+
+  const plank = (...seconds: number[]) =>
+    seconds.map((time) => ({ kg: 0, reps: null, seconds: time, warmup: false }));
+  const goal = (...seconds: number[]) =>
+    seconds.map((time) => ({ kg: 0, reps: null, seconds: time }));
+  const inPlank = { range: [30, 60] as [number, number], weighted: false };
+
+  it("names the top when it is less than 5 seconds away", () => {
+    expect(why(plank(58, 58, 58), goal(60, 60, 60), inPlank).text).toBe(
+      "Last time you did 58, 58, 58 seconds. Try 60 seconds on every set.",
+    );
+  });
+
+  it("offers nothing harder after a too hard plank over the top", () => {
+    const hard = { ...inPlank, tooHard: true };
+    expect(why(plank(70, 70, 70), goal(60, 60, 60), hard)).toEqual({
+      kind: "same",
+      text: "Last time you did 70, 70, 70 seconds. It felt too hard, so do not hold longer than before.",
+    });
+  });
+
+  it("names no single time when the shorter sets differ", () => {
+    const hard = { ...inPlank, tooHard: true };
+    expect(why(plank(60, 60, 55), goal(55, 55, 50), hard).text).toBe(
+      "Last time you did 60, 60, 55 seconds. It was too hard two times in a row, so hold the sets a little shorter.",
+    );
   });
 });

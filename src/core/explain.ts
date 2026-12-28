@@ -16,6 +16,8 @@ type Input = {
   /** The weight is help. */
   assisted: boolean;
   tooHard: boolean;
+  /** The exercise has a weight. */
+  weighted: boolean;
 };
 
 const ONE_MORE_REP = 1;
@@ -30,10 +32,12 @@ export function explain(input: Input): Explanation {
   const done = input.last.filter(({ warmup }) => !warmup);
   const lastSet = done.at(-1);
   if (!lastSet) {
-    const stop = timed
-      ? "while you can still hold the position well"
-      : "when you have about two more reps left";
-    return { kind: "start", text: `This is your first time, so stop ${stop}.` };
+    const advice = timed
+      ? "stop while you can still hold the position well"
+      : input.weighted
+        ? "pick a weight that leaves you about two more reps"
+        : "stop when you have about two more reps left";
+    return { kind: "start", text: `This is your first time, so ${advice}.` };
   }
 
   const ofHelp = assisted ? " of help" : "";
@@ -68,8 +72,13 @@ export function explain(input: Input): Explanation {
 
   // Only two too hard days in a row make it lighter
   if (tooHard && !isHeavier && hasOneKg && (isLighter || isShorter)) {
-    const use = isLighter ? `${first.kg} kg${ofHelp}` : `${amount(first)} seconds`;
-    return after("same", `It was too hard two times in a row, so use ${use}.`);
+    const isOneTime = next.every((set) => amount(set) === amount(first));
+    const use = isLighter
+      ? `use ${first.kg} kg${ofHelp}`
+      : isOneTime
+        ? `use ${amount(first)} seconds`
+        : "hold the sets a little shorter";
+    return after("same", `It was too hard two times in a row, so ${use}.`);
   }
   switch (hold?.reason) {
     case "day":
@@ -100,6 +109,10 @@ export function explain(input: Input): Explanation {
     return after("same", `It felt too hard, so the ${kept}.`);
   }
 
+  // A time over the top comes down to it, which is not the same and not a reason for more
+  if (tooHard && isSameKg && timed)
+    return after("same", "It felt too hard, so do not hold longer than before.");
+
   const reachedTop = done.length >= planned && done.every((set) => amount(set) >= high);
   if (isHeavier && !isLighter) {
     const reached = reachedTop ? `You reached ${high} on every set, so try` : "Try";
@@ -123,7 +136,13 @@ export function explain(input: Input): Explanation {
       (set, i) => amount(set) === Math.min(high, amount(before(i)) + add),
     );
     if (isOneStep && !isSame) {
-      const more = timed ? `${MORE_SECONDS} more seconds` : "one more rep";
+      // The top of the range can be less than a whole step away
+      const isCut = next.some((set, i) => {
+        const was = amount(before(i));
+        return was < high && amount(set) - was < add;
+      });
+      const step = timed ? `${MORE_SECONDS} more seconds` : "one more rep";
+      const more = isCut ? `${high} seconds` : step;
       const where = done.some((set) => amount(set) >= high)
         ? `the sets below ${high}`
         : "every set";
