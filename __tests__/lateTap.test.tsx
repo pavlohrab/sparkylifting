@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { byId } from "../src/catalog/types";
-import { dayBefore, momentOf } from "../src/core/body";
+import { dayBefore } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { Train } from "../src/screens/Train";
