@@ -86,6 +86,20 @@ export function allDone(d: LiftDay): boolean {
   });
 }
 
+/** The day asked for the full target, as when the person chose to do it as planned. */
+export const wasFull = ({ asked, full }: Pick<DoneExercise, "asked" | "full">): boolean =>
+  !!asked?.every((set, index) => {
+    const goal = full?.[index];
+    return set.kg === goal?.kg && set.reps === goal.reps && set.seconds === goal.seconds;
+  });
+
+/**
+ * The day asked for less than the full target, so it says nothing about the next one. A workout from
+ * another app asked for nothing, and it counts.
+ */
+export const wasLess = (day: Pick<DoneExercise, "asked" | "full">): boolean =>
+  day.asked !== null && !wasFull(day);
+
 /**
  * The days that count today. A date after today comes from a phone that went back over a time zone.
  * A pain counts all the same, and a day without one waits for its date.
