@@ -1,0 +1,504 @@
+import { byId, CATALOG, MUSCLES } from "../src/catalog/types";
+import type { Muscle } from "../src/catalog/types";
+import { isHelp } from "../src/core/assisted";
+import { musclesOf, NO_BODY } from "../src/core/body";
+import type { Body, Injury, InjuryArea, Mark, Side } from "../src/core/body";
+import { BACK_OUT, CARE, dayPlan, leftOut, lightWhy, stateToday } from "../src/core/dayPlan";
+import { routineExercise } from "../src/core/routineTypes";
+import type { ExerciseMuscles, Routine, RoutineExercise } from "../src/core/routineTypes";
+import type { DayItem, TargetSet } from "../src/core/targetTypes";
+
+const TODAY = "2026-12-27";
+const FROM = { day: "2026-12-20", at: "2026-12-20T12:00:00.000Z" };
+
+const injury = (area: InjuryArea, side: Side | null = null): Injury => ({
+  id: `${area}-${side}`,
+  area,
+  side,
+  cleared: null,
+  from: FROM,
+  to: null,
+});
+const mark = (kind: Mark["kind"], muscle: Muscle): Mark => ({
+  id: `${kind}-${muscle}`,
+  muscle,
+  kind,
+  from: { day: TODAY, at: `${TODAY}T08:00:00.000Z` },
+  to: null,
+});
+const body = (parts: Partial<Body>): Body => ({ ...NO_BODY, ...parts });
+const hurts = (...muscles: Muscle[]) => body({ marks: muscles.map((each) => mark("hurt", each)) });
+
+const LEFT = body({ injuries: [injury("shoulder", "left")] });
+const BOTH = body({ injuries: [injury("shoulder", "right"), injury("shoulder", "left")] });
+const LEFT_AND_PAIN = body({ ...LEFT, marks: [mark("hurt", "rotator-cuff")] });
+const BACK = body({ injuries: [injury("back")] });
+
+function lift(id: string, changes: Partial<RoutineExercise> = {}): RoutineExercise {
+  const found = byId(id);
+  if (!found) throw new Error(`No exercise ${id}`);
+  return { ...routineExercise(found), ...changes };
+}
+const own = (muscles: ExerciseMuscles | null): RoutineExercise =>
+  routineExercise({ id: "own-1", name: "My press", muscles, equipment: [], metric: "weight" });
+const ownPress = own({ main: ["front-delts", "side-delts", "rear-delts"], helping: ["triceps"] });
+
+const routine = (...exercises: RoutineExercise[]): Routine => ({
+  id: "r1",
+  name: "Upper",
+  folder: null,
+  sport: "lift",
+  exercises,
+});
+const keyOf = (e: RoutineExercise): string => e.catalogId ?? e.ownId ?? "";
+const setsOf = (...weights: number[]): TargetSet[] =>
+  weights.map((kg) => ({ kg, reps: 10, seconds: null }));
+
+function planOf(e: RoutineExercise, on: Body, weights: number[] = [0, 0, 0]) {
+  const plan = dayPlan(routine(e), on, TODAY, { [keyOf(e)]: setsOf(...weights) }, []);
+  const [item] = plan.items;
+  if (!item) throw new Error("No item");
+  return { item, changes: plan.changes };
+}
+
+type Row = [
+  name: string,
+  on: Body,
+  exercise: RoutineExercise,
+  weights: number[],
+  expected: Partial<Omit<DayItem, "sets">> & { kg?: number[] | null },
+];
+const three = (kg: number) => [kg, kg, kg];
+const ASK_LEFT = "This loads your left shoulder. Do it anyway?";
+const ASK_BACK = "This loads your back. Do it anyway?";
+const bench = lift("barbell-bench-press");
+
+const ROWS: Row[] = [
+  [
+    "left shoulder injury, bench press",
+    LEFT,
+    bench,
+    three(62.5),
+    {
+      kind: "light",
+      kg: three(55),
+      ask: null,
+      why: "This also works your left shoulder, so do 55 kg today. Stop if it hurts.",
+      because: "This also works your left shoulder",
+    },
+  ],
+  [
+    "left shoulder injury, overhead press",
+    LEFT,
+    lift("barbell-overhead-press"),
+    three(40),
+    {
+      kind: "out",
+      kg: null,
+      ask: ASK_LEFT,
+      because: null,
+      why: "It loads your left shoulder, so we leave it out until you say that it is healed.",
+    },
+  ],
+  [
+    "both shoulders injured, overhead press",
+    BOTH,
+    lift("barbell-overhead-press"),
+    three(40),
+    {
+      kind: "out",
+      ask: "This loads both shoulders. Do it anyway?",
+      why: "It loads both shoulders, so we leave it out until you say that they are healed.",
+    },
+  ],
+  [
+    "both shoulders injured, bench press",
+    BOTH,
+    bench,
+    three(62.5),
+    {
+      kind: "light",
+      why: "This also works both shoulders, so do 55 kg today. Stop if it hurts.",
+    },
+  ],
+  [
+    "left shoulder injury, bench press in GZCLP",
+    LEFT,
+    { ...bench, program: { kind: "t1" } },
+    three(85),
+    { kind: "light", kg: three(75) },
+  ],
+  [
+    "left shoulder injury, three weights",
+    LEFT,
+    bench,
+    [65, 75, 85],
+    {
+      kind: "light",
+      kg: [57.5, 67.5, 75],
+      why: "This also works your left shoulder, so do 57.5, 67.5 and 75 kg today. Stop if it hurts.",
+    },
+  ],
+  [
+    "left shoulder injury, push-up",
+    LEFT,
+    lift("push-up"),
+    three(0),
+    {
+      kind: "light",
+      kg: null,
+      why: "This also works your left shoulder. Do fewer reps, and stop if it hurts.",
+    },
+  ],
+  [
+    "left shoulder injury, dip",
+    LEFT,
+    lift("triceps-dip"),
+    three(0),
+    { kind: "out", ask: ASK_LEFT },
+  ],
+  [
+    "left shoulder injury, band external rotation",
+    LEFT,
+    lift("band-external-rotation"),
+    three(0),
+    { kind: "light", kg: null, ask: null, why: "Keep it light. Stop if it hurts." },
+  ],
+  [
+    "left shoulder injury, external rotation with a dumbbell",
+    LEFT,
+    lift("dumbbell-standing-external-rotation"),
+    three(10),
+    { kind: "light", kg: three(8), why: "Keep it light. Stop if it hurts." },
+  ],
+  [
+    "left shoulder injury and pain, band external rotation",
+    LEFT_AND_PAIN,
+    lift("band-external-rotation"),
+    three(0),
+    { kind: "out", ask: null, why: "Your shoulders hurt, so we leave it out today." },
+  ],
+  [
+    "left shoulder injury and pain, scapular push-up",
+    LEFT_AND_PAIN,
+    lift("scapular-push-up"),
+    three(0),
+    { kind: "out", ask: null, why: "Your shoulders hurt, so we leave it out today." },
+  ],
+  [
+    "shoulder and back injury, prone Y-T-W raise",
+    body({ injuries: [injury("shoulder", "left"), injury("back")] }),
+    lift("prone-y-t-w-raise"),
+    three(0),
+    { kind: "out", ask: ASK_BACK },
+  ],
+  ...[
+    "barbell-deadlift",
+    "barbell-romanian-deadlift",
+    "kettlebell-swing",
+    "kettlebell-single-arm-snatch",
+    "barbell-clean-and-press",
+    "barbell-sumo-deadlift-high-pull",
+  ].map((id): Row => [
+    `back injury, ${id}`,
+    BACK,
+    lift(id),
+    three(40),
+    { kind: "out", ask: ASK_BACK },
+  ]),
+  [
+    "back injury, hip thrust",
+    BACK,
+    lift("barbell-hip-thrust"),
+    three(60),
+    { kind: "planned", muscle: null, why: "", because: null, kg: null, ask: null },
+  ],
+  [
+    "back injury, hack squat",
+    BACK,
+    lift("barbell-hack-squat"),
+    three(62.5),
+    {
+      kind: "light",
+      muscle: "lower-back",
+      kg: three(55),
+      why: "This also works your back, so do 55 kg today. Stop if it hurts.",
+    },
+  ],
+  [
+    "back injury, farmer's walk",
+    BACK,
+    lift("dumbbell-farmers-walk"),
+    three(20),
+    {
+      kind: "light",
+      muscle: "lower-back",
+      kg: three(18),
+      why: "This also works your back, so do 18 kg today. Stop if it hurts.",
+    },
+  ],
+  [
+    "lower back hurts, hack squat",
+    hurts("lower-back"),
+    lift("barbell-hack-squat"),
+    three(62.5),
+    { kind: "light", kg: three(55) },
+  ],
+  [
+    "lats hurt, Romanian deadlift",
+    hurts("lats"),
+    lift("barbell-romanian-deadlift"),
+    three(60),
+    { kind: "planned" },
+  ],
+  [
+    "traps hurt, Romanian deadlift",
+    hurts("traps"),
+    lift("barbell-romanian-deadlift"),
+    three(60),
+    { kind: "out", ask: null, why: "Your back hurts, so we leave it out today." },
+  ],
+  [
+    "chest hurts, bench press",
+    hurts("chest"),
+    bench,
+    three(40),
+    { kind: "out", ask: null, why: "Your chest hurts, so we leave it out today." },
+  ],
+  [
+    "front delts hurt, bench press",
+    hurts("front-delts"),
+    bench,
+    three(40),
+    {
+      kind: "light",
+      kg: three(35),
+      why: "This also works your shoulders, so do 35 kg today. Stop if it hurts.",
+    },
+  ],
+  [
+    "rotator cuff hurts, dip",
+    hurts("rotator-cuff"),
+    lift("triceps-dip"),
+    three(0),
+    { kind: "out", ask: null, muscle: "rotator-cuff" },
+  ],
+  [
+    "triceps sore, bench press",
+    body({ marks: [mark("sore", "triceps")] }),
+    bench,
+    three(40),
+    { kind: "planned" },
+  ],
+  [
+    "left shoulder injury, dumbbell bench press",
+    LEFT,
+    lift("dumbbell-bench-press"),
+    three(20),
+    { kind: "light", kg: three(18) },
+  ],
+  [
+    "left shoulder injury, own shoulder press",
+    LEFT,
+    ownPress,
+    three(20),
+    { kind: "out", ask: ASK_LEFT, key: "own-1" },
+  ],
+  [
+    "left shoulder injury, own exercise without muscles",
+    LEFT,
+    own(null),
+    three(20),
+    {
+      kind: "planned",
+      kg: null,
+      why: "We don't know which muscles this uses. Check if it loads your left shoulder.",
+    },
+  ],
+  [
+    "back injury, assisted chin-up",
+    BACK,
+    lift("assisted-chin-up", { stepKg: 5 }),
+    three(30),
+    {
+      kind: "light",
+      kg: three(35),
+      why: "This also works your back, so take 35 kg of help today. Stop if it hurts.",
+    },
+  ],
+  [
+    "left shoulder injury, bench press without a history",
+    LEFT,
+    bench,
+    three(0),
+    {
+      kind: "light",
+      why: "This also works your left shoulder. Start light, and stop if it hurts.",
+    },
+  ],
+  [
+    "left shoulder injury, bench press with the empty bar",
+    LEFT,
+    bench,
+    three(20),
+    {
+      kind: "light",
+      kg: three(20),
+      why: "This also works your left shoulder, so use an empty bar, or a lighter one.",
+    },
+  ],
+];
+
+describe("dayPlan", () => {
+  it.each(ROWS)("%s", (_name, on, exercise, weights, { kg, ...expected }) => {
+    const { item } = planOf(exercise, on, weights);
+    expect(item).toMatchObject(expected);
+    if (kg !== undefined) expect(item.sets?.map((set) => set.kg) ?? null).toEqual(kg);
+  });
+
+  it.each(ROWS)("agrees with leftOut and stateToday: %s", (_name, on, exercise, weights) => {
+    const { item } = planOf(exercise, on, weights);
+    expect(leftOut(exercise, on)).toBe(item.kind === "out");
+    expect(stateToday(exercise, on, TODAY) === null).toBe(item.kind === "planned");
+  });
+
+  it.each(ROWS)("names no percentage: %s", (_name, on, exercise, weights) => {
+    expect(planOf(exercise, on, weights).item.why).not.toContain("%");
+  });
+
+  it("gives the state that decides", () => {
+    expect(stateToday(bench, LEFT, TODAY)).toBe("injury");
+    expect(stateToday(bench, hurts("chest"), TODAY)).toBe("hurt");
+    expect(stateToday(lift("band-external-rotation"), LEFT_AND_PAIN, TODAY)).toBe("hurt");
+  });
+
+  it("names an injury before a pain when both make it lighter", () => {
+    const on = body({ ...BACK, marks: [mark("hurt", "abs")] });
+    expect(stateToday(lift("dumbbell-farmers-walk"), on, TODAY)).toBe("injury");
+  });
+
+  it("names every injury of an exercise that we don't know", () => {
+    const on = body({ injuries: [...BOTH.injuries, injury("back"), injury("other")] });
+    expect(planOf(own(null), on).item.why).toBe(
+      "We don't know which muscles this uses. Check if it loads both shoulders, your back and your injury.",
+    );
+  });
+
+  it("holds a plank shorter", () => {
+    expect(planOf(lift("plank"), hurts("abs")).item.kind).toBe("out");
+    const plank = lift("plank", { muscles: { main: ["glutes"], helping: ["abs"] } });
+    expect(planOf(plank, hurts("abs")).item).toMatchObject({
+      sets: null,
+      why: "This also works your abs. Hold it shorter, and stop if it hurts.",
+    });
+  });
+
+  it("has every item in order, and only what changed in changes", () => {
+    const exercises = [lift("barbell-overhead-press"), lift("barbell-back-squat"), bench];
+    const targets = { "barbell-bench-press": setsOf(40) };
+    const { items, changes } = dayPlan(routine(...exercises), LEFT, TODAY, targets, []);
+    expect(items.map(({ kind }) => kind)).toEqual(["out", "planned", "light"]);
+    expect(changes).toEqual([
+      {
+        key: "barbell-overhead-press",
+        name: exercises[0]?.name,
+        kind: "out",
+        why: items[0]?.why,
+      },
+      { key: "barbell-bench-press", name: bench.name, kind: "light", why: items[2]?.why },
+    ]);
+  });
+
+  it("changes neither the routine nor the targets", () => {
+    const given = routine(...ROWS.map(([, , exercise]) => exercise));
+    const targets = Object.fromEntries(
+      ROWS.map(([, , exercise, weights]) => [keyOf(exercise), setsOf(...weights)]),
+    );
+    const before = structuredClone({ given, targets });
+    for (const on of [LEFT, BACK, LEFT_AND_PAIN]) dayPlan(given, on, TODAY, targets, []);
+    expect({ given, targets }).toEqual(before);
+  });
+
+  it("throws for a pool routine", () => {
+    const swim: Routine = { id: "s1", name: "Swim", folder: null, sport: "swim", parts: [] };
+    expect(() => dayPlan(swim, LEFT, TODAY, {}, [])).toThrow("swimNow");
+  });
+});
+
+describe("lightWhy", () => {
+  it("says it again for other weights", () => {
+    const { item } = planOf(bench, LEFT, three(62.5));
+    expect(lightWhy(item.because ?? "", bench, setsOf(47.5))).toBe(
+      "This also works your left shoulder, so do 47.5 kg today. Stop if it hurts.",
+    );
+    const rotation = lift("dumbbell-standing-external-rotation");
+    const care = planOf(rotation, LEFT, three(10)).item;
+    expect(lightWhy(care.because ?? "", rotation, setsOf(6))).toBe(care.why);
+  });
+
+  it("doesn't say to stop when the place has healed", () => {
+    expect(lightWhy("Your left shoulder has just healed", bench, setsOf(55))).toBe(
+      "Your left shoulder has just healed, so do 55 kg today.",
+    );
+  });
+});
+
+describe("CARE and BACK_OUT", () => {
+  it.each([...CARE, ...BACK_OUT])("%s is in the catalog", (id) => {
+    expect(byId(id)).toBeDefined();
+  });
+});
+
+/** The same numbers each time. */
+function random(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 48271) % 2147483647;
+    return state / 2147483647;
+  };
+}
+
+describe("every exercise with every single injury and pain", () => {
+  const AREAS: InjuryArea[] = [
+    ...(["shoulder", "arm", "back", "hip", "knee", "ankle"] as const),
+    ...(["head", "other", "chest", "abs", "lats"] as const),
+  ];
+  const bodies = [
+    ...AREAS.map((area) => ({
+      on: body({ injuries: [injury(area, "right")] }),
+      bad: musclesOf(area),
+    })),
+    ...MUSCLES.map((muscle) => ({ on: hurts(muscle), bad: [muscle] })),
+  ];
+
+  it("leaves out what loads the place, and never makes a weight harder", () => {
+    const next = random(23);
+    const wrong: string[] = [];
+    let checked = 0;
+    for (const exercise of CATALOG.map(routineExercise)) {
+      for (const { on, bad } of bodies) {
+        const weights = [1, 2, 3].map(() => Math.ceil(next() * 60) * exercise.stepKg);
+        const { item } = planOf(exercise, on, weights);
+        const isCare =
+          CARE.includes(item.key) && on.injuries.some(({ area }) => area === "shoulder");
+        const loadsIt = exercise.muscles?.main.some((muscle) => bad.includes(muscle));
+        const helps = exercise.muscles?.helping.some((muscle) => bad.includes(muscle));
+        const sign = isHelp(exercise.catalogId) ? -1 : 1;
+        const problems = [
+          leftOut(exercise, on) !== (item.kind === "out") && "leftOut differs",
+          loadsIt && item.kind !== (isCare ? "light" : "out") && "a main muscle stays",
+          helps && item.kind === "planned" && "a helping muscle stays",
+          item.sets?.some((set, i) => set.kg * sign > (weights[i] ?? 0) * sign) && "harder",
+          item.sets?.some(({ kg }) => kg <= 0) && "no weight left",
+          item.kind === "light" && !item.sets !== (exercise.stepKg === 0) && "sets",
+          (item.ask !== null) !== (item.kind === "out" && on.injuries.length > 0) && "ask",
+          /%|undefined|null|NaN/.test(item.why) && "why",
+        ].filter(Boolean);
+        checked++;
+        if (problems.length) wrong.push(`${item.key}: ${problems.join(", ")}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(checked).toBe(CATALOG.length * 35);
+  });
+});
