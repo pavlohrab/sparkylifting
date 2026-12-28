@@ -424,6 +424,13 @@ describe("the weight that hurt when 0 kg was noted", () => {
   it.each<[string, RoutineExercise, TargetSet[], Day[], [number, number | null][]]>([
     ["is the one asked for", bench, at62, [{ did: without(at62), hurt: 1 }], [[55, null]]],
     [
+      "is the one asked for when the plan has more",
+      bench,
+      at62,
+      [{ asked: three(reps(40, 6)), did: without(at62), hurt: 1 }],
+      [[35, null]],
+    ],
+    [
       "is also known before the first set",
       bench,
       at62,
@@ -473,6 +480,16 @@ describe("the weight that hurt when 0 kg was noted", () => {
       bench,
       at62,
       [hurt, { asked: at62, did: without(at62), hurt: 1 }],
+      [
+        [55, null],
+        [47.5, null],
+      ],
+    ],
+    [
+      "is the cap when there is no plan and nothing was asked for",
+      bench,
+      at62,
+      [hurt, { did: without(at62), hurt: 1, outside: true }],
       [
         [55, null],
         [47.5, null],
