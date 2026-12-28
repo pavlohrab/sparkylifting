@@ -1,6 +1,6 @@
 /** How the muscles and exercises of SparkyFitness and ours go into each other. */
 import type { Metric, Muscle } from "../catalog/types";
-import type { ServerExercise } from "./match";
+import { type ServerExercise, toOurEquipment } from "./match";
 import type { OwnExercise } from "./routineTypes";
 
 // From SparkyFitness v1.14.1 (cb7c3f260), shared/src/constants/exerciseTaxonomy.ts
@@ -110,7 +110,7 @@ export function toOwn(e: ServerExercise, id: string): OwnExercise {
     id,
     name: e.name,
     muscles: main.length ? { main, helping } : null,
-    equipment: [...e.equipment],
+    equipment: toOurEquipment(e.equipment),
     metric: metricOf(e.modality),
   };
 }

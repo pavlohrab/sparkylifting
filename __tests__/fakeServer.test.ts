@@ -1,5 +1,5 @@
 import { ApiError } from "../src/sync/http";
-import type { CreatePresetSessionRequest } from "../src/sync/serverTypes";
+import type { CreatePresetSessionRequest, SaveWorkoutPlanPayload } from "../src/sync/serverTypes";
 import { fakeServer } from "./helpers/fakeServer";
 
 const workout: CreatePresetSessionRequest = {
@@ -32,4 +32,23 @@ test("the same id twice gives one workout", async () => {
   expect(await server.createWorkout({ ...workout, name: "Pull" })).toEqual(first);
   expect(server.data.workouts).toHaveLength(1);
   expect(server.requests).toEqual(["createWorkout", "createWorkout"]);
+});
+
+test("a plan and its days get numbers as ids", async () => {
+  const server = fakeServer();
+  const day = { day_of_week: null, session_name: "Push", workout_preset_id: "3", sets: [] };
+  const body: SaveWorkoutPlanPayload = {
+    plan_name: "SparkyLifting",
+    description: "",
+    start_date: "2026-01-05",
+    end_date: null,
+    is_active: true,
+    schedule_type: "sequential",
+    entry_mode: "prompt",
+    assignments: [{ ...day, session_index: 1, sort_order: 0 }],
+  };
+  const made = await server.savePlan(null, body, "2026-01-05");
+  expect(made).toMatchObject({ id: 1, assignments: [{ id: 1, workout_preset_id: 3 }] });
+  await server.savePlan("1", { ...body, is_active: false }, "2026-01-05");
+  expect(await server.plans()).toMatchObject([{ id: 1, is_active: false }]);
 });

@@ -153,26 +153,38 @@ const presetSetFields = {
 };
 const presetSetRequest = z.strictObject(presetSetFields);
 
-const presetExerciseRequest = z.strictObject({
-  exercise_id: z.string().min(1),
+/** What an edit has to send back besides the fields that we change. */
+const presetExerciseExtras = {
   image_url: z.string().nullable().optional(),
-  sort_order: z.number().int().min(0).optional(),
-  superset_group: z.number().int().nullable().optional(),
-  progression_mode: progressionMode.nullable().optional(),
-  rep_goal: z.number().int().positive().nullable().optional(),
-  increment_type: incrementType.nullable().optional(),
-  increment_value: z.number().positive().nullable().optional(),
   equipment_brand: z.string().nullable().optional(),
   ramp_increment: z.number().nullable().optional(),
   failures_allowed: z.number().int().min(0).nullable().optional(),
   deload_percent: z.number().nullable().optional(),
   amrap_bonus_reps: z.number().int().positive().nullable().optional(),
   amrap_bonus_multiplier: z.number().gt(1).nullable().optional(),
-  rep_range_min: z.number().int().positive().nullable().optional(),
   rep_step: z.number().int().positive().nullable().optional(),
   machine_id: z.uuid().nullable().optional(),
-  sets: z.array(presetSetRequest).optional(),
-});
+};
+
+const presetExerciseRequest = z
+  .strictObject({
+    ...presetExerciseExtras,
+    exercise_id: z.string().min(1),
+    sort_order: z.number().int().min(0).optional(),
+    superset_group: z.number().int().nullable().optional(),
+    progression_mode: progressionMode.nullable().optional(),
+    rep_goal: z.number().int().positive().nullable().optional(),
+    increment_type: incrementType.nullable().optional(),
+    increment_value: z.number().positive().nullable().optional(),
+    rep_range_min: z.number().int().positive().nullable().optional(),
+    sets: z.array(presetSetRequest).optional(),
+  })
+  .refine(
+    (e) =>
+      e.progression_mode !== "double_progression" ||
+      ((e.rep_goal ?? 12) >= 2 && (e.rep_range_min ?? 1) < (e.rep_goal ?? 12)),
+    { message: "The bottom of the reps must be below the top", path: ["rep_range_min"] },
+  );
 
 export const workoutPresetCreateRequestSchema = z.strictObject({
   name: z.string().min(1),
@@ -196,6 +208,7 @@ export const workoutPresetSchema = z.looseObject({
   time_cap_seconds: z.number().int().nullable().optional(),
   exercises: z.array(
     z.looseObject({
+      ...presetExerciseExtras,
       exercise_id: z.string(),
       sort_order: z.number().nullable().optional(),
       superset_group: z.number().int().nullable(),
@@ -214,7 +227,7 @@ export type WorkoutPreset = z.infer<typeof workoutPresetSchema>;
 // Copyright and license: see LICENSE.
 const scheduleType = z.enum(["weekly", "sequential"]);
 const entryMode = z.enum(["prompt", "prefill"]);
-/** The app has strings for these, and the columns of the server are numbers. */
+/** A request may have either. The columns of the server are numbers, and so are its answers. */
 const rowId = z.union([z.string(), z.number()]);
 
 export const saveWorkoutPlanPayloadSchema = z.strictObject({
@@ -242,7 +255,7 @@ export const saveWorkoutPlanPayloadSchema = z.strictObject({
 export type SaveWorkoutPlanPayload = z.infer<typeof saveWorkoutPlanPayloadSchema>;
 
 export const workoutPlanTemplateSchema = z.looseObject({
-  id: z.string(),
+  id: z.number(),
   user_id: z.string(),
   plan_name: z.string(),
   description: z.string().nullable().optional(),
@@ -254,12 +267,12 @@ export const workoutPlanTemplateSchema = z.looseObject({
   assignments: z
     .array(
       z.looseObject({
-        id: rowId,
+        id: z.number(),
         day_of_week: z.number().int().nullable(),
         session_index: z.number().int().nullable().optional(),
         session_name: z.string().nullable().optional(),
         sort_order: z.number().int().nullable(),
-        workout_preset_id: rowId.nullable().optional(),
+        workout_preset_id: z.number().nullable().optional(),
         exercise_id: z.string().nullable().optional(),
         sets: z.array(z.looseObject(presetSetFields)),
       }),
@@ -325,17 +338,26 @@ const sessionFields = {
   activity_details: z.array(activityDetailRequest).max(100).optional(),
 };
 
-export const createPresetSessionRequestSchema = z.strictObject({
-  ...sessionFields,
-  /** Made by us. A second create with it gives the stored workout. */
-  id: z.uuid().optional(),
-  workout_preset_id: z.number().int().nullable().optional(),
-  entry_date: day,
-  name: z.string().nullable().optional(),
-  source: z.string().optional(),
-  exercises: z.array(sessionExerciseRequest).max(100).optional(),
-  workoutPlanAssignmentId: rowId.nullable().optional(),
-});
+export const createPresetSessionRequestSchema = z
+  .strictObject({
+    ...sessionFields,
+    /** Made by us. A second create with it gives the stored workout. */
+    id: z.uuid().optional(),
+    workout_preset_id: z.number().int().nullable().optional(),
+    entry_date: day,
+    name: z.string().nullable().optional(),
+    source: z.string().optional(),
+    exercises: z.array(sessionExerciseRequest).max(100).optional(),
+    workoutPlanAssignmentId: rowId.nullable().optional(),
+  })
+  .refine((w) => w.workout_preset_id != null || !!w.name?.trim(), {
+    message: "A workout without a preset needs a name",
+    path: ["name"],
+  })
+  .refine((w) => (w.exercises ? w.exercises.length > 0 : w.workout_preset_id != null), {
+    message: "A workout needs an exercise",
+    path: ["exercises"],
+  });
 export type CreatePresetSessionRequest = z.infer<typeof createPresetSessionRequestSchema>;
 
 export const updatePresetSessionRequestSchema = z.strictObject({

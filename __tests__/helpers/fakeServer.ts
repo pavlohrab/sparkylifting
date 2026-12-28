@@ -48,6 +48,8 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
   const lost = new Set<keyof SyncServer>();
   const failing = new Map<keyof SyncServer, number>();
   let presetIds = Math.max(0, ...data.presets.map((p) => p.id));
+  let planIds = Math.max(0, ...data.plans.map((p) => p.id));
+  let dayIds = Math.max(0, ...data.plans.flatMap((p) => (p.assignments ?? []).map((a) => a.id)));
   let setIds = 0;
   let uuids = 0;
   // The server's ids of exercises, workouts and entries are UUIDs, and the requests check that
@@ -141,9 +143,13 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
         const index = serverId === null ? data.plans.length : indexOf(data.plans, serverId);
         const plan: WorkoutPlanTemplate = {
           ...body,
-          id: serverId ?? uuid(),
+          id: data.plans[index]?.id ?? ++planIds,
           user_id: USER,
-          assignments: body.assignments.map((a) => ({ ...a, id: a.id ?? uuid() })),
+          assignments: body.assignments.map((a) => ({
+            ...a,
+            id: Number(a.id ?? ++dayIds),
+            workout_preset_id: a.workout_preset_id == null ? null : Number(a.workout_preset_id),
+          })),
         };
         data.plans[index] = plan;
         return plan;

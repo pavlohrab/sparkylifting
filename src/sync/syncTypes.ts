@@ -24,7 +24,10 @@ export interface SyncServer {
   createExercise(p: LiftingExercisePayload, animationUri: string | null): Promise<ServerExercise>;
   /** All pages, only those of this user. */
   presets(): Promise<WorkoutPreset[]>;
-  /** `null` creates. */
+  /**
+   * `null` creates. SparkyFitness answers 403 for a preset that is gone, here and in
+   * `removePreset`, and the caller gets a 404.
+   */
   savePreset(serverId: string | null, body: WorkoutPresetCreatePayload): Promise<WorkoutPreset>;
   removePreset(serverId: string): Promise<void>;
   plans(): Promise<WorkoutPlanTemplate[]>;
