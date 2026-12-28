@@ -160,7 +160,7 @@ export function lightWhy(
   if (weights.length === 0) return ending("Start light");
   const heaviest = Math.max(...weights);
   // What has just healed doesn't need the warning
-  const stop = because.startsWith(ALSO_WORKS) ? ` ${STOP}` : "";
+  const stop = because.startsWith(ALSO_WORKS) || /hurts?$/.test(because) ? ` ${STOP}` : "";
   if (heaviest <= EMPTY_BAR_KG && nearEmptyBar(e, heaviest))
     return `${because}, so use an empty bar, or a lighter one.${stop}`;
   const kg = `${listOf(weights)} kg`;
@@ -168,19 +168,19 @@ export function lightWhy(
   return `${because}, so ${what} today.${stop}`;
 }
 
+/** Such as "Your shoulders hurt". */
+function hurtsNow(decision: Decision, body: Body): string {
+  const place = placeOf(decision, body);
+  return `${place.replace("your", "Your")} ${isMany(place) ? "hurt" : "hurts"}`;
+}
+
+/** Only an injury leaves an exercise out. */
 function outOf(decision: Decision, body: Body): Pick<DayItem, "why" | "ask"> {
   const place = placeOf(decision, body);
-  if (decision.state === "injury") {
-    const healed = isMany(place) ? "they are healed" : "it is healed";
-    return {
-      why: `It loads ${place}, so we leave it out until you say that ${healed}.`,
-      ask: `This loads ${place}. Do it anyway?`,
-    };
-  }
-  const hurts = isMany(place) ? "hurt" : "hurts";
+  const healed = isMany(place) ? "they are healed" : "it is healed";
   return {
-    why: `${place.replace("your", "Your")} ${hurts}, so we leave it out today.`,
-    ask: null,
+    why: `It loads ${place}, so we leave it out until you say that ${healed}.`,
+    ask: `This loads ${place}. Do it anyway?`,
   };
 }
 
@@ -207,8 +207,7 @@ export function outBecause(e: Lift, body: Body): string | null {
   const decision = decide(e, body);
   if (decision?.kind !== "out") return null;
   const place = placeOf(decision, body);
-  if (decision.state === "injury") return `${place} ${isMany(place) ? "are" : "is"} injured`;
-  return `${place} ${isMany(place) ? "hurt" : "hurts"}`;
+  return `${place} ${isMany(place) ? "are" : "is"} injured`;
 }
 
 /** What replaces a bar on the back. Both work the quads and the glutes, so they go together. */
@@ -292,7 +291,8 @@ function itemOf(
   if (back) {
     because = backBecause(e, back, decision, body, today);
     if (turnsBadArm(e, body)) because = `${barHurts(body)} ${because}`;
-  } else if (decision.care) because = KEEP_LIGHT;
+  } else if (decision.eased) because = hurtsNow(decision, body);
+  else if (decision.care) because = KEEP_LIGHT;
   const sets = e.stepKg === 0 ? null : target.map((set) => lighterSet(e, set));
   return { ...planned, kind: "light", muscle, because, sets, why: lightWhy(because, e, sets) };
 }
