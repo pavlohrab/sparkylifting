@@ -71,6 +71,40 @@ test("a search that finds nothing makes an own exercise, which opens without a p
   expect(screen.getByText("Main: Chest")).toBeTruthy();
 });
 
+test("Edit on the page of an own exercise changes it", async () => {
+  const exercises = mockExercises();
+  drawScreen(Exercises, { Exercise }, { exercises });
+  await type(NAME);
+  await create();
+  await press(`More for ${NAME}`);
+  await press("Edit");
+  await moment();
+  expect(screen.getByLabelText("Name").props.value).toBe(NAME);
+  fireEvent.changeText(screen.getByLabelText("Name"), "Qzvx Press");
+  await press("Quads");
+  await press("Save");
+  await moment();
+  expect(screen.getByRole("header", { name: "Qzvx Press" })).toBeTruthy();
+  expect((await exercises.own()).map(({ id, name }) => [id, name])).toEqual([
+    ["own-1", "Qzvx Press"],
+  ]);
+});
+
+test("Delete takes an own exercise off the list, and Undo brings it back", async () => {
+  const exercises = mockExercises();
+  drawScreen(Exercises, { Exercise }, { exercises });
+  await type(NAME);
+  await create();
+  await press(`More for ${NAME}`);
+  await press("Delete");
+  await moment();
+  expect(await exercises.own()).toEqual([]);
+  expect(await exercises.muscles("own-1")).toEqual({ main: ["chest"], helping: [] });
+  await press("Undo");
+  await moment();
+  expect((await exercises.own()).map(({ name }) => name)).toEqual([NAME]);
+});
+
 test("a name that is there already opens that exercise", async () => {
   const exercises = mockExercises();
   drawScreen(Exercises, { Exercise }, { exercises });

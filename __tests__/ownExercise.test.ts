@@ -49,6 +49,28 @@ const damage = () =>
 
 const snapshots = async () => (await store.rows()).filter((row) => row.kind === "snapshot");
 
+it("keeps a change, and the muscles of a deleted own exercise for old workouts", async () => {
+  const id = await exercises.createOwn(press());
+  await exercises.updateOwn(id, { ...press(), name: "Cable press", muscle: "chest" });
+  const { undo } = await exercises.removeOwn(id);
+  await openAgain();
+  expect(await exercises.own()).toEqual([]);
+  expect(await exercises.muscles(id)).toEqual({ main: ["chest"], helping: [] });
+  expect((await exercises.find(id))?.name).toBe("Cable press");
+  await (await exercises.removeOwn(id)).undo();
+  expect(await exercises.own()).toEqual([]);
+  await undo();
+  expect(await exercises.own()).toEqual([
+    {
+      id,
+      name: "Cable press",
+      muscles: { main: ["chest"], helping: [] },
+      equipment: ["barbell"],
+      metric: "weight",
+    },
+  ]);
+});
+
 describe("favorites", () => {
   it("are none at first", async () => {
     expect(await exercises.favorites()).toEqual([]);

@@ -22,7 +22,26 @@ export function mockExercises(
       own.push({ id, name: name.trim(), muscles, equipment: [...equipment], metric });
       return id;
     },
-    own: async () => structuredClone(own).sort((a, b) => a.name.localeCompare(b.name)),
+    updateOwn: async (id, { name, muscle, equipment, metric }) => {
+      const at = own.findIndex((one) => one.id === id);
+      if (at < 0 || isEmptyName(name)) throw new Error(`Own exercise ${id} can't be changed`);
+      const muscles = { main: [muscle], helping: [] };
+      own[at] = { id, name: name.trim(), muscles, equipment: [...equipment], metric };
+    },
+    removeOwn: async (id) => {
+      const one = own.find((each) => each.id === id);
+      if (one) one.deleted = true;
+      return {
+        undo: async () => {
+          delete one?.deleted;
+        },
+      };
+    },
+    find: async (id) => structuredClone(own.find((one) => one.id === id) ?? null),
+    own: async () =>
+      structuredClone(own)
+        .filter((one) => !one.deleted)
+        .sort((a, b) => a.name.localeCompare(b.name)),
     muscles: async (key) => {
       const known = byId(key);
       if (known) return { main: [...known.primary], helping: [...known.secondary] };

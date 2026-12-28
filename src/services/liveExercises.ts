@@ -2,7 +2,7 @@ import { byId } from "../catalog/types";
 import type { OwnExercise } from "../core/routineTypes";
 import { addLog } from "../log";
 import { newUuid } from "../newUuid";
-import { isEmptyName, type ExerciseServices } from "./exercisesTypes";
+import { isEmptyName, type ExerciseServices, type NewExercise } from "./exercisesTypes";
 import type { Change, LocalStore } from "./store/storeTypes";
 
 export function liveExercises(store: LocalStore): ExerciseServices {
@@ -35,6 +35,23 @@ export function liveExercises(store: LocalStore): ExerciseServices {
     return store.write(changes);
   }
 
+  const ownRow = async (id: string) => {
+    const row = await store.row("own-exercise", id);
+    return row && !row.deleted ? { value: row.value as OwnExercise, change: row.change } : null;
+  };
+
+  const toOwn = (id: string, { name, muscle, equipment, metric }: NewExercise): OwnExercise => {
+    const own: OwnExercise = {
+      id,
+      name: name.trim(),
+      muscles: { main: [muscle], helping: [] },
+      equipment: [...equipment],
+      metric,
+    };
+    if (isEmptyName(own.name)) throw new Error("An exercise needs a name");
+    return own;
+  };
+
   // One tap after the other, so the last one wins.
   let turn: Promise<unknown> = Promise.resolve();
 
@@ -47,21 +64,39 @@ export function liveExercises(store: LocalStore): ExerciseServices {
       turn = done.catch(() => {});
       return done;
     },
-    createOwn: async ({ name, muscle, equipment, metric }) => {
-      const own: OwnExercise = {
-        id: newUuid(),
-        name: name.trim(),
-        muscles: { main: [muscle], helping: [] },
-        equipment: [...equipment],
-        metric,
-      };
-      if (isEmptyName(own.name)) throw new Error("An exercise needs a name");
+    createOwn: async (exercise) => {
+      const own = toOwn(newUuid(), exercise);
       await store.write([{ kind: "own-exercise", id: own.id, value: own }]);
       return own.id;
     },
+    updateOwn: async (id, exercise) => {
+      const value = toOwn(id, exercise);
+      const ifChange = (await ownRow(id))?.change;
+      const change: Change = { kind: "own-exercise", id, value, ifChange };
+      if (ifChange === undefined || !(await store.write([change]))) {
+        throw new Error(`Own exercise ${id} can't be changed`);
+      }
+    },
+    removeOwn: async (id) => {
+      const old = await ownRow(id);
+      if (!old || old.value.deleted) return { undo: async () => {} };
+      const value = { ...old.value, deleted: true };
+      if (!(await store.write([{ kind: "own-exercise", id, value, ifChange: old.change }]))) {
+        throw new Error(`Own exercise ${id} can't be deleted`);
+      }
+      return {
+        // Not over a newer change
+        undo: async () => {
+          const back = { value: old.value, ifChange: old.change + 1 };
+          await store.write([{ kind: "own-exercise", id, ...back }]);
+        },
+      };
+    },
+    find: (id) => store.get<OwnExercise>("own-exercise", id),
     own: async () => {
       const all = await store.list<OwnExercise>("own-exercise");
       const named = all.filter((one) => {
+        if (one?.deleted) return false;
         if (typeof one?.name === "string") return true;
         addLog(`[Lifting] Left out own exercise ${one?.id}, which has no name`, "ERROR");
         return false;
