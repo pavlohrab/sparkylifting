@@ -1,3 +1,6 @@
+/** The oldest SparkyFitness that we work with. */
+export const OLDEST_VERSION = "1.14.1";
+
 export type ConnectResult =
   | { ok: true; version: string }
   | {
@@ -17,6 +20,8 @@ export interface ConnectionServices {
    * and the person is then still connected.
    */
   disconnect(): Promise<void>;
+  /** The saved address and never the key. Null when none is saved. */
+  address(): Promise<string | null>;
   /** The user's id on the server, null when not connected. */
   account(): Promise<string | null>;
   /** Sends the time zone when connected, and otherwise does nothing. Never fails. */

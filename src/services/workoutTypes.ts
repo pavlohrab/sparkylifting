@@ -119,6 +119,11 @@ export interface WorkoutServices {
    */
   finish(a: FinishAnswers, today: string): Promise<FinishResult>;
   /**
+   * What `finish` with these answers would give as `targets`. Writes nothing and never waits for a
+   * write. `{}` when it can't be worked out.
+   */
+  preview(a: FinishAnswers, today: string): Promise<Record<string, TargetView>>;
+  /**
    * Deletes a finished workout, of every sport. For the newest one, everything that its finish
    * changed goes back too. A second call gives the same Undo. Throws when it can't be saved.
    */
