@@ -5,9 +5,16 @@ const config: ExpoConfig = {
   slug: "sparkylifting",
   platforms: ["android"],
   scheme: "sparkylifting",
+  // The pictures come from scripts/build-icon.mjs.
+  icon: "./assets/icon/icon.png",
   android: {
     package: "app.sparkylifting",
     allowBackup: false,
+    adaptiveIcon: {
+      foregroundImage: "./assets/icon/foreground.png",
+      monochromeImage: "./assets/icon/monochrome.png",
+      backgroundColor: "#a9d8ef",
+    },
     // Expo's template asks for the first three.
     blockedPermissions: [
       "android.permission.READ_EXTERNAL_STORAGE",
@@ -58,6 +65,15 @@ const config: ExpoConfig = {
     ],
     // Else Android puts a gray strip behind three buttons.
     ["expo-navigation-bar", { enforceContrast: false }],
+    [
+      "expo-splash-screen",
+      {
+        image: "./assets/icon/splash.png",
+        imageWidth: 200,
+        backgroundColor: "#ffffff",
+        dark: { image: "./assets/icon/splash-dark.png", backgroundColor: "#0c1e2b" },
+      },
+    ],
     "./plugins/withNetworkSecurityConfig",
     "./plugins/withReleaseSigning",
   ],
