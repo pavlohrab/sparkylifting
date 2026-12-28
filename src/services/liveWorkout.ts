@@ -209,7 +209,10 @@ export function liveWorkout(
       // In the queue before anyone hears of it, so a discard comes after it
       const saving = trySave();
       const endsAt = current.session.rest?.endsAt ?? null;
-      if (endsAt !== (before.session.rest?.endsAt ?? null)) void alarm.set(endsAt);
+      const was = before.session.rest?.endsAt ?? null;
+      // A rest that is over keeps its notification, which can come a moment late
+      const isOver = endsAt === null && was !== null && Date.parse(was) <= Date.now();
+      if (endsAt !== was && !isOver) void alarm.set(endsAt);
       if (current !== before) tellAll();
       // The next change can be minutes away
       if (!(await saving)) setTimeout(() => void trySave(), RETRY_AFTER);

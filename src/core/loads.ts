@@ -37,6 +37,16 @@ export function nearEmptyBar(e: Loaded, kg: number): boolean {
   return e.stepKg > 0 && isBarbell(e) && tenLess(kg, e.stepKg) < EMPTY_BAR_KG;
 }
 
+/**
+ * The weight one step up or down, as the keys of the number pad take it. A bar without a weight goes
+ * up to the empty one, and no step down takes the weight away.
+ */
+export function stepped(e: Loaded, kg: number, direction: 1 | -1): number {
+  if (kg === 0 && direction > 0) return lightestKg(e);
+  const next = plus(kg, direction * e.stepKg);
+  return next > 0 ? next : kg;
+}
+
 /** One step easier. */
 export function lighterKg(e: Loaded, kg: number): number {
   if (hasNoWeight(e, kg)) return kg;

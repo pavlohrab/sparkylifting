@@ -85,6 +85,9 @@ jest.mock("../src/screens/Train", () => {
     },
   };
 });
+jest.mock("../src/screens/Workout", () => ({
+  Workout: jest.requireMock("../src/screens/Placeholder").Placeholder,
+}));
 jest.mock("../src/screens/Placeholder", () => ({
   Placeholder: function Name() {
     const { Text } = jest.requireActual("react-native");

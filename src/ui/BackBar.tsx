@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { FONT, SIZE, useTheme } from "../theme";
+import { FONT, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Icon, type IconName } from "./Icon";
 import { Press } from "./Press";
 
@@ -17,7 +17,12 @@ export function BackBar({ title, onBack, icon = "chevron-left", right }: Props) 
   const { colors } = useTheme();
   return (
     <View style={styles.bar}>
-      <Press label="Back" onPress={onBack} style={styles.back}>
+      <Press
+        label="Back"
+        onPress={onBack}
+        hitSlop={{ ...TOUCH_SLOP, left: 2, right: 2 }}
+        style={styles.back}
+      >
         <Icon name={icon} />
       </Press>
       {title ? (
