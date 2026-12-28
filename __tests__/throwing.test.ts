@@ -27,7 +27,8 @@ const STEPS = [
   [4, 5, "shoot"],
 ];
 
-const COUNTER = [2, undefined, "counter"];
+// 3 minutes are about 150 m, and a second one would be over the 550 m of stage 5
+const COUNTER = [1, undefined, "counter"];
 
 const at = (stage: Stage, more: Partial<Comeback> = {}): Comeback => ({
   id: "c",

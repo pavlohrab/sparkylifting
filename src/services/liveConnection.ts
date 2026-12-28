@@ -5,6 +5,9 @@ import type { Server } from "../sync/http";
 import type { ConnectionServices, ConnectResult } from "./connectionTypes";
 import type { LocalStore } from "./store/storeTypes";
 
+// The copy of the data leaves this server out
+export { savedServer };
+
 /** The oldest SparkyFitness that we work with. */
 const OLDEST = [1, 14, 1] as const;
 

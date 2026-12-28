@@ -1,4 +1,3 @@
-import type { Server } from "../../sync/http";
 import type { Db, SqlParam } from "./db";
 import { countWorkoutWrite, inTurn, newestShape, reshaped } from "./openStore";
 import { STEPS } from "./steps";
@@ -31,6 +30,8 @@ const OWN_PICTURE =
   /https?:\/\/(?:(?!https?:)[^\s"\\])+?(?=(?:\/api)?\/uploads\/(?:exercise|gym_machine))/gi;
 
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+type Server = { address: string; key: string };
 
 /**
  * JSON without the address and the key of the person's server. Its answers can have the address, as

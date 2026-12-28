@@ -108,7 +108,7 @@ export function App() {
           <StoreGate open={open}>
             {(store, openAgain, count) => (
               <LiveServices store={store} openAgain={openAgain}>
-                <Screens store={store} linking={count === 1 ? LINKING : LATER_LINKING} />
+                <Screens store={store} linking={count === 1 ? linking : LATER_LINKING} />
               </LiveServices>
             )}
           </StoreGate>
@@ -119,7 +119,7 @@ export function App() {
 }
 
 /** The link that started the app was for its first start, so it opens nothing again. */
-const LATER_LINKING = { ...LINKING, getInitialURL: () => null };
+const LATER_LINKING = { ...linking, getInitialURL: () => null };
 
 /** The app opens without the running workout then, and gets it when it is read. */
 const LONGEST_WAIT = 5000;
