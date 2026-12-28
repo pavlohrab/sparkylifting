@@ -97,7 +97,7 @@ function afterWorkout(way: Way | null, workout: [LiftDay, ...LiftDay[]]): Way | 
   if (!way || workout.some(({ asked }) => asked === null)) return null;
   const { date, hard } = workout[0];
   const isGood = !hard && workout.every((day) => day.pain === null && allDone(day));
-  if (workout.every(wasFull)) return isGood ? null : way;
+  if (workout.every(wasFull)) return isGood ? null : { ...way, tooHard: false };
   if (!isGood) return { ...way, weeksDone: weeksOn(way, date), from: null, tooHard: hard };
   return way.weeks === 0 ? null : { ...way, from: way.from ?? date, tooHard: false };
 }

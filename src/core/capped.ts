@@ -17,6 +17,9 @@ import type { WayBack } from "./wayBack";
 export type LightAgain = ({ kind: "way" } & WayBack) | Again;
 type Again = { kind: "again"; hard: boolean };
 
+/** The part that one step under the full target is, before it is rounded down. */
+const ONE_STEP_PART = 0.9;
+
 /** What today can make a set lighter: the cap after a pain, and a lighter day. */
 type Limits = { cap: Cap | null; light: LightAgain | null };
 
@@ -72,9 +75,6 @@ export function capped(
  * `history` has the oldest day first.
  */
 export function lightAgain(history: LiftDay[], today: string): LightAgain | null {
-  const way = wayBack(history, today);
-  if (way) return { kind: "way", ...way };
-
   let again: Again | null = null;
   const done = daysUntil(history, today).filter(({ sets }) => sets.length > 0);
   for (const workout of workoutsOf(done)) {
@@ -82,7 +82,11 @@ export function lightAgain(history: LiftDay[], today: string): LightAgain | null
     if (workout.some(({ asked, pain }) => asked === null || pain !== null)) again = null;
     else again = againAfter(workout, again !== null);
   }
-  return again;
+
+  const way = wayBack(history, today);
+  // Near the end of the way back, one step under the full target is the lighter one
+  if (!way || (again && way.part > ONE_STEP_PART)) return again;
+  return { kind: "way", ...way };
 }
 
 /** If the next one is lighter after this workout. `wasAgain`: this one was, for the same reason. */
