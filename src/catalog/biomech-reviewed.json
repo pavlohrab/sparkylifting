@@ -1,0 +1,525 @@
+{
+  "barbell-bench-press": {
+    "joints": ["Shoulder horizontal adduction", "Elbow extension"],
+    "plane": "transverse",
+    "force": "push",
+    "position": "Lying",
+    "level": "beginner"
+  },
+  "barbell-back-squat": {
+    "joints": ["Knee extension", "Hip extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Standing",
+    "level": null
+  },
+  "barbell-deadlift": {
+    "joints": ["Hip extension", "Knee extension"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": "intermediate"
+  },
+  "dumbbell-lateral-raise": {
+    "joints": ["Shoulder abduction"],
+    "plane": "frontal",
+    "force": "push",
+    "position": "Standing",
+    "level": "beginner"
+  },
+  "leg-press": {
+    "joints": ["Knee extension", "Hip extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Seated",
+    "level": null
+  },
+  "leg-extension": {
+    "joints": ["Knee extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Seated",
+    "level": null
+  },
+  "barbell-romanian-deadlift": {
+    "joints": ["Hip extension"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": "intermediate"
+  },
+  "seated-leg-curl": {
+    "joints": ["Knee flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Seated",
+    "level": null
+  },
+  "lying-leg-curl": {
+    "joints": ["Knee flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Lying",
+    "level": null
+  },
+  "dumbbell-curl": {
+    "joints": ["Elbow flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": null
+  },
+  "barbell-curl": {
+    "joints": ["Elbow flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": "beginner"
+  },
+  "dumbbell-hammer-curl": {
+    "joints": ["Elbow flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": "beginner"
+  },
+  "cable-triceps-pushdown": {
+    "joints": ["Elbow extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": null,
+    "level": null
+  },
+  "cable-rope-triceps-pushdown": {
+    "joints": ["Elbow extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": null,
+    "level": null
+  },
+  "cable-seated-row": {
+    "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Seated",
+    "level": "intermediate"
+  },
+  "barbell-bent-over-row": {
+    "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": null
+  },
+  "dumbbell-single-arm-row": {
+    "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": null
+  },
+  "pec-deck-fly": {
+    "joints": ["Shoulder horizontal adduction"],
+    "plane": "transverse",
+    "force": "push",
+    "position": "Seated",
+    "level": null
+  },
+  "cable-standing-chest-fly": {
+    "joints": ["Shoulder horizontal adduction"],
+    "plane": "transverse",
+    "force": "push",
+    "position": "Standing",
+    "level": null
+  },
+  "dumbbell-fly": {
+    "joints": ["Shoulder horizontal adduction"],
+    "plane": "transverse",
+    "force": "push",
+    "position": "Lying",
+    "level": "intermediate"
+  },
+  "dumbbell-shoulder-press": {
+    "joints": ["Shoulder abduction", "Shoulder flexion", "Elbow extension"],
+    "plane": "frontal",
+    "force": "push",
+    "position": "Standing",
+    "level": null
+  },
+  "dumbbell-seated-shoulder-press": {
+    "joints": ["Shoulder abduction", "Shoulder flexion", "Elbow extension"],
+    "plane": "frontal",
+    "force": "push",
+    "position": "Seated",
+    "level": "intermediate"
+  },
+  "barbell-overhead-press": {
+    "joints": ["Shoulder abduction", "Shoulder flexion", "Elbow extension"],
+    "plane": "frontal",
+    "force": "push",
+    "position": "Standing",
+    "level": null
+  },
+  "machine-shoulder-press": {
+    "joints": ["Shoulder abduction", "Shoulder flexion", "Elbow extension"],
+    "plane": "frontal",
+    "force": "push",
+    "position": "Seated",
+    "level": null
+  },
+  "dumbbell-arnold-press": {
+    "joints": ["Shoulder abduction", "Shoulder flexion", "Elbow extension"],
+    "plane": "frontal",
+    "force": "push",
+    "position": "Seated",
+    "level": "intermediate"
+  },
+  "cable-lateral-raise": {
+    "joints": ["Shoulder abduction"],
+    "plane": "frontal",
+    "force": "push",
+    "position": "Standing",
+    "level": "beginner"
+  },
+  "machine-lateral-raise": {
+    "joints": ["Shoulder abduction"],
+    "plane": "frontal",
+    "force": "push",
+    "position": "Seated",
+    "level": null
+  },
+  "cable-face-pull": {
+    "joints": [
+      "Shoulder horizontal abduction",
+      "Shoulder external rotation",
+      "Elbow flexion",
+      "Shoulder blades together"
+    ],
+    "plane": "transverse",
+    "force": "pull",
+    "position": null,
+    "level": null
+  },
+  "dumbbell-reverse-fly": {
+    "joints": ["Shoulder horizontal abduction"],
+    "plane": "transverse",
+    "force": "pull",
+    "position": "Standing",
+    "level": "intermediate"
+  },
+  "barbell-hip-thrust": {
+    "joints": ["Hip extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Seated",
+    "level": "intermediate"
+  },
+  "machine-hip-thrust": {
+    "joints": ["Hip extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": null,
+    "level": null
+  },
+  "dumbbell-goblet-squat": {
+    "joints": ["Knee extension", "Hip extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Standing",
+    "level": "beginner"
+  },
+  "dumbbell-bulgarian-split-squat": {
+    "joints": ["Knee extension", "Hip extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Standing",
+    "level": null
+  },
+  "dumbbell-walking-lunge": {
+    "joints": ["Knee extension", "Hip extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Standing",
+    "level": null
+  },
+  "dumbbell-forward-lunge": {
+    "joints": ["Knee extension", "Hip extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Standing",
+    "level": null
+  },
+  "dumbbell-romanian-deadlift": {
+    "joints": ["Hip extension"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": "intermediate"
+  },
+  "machine-standing-calf-raise": {
+    "joints": ["Ankle plantar flexion"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Standing",
+    "level": null
+  },
+  "seated-calf-raise": {
+    "joints": ["Ankle plantar flexion"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Seated",
+    "level": null
+  },
+  "chin-up": {
+    "joints": ["Shoulder extension", "Elbow flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Hanging",
+    "level": "beginner"
+  },
+  "machine-seated-row": {
+    "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Seated",
+    "level": null
+  },
+  "machine-t-bar-row": {
+    "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Lying",
+    "level": null
+  },
+  "cable-straight-arm-pulldown": {
+    "joints": ["Shoulder extension"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": null
+  },
+  "barbell-shrug": {
+    "joints": ["Shoulder blades up"],
+    "plane": "frontal",
+    "force": "pull",
+    "position": "Standing",
+    "level": "beginner"
+  },
+  "dumbbell-shrug": {
+    "joints": ["Shoulder blades up"],
+    "plane": "frontal",
+    "force": "pull",
+    "position": "Standing",
+    "level": "beginner"
+  },
+  "ez-bar-curl": {
+    "joints": ["Elbow flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": null
+  },
+  "ez-bar-preacher-curl": {
+    "joints": ["Elbow flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Seated",
+    "level": null
+  },
+  "dumbbell-incline-curl": {
+    "joints": ["Elbow flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Seated",
+    "level": "beginner"
+  },
+  "cable-curl": {
+    "joints": ["Elbow flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": "beginner"
+  },
+  "cable-overhead-triceps-extension": {
+    "joints": ["Elbow extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Standing",
+    "level": null
+  },
+  "barbell-lying-triceps-extension": {
+    "joints": ["Elbow extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Lying",
+    "level": "intermediate"
+  },
+  "dumbbell-overhead-triceps-extension": {
+    "joints": ["Elbow extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Standing",
+    "level": null
+  },
+  "barbell-close-grip-bench-press": {
+    "joints": ["Shoulder flexion", "Elbow extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Lying",
+    "level": "beginner"
+  },
+  "triceps-dip": {
+    "joints": ["Shoulder flexion", "Elbow extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": null,
+    "level": "intermediate"
+  },
+  "chest-dip": {
+    "joints": ["Shoulder flexion", "Elbow extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": null,
+    "level": "intermediate"
+  },
+  "bench-dip": {
+    "joints": ["Shoulder flexion", "Elbow extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Seated",
+    "level": null
+  },
+  "barbell-front-squat": {
+    "joints": ["Knee extension", "Hip extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Standing",
+    "level": "expert"
+  },
+  "barbell-sumo-deadlift": {
+    "joints": ["Hip extension", "Knee extension"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": "intermediate"
+  },
+  "trap-bar-deadlift": {
+    "joints": ["Hip extension", "Knee extension"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": "beginner"
+  },
+  "glute-bridge": {
+    "joints": ["Hip extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Lying",
+    "level": null
+  },
+  "bodyweight-squat": {
+    "joints": ["Knee extension", "Hip extension"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Standing",
+    "level": null
+  },
+  "machine-hip-abduction": {
+    "joints": ["Hip abduction"],
+    "plane": "frontal",
+    "force": "push",
+    "position": "Seated",
+    "level": null
+  },
+  "machine-hip-adduction": {
+    "joints": ["Hip adduction"],
+    "plane": "frontal",
+    "force": "pull",
+    "position": "Seated",
+    "level": null
+  },
+  "plank": {
+    "joints": [],
+    "plane": null,
+    "force": "static",
+    "position": "Hands and feet on the floor",
+    "level": null
+  },
+  "side-plank": {
+    "joints": [],
+    "plane": null,
+    "force": "static",
+    "position": "Hands and feet on the floor",
+    "level": null
+  },
+  "crunch": {
+    "joints": ["Spine flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Lying",
+    "level": null
+  },
+  "cable-kneeling-crunch": {
+    "joints": ["Spine flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Kneeling",
+    "level": "beginner"
+  },
+  "russian-twist": {
+    "joints": ["Spine rotation"],
+    "plane": "transverse",
+    "force": "pull",
+    "position": "Seated",
+    "level": "intermediate"
+  },
+  "dead-bug": {
+    "joints": [],
+    "plane": null,
+    "force": null,
+    "position": "Lying",
+    "level": "beginner"
+  },
+  "cable-pallof-press": {
+    "joints": [],
+    "plane": null,
+    "force": null,
+    "position": "Standing",
+    "level": null
+  },
+  "back-extension": {
+    "joints": ["Hip extension"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": null,
+    "level": null
+  },
+  "superman": {
+    "joints": ["Spine extension", "Hip extension"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Lying",
+    "level": null
+  },
+  "kettlebell-swing": {
+    "joints": ["Hip extension"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Standing",
+    "level": "intermediate"
+  },
+  "nordic-hamstring-curl": {
+    "joints": ["Knee flexion"],
+    "plane": "sagittal",
+    "force": "pull",
+    "position": "Kneeling",
+    "level": null
+  },
+  "bodyweight-standing-calf-raise": {
+    "joints": ["Ankle plantar flexion"],
+    "plane": "sagittal",
+    "force": "push",
+    "position": "Standing",
+    "level": "beginner"
+  }
+}
