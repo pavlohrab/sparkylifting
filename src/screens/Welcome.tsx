@@ -12,7 +12,7 @@ import { WelcomeArt } from "../ui/WelcomeArt";
 export function Welcome({ navigation }: NativeStackScreenProps<LiftingStackParamList, "Welcome">) {
   const { settings } = useServices();
   const { colors } = useTheme();
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const leaving = useRef(false);
 
   const start = async () => {
@@ -27,7 +27,7 @@ export function Welcome({ navigation }: NativeStackScreenProps<LiftingStackParam
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
-      <View style={[styles.top, { backgroundColor: colors.now }]}>
+      <View style={[styles.top, { backgroundColor: colors.now, paddingTop: top + 92 }]}>
         <Text
           accessibilityRole="header"
           numberOfLines={1}
@@ -48,7 +48,7 @@ export function Welcome({ navigation }: NativeStackScreenProps<LiftingStackParam
 
 const styles = StyleSheet.create({
   screen: { flexGrow: 1 },
-  top: { flexGrow: 1, gap: 16, paddingTop: 116, paddingHorizontal: 20, paddingBottom: 22 },
+  top: { flexGrow: 1, gap: 16, paddingHorizontal: 20, paddingBottom: 22 },
   name: { fontFamily: FONT.bold, fontSize: SIZE.title, letterSpacing: -1 },
   actions: { gap: 10, paddingTop: 20, paddingHorizontal: SIZE.gutter },
   line: { fontFamily: FONT.medium, fontSize: SIZE.small, textAlign: "center" },

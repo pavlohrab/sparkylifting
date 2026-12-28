@@ -18,9 +18,7 @@ export function Train() {
   return (
     <ScrollView>
       <View style={[styles.head, { backgroundColor: colors.now, paddingTop: top + 12 }]}>
-        <View style={styles.bands}>
-          <Bands height={114} />
-        </View>
+        <Bands height={114} />
         <Text accessibilityRole="header" style={[styles.title, { color: colors.onNow }]}>
           Train
         </Text>
@@ -49,7 +47,6 @@ export function Train() {
 
 const styles = StyleSheet.create({
   head: { gap: 12, paddingHorizontal: SIZE.gutter, paddingBottom: 12, overflow: "hidden" },
-  bands: { position: "absolute", top: 0, right: 0 },
   title: { fontFamily: FONT.bold, fontSize: SIZE.title, letterSpacing: -1 },
   question: { fontFamily: FONT.bold, fontSize: SIZE.heading, letterSpacing: -0.9 },
   ways: { paddingTop: 8, paddingHorizontal: SIZE.gutter, paddingBottom: 24 },

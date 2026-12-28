@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
 import * as Reanimated from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import { Circle, Path, Rect } from "react-native-svg";
+import { Circle, Path, Rect, Svg } from "react-native-svg";
 import { Bands } from "../src/ui/Bands";
 import { Button } from "../src/ui/Button";
 import { Icon, ICONS, type IconName } from "../src/ui/Icon";
@@ -166,6 +166,28 @@ test.each([false, true])("Bands draws five lines, reduced motion %s", (reduced) 
     "#fbd13d",
     "#f39a2e",
   ]);
+});
+
+test.each([24, 48])("Bands stays below a status bar of %i", (top) => {
+  render(
+    <SafeAreaInsetsContext.Provider value={{ top, bottom: 0, left: 0, right: 0 }}>
+      <Bands height={114} />
+    </SafeAreaInsetsContext.Provider>,
+  );
+  expect(styleOf(screen.UNSAFE_getByType(Svg))).toMatchObject({
+    position: "absolute",
+    top,
+    right: 0,
+  });
+  for (const { props } of screen.UNSAFE_getAllByType(Path)) {
+    const numbers = props.d.match(/-?[\d.]+/g).map(Number);
+    // A curve stays within its points, and half of its width is around it.
+    const highest = Math.min(...numbers.filter((_: number, i: number) => i % 2 === 1));
+    expect(highest - props.strokeWidth / 2).toBeGreaterThanOrEqual(0);
+    // It comes in from outside the right edge, and its other end is round.
+    expect(numbers[0] - props.strokeWidth / 2).toBeGreaterThan(210);
+    expect(props.strokeLinecap).toBe("round");
+  }
 });
 
 test("Icon has the 32 names of the prototype", () => {
