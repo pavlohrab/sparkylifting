@@ -66,10 +66,11 @@ export function toSession(
       exercise_id: serverIdOf(e.key),
       sort_order: index,
       superset_group: e.supersetGroup,
-      duration_minutes: minutesBetween(
-        before ? lastDone(before) : Date.parse(w.startedAt),
-        lastDone(e),
-      ),
+      // A file of Hevy has no time of an exercise, so the first one has all of it
+      duration_minutes:
+        w.from === "hevy" && !before
+          ? minutesBetween(Date.parse(w.startedAt), Date.parse(w.finishedAt))
+          : minutesBetween(before ? lastDone(before) : Date.parse(w.startedAt), lastDone(e)),
       sets: e.sets.map(toSet),
     };
   });

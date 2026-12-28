@@ -48,7 +48,7 @@ export function LiveServices(p: {
     const routines = liveRoutines(store);
     return {
       backup: liveBackup(store, openAgain),
-      hevy: liveHevy(store, routines),
+      hevy: liveHevy(store, routines, sync.readHistory),
       body,
       connection: sync.connection,
       exercises,

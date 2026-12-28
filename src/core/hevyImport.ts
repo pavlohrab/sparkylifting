@@ -105,6 +105,9 @@ function toRecord(w: HevyWorkout, find: ReturnType<typeof finder>["find"]): Work
       sets,
     };
   });
+  // SparkyFitness keeps no start of a workout, only of its sets
+  const first = exercises[0]?.sets[0];
+  if (first) first.startedAt = w.start.toISOString();
   return {
     id: newUuid(),
     date: momentOf(w.start).day,

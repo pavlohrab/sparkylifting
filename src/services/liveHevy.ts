@@ -11,7 +11,12 @@ import type { Change, LocalStore } from "./store/storeTypes";
 /** Far more than years of training. A video would fill the memory. */
 const MOST_BYTES = 64 * 1024 * 1024;
 
-export function liveHevy(store: LocalStore, routines: RoutineServices): HevyServices {
+export function liveHevy(
+  store: LocalStore,
+  routines: RoutineServices,
+  /** Without an account there is nothing to read. */
+  ready: HevyServices["ready"] = async () => true,
+): HevyServices {
   const look: HevyServices["look"] = async (file) => ({
     file,
     ...planHevy(file, {
@@ -46,6 +51,7 @@ export function liveHevy(store: LocalStore, routines: RoutineServices): HevyServ
         file.delete();
       }
     },
+    ready,
     look,
     bring: async (preview, names) => {
       // As it is now, because a sync may have brought some in since the page was shown

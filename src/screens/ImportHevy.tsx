@@ -4,6 +4,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { HevyWorkout } from "../core/hevyCsv";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import type { HevyPreview } from "../services/hevyTypes";
@@ -19,6 +20,8 @@ import { counted } from "./words";
 
 const HOW = "In Hevy, open Settings, Export & Import Data, Export Workouts.";
 
+const NOT_READ = "Your history on the server couldn't be read. Check the connection and try again.";
+
 export function ImportHevy() {
   const { hevy } = useServices();
   const { show } = useToast();
@@ -29,6 +32,8 @@ export function ImportHevy() {
   const [problem, setProblem] = useState<string | null>(null);
   /** The routines whose switch isn't as it came. */
   const [flipped, setFlipped] = useState<string[]>([]);
+  /** A file that waits for the server's history. */
+  const [waiting, setWaiting] = useState<{ file: HevyWorkout[]; failed: boolean } | null>(null);
   const busy = useRef(false);
 
   const failed = useCallback(
@@ -39,22 +44,47 @@ export function ImportHevy() {
     [show],
   );
 
+  /** The server's history first, so that nothing it has is brought in again. */
+  const compare = useCallback(
+    async (file: HevyWorkout[]) => {
+      setWaiting({ file, failed: false });
+      if (!(await hevy.ready())) return setWaiting({ file, failed: true });
+      setPreview(await hevy.look(file));
+      setWaiting(null);
+    },
+    [hevy],
+  );
+
+  const again = async () => {
+    if (busy.current || !waiting) return;
+    busy.current = true;
+    try {
+      await compare(waiting.file);
+    } catch (error) {
+      setWaiting(null);
+      failed("The file couldn't be opened. Try again.", error);
+    } finally {
+      busy.current = false;
+    }
+  };
+
   const pick = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     try {
       const picked = await hevy.pick();
       if (!picked) return;
-      const next = "workouts" in picked ? await hevy.look(picked.workouts) : null;
       setProblem("problem" in picked ? picked.problem : null);
-      setPreview(next);
+      setPreview(null);
       setFlipped([]);
+      if ("workouts" in picked) await compare(picked.workouts);
     } catch (error) {
+      setWaiting(null);
       failed("The file couldn't be opened. Try again.", error);
     } finally {
       busy.current = false;
     }
-  }, [hevy, failed]);
+  }, [hevy, failed, compare]);
 
   // The list of files opens with the page
   const opened = useRef(false);
@@ -135,6 +165,15 @@ export function ImportHevy() {
               </>
             )}
           </>
+        ) : waiting ? (
+          waiting.failed ? (
+            <>
+              {words(NOT_READ, "redInk")}
+              <Button kind="main" label="Try again" onPress={() => void again()} />
+            </>
+          ) : (
+            words("Reading your history first.")
+          )
         ) : (
           <>
             {problem && words(problem, "redInk")}
