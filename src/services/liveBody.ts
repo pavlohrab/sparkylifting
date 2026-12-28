@@ -336,7 +336,7 @@ export function liveBody(
         async ({ id, value }) => {
           // One that was corrected or healed since then stays
           const row = await entry("injury", id);
-          if (!row || !isSame(row.value, value)) return [];
+          if (!row || row.change !== 1 || !isSame(row.value, value)) return [];
           return [{ kind: "injury", id, value: null, ifChange: row.change }];
         },
       );

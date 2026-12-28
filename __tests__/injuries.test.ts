@@ -163,6 +163,19 @@ describe.each([
     expect(await body.read(today)).toEqual(before);
   });
 
+  it("stay with the undo of addInjury when corrected there and back, and a new one goes", async () => {
+    const body = await make();
+    const { undo } = await body.addInjury(right);
+    await body.addInjury(left);
+    const { id } = (await body.read(today)).injuries.find(({ side }) => side === "right")!;
+    await body.updateInjury(id, { side: "left" });
+    await body.updateInjury(id, { side: "right" });
+    await undo();
+    expect(shorts(await body.read(today)).injuries).toEqual(["shoulder right 20"]);
+    await (await body.addInjury(left)).undo();
+    expect(shorts(await body.read(today)).injuries).toEqual(["shoulder right 20"]);
+  });
+
   it("change only what updateInjury gives", async () => {
     const body = await make();
     await body.addInjury({ ...left, side: null });
