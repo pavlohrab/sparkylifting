@@ -1,10 +1,11 @@
 /**
  * After a long break a lift starts at a part of its full target and comes back over some weeks.
  * It is worked out from the finished workouts each time, so a deleted or corrected workout needs no
- * repair. Strength holds for about 4 weeks without training, and the way back takes about half as
- * long as the break (strongerbyscience.com/detraining). The parts are our own choice.
+ * repair. Strength holds for about 4 weeks without training, and with a workout each week the way
+ * back takes about half as long as the break (strongerbyscience.com/detraining). The parts are our
+ * own choice. Between two workouts the part goes up by one weekly step at most.
  */
-import { daysBetween } from "./body";
+import { dayBefore, daysBetween } from "./body";
 import { allDone, daysUntil, wasFull, workoutsOf } from "./painCap";
 import type { LiftDay } from "./painCap";
 
@@ -20,8 +21,9 @@ export type WayBack = {
 /** One way back, as it was after its last workout. */
 type Way = {
   firstPart: number;
-  /** How long it takes. 0: it ends with one good day. */
+  /** How many weekly steps it takes. 0: it ends with one good day. */
   weeks: number;
+  /** The weekly steps up to the last workout. */
   weeksDone: number;
   /** The day that `weeksDone` counts on from. `null`: from the next workout. */
   from: string | null;
@@ -92,19 +94,31 @@ function newWay(away: number, last: string, before: Way | null): Way {
   };
 }
 
-function afterWorkout(way: Way | null, workout: [LiftDay, ...LiftDay[]]): Way | null {
+function afterWorkout(before: Way | null, workout: [LiftDay, ...LiftDay[]]): Way | null {
   // A workout from another app shows that the person trains again
-  if (!way || workout.some(({ asked }) => asked === null)) return null;
+  if (!before || workout.some(({ asked }) => asked === null)) return null;
   const { date, hard } = workout[0];
+  const way = withStep(before, date);
   const isGood = !hard && workout.every((day) => day.pain === null && allDone(day));
   if (workout.every(wasFull)) return isGood ? null : { ...way, tooHard: false };
-  if (!isGood) return { ...way, weeksDone: weeksOn(way, date), from: null, tooHard: hard };
+  if (!isGood) return { ...way, from: null, tooHard: hard };
   return way.weeks === 0 ? null : { ...way, from: way.from ?? date, tooHard: false };
 }
 
-/** Full weeks on the way. A pain can have a date after today, and that is no week less. */
+/**
+ * Takes the step that a workout was due. The days over a full week count for the next one, so 2 or 3
+ * workouts a week still give a step each week. After 2 weeks or more the next week starts here.
+ */
+function withStep(way: Way, date: string): Way {
+  const days = way.from === null ? 0 : daysBetween(way.from, date);
+  if (days < 7) return way;
+  const from = days < 14 ? dayBefore(date, days - 7) : date;
+  return { ...way, weeksDone: weeksOn(way, date), from };
+}
+
+/** The steps on a day: one more than at the last workout when a full week has gone by. */
 const weeksOn = ({ weeksDone, from }: Way, date: string): number =>
-  weeksDone + (from === null ? 0 : Math.max(0, Math.floor(daysBetween(from, date) / 7)));
+  weeksDone + (from !== null && daysBetween(from, date) >= 7 ? 1 : 0);
 
 const partOn = (way: Way, date: string): number =>
   way.weeks === 0
