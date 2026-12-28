@@ -191,6 +191,18 @@ describe("finish", () => {
     expect(await store.get("running", "current")).toBeNull();
   });
 
+  it("puts what was said on the screen into no record and no other row", async () => {
+    await history(routine, { [BENCH]: sets(60, 12, 12, 12) });
+    const workouts = await startOn(3, routine);
+    await workouts.change((r) => ({
+      ...r,
+      atFinish: { feel: "ok", repeat: [], answer: { no: true, chosen: {} } },
+    }));
+    await tick(workouts);
+    await workouts.finish(OK, dateOf(3));
+    expect(JSON.stringify(await store.rows())).not.toContain("atFinish");
+  });
+
   it("throws without a running workout", async () => {
     await expect(service().finish(OK, dateOf(0))).rejects.toThrow("No workout is running");
   });

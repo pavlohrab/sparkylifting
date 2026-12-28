@@ -9,8 +9,10 @@ import type {
   ExerciseSessionResponse,
   WorkoutSessionFeedbackResponse,
 } from "../src/sync/serverTypes";
-import { fakeServer } from "./helpers/fakeServer";
+import { allowMadeUpIds, fakeServer } from "./helpers/fakeServer";
 import { createRawTestDb } from "./helpers/testDb";
+
+allowMadeUpIds();
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("../src/catalog/media", () => ({ animationUri: jest.fn() }));

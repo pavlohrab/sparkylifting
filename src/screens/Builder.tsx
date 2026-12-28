@@ -4,6 +4,7 @@ import { AccessibilityInfo, Keyboard, StyleSheet, Text, View } from "react-nativ
 import { MUSCLE_NAME, musclesOf } from "../catalog/labels";
 import type { CatalogExercise, Muscle } from "../catalog/types";
 import { suggest } from "../core/build";
+import { keyOf } from "../core/dayPlan";
 import { addExercises, moveExercise, removeExercise, toggleSuperset } from "../core/draft";
 import {
   type OwnExercise,
@@ -23,6 +24,7 @@ import { BuilderRow, Still } from "./BuilderRow";
 import { useBody } from "./useBody";
 import { aboutMinutes, Volume } from "./BuilderVolume";
 import { useFollow } from "./useFollow";
+import { StartProgram } from "./StartWeights";
 import { SwapSheet } from "./SwapSheet";
 
 export { aboutMinutes } from "./BuilderVolume";
@@ -135,9 +137,11 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
       },
     });
   };
+  /** The program lifts that a swap took out, by exercise. */
+  const swappedOut = useRef(new Map<string, RoutineExercise>());
   /**
    * The new one takes the sets and rest, and the reps when both count the same. A program stays
-   * with the lift that it was made for.
+   * with the lift that it was made for, and comes back when that lift is chosen again.
    */
   const swap = (index: number, chosen: CatalogExercise | OwnExercise) => {
     setSwapping(null);
@@ -145,18 +149,25 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
     const list = now.current.exercises;
     const old = list[index];
     if (!old) return;
+    if (old.program) swappedOut.current.set(keyOf(old), old);
     const made = routineExercise(chosen);
+    const back = swappedOut.current.get(keyOf(made));
     const { sets, restSeconds, supersetGroup, repsMin, repsMax } = old;
-    const next = list.with(index, {
-      ...made,
-      sets,
-      restSeconds,
-      supersetGroup,
-      ...(made.timed === old.timed && { repsMin, repsMax }),
-    });
+    const next = list.with(
+      index,
+      back
+        ? { ...back, restSeconds, supersetGroup }
+        : {
+            ...made,
+            sets,
+            restSeconds,
+            supersetGroup,
+            ...(made.timed === old.timed && { repsMin, repsMax }),
+          },
+    );
     const key = keysOf(next)[index]!;
     setExercises(next);
-    show(`${old.name} swapped.`, {
+    show(old.program ? `${old.name} swapped and its program removed.` : `${old.name} swapped.`, {
       undo: () => {
         const current = now.current.exercises;
         const at = keysOf(current).indexOf(key);
@@ -244,6 +255,11 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
           <BuilderRow
             key={keys[index]}
             exercise={exercise}
+            start={
+              editor.isSaved && exercise.program ? (
+                <StartProgram routineId={routine.id} exercise={exercise} />
+              ) : null
+            }
             letter={letters[index] ?? null}
             open={openRow === index}
             onToggle={() => {

@@ -13,6 +13,8 @@ import { clock } from "./words";
 
 type Props = {
   exercise: LiveExercise;
+  /** The sets where you do as many reps as you can. */
+  orMore?: boolean[] | undefined;
   /** As it was at the start. */
   planned: RoutineExercise | undefined;
   reason: string;
@@ -101,7 +103,13 @@ export function WorkoutExercise(p: Props) {
           <Text style={[styles.reason, { color: colors.ink }]}>{p.reason}</Text>
         </Press>
       )}
-      <SetTable exercise={exercise} nextId={p.nextId} onTick={p.onTick} typing={p.typing} />
+      <SetTable
+        exercise={exercise}
+        orMore={p.orMore}
+        nextId={p.nextId}
+        onTick={p.onTick}
+        typing={p.typing}
+      />
       {offer && !p.kept?.includes(offer.after) && (
         <View style={[styles.offer, { backgroundColor: colors.amberSoft }]}>
           <Text style={[styles.name, { color: colors.ink }]}>

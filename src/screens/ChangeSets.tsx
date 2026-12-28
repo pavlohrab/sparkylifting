@@ -3,6 +3,7 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 import { isHelp } from "../core/assisted";
 import type { SetsChange } from "../core/pastWorkouts";
 import type { LoggedSet } from "../core/targetTypes";
+import { typedNumber } from "../core/typedNumber";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "../core/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 
@@ -12,7 +13,7 @@ export type Edits = Record<string, Typed>;
 
 const amountOf = ({ reps, seconds }: DoneSet) => reps ?? seconds;
 const shown = (set: DoneSet): Typed => ({ kg: String(set.kg), amount: String(amountOf(set)) });
-const numberOf = (text: string) => (text.trim() ? Number(text.trim().replace(",", ".")) : NaN);
+const numberOf = (text: string) => typedNumber(text) ?? NaN;
 
 /** `null` for a field that can't be saved, and `"gone"` for a set without reps. */
 function setOf(old: DoneSet, typed: Typed | undefined): LoggedSet | "gone" | null {
