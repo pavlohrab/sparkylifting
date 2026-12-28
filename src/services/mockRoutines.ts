@@ -9,6 +9,8 @@ export function mockRoutines(
   );
   // The newest first
   let drafts = structuredClone(start.drafts ?? []);
+  const listeners = new Set<() => void>();
+  const changed = () => listeners.forEach((listener) => listener());
   const without = (id: string) => drafts.filter((draft) => draft.id !== id);
   return {
     list: async () =>
@@ -17,6 +19,7 @@ export function mockRoutines(
       if (routine.sport !== "lift") throw new Error(`Could not save a ${routine.sport} routine`);
       routines.set(routine.id, structuredClone(routine));
       drafts = without(routine.id);
+      changed();
     },
     remove: async (id) => {
       const old = routines.get(id);
@@ -24,22 +27,30 @@ export function mockRoutines(
       routines.delete(id);
       const before = drafts;
       drafts = without(id);
+      changed();
       return {
         undo: async () => {
           if (routines.has(id)) return;
           routines.set(id, old);
-          if (drafts.some((draft) => draft.id === id)) return;
           const at = before.findIndex((draft) => draft.id === id);
-          if (at >= 0) drafts = drafts.toSpliced(at, 0, before[at]!);
+          const isNew = drafts.some((draft) => draft.id === id);
+          if (at >= 0 && !isNew) drafts = drafts.toSpliced(at, 0, before[at]!);
+          changed();
         },
       };
     },
     drafts: async () => structuredClone(drafts),
     keepDraft: async (routine) => {
       drafts = [structuredClone(routine), ...without(routine.id)];
+      changed();
     },
     dropDraft: async (id) => {
       drafts = without(id);
+      changed();
+    },
+    onChange: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
     },
   };
 }

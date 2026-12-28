@@ -32,7 +32,7 @@ jest.mock("react-native-reanimated", () => {
     useAnimatedStyle: (now: () => object) => ({ now }),
   };
 });
-// The real Train opens no sheet yet, so this one stands in for it.
+// This one stands in for the real Train, whose sheets ask for more.
 jest.mock("../src/screens/Train", () => {
   const { useState } = jest.requireActual("react");
   const { Text } = jest.requireActual("react-native");

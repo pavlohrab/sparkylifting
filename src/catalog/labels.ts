@@ -1,6 +1,6 @@
 /** What the app calls the things in the catalog. */
 import type { JointAction } from "../core/biomech";
-import type { CatalogExercise, Muscle, Pattern } from "./types";
+import type { CatalogExercise, Mechanic, Muscle, Pattern } from "./types";
 
 export const MUSCLE_NAME: Record<Muscle, string> = {
   chest: "Chest",
@@ -52,21 +52,28 @@ export const REGIONS: readonly { name: string; muscles: Muscle[] }[] = [
   { name: "Neck", muscles: ["neck"] },
 ];
 
-export const PATTERN_NAME: Record<Pattern, string> = {
-  "horizontal-push": "Horizontal Push",
-  "vertical-push": "Vertical Push",
-  "horizontal-pull": "Horizontal Pull",
-  "vertical-pull": "Vertical Pull",
-  squat: "Squat",
-  hinge: "Hinge",
-  lunge: "Lunge",
-  carry: "Carry",
-  "trunk-flexion": "Trunk Flexion",
-  "trunk-rotation": "Trunk Rotation",
-  "lateral-flexion": "Lateral Flexion",
-  "anti-extension": "Anti-Extension",
-  "anti-rotation": "Anti-Rotation",
-  "anti-lateral-flexion": "Anti-Lateral Flexion",
+/** Every movement once. The three that keep the body from moving are one for a person. */
+export const MOVEMENTS: readonly { name: string; patterns: Pattern[] }[] = [
+  { name: "Bench press, push-ups", patterns: ["horizontal-push"] },
+  { name: "Overhead press, dips", patterns: ["vertical-push"] },
+  { name: "Rows", patterns: ["horizontal-pull"] },
+  { name: "Pull-ups, pulldowns", patterns: ["vertical-pull"] },
+  { name: "Squats", patterns: ["squat"] },
+  { name: "Deadlifts, hip hinges", patterns: ["hinge"] },
+  { name: "Lunges", patterns: ["lunge"] },
+  { name: "Carries", patterns: ["carry"] },
+  { name: "Crunches, leg raises", patterns: ["trunk-flexion"] },
+  { name: "Twists", patterns: ["trunk-rotation"] },
+  { name: "Side bends", patterns: ["lateral-flexion"] },
+  {
+    name: "Planks, holding still",
+    patterns: ["anti-extension", "anti-rotation", "anti-lateral-flexion"],
+  },
+];
+
+export const MECHANIC_NAME: Record<Mechanic, string> = {
+  compound: "Many muscles",
+  isolation: "One muscle",
 };
 
 /** What a joint does, in plain words. */

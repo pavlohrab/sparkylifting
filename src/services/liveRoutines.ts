@@ -13,12 +13,17 @@ type Draft = { at: number; routine: Routine };
 const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
 
 export function liveRoutines(store: LocalStore): RoutineServices {
+  const listeners = new Set<() => void>();
+
   /** One after another, so a draft that is still being written can't come after its save. */
   function inTurn<T>(work: () => Promise<T>): Promise<T> {
     const run = (lastWrites.get(store) ?? Promise.resolve()).then(work);
     lastWrites.set(
       store,
-      run.catch(() => {}),
+      run.then(
+        () => listeners.forEach((listener) => listener()),
+        () => {},
+      ),
     );
     return run;
   }
@@ -150,5 +155,9 @@ export function liveRoutines(store: LocalStore): RoutineServices {
       await inTurn(() => writeFitting(() => replacing("draft", value.routine.id, value)));
     },
     dropDraft: (id) => inTurn(() => writeFitting(() => replacing("draft", id, null))),
+    onChange: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
   };
 }

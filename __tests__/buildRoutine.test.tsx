@@ -15,7 +15,7 @@ jest.mock("../src/services/store/openFile", () => ({ openFile: jest.fn() }));
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 // jest-expo has only an empty stand-in for the native module.
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("node:crypto").randomUUID() }));
-// Nothing on Train opens the builder yet.
+// This one opens the builder at once.
 jest.mock("../src/screens/Train", () => ({ Train: MockTrain }));
 let mockParams: { routineId: string } | undefined;
 function MockTrain() {

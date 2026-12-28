@@ -8,8 +8,12 @@ export type LiftingStackParamList = {
   Finish: undefined;
   Saved: undefined;
   Exercise: { id: string };
-  /** `start`: a routine that isn't saved yet. `added`: what ChooseExercise brings back, used once. */
-  Builder: { routineId?: string; start?: Routine; added?: RoutineExercise[] } | undefined;
+  /**
+   * `start`: a routine that isn't saved yet. `note`: which muscles got no exercise there. `added`:
+   * what ChooseExercise brings back, used once.
+   */
+  Builder:
+    { routineId?: string; start?: Routine; note?: string; added?: RoutineExercise[] } | undefined;
   /** `one`: a tap chooses, for a swap. `has`: catalog and own ids that are in the routine. */
   ChooseExercise: { returnTo: "Builder" | "Workout"; one?: boolean; has?: string[] };
   License: { title: string; text: string };

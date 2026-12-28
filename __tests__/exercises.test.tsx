@@ -1,4 +1,12 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react-native";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
 import {
   AccessibilityInfo,
   BackHandler,
@@ -6,6 +14,7 @@ import {
   Dimensions,
   FlatList,
   Keyboard,
+  ScrollView,
   StyleSheet,
   TextInput,
 } from "react-native";
@@ -18,7 +27,7 @@ import * as Search from "../src/core/search";
 import { addLog } from "../src/log";
 import { Exercise } from "../src/screens/Exercise";
 import { Exercises } from "../src/screens/Exercises";
-import { SECTIONS } from "../src/screens/filterOptions";
+import { NO_FILTERS, SECTIONS } from "../src/screens/filterOptions";
 import { openFile } from "../src/services/store/openFile";
 import { openStore } from "../src/services/store/openStore";
 import { drawScreen, moment } from "./helpers/drawScreen";
@@ -37,6 +46,8 @@ jest.mock("../src/core/search", () => {
 });
 
 const ALL = `${CATALOG.length} exercises`;
+/** The first of the whole list. */
+const FIRST = "Barbell Bench Press";
 const window = Dimensions.get("window");
 let db: ReturnType<typeof createRawTestDb> | undefined;
 
@@ -68,7 +79,7 @@ const names = () =>
 const start = () => drawScreen(Exercises, { Exercise });
 
 /** For what the tabs do, and the way to another screen and back. */
-async function startApp() {
+async function startApp({ open = true } = {}) {
   screen.unmount();
   jest.clearAllMocks();
   const own = (db ??= createRawTestDb());
@@ -76,8 +87,8 @@ async function startApp() {
   await store.write([{ kind: "setting", id: "started", value: true }]);
   jest.mocked(openFile).mockImplementation(() => openStore(own));
   render(<App />);
-  await screen.findByText("How do you want to start?");
-  await go("Exercises");
+  await screen.findByText("You have no routines yet.");
+  if (open) await go("Exercises");
 }
 
 beforeEach(() => {
@@ -157,6 +168,16 @@ describe("the list", () => {
   });
 });
 
+test("the tab is made soon after the start, before anyone opens it", async () => {
+  await startApp({ open: false });
+  expect(Search.prepareSearch).not.toHaveBeenCalled();
+  await waitFor(() => expect(Search.search).toHaveBeenCalledTimes(1));
+  // The list may not be drawn yet. The tap goes first, and what was found is kept.
+  await go("Exercises");
+  expect(names()[0]).toBe(FIRST);
+  expect(Search.search).toHaveBeenCalledTimes(1);
+});
+
 describe("typing", () => {
   test("db bench finds Dumbbell Bench Press first", () => {
     type("db bench");
@@ -193,6 +214,55 @@ describe("typing", () => {
     expect(field().props.value).toBe("");
     expect(screen.getByText(ALL)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+  });
+
+  test("the old results are gone in the same moment as the text", () => {
+    type("db bench");
+    const real = jest.requireActual("../src/core/search").search;
+    const shown: string[] = [];
+    jest.mocked(Search.search).mockImplementation((filters) => {
+      shown.push(field().props.value);
+      return real(filters);
+    });
+    press("Clear search");
+    // An empty field on the screen here would stand over the results of "db bench"
+    expect(shown).toEqual(["db bench"]);
+    expect(names()[0]).toBe(FIRST);
+  });
+
+  test("clearing searches once, also when the field loses the focus meanwhile", async () => {
+    screen.unmount();
+    const create = jest.spyOn(jest.requireActual("react-test-renderer"), "create");
+    start();
+    // An event of the phone comes with the priority of `flushSync`.
+    const { unstable_flushSync: event } = create.mock.results[0]!.value as {
+      unstable_flushSync: (run: () => void) => void;
+    };
+    type("db bench");
+    const real = jest.requireActual("../src/core/search").search;
+    const { onChangeText, onFocus, onBlur } = screen.UNSAFE_getByType(TextInput).props;
+    act(() => onFocus());
+    const searched = jest.mocked(Search.search);
+    searched.mockClear();
+    searched.mockImplementation((filters) => {
+      // As slow as on a phone, so that React lets the blur come between.
+      const end = performance.now() + 30;
+      while (performance.now() < end);
+      if (searched.mock.calls.length === 1) queueMicrotask(() => event(onBlur));
+      return real(filters);
+    });
+    // `act` would draw everything in one go.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const before = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      onChangeText("");
+      await new Promise((done) => setTimeout(done, 300));
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = before;
+    }
+    expect(searched.mock.calls.map(([{ q }]) => q)).toEqual([""]);
+    expect(screen.getByText(ALL)).toBeTruthy();
   });
 
   test("scrolling puts the keyboard away, and a tap with it open counts", () => {
@@ -253,14 +323,23 @@ describe("typing", () => {
     expect(calls).toEqual(["blur", "focus"]);
   });
 
-  test("Clear search leaves the field first too", () => {
+  test.each([
+    ["Clear search leaves the field first too when the keyboard is down", 0, ["blur", "focus"]],
+    [
+      "with the keyboard up it stays in the field, or the keyboard would go and come",
+      312,
+      ["focus"],
+    ],
+  ])("%s", (_, height, expected) => {
+    keyboard(height);
     type("row");
     const { instance } = screen.UNSAFE_getByType(TextInput);
     const calls: string[] = [];
     jest.spyOn(instance, "blur").mockImplementation(() => void calls.push("blur"));
     jest.spyOn(instance, "focus").mockImplementation(() => void calls.push("focus"));
     press("Clear search");
-    expect(calls).toEqual(["blur", "focus"]);
+    keyboard(0);
+    expect(calls).toEqual(expected);
   });
 });
 
@@ -367,12 +446,17 @@ describe("filters", () => {
   test.each([
     ["Other", { equipment: ["other"] }],
     ["Kettlebell", { equipment: ["kettlebell"] }],
-    ["Squat", { patterns: ["squat"] }],
-    ["Compound", { mechanic: "compound" }],
+    ["Squats", { patterns: ["squat"] }],
+    ["Deadlifts, hip hinges", { patterns: ["hinge"] }],
+    [
+      "Planks, holding still",
+      { patterns: ["anti-extension", "anti-rotation", "anti-lateral-flexion"] },
+    ],
+    ["Many muscles", { mechanic: "compound" }],
     ["One side", { sides: "one" }],
     ["Hold still", { force: "static" }],
     ["Kneeling", { position: "Kneeling" }],
-    ["Frontal", { plane: "frontal" }],
+    ["Side to side", { plane: "frontal" }],
     ["Knee flexion", { joints: ["Knee flexion"] }],
   ])("Filters has %s", async (name, expected) => {
     press("Filters");
@@ -410,8 +494,38 @@ describe("filters", () => {
     const muscles = Labels.REGIONS.flatMap((region) => region.muscles);
     expect(muscles.toSorted()).toEqual(MUSCLES.toSorted());
     const joints = new Set(CATALOG.flatMap(({ id }) => biomech(id).joints));
-    const { options } = SECTIONS.find(({ title }) => title === "Joint action")!;
+    const { options } = SECTIONS.find(({ title }) => title === "Joint movement")!;
     expect(options.map(({ label }) => label).toSorted()).toEqual([...joints].toSorted());
+  });
+
+  test("movements go by the names of their exercises, and types are in plain words", () => {
+    const labels = (title: string) =>
+      SECTIONS.find((section) => section.title === title)!.options.map(({ label }) => label);
+    expect(labels("Movement")).toEqual([
+      "Bench press, push-ups",
+      "Overhead press, dips",
+      "Rows",
+      "Pull-ups, pulldowns",
+      "Squats",
+      "Deadlifts, hip hinges",
+      "Lunges",
+      "Carries",
+      "Crunches, leg raises",
+      "Twists",
+      "Side bends",
+      "Planks, holding still",
+    ]);
+    expect(labels("Type")).toEqual(["Many muscles", "One muscle"]);
+    expect(labels("Direction")).toEqual(["Forward and back", "Side to side", "Turning"]);
+  });
+
+  test("every movement can be chosen, and no two chips read the same", () => {
+    const { options } = SECTIONS.find(({ title }) => title === "Movement")!;
+    const patterns = options.flatMap(({ toggle }) => toggle(NO_FILTERS).patterns);
+    const all = new Set(CATALOG.flatMap(({ pattern }) => pattern ?? []));
+    expect(patterns.toSorted()).toEqual([...all].toSorted());
+    const labels = SECTIONS.flatMap((section) => section.options.map(({ label }) => label));
+    expect(new Set(labels).size).toBe(labels.length);
   });
 
   test("opening a sheet puts the keyboard away", () => {
@@ -479,14 +593,23 @@ describe("for a screen reader", () => {
   });
 });
 
-test("on a small screen with large text the title scrolls away and the field stays", () => {
+test("on a small screen with large text the title goes and the field stays", () => {
   const small = { width: 320, height: 640, scale: 2, fontScale: 2 };
   const inList = (text: string) => within(list()).queryByText(text);
   expect(inList("Exercises")).toBeNull();
   act(() => Dimensions.set({ window: small, screen: small }));
-  expect(inList("Exercises")).toBeTruthy();
+  expect(screen.queryByText("Exercises", { includeHiddenElements: true })).toBeNull();
+  // A screen reader still finds one header, which takes no room.
+  const headers = screen.getAllByRole("header", { name: "Exercises" });
+  expect(headers).toHaveLength(1);
+  expect(StyleSheet.flatten(headers[0]!.props.style).position).toBe("absolute");
   expect(inList("Muscle")).toBeTruthy();
   expect(within(list()).queryByLabelText("Search exercises")).toBeNull();
+});
+
+test("a chip with two lines leaves the others low", () => {
+  const row = screen.UNSAFE_getAllByType(ScrollView).find(({ props }) => props.horizontal)!;
+  expect(StyleSheet.flatten(row.props.contentContainerStyle).alignItems).toBe("center");
 });
 
 test("there too, a letter draws the list once", () => {
