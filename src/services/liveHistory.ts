@@ -63,6 +63,23 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
     return Array.isArray(muscles?.main) && Array.isArray(muscles.helping) ? muscles : null;
   }
 
+  /** Of the workouts from the day `from` to `today`. */
+  async function setsOf(found: WorkoutRecord[], from: string, today: string) {
+    const done = found
+      .filter(({ date }) => date >= from && date <= today)
+      .flatMap(({ date, exercises: all }) => all.map((exercise) => ({ date, ...exercise })));
+    const keys = [...new Set(done.map(({ key }) => key))];
+    const known = new Map(
+      await Promise.all(keys.map(async (key) => [key, await musclesOf(key)] as const)),
+    );
+    return done.map(({ key, date, sets }) => ({
+      key,
+      muscles: known.get(key) ?? null,
+      date,
+      sets: sets.filter((set) => !set.warmup).length,
+    }));
+  }
+
   return {
     change: (id, sets) => correct(id, (before) => changedWorkout(before, sets)),
     changeSwim: (id, parts) => {
@@ -106,20 +123,21 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
       return best;
     },
     recentSets: async (days, today) => {
-      const workouts = await workoutsSince(dayBefore(today, days - 1));
-      const done = workouts
-        .filter(({ date }) => date <= today)
-        .flatMap(({ date, exercises: all }) => all.map((exercise) => ({ date, ...exercise })));
-      const keys = [...new Set(done.map(({ key }) => key))];
-      const known = new Map(
-        await Promise.all(keys.map(async (key) => [key, await musclesOf(key)] as const)),
-      );
-      return done.map(({ key, date, sets }) => ({
-        key,
-        muscles: known.get(key) ?? null,
-        date,
-        sets: sets.filter((set) => !set.warmup).length,
-      }));
+      const from = dayBefore(today, days - 1);
+      return setsOf(await workoutsSince(from), from, today);
+    },
+    week: async (days, today) => {
+      const found = (await all()).filter(({ date }) => date <= today);
+      const from = dayBefore(today, days - 1);
+      const swims = found.filter(({ sport }) => sport !== "lift");
+      return {
+        sets: await setsOf(found, from, today),
+        swims: swims
+          .filter(({ date }) => date >= from)
+          .flatMap(({ exercises: done }) => swimParts(done)),
+        swam: swims.length > 0,
+        first: !found.some(({ exercises: done }) => done.length > 0),
+      };
     },
   };
 }

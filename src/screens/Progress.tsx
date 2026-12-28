@@ -1,50 +1,39 @@
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { type NavigationProp, useFocusEffect, useNavigation } from "@react-navigation/native";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Muscle } from "../catalog/types";
 import { momentOf } from "../core/body";
-import { setsPerMuscle } from "../core/volume";
+import { steadyPace } from "../core/swimNow";
 import { addLog } from "../log";
 import type { LiftingStackParamList, LiftingTabParamList } from "../navigation";
-import type { HistoryServices, RecentSets } from "../services/historyTypes";
-import { MAX_GOAL, MIN_GOAL, TRACKED } from "../services/remindersTypes";
+import type { HistoryServices, Week } from "../services/historyTypes";
+import { TRACKED } from "../services/remindersTypes";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
-import { MuscleTile } from "../ui/MuscleTile";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
-import { Stepper } from "../ui/Stepper";
 import { Tabs } from "../ui/Tabs";
 import { PastWorkouts } from "./PastWorkouts";
+import { ProgressMuscles } from "./ProgressMuscles";
 import { Strength } from "./Strength";
 import { SwimProgress } from "./SwimProgress";
 
-/** At least so many a week, as Iversen 2021 recommends. */
-const ENOUGH = 4;
-/** Far enough back to hold every workout. */
-const ALL_DAYS = 36_500;
 const PARTS = ["Muscles", "Strength", "Swim", "Workouts"] as const;
 
-/** `first`: there is no workout yet. */
-type Week = { sets: RecentSets[]; first: boolean };
-
-async function readWeek(history: HistoryServices): Promise<Week> {
+function readWeek(history: HistoryServices): Promise<Week> {
   const now = new Date();
-  const today = momentOf(now).day;
   // The week starts on Monday, and `getDay` starts on Sunday.
-  const sets = await history.recentSets(((now.getDay() + 6) % 7) + 1, today);
-  const first = !sets.length && !(await history.recentSets(ALL_DAYS, today)).length;
-  return { sets, first };
+  return history.week(((now.getDay() + 6) % 7) + 1, momentOf(now).day);
 }
 
 export function Progress() {
   const { colors } = useTheme();
   const { history, reminders, swims } = useServices();
-  const [swimming, setSwimming] = useState(false);
+  const [swimming, setSwimming] = useState<{ on: boolean; pace: number | null } | null>(null);
   const [goal, setGoal] = useState<number | null>(null);
   const [watched, setWatched] = useState<readonly Muscle[]>(TRACKED);
   const [week, setWeek] = useState<Week | null>(null);
@@ -64,7 +53,7 @@ export function Progress() {
       (error: unknown) => addLog(`[Lifting] Could not read the goal: ${String(error)}`, "ERROR"),
     );
     swims.settings().then(
-      ({ on }) => !gone && setSwimming(on),
+      ({ on, pace }) => !gone && setSwimming({ on, pace }),
       (error: unknown) =>
         addLog(`[Lifting] Could not read the swim settings: ${String(error)}`, "ERROR"),
     );
@@ -86,7 +75,7 @@ export function Progress() {
         addLog(`[Lifting] Could not save the goal: ${String(error)}`, "ERROR"),
       );
   };
-  const names = PARTS.filter((name) => name !== "Swim" || swimming);
+  const names = PARTS.filter((name) => name !== "Swim" || swimming?.on);
   // Swimming can be switched off while its part is open
   const shown = names.includes(part) ? part : "Muscles";
   return (
@@ -108,7 +97,13 @@ export function Progress() {
         )}
         {week?.first && <Nothing />}
         {week && !week.first && shown === "Muscles" && goal !== null && (
-          <Muscles sets={week.sets} goal={goal} watched={watched} onGoal={change} />
+          <ProgressMuscles
+            week={week}
+            pace={swimming?.on && week.swam ? steadyPace(swimming.pace) : null}
+            goal={goal}
+            watched={watched}
+            onGoal={change}
+          />
         )}
         {week && !week.first && shown === "Strength" && <Strength />}
         {week && !week.first && shown === "Swim" && <SwimProgress />}
@@ -149,87 +144,6 @@ function Nothing() {
 
 const NO_LEVELS: BodyLevels = {};
 
-function levelOf(sets: number, goal: number): "main" | "ok" | "low" {
-  if (sets >= goal) return "main";
-  return sets >= ENOUGH ? "ok" : "low";
-}
-
-function Muscles({
-  sets,
-  goal,
-  watched,
-  onGoal,
-}: {
-  sets: RecentSets[];
-  goal: number;
-  watched: readonly Muscle[];
-  onGoal: (goal: number) => void;
-}) {
-  const { colors } = useTheme();
-  const navigation = useNavigation<BottomTabNavigationProp<LiftingTabParamList>>();
-  const open = useCallback(
-    (muscle: Muscle) => navigation.navigate("Exercises", { muscle }),
-    [navigation],
-  );
-  const got = useMemo(() => setsPerMuscle(sets), [sets]);
-  const levels = useMemo<BodyLevels>(
-    () =>
-      Object.fromEntries(
-        Object.entries(got).flatMap(([muscle, count]) =>
-          count ? [[muscle, levelOf(count, goal)]] : [],
-        ),
-      ),
-    [got, goal],
-  );
-  const others = (Object.keys(got) as Muscle[]).filter((m) => got[m] && !TRACKED.includes(m));
-  const rows = [...TRACKED, ...others]
-    .map((muscle) => [muscle, got[muscle] ?? 0] as const)
-    .sort(([, a], [, b]) => b - a);
-  // With none to watch, all count
-  const counted = watched.length ? watched : TRACKED;
-  const hit = counted.filter((muscle) => (got[muscle] ?? 0) >= ENOUGH).length;
-  return (
-    <>
-      <View style={[styles.stage, { backgroundColor: colors.now }]}>
-        <Text style={[styles.hit, { color: colors.onNow }]}>
-          {hit} of {counted.length}
-        </Text>
-        <Text style={[styles.sub, { color: colors.onNow2 }]}>
-          muscles got {ENOUGH} sets or more this week
-        </Text>
-        <View style={styles.figure}>
-          <BodyMap levels={levels} onPress={open} />
-        </View>
-        {/* The figure says its levels to a screen reader. */}
-        <View importantForAccessibility="no-hide-descendants" style={styles.scale}>
-          <Text style={[styles.sub, { color: colors.onNow2 }]}>0</Text>
-          {[colors.body, colors.bodyLow, colors.red, colors.redInk].map((color) => (
-            <View key={color} style={[styles.key, { backgroundColor: color }]} />
-          ))}
-          <Text style={[styles.sub, { color: colors.onNow2 }]}>{goal}+ sets</Text>
-        </View>
-      </View>
-      <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
-        Sets this week
-      </Text>
-      <View style={styles.goal}>
-        <Stepper
-          label="Weekly goal"
-          value={String(goal)}
-          unit="sets"
-          onLess={goal > MIN_GOAL ? () => onGoal(goal - 1) : null}
-          onMore={goal < MAX_GOAL ? () => onGoal(goal + 1) : null}
-        />
-      </View>
-      <View style={styles.tiles}>
-        {rows.map(([muscle, count]) => (
-          <MuscleTile key={muscle} muscle={muscle} sets={count} goal={goal} onPress={open} />
-        ))}
-      </View>
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
   inside: { paddingTop: 12, paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
   title: { marginBottom: 8, fontFamily: FONT.bold, fontSize: SIZE.title, letterSpacing: -1 },
@@ -245,13 +159,5 @@ const styles = StyleSheet.create({
   tabs: { marginBottom: 12 },
   nothing: { gap: 14, alignItems: "flex-start" },
   ghost: { alignSelf: "stretch", opacity: 0.8 },
-  stage: { padding: 16, borderRadius: 24 },
-  hit: { fontFamily: FONT.bold, fontSize: SIZE.heading },
-  sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
-  figure: { marginTop: 14, marginBottom: 8 },
-  scale: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 },
-  key: { width: 18, height: 12, borderRadius: 4 },
   heading: { marginTop: 24, marginBottom: 8, fontFamily: FONT.bold, fontSize: SIZE.h2 },
-  goal: { marginBottom: 12 },
-  tiles: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
 });
