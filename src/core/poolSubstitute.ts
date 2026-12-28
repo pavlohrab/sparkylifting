@@ -129,7 +129,7 @@ const ANY: PoolPartId[] = [
 const LONG_SECONDS = 60;
 
 /** Seconds per 100 m. Without a known pace a substitute has to be short enough at both. */
-const UNKNOWN_PACE = [90, 180];
+export const UNKNOWN_PACE = [90, 180];
 
 /**
  * The part that is done instead, or null when nothing fits and the part is left out.
@@ -174,7 +174,7 @@ export function poolSubstitute(
 }
 
 /** All repeats together, without the rests. */
-function secondsOf({ part, repeats, meters = 0, seconds }: PoolPart, pace: number): number {
+export function secondsOf({ part, repeats, meters = 0, seconds }: PoolPart, pace: number): number {
   return repeats * (seconds || (meters / 100) * (pace + PARTS[part].pace));
 }
 
