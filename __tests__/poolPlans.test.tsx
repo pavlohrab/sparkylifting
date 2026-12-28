@@ -12,6 +12,7 @@ import { PoolRoutine } from "../src/screens/PoolRoutine";
 import { planOf, sizeText } from "../src/screens/poolWords";
 import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
+import { mockSwims } from "../src/services/mockSwims";
 import { liveSwims } from "../src/services/liveSwims";
 import { mockBody } from "../src/services/mockBody";
 import { mockPlan } from "../src/services/mockPlan";
@@ -38,10 +39,10 @@ let swims: SwimServices;
 let workout: ReturnType<typeof mockWorkout>;
 
 /** The app as it starts: everything is read from the store again. */
-async function draw(body?: Partial<Body>) {
+async function draw(body?: Partial<Body>, isOn = true) {
   const bodies = mockBody(body);
   workout = mockWorkout(store, bodies);
-  swims = liveSwims(store, bodies, workout);
+  swims = isOn ? liveSwims(store, bodies, workout) : mockSwims({ on: false }, store, bodies);
   const routines = liveRoutines(store);
   const others = { PoolRoutine, Swim: () => null };
   const plan = mockPlan({}, store);
@@ -51,9 +52,9 @@ async function draw(body?: Partial<Body>) {
 
 async function start(body?: Partial<Body>, on = true, saved: Routine[] = []) {
   store = mockStore();
-  await liveSwims(store, mockBody()).set({ on, level: 400 });
+  await liveSwims(store, mockBody()).set({ level: 400 });
   for (const each of saved) await liveRoutines(store).save(each);
-  await draw(body);
+  await draw(body, on);
 }
 
 const go = async (name: string | RegExp) => {

@@ -65,16 +65,14 @@ export function ProgressMuscles({
   const both = pace !== null || week.cardio !== undefined;
   const there: Record<Shown, boolean> = {
     all: true,
-    // Without cardio a swimmer keeps the choice of before
-    lift: week.lifted || (week.cardio === undefined && pace !== null),
+    lift: week.lifted,
     pool: pace !== null,
     cardio: week.cardio !== undefined,
   };
   const choices = CHOICES.filter(([key]) => there[key]);
   const view = there[chosen] ? chosen : "all";
-  // Cardio has no sets
-  const onlyCardio = week.cardio !== undefined && !there.lift && !there.pool;
-  const noSets = view === "cardio" || onlyCardio;
+  // Cardio has no sets, and someone who never lifted has none to count
+  const noSets = view === "cardio" || !week.lifted;
   const levels = useMemo<BodyLevels>(
     () =>
       Object.fromEntries(
@@ -107,7 +105,7 @@ export function ProgressMuscles({
   return (
     <>
       <View style={[styles.stage, { backgroundColor: colors.now }]}>
-        {!onlyCardio && (
+        {week.lifted && (
           <>
             <Text style={[styles.hit, { color: colors.onNow }]}>
               {hit} of {counted.length}

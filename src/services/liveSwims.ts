@@ -17,7 +17,7 @@ import type { SwimServices, SwimSettings } from "./swimsTypes";
 import type { Running, WorkoutServices } from "./workoutTypes";
 
 const START: SwimSettings = {
-  on: false,
+  on: true,
   level: null,
   pace: null,
   poolMeters: 25,
@@ -216,6 +216,8 @@ export function liveSwims(
   const settings = async () => ({
     ...START,
     ...(await store.get<Partial<SwimSettings>>("setting", "swim")),
+    // No screen switches swimming off, so an "off" that an earlier build wrote down doesn't count
+    on: START.on,
   });
   const pool = async () => {
     const [saved, drafts] = await Promise.all([routines.list(), routines.drafts()]);

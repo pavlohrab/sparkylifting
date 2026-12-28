@@ -21,11 +21,11 @@ const CHARTS = [
 export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
   const { colors } = useTheme();
   const { weeksInRow, workouts, sets, weeks } = numbers;
-  const all = [
+  const all: [number, string][] = [
     [weeksInRow, weeksInRow === 1 ? "week in a row" : "weeks in a row"],
     [workouts, `${workouts === 1 ? "workout" : "workouts"} this week`],
-    [sets, `${sets === 1 ? "set" : "sets"} this week`],
-  ] as const;
+  ];
+  if (sets !== null) all.push([sets, `${sets === 1 ? "set" : "sets"} this week`]);
   return (
     <>
       <View style={styles.three}>

@@ -114,7 +114,7 @@ test("hard eggbeater repeats leave the quads not rested the next morning", async
 test("a swim adds nothing to the weekly sets", async () => {
   const history = liveHistory(mockStore(rows(evening)), mockExercises());
   expect(setsPerMuscle(await history.recentSets(7, TODAY))).toEqual({});
-  expect((await history.past(1, TODAY)).numbers).toMatchObject({ workouts: 1, sets: 0 });
+  expect((await history.past(1, TODAY)).numbers).toMatchObject({ workouts: 1, sets: null });
 });
 
 async function draw(on: boolean, store = mockStore(rows(evening))) {
@@ -144,7 +144,7 @@ const chart = (title: string) => screen.queryByLabelText(new RegExp(`^${title}: 
 
 test("Progress has no tab of its own for swims, also with swimming on", async () => {
   await draw(true);
-  expect(screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel)).toHaveLength(3);
+  expect(screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel)).toHaveLength(2);
   expect(screen.queryByRole("tab", { name: "Swim" })).toBeNull();
 });
 
@@ -224,8 +224,9 @@ test("a deleted swim takes back its dot and finish, and Undo brings all of it ba
   await draw(true, store);
   await press("Workouts");
   await press(/^Evening, /);
-  await press("Delete swim");
-  await press("Delete swim");
+  await press("Delete workout");
+  expect(screen.getByText("Delete this workout?")).toBeTruthy();
+  await press("Delete workout");
   expect(await marks()).toEqual([]);
   expect(await store.get("routine", "s1")).toEqual(routine);
   expect(screen.queryByRole("button", { name: /^Workouts of / })).toBeNull();

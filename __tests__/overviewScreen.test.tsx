@@ -137,6 +137,14 @@ test("a week without a swim has the choice and no wave", async () => {
   expect(screen.queryByText(WAVE)).toBeNull();
 });
 
+test("someone who swims and never lifted sees no count of lifting sets", async () => {
+  await draw([swum()]);
+  expect(screen.queryByText(/muscles got/)).toBeNull();
+  expect(screen.queryByText("Sets this week")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Lifting" })).toBeNull();
+  expect(screen.getByText("A little", HIDDEN)).toBeTruthy();
+});
+
 test("equal muscles keep their places for someone who only lifts", async () => {
   // Forearms come first, and traps reach the same 4 sets
   const rows = [

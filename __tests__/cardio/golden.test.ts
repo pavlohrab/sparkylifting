@@ -17,6 +17,7 @@ import * as settings from "../../src/cardio/core/rules/settings";
 import * as start from "../../src/cardio/core/rules/start";
 import * as targets from "../../src/cardio/core/rules/targets";
 import { SESSIONS, timer } from "../../src/cardio/core/sessions";
+import { WHY } from "../../src/cardio/core/words";
 import golden from "./golden/golden.json";
 
 type Kit = {
@@ -49,6 +50,15 @@ const api = {
 };
 
 test("every case answers as the mock does", () => {
+  // The app says a break and the way back in the words of lifting. The mock keeps its own.
+  const mock = (key: "days" | "weekLower" | "threeQuarters" | "half", words: string) =>
+    jest
+      .spyOn(WHY, key)
+      .mockImplementation((...said: unknown[]) => words.replace("%", String(said[0])));
+  mock("days", "It has been % days, so we start a bit lower.");
+  mock("weekLower", "First time back after a pain, one week lower.");
+  mock("threeQuarters", "Back after a pain, three quarters today.");
+  mock("half", "First time back after a pain, half today.");
   const expected: Record<string, string> = golden.hashes;
   const actual = kit.hashes(api, kit.makeCases(api));
   const names = [...new Set([...Object.keys(expected), ...Object.keys(actual)])];
