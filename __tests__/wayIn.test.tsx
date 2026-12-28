@@ -200,7 +200,8 @@ describe("the first Train", () => {
     expect(screen.getByRole("header", { name: "Train" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "How do you want to start?" })).toBeTruthy();
     const rows = ROWS.map(([title]) => screen.getByRole("button", { name: title }));
-    expect(screen.getAllByRole("button")).toEqual([...rows, openTab()]);
+    const settings = screen.getByRole("button", { name: "Settings" });
+    expect(screen.getAllByRole("button")).toEqual([...rows, openTab(), settings]);
     rows.forEach((row, i) => {
       expect(row).toBeDisabled();
       expect(styleOf(row).opacity).toBe(0.45);
@@ -212,7 +213,13 @@ describe("the first Train", () => {
       expect(paths).toEqual(icon);
     });
     expect(words()).toBe(
-      ["Train", "How do you want to start?", ...ROWS.map(([title]) => title), "Train"].join("\n"),
+      [
+        "Train",
+        "How do you want to start?",
+        ...ROWS.map(([title]) => title),
+        "Train",
+        "Settings",
+      ].join("\n"),
     );
   });
 

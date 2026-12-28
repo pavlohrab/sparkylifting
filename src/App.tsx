@@ -9,6 +9,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { type LiftingStackParamList, type LiftingTabParamList, LINKING } from "./navigation";
 import { Placeholder } from "./screens/Placeholder";
+import { Settings } from "./screens/Settings";
 import { Train } from "./screens/Train";
 import { Welcome } from "./screens/Welcome";
 import { liveSettings } from "./services/liveSettings";
@@ -133,6 +134,11 @@ function Tabs() {
         name="Train"
         component={Train}
         options={{ tabBarIcon: ({ color }) => <Icon name="dumbbell" color={color} /> }}
+      />
+      <Tab.Screen
+        name="Settings"
+        component={Settings}
+        options={{ tabBarIcon: ({ color }) => <Icon name="settings" color={color} /> }}
       />
     </Tab.Navigator>
   );

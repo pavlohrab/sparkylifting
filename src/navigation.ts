@@ -10,6 +10,7 @@ export type LiftingStackParamList = {
 
 export type LiftingTabParamList = {
   Train: undefined;
+  Settings: undefined;
 };
 
 /** The workout notification opens sparkylifting://workout, with the tabs under it. */
