@@ -1,4 +1,4 @@
-import { useIsFocused } from "@react-navigation/native";
+import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Image } from "expo-image";
 import { type ReactNode, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import type { Body } from "../core/body";
 import { biomech } from "../core/biomech";
 import { gearOf } from "../core/gear";
 import { fitsBody } from "../core/liftRules";
+import type { OwnExercise } from "../core/routineTypes";
 import { asCatalog } from "../core/search";
 import { similar } from "../core/similar";
 import { ladder, variations } from "../core/variations";
@@ -25,7 +26,10 @@ import { Gear } from "../ui/Gear";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
+import { Sheet } from "../ui/Sheet";
 import { Tabs } from "../ui/Tabs";
+import { useToast } from "../ui/Toast";
+import { NewExerciseSheet } from "./NewExerciseSheet";
 import { useBody } from "./useBody";
 import { useMine } from "./useMine";
 
@@ -44,7 +48,7 @@ export function Exercise({ route, navigation }: Props) {
   const { id } = route.params;
   const known = byId(id);
   const mine = useMine();
-  const made = known ? undefined : mine.own.find((one) => one.id === id);
+  const { made, reload } = useOwn(known ? null : id);
   const exercise = known ?? (made && asCatalog(made));
   const large = useWindowDimensions().fontScale > BAR_SCALE;
   const [tab, setTab] = useState<(typeof TABS)[number]>("How to");
@@ -61,7 +65,16 @@ export function Exercise({ route, navigation }: Props) {
       <BackBar
         title={large ? "" : exercise?.name}
         onBack={navigation.goBack}
-        right={exercise && <Favorite key={id} id={id} favorites={mine.favorites} />}
+        right={
+          exercise && (
+            <View style={styles.right}>
+              <Favorite key={id} id={id} favorites={mine.favorites} />
+              {made && !made.deleted && (
+                <Own exercise={made} onChanged={reload} onGone={navigation.goBack} />
+              )}
+            </View>
+          )
+        }
       />
       {exercise && (
         <ScrollView contentContainerStyle={styles.page}>
@@ -82,6 +95,87 @@ export function Exercise({ route, navigation }: Props) {
         </ScrollView>
       )}
     </Screen>
+  );
+}
+
+/** An own exercise, read again each time the page comes to the front. */
+function useOwn(id: string | null) {
+  const { exercises } = useServices();
+  const [made, setMade] = useState<OwnExercise>();
+  const reload = useCallback(() => {
+    if (id === null) return;
+    exercises.find(id).then(
+      (found) => setMade(found ?? undefined),
+      (error: unknown) => addLog(`[Lifting] Own exercise can't be read: ${String(error)}`, "ERROR"),
+    );
+  }, [exercises, id]);
+  useFocusEffect(reload);
+  return { made, reload };
+}
+
+/** The three dots of an own exercise, with Edit and Delete. */
+function Own(p: { exercise: OwnExercise; onChanged: () => void; onGone: () => void }) {
+  const { colors } = useTheme();
+  const { exercises } = useServices();
+  const { show } = useToast();
+  const [menu, setMenu] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const { id, name } = p.exercise;
+  const failed = (what: string, says: string) => (error: unknown) => {
+    addLog(`[Lifting] Could not ${what}: ${String(error)}`, "ERROR");
+    show(says);
+  };
+
+  async function remove() {
+    const { undo } = await exercises.removeOwn(id);
+    p.onGone();
+    show("Exercise deleted.", {
+      undo: () =>
+        void undo().catch(
+          failed("bring the exercise back", "The exercise couldn’t be brought back."),
+        ),
+    });
+  }
+
+  const action = (icon: "pencil" | "delete", label: string, onPress: () => void) => {
+    const color = icon === "delete" ? colors.redInk : colors.ink;
+    return (
+      <Press
+        label={label}
+        onPress={() => {
+          setMenu(false);
+          onPress();
+        }}
+        style={styles.action}
+      >
+        <Icon name={icon} color={color} />
+        <Text style={[styles.plain, { color }]}>{label}</Text>
+      </Press>
+    );
+  };
+  return (
+    <>
+      <Press label={`More for ${name}`} onPress={() => setMenu(true)} style={styles.star}>
+        <Icon name="ellipsis" />
+      </Press>
+      <Sheet title={name} open={menu} onClose={() => setMenu(false)}>
+        {action("pencil", "Edit", () => setEditing(true))}
+        {action("delete", "Delete", () => {
+          remove().catch(
+            failed("delete the exercise", "The exercise couldn’t be deleted. Try again."),
+          );
+        })}
+      </Sheet>
+      <NewExerciseSheet
+        name={editing ? name : null}
+        edit={p.exercise}
+        onClose={() => setEditing(false)}
+        onMade={() => {
+          setEditing(false);
+          p.onChanged();
+        }}
+      />
+    </>
   );
 }
 
@@ -284,13 +378,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
+  right: { flexDirection: "row", marginRight: -12 },
   star: {
     width: SIZE.touch,
     height: SIZE.touch,
-    marginRight: -12,
     alignItems: "center",
     justifyContent: "center",
   },
+  action: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
   name: { marginBottom: 12, fontFamily: FONT.bold, fontSize: SIZE.h2 },
   // The pictures are drawn on white, also in dark.
   movement: {

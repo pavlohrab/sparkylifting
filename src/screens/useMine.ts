@@ -1,5 +1,5 @@
 import { useFocusEffect } from "@react-navigation/native";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { OwnExercise } from "../core/routineTypes";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
@@ -27,6 +27,7 @@ export function useMine(): Mine & { reload: () => Promise<void> } {
       addLog(`[Lifting] Own exercises can't be read: ${String(error)}`, "ERROR");
     }
   }, [exercises]);
+  useEffect(() => exercises.onOwnChange(() => void reload()), [exercises, reload]);
   useFocusEffect(
     useCallback(() => {
       void reload();

@@ -17,6 +17,8 @@ export type OwnExercise = {
   muscles: ExerciseMuscles | null;
   equipment: string[];
   metric: Metric;
+  /** The row stays, so old workouts still know the muscles. */
+  deleted?: boolean;
 };
 
 export type RoutineExercise = {

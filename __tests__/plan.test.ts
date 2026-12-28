@@ -15,7 +15,8 @@ import { byId } from "../src/catalog/types";
 import { setsFor, startState } from "../src/core/programs";
 import { routineExercise } from "../src/core/routineTypes";
 import type { Routine } from "../src/core/routineTypes";
-import { nextRoutine } from "../src/core/week";
+import { missingMuscles, nextRoutine } from "../src/core/week";
+import { WATCHED } from "../src/screens/Builder";
 import type { Plan } from "../src/core/week";
 import { addLog } from "../src/log";
 import { livePlan } from "../src/services/livePlan";
@@ -215,6 +216,33 @@ describe("the ready plans", () => {
       const [short, rest] = name.split(" at home");
       expect(rest !== undefined).toBe(place === "home" && atGym.includes(short!));
     }
+  });
+
+  // Named plans stay as their authors wrote them.
+  it("of our own train every big muscle 4 times a week or more", () => {
+    const named = ["linear_5x5", "fierce5", "gzclp", "w531", "bbb", "phul"];
+    const gaps = READY_PLANS.filter(({ id }) => !named.includes(id)).flatMap((plan) => {
+      const routines = plan.routines.map(({ exercises }, i): Routine => {
+        const made = exercises.map((one) => ({
+          ...routineExercise(byId(one.id)!),
+          sets: one.sets,
+        }));
+        return { id: String(i), name: String(i), folder: null, sport: "lift", exercises: made };
+      });
+      const week: Plan = {
+        start: today,
+        order: routines.map(({ id }) => id),
+        daysPerWeek: plan.daysPerWeek,
+        mode: "in-order",
+        weekday: {},
+      };
+      // Side and rear delts would need one more exercise in these.
+      const delts = plan.id.startsWith("full_body") ? ["side-delts", "rear-delts"] : [];
+      return missingMuscles(week, routines, WATCHED, 4)
+        .filter((muscle) => !delts.includes(muscle))
+        .map((muscle) => `${plan.id}: ${muscle}`);
+    });
+    expect(gaps).toEqual([]);
   });
 
   it("say which ones are hard", () => {
