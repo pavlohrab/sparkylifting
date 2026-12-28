@@ -357,18 +357,30 @@ describe("buildRoutine", () => {
     expect(exercises.at(-1)?.primary).toContain("abs");
   });
 
-  test("chooses no pull-up, chin-up or dip, because many people can't do one yet", () => {
-    const hard = ["pull-up", "chin-up", "chest-dip", "triceps-dip"];
+  test("chooses no pull-up, chin-up or dip, and for the triceps no other dip or push-up", () => {
+    const hard = ["pull-up", "chin-up", "chest-dip", "triceps-dip", "bench-dip"];
     const used = everyRoutine().flatMap(({ exercises }) => ids(exercises));
-    expect(used.filter((id) => hard.includes(id))).toEqual([]);
+    expect(used.filter((id) => hard.includes(id) || familyOf(id)?.endsWith("dip"))).toEqual([]);
+    const forTriceps = everyRoutine()
+      .filter(({ muscles }) => muscles.includes("triceps"))
+      .flatMap(({ exercises }) => exercises.filter(({ primary }) => primary.includes("triceps")));
+    expect(new Set(ids(forTriceps))).toEqual(
+      new Set([
+        "barbell-close-grip-bench-press",
+        "cable-triceps-pushdown",
+        "cable-overhead-triceps-extension",
+        "dumbbell-overhead-triceps-extension",
+      ]),
+    );
     expect(ids(buildRoutine(["lats"], 45, "gym").exercises)).toContain("lat-pulldown");
   });
 
   test("a muscle that helped in a movement gets another movement next", () => {
-    // The shoulder press trains the triceps too, so another press is not what they need next
-    const { exercises } = buildRoutine(["side-delts", "triceps"], 45, "gym");
-    expect(ids(exercises)).toContain("cable-overhead-triceps-extension");
-    expect(ids(exercises)).not.toContain("bench-dip");
+    // The straight-arm pulldown moves one joint and trains the chest too, so no fly comes next
+    const { exercises } = buildRoutine(["lats", "chest", "upper-back"], 45, "gym");
+    expect(ids(exercises)).toContain("cable-straight-arm-pulldown");
+    expect(ids(exercises)).toContain("push-up");
+    expect(ids(exercises)).not.toContain("pec-deck-fly");
   });
 
   test("legs get another lift before an exercise for the trunk", () => {

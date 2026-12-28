@@ -19,8 +19,11 @@ const MOST_DEADLIFTS = 1;
 const MOST_LUNGES = 1;
 const MOST_PRESSES = 3;
 
-/** Many people can't do one of these yet, so only the person adds them, by hand. */
-const NOT_CHOSEN = ["pull-up", "chin-up", "chest-dip", "triceps-dip"];
+/**
+ * Many people can't do a pull-up, chin-up or dip yet, and the bench dip loads the front of the
+ * shoulder a lot. So only the person adds them, by hand.
+ */
+const NOT_CHOSEN = ["pull-up", "chin-up", "chest-dip", "triceps-dip", "bench-dip"];
 
 /** Only common exercises that a beginner can do, the most common first. */
 const COMMON = CATALOG.filter(
@@ -117,7 +120,7 @@ export function buildRoutine(
     const fitting = usable.filter((each) => trains(each, muscle) && canAdd(each));
     const lifts = fitting.filter((each) => placeOf(each) !== TRUNK);
     const choices = lifts.length ? lifts : fitting;
-    // A dip for the triceps is also one for the chest, so helping counts here
+    // A straight-arm pulldown for the lats is also one for the chest, so helping counts here
     const done = picked
       .filter((each) => [...each.primary, ...each.secondary].includes(muscle))
       .map((each) => each.pattern);
