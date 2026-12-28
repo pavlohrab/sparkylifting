@@ -99,7 +99,7 @@ describe("readPlanFile", () => {
     ["another version", '{"format":"sparkyfitness.workout-program","version":2}', /version 1/],
     ["a very long text", " ".repeat(2_000_000) + text, /too long/],
     ["10,000 routines", file([], Array(10_000).fill(preset("x"))), /shorter/],
-    ["no routine", file([], []), /Add a routine/],
+    ["no routine", file([], []), /has no routine/],
     ["a number as a name", file([], [{ key: "a", name: 7, exercises: [] }]), /presets\.0\.name/],
     [
       "a shared key",
@@ -135,7 +135,10 @@ describe("readPlanFile", () => {
     );
     const { problems, notes, routines } = readPlanFile(input);
     expect(problems).toEqual([]);
-    expect(notes).toEqual(["We don’t know “Moon Press”, so we leave it out."]);
+    expect(notes).toEqual([
+      "We don’t know “Moon Press”, so we leave it out.",
+      "“A” lacks an exercise, so ask for the file again.",
+    ]);
     expect(routines).toEqual([
       expect.objectContaining({
         exercises: [expect.objectContaining({ catalogId: "cable-seated-row", ownId: null })],
@@ -143,9 +146,34 @@ describe("readPlanFile", () => {
     ]);
   });
 
+  it("knows an exercise by another name", () => {
+    const input = file([ex("g", "goblet-squat", "Goblet Squat")], [preset("A", "g")]);
+    expect(readPlanFile(input).routines).toEqual([
+      expect.objectContaining({
+        exercises: [expect.objectContaining({ catalogId: "dumbbell-goblet-squat" })],
+      }),
+    ]);
+  });
+
+  it("says when a routine uses an exercise that the file doesn’t list", () => {
+    const input = file([ex("r", "cable-seated-row")], [preset("A", "r", "ghost")]);
+    expect(readPlanFile(input).notes).toEqual([
+      "“A” lacks an exercise, so ask for the file again.",
+    ]);
+  });
+
+  it("asks for km when a distance is in meters", () => {
+    const sets = [{ setNumber: 1, distance: 50 }];
+    const input = file(
+      [ex("f", "pool:easy")],
+      [{ key: "a", name: "A", exercises: [{ exercise: "f", sets }] }],
+    );
+    expect(readPlanFile(input).problems).toEqual(["Ask for distances in km, so 25 m is 0.025."]);
+  });
+
   it("stops at a routine without any known exercise", () => {
     const read = readPlanFile(file([ex("u", "nope", "Moon Press")], [preset("A", "u")]));
-    expect(read.problems).toEqual(["Add an exercise that we know to “A” and try again."]);
+    expect(read.problems).toEqual(["We know no exercise in “A”, so ask for other names."]);
   });
 
   it("makes two routines from gym and pool, both on the same day", () => {
@@ -184,7 +212,7 @@ describe("readPlanFile", () => {
     const { notes, plan } = readPlanFile(input);
     expect(notes).toEqual([
       "Weights in the file are left out, so enter yours at your first set.",
-      "Add days without a routine to your plan yourself.",
+      "Some days have no routine here, so add them yourself.",
     ]);
     expect(plan?.mode).toBe("in-order");
     expect(plan?.sessions).toEqual([{ routineId: expect.any(String), weekday: null }]);
@@ -200,6 +228,12 @@ describe("writePlanFile", () => {
     expect(read.notes).toEqual([]);
     expect(bare(read.routines)).toEqual(bare(ROUTINES));
     expect(read.plan?.sessions.map((s) => s.weekday)).toEqual([1, 0]);
+  });
+
+  it("reads back a hold of 20 minutes", () => {
+    const hold = { ...lift("side-plank"), repsMin: 1200, repsMax: 1200 };
+    const routine: Routine = { id: "a", name: "A", folder: null, sport: "lift", exercises: [hold] };
+    expect(readPlanFile(JSON.stringify(writePlanFile([routine], PLAN))).problems).toEqual([]);
   });
 
   it("writes a plan in order", () => {

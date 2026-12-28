@@ -3,13 +3,12 @@
  * SparkyFitness and here. A file comes from anywhere, so nothing in it is trusted.
  */
 import { z } from "zod";
-import { byId, type CatalogExercise } from "../catalog/types";
+import { byId, CATALOG, type CatalogExercise } from "../catalog/types";
 import { newUuid } from "../newUuid";
 import { isHelp } from "./assisted";
 import { PARTS } from "./poolParts";
 import type { PoolPart, PoolPartId } from "./poolTypes";
 import { routineExercise, type Routine, type RoutineExercise } from "./routineTypes";
-import { search } from "./search";
 import type { Plan } from "./week";
 
 const FORMAT = "sparkyfitness.workout-program";
@@ -120,7 +119,7 @@ const failed = (...problems: string[]): PlanFileRead => ({
   plan: null,
 });
 
-const INCOMPLETE = "Copy everything from the first { to the last } and try again.";
+const INCOMPLETE = "Copy everything from the first { to the last }, or ask for the file again.";
 
 /** The file in the text, without what stands around it, or what to do about it. */
 function parse(text: string): { file: WorkoutProgramFile } | { problem: string } {
@@ -145,6 +144,9 @@ function parse(text: string): { file: WorkoutProgramFile } | { problem: string }
   if (issue?.code === "too_big" && issue.origin === "array") {
     return { problem: "This plan is too long, so ask for a shorter one." };
   }
+  if (issue?.path.at(-1) === "distance") {
+    return { problem: "Ask for distances in km, so 25 m is 0.025." };
+  }
   // The path holds only our field names and places in lists, nothing out of the file
   return { problem: `Ask for the file again with a correct ${issue?.path.join(".")}.` };
 }
@@ -159,25 +161,24 @@ const fold = (text: string) =>
 
 const isPart = (id: string): id is PoolPartId => Object.hasOwn(PARTS, id);
 
+// A name before an alias, and no alias that two exercises share. A search for each of 200
+// unknown names would stop the app for seconds, so this is one look in a table.
+const BY_ALIAS = new Map<string, CatalogExercise | null>();
+for (const exercise of CATALOG) {
+  for (const alias of exercise.aliases) {
+    const folded = fold(alias);
+    const other = BY_ALIAS.get(folded);
+    BY_ALIAS.set(folded, other === undefined || other === exercise ? exercise : null);
+  }
+}
+const BY_NAME = new Map(CATALOG.map((exercise) => [fold(exercise.name), exercise]));
+
 function byName(wanted: string): Known | undefined {
   const folded = fold(wanted);
   const part = Object.values(PARTS).find((info) => fold(info.name) === folded);
   if (part) return { part: part.id };
-  const [exercise] = search({
-    q: wanted,
-    muscles: [],
-    without: [],
-    includeHelping: false,
-    joints: [],
-    plane: null,
-    force: null,
-    position: null,
-    equipment: [],
-    patterns: [],
-    mechanic: null,
-    sides: null,
-  });
-  return exercise && fold(exercise.name) === folded ? { exercise } : undefined;
+  const exercise = BY_NAME.get(folded) ?? BY_ALIAS.get(folded);
+  return exercise ? { exercise } : undefined;
 }
 
 function find({ name, source, sourceId }: FileExercise): Known | undefined {
@@ -266,9 +267,14 @@ export function readPlanFile(text: string): PlanFileRead {
   const byPreset = new Map<string, Routine[]>();
   for (const preset of file.presets) {
     const made = routinesOf(preset, known);
+    if (preset.exercises.some(({ exercise }) => !file.exercises.some((e) => e.key === exercise))) {
+      notes.push(`“${preset.name.slice(0, 60)}” lacks an exercise, so ask for the file again.`);
+    }
     byPreset.set(preset.key, made);
     if (!made.length) {
-      problems.push(`Add an exercise that we know to “${preset.name.slice(0, 60)}” and try again.`);
+      problems.push(
+        `We know no exercise in “${preset.name.slice(0, 60)}”, so ask for other names.`,
+      );
     }
     if (made.length > 1) {
       notes.push(
@@ -276,8 +282,9 @@ export function readPlanFile(text: string): PlanFileRead {
       );
     }
   }
-  if (!file.presets.length) problems.push("Add a routine to the file and try again.");
-  if (problems.length) return failed(...problems);
+  if (!file.presets.length) problems.push("This file has no routine, so ask for it again.");
+  // The notes name what we don’t know
+  if (problems.length) return { ...failed(...problems), notes };
 
   const hasWeights = file.presets.some((preset) =>
     preset.exercises.some((entry) => entry.sets.some((set) => set.weight)),
@@ -298,7 +305,7 @@ export function readPlanFile(text: string): PlanFileRead {
     })),
   );
   if (inTurn.some(({ preset }) => !byPreset.has(preset ?? ""))) {
-    notes.push("Add days without a routine to your plan yourself.");
+    notes.push("Some days have no routine here, so add them yourself.");
   }
   const plan: PlanDraft | null = sessions.length
     ? {
@@ -326,7 +333,8 @@ function liftEntry(exercise: RoutineExercise): Omit<PresetExercise, "exercise"> 
     ...(!timed && repsMax > repsMin && { progressionMode: "double_progression" }),
     // SparkyFitness takes no bottom above 100
     ...(repsMin <= 100 && { repRangeMin: repsMin }),
-    repGoal: repsMax,
+    // A long hold passes the 1000 that both apps take
+    repGoal: Math.min(repsMax, 1000),
     ...(stepKg > 0 && !assisted && { incrementType: "weight", incrementValue: stepKg }),
     sets: setsOf(exercise.sets, {
       ...(timed ? { duration: repsMin } : { reps: repsMin }),
@@ -363,7 +371,7 @@ export function writePlanFile(routines: Routine[], plan: Plan): WorkoutProgramFi
   const keyOf = (id: string, name: string, sourceId: string | null) => {
     const entry = exercises.get(id) ?? {
       key: `e${exercises.size + 1}`,
-      name,
+      name: name.slice(0, 200),
       source: sourceId && SOURCE,
       sourceId,
     };
