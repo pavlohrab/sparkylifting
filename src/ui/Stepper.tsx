@@ -326,8 +326,8 @@ const styles = StyleSheet.create({
   stepper: { gap: 4 },
   label: { fontFamily: FONT.medium, fontSize: SIZE.small },
   bar: { flexDirection: "row", alignItems: "center", borderRadius: 24 },
-  step: { width: 48, minHeight: 46, alignItems: "center", justifyContent: "center" },
-  value: { flex: 1, minHeight: 46, justifyContent: "center" },
+  step: { width: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
+  value: { flex: 1, minHeight: 48, justifyContent: "center" },
   number: {
     textAlign: "center",
     fontFamily: FONT.bold,
@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
   typing: { flex: 1, justifyContent: "center" },
   unit: { position: "absolute", right: 8, fontFamily: FONT.medium, fontSize: SIZE.small },
   field: {
-    minHeight: 46,
+    minHeight: 48,
     padding: 0,
     borderRadius: SIZE.fieldRadius,
     textAlign: "center",
