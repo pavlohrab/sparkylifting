@@ -689,7 +689,8 @@ describe("Sheet", () => {
     wait(300);
     expect(down()).toBeCloseTo(-336);
     expect(styleOf(bodyOf(-1)).maxHeight).toBeCloseTo(PHONE - 336 - 24);
-    expect(styleOf(screen.getByTestId("foot"))).toMatchObject({ paddingBottom: 18 });
+    // Another height could move the footer into the content and out again, and the field is lost.
+    expect(styleOf(screen.getByTestId("foot"))).toMatchObject({ paddingBottom: 42 });
     // Android scrolls a field to the edge of the scroll view and no further.
     const scroll = () => screen.UNSAFE_getByType(ScrollView);
     expect(styleOf(scroll()).marginBottom).toBe(12);

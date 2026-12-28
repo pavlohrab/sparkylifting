@@ -292,7 +292,7 @@ function Layer({
   const under = footer && (
     <View
       testID="foot"
-      style={[styles.foot, { borderColor: colors.line, paddingBottom: bottom + 18 }]}
+      style={[styles.foot, { borderColor: colors.line, paddingBottom: insets.bottom + 18 }]}
       onLayout={(e) => setFoot(e.nativeEvent.layout.height)}
     >
       {footer}
