@@ -146,7 +146,9 @@ test("what was said at Finish stands after Back to the workout", async () => {
   await press("Finish");
   await press("Too hard");
   await press("Something else");
-  await press("Back");
+  // The arrow. "Back" is a chip for the place too
+  fireEvent.press(screen.getAllByRole("button", { name: "Back" })[0]!);
+  await wait();
   await press("Finish");
   await press("Save workout");
   await wait();
