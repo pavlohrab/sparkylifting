@@ -87,13 +87,7 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
       const said = structuredClone(parts);
       return correct(id, (before) => changedSwim(before, said));
     },
-    pool: async (from) =>
-      (await workoutsSince(from))
-        .filter(({ sport }) => sport !== "lift")
-        .map(({ id, date, feel, exercises: done }) => ({
-          ...{ sessionId: id, date, parts: swimParts(done), hard: feel === "hard" },
-        })),
-    past: async (pages, today, swims) => pastOf(await all(), pages, today, swims),
+    past: async (pages, today) => pastOf(await all(), pages, today),
     onDay: async (date) =>
       entriesOf((await workoutsSince(date)).filter((workout) => workout.date === date)),
     strength: async (today) => {

@@ -178,9 +178,10 @@ export interface WorkoutServices {
   /**
    * Every change of the running workout. `f` gives a new object. `running()` has it at once, and the
    * answer comes when it is saved. A write that fails is logged and tried once more after a few
-   * seconds, and the next change writes it too. Without a running workout nothing happens.
+   * seconds, and the next change writes it too. Without a running workout nothing happens. `back`
+   * has the ids of sets that come back after a Remove, which don't count as new after a pain.
    */
-  change(f: (r: Running) => Running): Promise<void>;
+  change(f: (r: Running) => Running, back?: string[]): Promise<void>;
   /** After Suggest the next weight was switched. Only the exercises that aren't started change. */
   suggestChanged(today: string): Promise<void>;
   /**

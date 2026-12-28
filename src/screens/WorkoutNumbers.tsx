@@ -6,6 +6,17 @@ import { dayText } from "./pastWords";
 
 const HEIGHT = 120;
 
+/** One chart for each line, when one of the weeks shown has something of it. */
+const CHARTS = [
+  {
+    of: "kg",
+    title: "Kg lifted each week",
+    unit: "kg",
+    note: "Only finished sets count, without warm-ups. Two dumbbells count as two.",
+  },
+  { of: "meters", title: "Meters each week", unit: "m", note: undefined },
+] as const;
+
 export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
   const { colors } = useTheme();
   const { weeksInRow, workouts, sets, weeks } = numbers;
@@ -34,14 +45,13 @@ export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
           );
         })}
       </View>
-      {weeks.some((week) => week.kg > 0) && (
+      {CHARTS.filter(({ of }) => weeks.some((week) => week[of] > 0)).map(({ of, ...chart }) => (
         <WeekBars
-          title="Kg lifted each week"
-          unit="kg"
-          weeks={weeks.map(({ monday, kg }) => ({ monday, value: kg }))}
-          note="Only finished sets count, without warm-ups. Two dumbbells count as two."
+          key={of}
+          {...chart}
+          weeks={weeks.map((week) => ({ monday: week.monday, value: week[of] }))}
         />
-      )}
+      ))}
     </>
   );
 }
@@ -49,7 +59,7 @@ export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
 const short = (value: number) => (value >= 1000 ? `${(value / 1000).toFixed(1)}k` : `${value}`);
 
 /** One bar for each week, the oldest first. */
-export function WeekBars({
+function WeekBars({
   title,
   unit,
   weeks,
@@ -70,7 +80,12 @@ export function WeekBars({
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
         {title}
       </Text>
-      <View accessible accessibilityRole="image" accessibilityLabel={`${title}: ${said}`}>
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`${title}: ${said}`}
+        style={note ? undefined : styles.noNote}
+      >
         <View style={styles.bars}>
           {weeks.map(({ monday, value }, index) => {
             const now = index === weeks.length - 1;
@@ -116,4 +131,6 @@ const styles = StyleSheet.create({
   bar: { borderRadius: 6 },
   ends: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginTop: 4 },
   note: { marginTop: 6, marginBottom: 16 },
+  // So that the calendar under it doesn't stick to the dates
+  noNote: { marginBottom: 16 },
 });
