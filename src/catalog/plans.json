@@ -45,6 +45,13 @@
             "repsMin": 30,
             "repsMax": 60,
             "program": null
+          },
+          {
+            "id": "dumbbell-standing-calf-raise",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
           }
         ]
       },
@@ -84,6 +91,13 @@
             "sets": 2,
             "repsMin": 10,
             "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "dumbbell-standing-calf-raise",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 15,
             "program": null
           }
         ]
@@ -136,6 +150,13 @@
             "repsMin": 30,
             "repsMax": 60,
             "program": null
+          },
+          {
+            "id": "dumbbell-standing-calf-raise",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
           }
         ]
       },
@@ -175,6 +196,13 @@
             "sets": 2,
             "repsMin": 10,
             "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "dumbbell-standing-calf-raise",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 15,
             "program": null
           }
         ]
@@ -810,6 +838,13 @@
             "repsMin": 10,
             "repsMax": 14,
             "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 2,
+            "repsMin": 30,
+            "repsMax": 60,
+            "program": null
           }
         ]
       },
@@ -849,6 +884,13 @@
             "sets": 3,
             "repsMin": 8,
             "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 2,
+            "repsMin": 30,
+            "repsMax": 60,
             "program": null
           }
         ]
@@ -941,6 +983,13 @@
             "repsMin": 10,
             "repsMax": 14,
             "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 2,
+            "repsMin": 30,
+            "repsMax": 60,
+            "program": null
           }
         ]
       },
@@ -973,6 +1022,13 @@
             "sets": 3,
             "repsMin": 10,
             "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 2,
+            "repsMin": 30,
+            "repsMax": 60,
             "program": null
           }
         ]
@@ -1064,6 +1120,13 @@
             "sets": 3,
             "repsMin": 10,
             "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 2,
+            "repsMin": 30,
+            "repsMax": 60,
             "program": null
           }
         ]
@@ -1184,6 +1247,13 @@
             "sets": 3,
             "repsMin": 10,
             "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 2,
+            "repsMin": 30,
+            "repsMax": 60,
             "program": null
           }
         ]
@@ -1363,6 +1433,13 @@
             "repsMin": 10,
             "repsMax": 15,
             "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 2,
+            "repsMin": 30,
+            "repsMax": 60,
+            "program": null
           }
         ]
       },
@@ -1392,7 +1469,7 @@
           },
           {
             "id": "cable-seated-row",
-            "sets": 3,
+            "sets": 4,
             "repsMin": 8,
             "repsMax": 12,
             "program": null
@@ -1456,6 +1533,13 @@
             "sets": 4,
             "repsMin": 10,
             "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 2,
+            "repsMin": 30,
+            "repsMax": 60,
             "program": null
           }
         ]
@@ -1638,7 +1722,7 @@
           },
           {
             "id": "plank",
-            "sets": 3,
+            "sets": 4,
             "repsMin": 30,
             "repsMax": 60,
             "program": null
@@ -1951,6 +2035,13 @@
             "repsMin": 12,
             "repsMax": 15,
             "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 2,
+            "repsMin": 30,
+            "repsMax": 60,
+            "program": null
           }
         ]
       },
@@ -1983,6 +2074,13 @@
             "sets": 3,
             "repsMin": 10,
             "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 2,
+            "repsMin": 30,
+            "repsMax": 60,
             "program": null
           }
         ]
