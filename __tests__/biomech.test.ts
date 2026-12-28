@@ -213,7 +213,7 @@ describe("answers that were wrong", () => {
     ["cable-kayak-row", [...ROW, "Spine rotation"], "sagittal", "pull", "Standing"],
     [
       "cable-stability-ball-chest-press",
-      ["Shoulder horizontal adduction", "Elbow extension"],
+      ["Shoulder horizontal adduction", "Shoulder flexion", "Elbow extension"],
       "transverse",
       "push",
       "Lying",
@@ -416,6 +416,8 @@ describe("both movements of the upper arm, decided on 28 December", () => {
   const OUT: JointAction[] = ["Shoulder adduction", "Shoulder extension", "Elbow flexion"];
   const FRONT: JointAction[] = ["Shoulder extension", "Shoulder adduction", "Elbow flexion"];
   const ONE: JointAction[] = ["Shoulder horizontal adduction", "Elbow extension"];
+  const CLOSE: JointAction[] = ["Shoulder flexion", "Elbow extension"];
+  const BEHIND: JointAction[] = ["Shoulder adduction", "Elbow flexion"];
 
   it.each<[string, JointAction[], Plane]>([
     ["assisted-pull-up", OUT, "frontal"],
@@ -432,10 +434,17 @@ describe("both movements of the upper arm, decided on 28 December", () => {
     ["barbell-floor-press", FLAT, "transverse"],
     ["barbell-decline-bench-press", ONE, "transverse"],
     ["machine-decline-chest-press", ONE, "transverse"],
-    ["cable-bench-press", ONE, "transverse"],
-    ["band-seated-chest-press", ONE, "transverse"],
-    ["kettlebell-floor-press", ONE, "transverse"],
-    ["plate-svend-press", ONE, "transverse"],
+    ["cable-decline-bench-press", ONE, "transverse"],
+    ["cable-bench-press", FLAT, "transverse"],
+    ["cable-incline-bench-press", FLAT, "transverse"],
+    ["cable-standing-chest-press", FLAT, "transverse"],
+    ["band-bench-press", FLAT, "transverse"],
+    ["band-seated-chest-press", FLAT, "transverse"],
+    ["kettlebell-floor-press", FLAT, "transverse"],
+    ["plate-svend-press", FLAT, "transverse"],
+    ["ez-bar-close-grip-bench-press", CLOSE, "sagittal"],
+    ["behind-the-neck-lat-pulldown", BEHIND, "frontal"],
+    ["behind-the-neck-pull-up", BEHIND, "frontal"],
   ])("reads %s", (id, joints, plane) => {
     expect(biomech(id)).toMatchObject({ joints, plane });
   });

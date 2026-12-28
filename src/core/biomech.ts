@@ -203,6 +203,11 @@ const RULES: Rule[] = [
   },
   { for: "scapular pull-up", name: /scapular.*(pulldown|pull up|chin up)/, does: null },
   {
+    for: "pull-up or pulldown behind the neck, with the elbows straight out to the sides",
+    name: /behind the neck (lat pulldown|pull up)/,
+    does: [["Shoulder adduction", "Elbow flexion"], "frontal", "pull"],
+  },
+  {
     for: "pull-up or pulldown with the elbows in front",
     name: /chin up|(close grip|reverse grip|neutral).*(pulldown|pull up)/,
     does: [["Shoulder extension", "Shoulder adduction", "Elbow flexion"], "sagittal", "pull"],
@@ -279,18 +284,18 @@ const RULES: Rule[] = [
     ],
   },
   {
-    for: "flat or incline chest press with a bar, dumbbells or a machine",
-    name: /^(?!.*decline)(barbell|dumbbell|machine|smith machine)\b.*(bench|chest|floor|incline|guillotine|pin|spoto) press/,
+    for: "decline press",
+    name: /decline.* press/,
+    does: [["Shoulder horizontal adduction", "Elbow extension"], "transverse", "push"],
+  },
+  {
+    for: "flat or incline chest press",
+    name: /(bench|chest|floor|hex|svend|incline|guillotine|pin|spoto) press/,
     does: [
       ["Shoulder horizontal adduction", "Shoulder flexion", "Elbow extension"],
       "transverse",
       "push",
     ],
-  },
-  {
-    for: "other chest press: decline, cable, band, kettlebell or plate",
-    name: /(bench|chest|floor|hex|svend|incline|decline|guillotine|pin|spoto) press/,
-    does: [["Shoulder horizontal adduction", "Elbow extension"], "transverse", "push"],
   },
   {
     for: "landmine press, which goes up and forward",
