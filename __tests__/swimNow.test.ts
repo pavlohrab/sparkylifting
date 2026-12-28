@@ -66,6 +66,7 @@ const planOf = (parts: (PoolPartId | PoolPart)[], more: Partial<SwimPlan> = {}):
   easy: false,
   noCornerFrom: null,
   asPlanned: [],
+  accepted: {},
   done: {},
   ...more,
 });
@@ -146,12 +147,20 @@ describe("an injury and a pain", () => {
 });
 
 describe("as planned", () => {
-  it("keeps butterfly with a shoulder that hurts, and not with an injury", () => {
+  /** The row after a yes to the question of this one. */
+  const accepted = (row: SwimRow): Partial<SwimPlan> => ({ accepted: { 0: row.loads } });
+
+  it("keeps butterfly with a shoulder that hurts after a yes, and not with an injury", () => {
     const pain = swimmer(bodyWith([], ["front-delts"]));
-    expect(one("fly", pain).now!.part).toBe("flykick");
-    expect(one("fly", pain).ask).toBeNull();
-    expect(one("fly", pain, { asPlanned: [0] })).toMatchObject({ now: usual("fly"), why: "" });
-    expect(one("fly", SHOULDER, { asPlanned: [0] }).now!.part).toBe("easy");
+    const row = one("fly", pain);
+    expect(row.now!.part).toBe("flykick");
+    expect(row.ask).toBe("This loads your shoulders. Do it anyway?");
+    expect(one("fly", pain, accepted(row))).toMatchObject({
+      now: usual("fly"),
+      why: "",
+      ask: null,
+    });
+    expect(one("fly", SHOULDER, accepted(one("fly", SHOULDER))).now!.part).toBe("easy");
     expect(one("fly", SHOULDER).ask).toBeNull();
   });
 
@@ -161,18 +170,71 @@ describe("as planned", () => {
     const row = one("flykick", back);
     expect(row.now!.part).not.toBe("flykick");
     expect(row.ask).toBe("This loads your back. Do it anyway?");
-    expect(one("flykick", back, { asPlanned: [0] })).toMatchObject({
+    expect(one("flykick", back, accepted(row))).toMatchObject({
       now: usual("flykick"),
       ask: null,
     });
     expect(one("fly", back).ask).toBeNull();
   });
 
+  it("doesn't let an injury or a pain through with a yes for the pool", () => {
+    const pool = { noBall: true, asPlanned: [0] };
+    expect(one("dribble", swimmer(), pool).now!.part).toBe("dribble");
+    const pain = one("dribble", swimmer(bodyWith([], ["front-delts"])), pool);
+    expect(pain.now?.part).not.toBe("dribble");
+    expect(pain.ask).toBe("This loads your shoulders. Do it anyway?");
+    // Kicking on the back stays in row 1, so only the yes is missing
+    const knee = one("backkick", swimmer(bodyWith([["knee", null]])), { asPlanned: [0] });
+    expect(knee.now!.part).toBe("easy");
+    expect(knee.ask).toBe("This loads your knee. Do it anyway?");
+  });
+
+  it("asks again for a load that came after the yes", () => {
+    const state = (...hurting: Muscle[]) => swimmer(bodyWith([], hurting));
+    const yes = accepted(one("fly", state("front-delts")));
+    for (const later of [state("front-delts", "quads"), state("front-delts", "rotator-cuff")]) {
+      const row = one("fly", later, yes);
+      expect(row.now?.part).not.toBe("fly");
+      expect(row.ask).toMatch(/^This loads your shoulders.*Do it anyway\?$/);
+    }
+    // Without the pain the yes changes nothing, and it is still there when the pain is back
+    expect(one("fly", state(), yes)).toMatchObject({ now: usual("fly"), loads: [] });
+    const left = { ...swimmer(bodyWith([["knee", "left"]])), rows: [] };
+    const both = {
+      ...left,
+      body: bodyWith([
+        ["knee", "left"],
+        ["knee", "right"],
+      ]),
+    };
+    expect(one("fly", both, accepted(one("fly", left))).ask).toBe(
+      "This loads both knees. Do it anyway?",
+    );
+  });
+
+  it("never sets aside a stage with a yes", () => {
+    const yes = accepted(one("flykick", comeback("back", 3)));
+    const row = one("flykick", comeback("back", 2), yes);
+    expect(row).toMatchObject({ ask: null, why: "Not before stage 3." });
+    expect(row.now?.part).not.toBe("flykick");
+  });
+
+  it("still needs the ball after a yes for the body", () => {
+    const state = swimmer(bodyWith([], ["front-delts"]));
+    const yes = accepted(one("dribble", state));
+    const row = one("dribble", state, { ...yes, noBall: true });
+    expect(row).toMatchObject({ ask: null, why: "There is no ball here." });
+    expect(row.now?.part).not.toBe("dribble");
+    expect(one("dribble", state, { ...yes, noBall: true, asPlanned: [0] }).now!.part).toBe(
+      "dribble",
+    );
+  });
+
   it("never keeps a throw while an injury closes it", () => {
     // After the rows of a knee, a throw waits for nothing but the injured shoulder
     const state: Swimmer = { ...swimmer(bodyWith([["shoulder", "left"]])), rows: [] };
     expect(one("pass", state).ask).toBeNull();
-    expect(one("pass", state, { asPlanned: [0] }).now!.part).not.toBe("pass");
+    expect(one("pass", state, accepted(one("pass", state))).now!.part).not.toBe("pass");
     expect(one("fly", state).ask).toBe("This loads your left shoulder. Do it anyway?");
   });
 
@@ -258,9 +320,30 @@ describe("the stages", () => {
     expect(one("easythrow", arm).now!.part).not.toBe("easythrow");
     expect(one(step, comeback("shoulder", 4)).now!.part).not.toBe("easythrow");
     const pain = swimmer(bodyWith([["shoulder", null]], ["side-delts"]), arm.comeback);
-    expect(one(step, pain).now?.part).not.toBe("easythrow");
+    const sore = one(step, pain);
+    expect(sore.now?.part).not.toBe("easythrow");
+    // The shoulder is injured too, so there is no yes to this throw
+    expect(sore.ask).toBeNull();
+    expect(one(step, pain, { accepted: { 0: sore.loads } }).now?.part).not.toBe("easythrow");
     // The mark opens nothing else
     expect(one({ ...usual("fly"), step: true }, arm).now!.part).not.toBe("fly");
+  });
+
+  it("never throws harder than the step that counts now", () => {
+    const harder: PoolPart = { ...usual("easythrow"), repeats: 4, reps: 8, step: true };
+    for (const state of [
+      comeback("shoulder", 4, { throwStep: 1 }),
+      healed("arm", 5, { throwStep: 1 }),
+    ]) {
+      const row = one(harder, state);
+      expect(row.now).toMatchObject({ part: "easythrow", repeats: 3, reps: 8, step: true });
+      expect(row.how).toBe("Easy throws from 3 to 4 m, half your strength.");
+      expect(row.why).toBe("Your next throws are 3 × 8 easy throws, 3 to 4 m.");
+    }
+    expect(one(harder, comeback("shoulder", 4, { throwStep: 4 }))).toMatchObject({
+      now: harder,
+      why: "",
+    });
   });
 
   it("gives the next throwing step for the first throw after a healed shoulder", () => {
