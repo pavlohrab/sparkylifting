@@ -99,8 +99,10 @@ function partsOf(fullName: string, equipment: string[]): Parts {
     .replace(/\( \)/g, "")
     .replace(/ +/g, " ")
     .trim();
-  // `Rowing Machine` is only equipment, and that is its name
-  const said = [...equipment, ...(rest ? inName : [])];
+  // `Rowing Machine` is only equipment, and that is its name. wger calls such a machine bodyweight
+  const onlyTheBody =
+    equipment.length > 0 && equipment.every((e) => EQUIPMENT_WORDS.get(comparable(e)) === "");
+  const said = [...equipment, ...(rest || onlyTheBody ? inName : [])];
   const items = said
     .map((item) => EQUIPMENT_WORDS.get(comparable(item)) ?? comparable(item))
     .filter((item) => item && !holdsTheBody(item));

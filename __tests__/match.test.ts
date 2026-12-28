@@ -290,3 +290,24 @@ test("an own exercise that says bodyweight is not one that says nothing", () => 
   const hevy = server("1", "Rope Row (Cable)");
   expect(matchExercise(own("Rope Row", ["cable-machine"]), [hevy])).toEqual(exact("1"));
 });
+
+/** Imported names with the equipment their import says, and ours for each. */
+const IMPORTED: [name: string, equipment: string[], ourId: string][] = [
+  ["Bicep Curl (Cable)", [], "cable-curl"],
+  ["Chest Dip (Assisted)", [], "assisted-chest-dip"],
+  ["Pull Up (Assisted)", [], "assisted-pull-up"],
+  ["Swimming (Pool)", [], "swimming"],
+  ["Bear Walk 2", ["bodyweight"], "bear-crawl"],
+  ["Push-Up Wide", ["body only"], "wide-grip-push-up"],
+  ["Push-Ups - Close Triceps Position", ["body only"], "close-grip-push-up"],
+  ["Elliptical", ["bodyweight"], "elliptical"],
+];
+
+test.each(IMPORTED)("imported %s is ours", (name, equipment, ourId) => {
+  expect(matchServer(server("1", name, { equipment }))?.id ?? "none").toBe(ourId);
+});
+
+test("a name that is only equipment is not that with other equipment", () => {
+  expect(matchServer(server("1", "Elliptical", { equipment: ["dumbbell"] }))).toBeNull();
+  expect(matchServer(server("1", "Barbell", { equipment: ["bodyweight"] }))).toBeNull();
+});
