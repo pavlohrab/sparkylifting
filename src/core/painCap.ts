@@ -86,10 +86,21 @@ export function allDone(d: LiftDay): boolean {
   });
 }
 
-/** How many times in a row it hurt, up to the last day. */
-export function painsInRow(history: LiftDay[]): number {
-  const tried = history.filter(({ pain, sets }) => pain !== null || sets.length > 0);
-  return tried.length - 1 - tried.findLastIndex(({ pain }) => pain === null);
+/**
+ * The days that count today. A date after today comes from a phone that went back over a time zone.
+ * A pain counts all the same, and a day without one waits for its date.
+ */
+const daysUntil = (history: LiftDay[], today: string): LiftDay[] =>
+  history.filter(({ pain, date }) => pain !== null || date <= today);
+
+/** How many workouts in a row it hurt, up to the last one. An exercise can come twice in one. */
+export function painsInRow(history: LiftDay[], today: string): number {
+  const tried = daysUntil(history, today).filter(
+    ({ pain, sets }) => pain !== null || sets.length > 0,
+  );
+  const hurtAt = new Set(tried.filter(({ pain }) => pain !== null).map(({ at }) => at));
+  const lastWithoutPain = tried.findLastIndex(({ at }) => !hurtAt.has(at));
+  return new Set(tried.slice(lastWithoutPain + 1).map(({ at }) => at)).size;
 }
 
 /** The most for the next time, or `null` without a limit. `history` has the oldest day first. */
@@ -98,13 +109,16 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
   /** The highest target since the pain, in the unit of the cap. The cap is over when it gets there. */
   let goal = 0;
   let goodDays = 0;
+  /** The start of the last good workout. An exercise can come twice in one, and that is one step. */
+  let lastGood: string | null = null;
 
-  for (const day of history.filter(({ date }) => date <= today)) {
+  for (const day of daysUntil(history, today)) {
     if (day.pain) {
-      const next = capAfterPain(day, e, cap);
+      const sets = setsThatHurt(day, e, cap);
+      const next = capAfterPain(sets, day.program, e, cap);
       if (!next) continue;
       const known = next.unit === cap?.unit ? goal : 0;
-      goal = harder(e, next.unit, known, goalOnPain(day, e, next.unit));
+      goal = harder(e, next.unit, known, goalOnPain(day, sets, e, next.unit));
       cap = next;
       goodDays = 0;
       continue;
@@ -113,6 +127,8 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
     if (!cap) continue;
     goal = harder(e, cap.unit, goal, hardest(e, cap.unit, day.full ?? []));
     if (!day.good || !allDone(day) || !reachesCap(day, e, cap)) continue;
+    if (day.at === lastGood) continue;
+    lastGood = day.at;
 
     // The first good workout keeps the cap, and each one after it adds a step
     goodDays += 1;
@@ -124,9 +140,13 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
 
 // ---- Down after a pain
 
-function capAfterPain(day: LiftDay, e: Capped, before: Cap | null): Cap | null {
-  const sets = setsThatHurt(day);
-  const kg = kgThatHurt(sets, day.program, e, before);
+function capAfterPain(
+  sets: AnySet[],
+  isProgram: boolean,
+  e: Capped,
+  before: Cap | null,
+): Cap | null {
+  const kg = kgThatHurt(sets, isProgram, e);
   if (kg === null) {
     const amount = leastAmount(sets, e);
     if (amount === null) return before;
@@ -148,23 +168,36 @@ function capAfterPain(day: LiftDay, e: Capped, before: Cap | null): Cap | null {
   return before?.unit === "kg" ? easierCap(e, before, next) : next;
 }
 
-/** The sets before the pain. With none done, those that were asked for at that moment. */
-function setsThatHurt({ pain, sets, asked }: LiftDay): AnySet[] {
+/** The sets before the pain, each with its weight. With none done, those that were asked for then. */
+function setsThatHurt(day: LiftDay, e: Capped, before: Cap | null): AnySet[] {
+  const { pain, sets, asked } = day;
   const options = [sets.slice(0, pain?.after ?? 0), pain?.bar ?? [], sets, asked ?? []];
-  return options.find((option) => option.length > 0) ?? [];
+  const hurt = options.find((option) => option.length > 0) ?? [];
+  return hurt.map((set, index) =>
+    isWeightMissing(set, e) ? { ...set, kg: missingKg(day, index, e, before) } : set,
+  );
 }
 
+/** With a weight hung on the body, 0 kg is a set without it. Anywhere else nobody noted the weight. */
+const isWeightMissing = ({ kg }: AnySet, e: Capped): boolean =>
+  kg === 0 && e.stepKg > 0 && !isHungOn(e);
+
+/** The weight asked for in this set, or the one of the plan, and at most the cap. 0 without any. */
+function missingKg({ asked, full }: LiftDay, index: number, e: Capped, before: Cap | null): number {
+  const planned = kgOfSet(asked, index) || kgOfSet(full, index);
+  if (before?.unit !== "kg") return planned;
+  return planned === 0 ? before.most : easier(e, planned, before.most);
+}
+
+/** A set more than planned has the weight of the last one. */
+const kgOfSet = (sets: TargetSet[] | null, index: number): number =>
+  (sets?.[index] ?? sets?.at(-1))?.kg ?? 0;
+
 /** The lightest weight, and in a program the heaviest. `null` when it goes by reps or seconds. */
-function kgThatHurt(
-  sets: AnySet[],
-  isProgram: boolean,
-  e: Capped,
-  before: Cap | null,
-): number | null {
+function kgThatHurt(sets: AnySet[], isProgram: boolean, e: Capped): number | null {
   if (e.stepKg === 0) return null;
   const weights = sets.map(({ kg }) => kg).filter((kg) => kg > 0 || isHungOn(e));
-  // Without a noted weight it was at most the one from before
-  if (weights.length === 0) return before?.unit === "kg" ? before.most : null;
+  if (weights.length === 0) return null;
   return weights.reduce((a, b) => (isProgram ? harderKg(e, a, b) : easier(e, a, b)));
 }
 
@@ -179,8 +212,8 @@ const lessAmount = (amount: number): number =>
   Math.min(amount, Math.max(LEAST_REPS, Math.floor(amount * 0.75)));
 
 /** What the plan wanted when it hurt. A plan without a weight counts to the weight that hurt. */
-function goalOnPain(day: LiftDay, e: Capped, unit: Cap["unit"]): number {
-  return hardest(e, unit, day.full ?? []) || hardest(e, unit, setsThatHurt(day));
+function goalOnPain({ full }: LiftDay, hurt: AnySet[], e: Capped, unit: Cap["unit"]): number {
+  return hardest(e, unit, full ?? []) || hardest(e, unit, hurt);
 }
 
 // ---- Up after good workouts

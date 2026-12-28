@@ -152,6 +152,13 @@ describe("the next weight", () => {
       [hurt, hurt, ...times(7, good)],
       [55, 47.5, 47.5, 50, 52.5, 55, 57.5, 60, 62.5],
     ],
+    [
+      "hurt between good ones",
+      bench,
+      at62,
+      [hurt, good, hurt, good, good],
+      [55, 55, 47.5, 47.5, 50],
+    ],
     ["one set of 2", bench, at62, [hurt, good, { did: [reps(55, 2)] }], [55, 55, 55]],
     ["too hard", bench, at62, [hurt, good, { feel: "hard" }], [55, 55, 55]],
     ["before the first set", bench, at62, [{ hurt: 0 }], [55]],
@@ -328,6 +335,15 @@ describe("the end of a cap", () => {
     expect(capAfter(all, bench)?.most).toBe(57.5);
   });
 
+  it("keeps the highest plan from before a second pain", () => {
+    const { all } = chain(bench, at62, [hurt]);
+    all.push(workout(bench, 1, three(reps(50, 6)), three(reps(50, 6)), hurt));
+    for (const [index, kg] of [45, 45, 47.5, 50].entries()) {
+      all.push(workout(bench, index + 2, three(reps(50, 6)), three(reps(kg, 6))));
+    }
+    expect(capAfter(all, bench)?.most).toBe(52.5);
+  });
+
   it("counts to the weight that hurt when the plan has no weight yet", () => {
     const { caps } = chain(bench, three(reps(0, 6)), [
       { did: at62, hurt: 3 },
@@ -351,13 +367,24 @@ describe("what changes nothing", () => {
     expect(after(day)).toEqual([55, 55, 55]);
   });
 
-  it("a day after today", () => {
+  it("a good day after today", () => {
     const { all } = chain(bench, at62, [hurt, good, good]);
     const days = liftDays(all, keyOf(bench));
     expect(painCap(days, bench, "2026-11-02")?.most).toBe(55);
     expect(painCap(days, bench, "2026-11-03")?.most).toBe(57.5);
-    expect(painCap(days, bench, "2026-10-31")).toBeNull();
   });
+
+  it("the second time that the exercise comes in one workout", () => {
+    const { all } = chain(bench, at62, [hurt, good]);
+    const twice = all[1]!;
+    twice.exercises.push(...twice.exercises);
+    expect(capAfter(all, bench)?.most).toBe(55);
+  });
+});
+
+it("counts a pain after today, as after a flight to another time zone", () => {
+  const days = liftDays(chain(bench, at62, [good, hurt, good, good]).all, keyOf(bench));
+  expect(painCap(days, bench, "2026-11-01")).toEqual({ unit: "kg", most: 55, reps: null });
 });
 
 describe("the weight that hurt", () => {
@@ -372,6 +399,11 @@ describe("the weight that hurt", () => {
     expect(chain(gzclp, at62, [{ did: mixed, hurt: 3 }]).caps[0]?.most).toBe(52.5);
   });
 
+  it("counts from the fewest reps at the smallest weight", () => {
+    const did = [reps(20, 12), reps(20, 8)];
+    expect(chain(bench, three(reps(20, 12)), [{ did, hurt: 2 }]).caps[0]?.reps).toBe(6);
+  });
+
   it("never brings the cap up", () => {
     const { caps } = chain(bench, at62, [by40, { did: at62, hurt: 1 }]);
     expect(caps.map((cap) => cap?.most)).toEqual([35, 35]);
@@ -383,6 +415,93 @@ describe("the weight that hurt", () => {
       { unit: "kg", most: 55, reps: null },
       { unit: "kg", most: 47.5, reps: null },
     ]);
+  });
+});
+
+describe("the weight that hurt when 0 kg was noted", () => {
+  const without = (sets: TargetSet[]) => sets.map((set) => ({ ...set, kg: 0 }));
+
+  it.each<[string, RoutineExercise, TargetSet[], Day[], [number, number | null][]]>([
+    ["is the one asked for", bench, at62, [{ did: without(at62), hurt: 1 }], [[55, null]]],
+    [
+      "is also known before the first set",
+      bench,
+      at62,
+      [{ did: without(at62), hurt: 0 }],
+      [[55, null]],
+    ],
+    [
+      "is the one of the same set",
+      bench,
+      [reps(62.5, 6), reps(50, 6), reps(40, 6)],
+      [{ did: [reps(62.5, 6), reps(0, 6), reps(40, 6)], hurt: 2 }],
+      [[45, null]],
+    ],
+    [
+      "is the heaviest of a program so far",
+      w531,
+      [reps(35, 5), reps(40, 5), reps(45, 5)],
+      [{ did: three(reps(0, 5)), hurt: 2 }],
+      [[35, null]],
+    ],
+    [
+      "is the last one asked for in a set more than planned",
+      bench,
+      [reps(62.5, 6), reps(50, 6)],
+      [{ did: [reps(62.5, 6), reps(60, 6), reps(0, 6)], hurt: 3 }],
+      [[45, null]],
+    ],
+    [
+      "is the help asked for",
+      assisted,
+      three(reps(30, 8)),
+      [{ did: three(reps(0, 8)), hurt: 1 }],
+      [[35, null]],
+    ],
+    [
+      "brings the reps down at the smallest weight",
+      bench,
+      three(reps(20, 8)),
+      times(2, { did: three(reps(0, 8)), hurt: 1 }),
+      [
+        [20, 6],
+        [20, 6],
+      ],
+    ],
+    [
+      "is never more than the cap",
+      bench,
+      at62,
+      [hurt, { asked: at62, did: without(at62), hurt: 1 }],
+      [
+        [55, null],
+        [47.5, null],
+      ],
+    ],
+  ])("%s", (_name, e, full, days, expected) => {
+    const { caps } = chain(e, full, days);
+    expect(caps).toEqual(expected.map(([most, count]) => ({ unit: "kg", most, reps: count })));
+  });
+
+  it.each<[string, TargetSet[] | null]>([
+    ["nothing was asked for", null],
+    ["it was asked for without a weight", without(at62)],
+  ])("is the one of the plan when %s", (_name, asked) => {
+    const day = workout(bench, 0, at62, at62, { did: without(at62), hurt: 1 });
+    day.exercises[0]!.asked = asked;
+    expect(capAfter([day], bench)).toEqual({ unit: "kg", most: 55, reps: null });
+  });
+
+  it("goes by reps when the plan has no weight either", () => {
+    const { caps } = chain(bench, without(at62), [hurt]);
+    expect(caps).toEqual([{ unit: "reps", most: 4, reps: null }]);
+  });
+
+  it("is 0 kg for a pull-up without its weight", () => {
+    const { caps } = chain(exerciseOf("weighted-pull-up"), three(reps(10, 8)), [
+      { did: three(reps(0, 8)), hurt: 1 },
+    ]);
+    expect(caps).toEqual([{ unit: "kg", most: 0, reps: 6 }]);
   });
 });
 
@@ -467,14 +586,36 @@ describe("allDone", () => {
   });
 });
 
-it("counts the pains since the last day without one", () => {
-  const rowOf = (days: Day[]) => painsInRow(liftDays(chain(bench, at62, days).all, keyOf(bench)));
-  expect(rowOf([])).toBe(0);
-  expect(rowOf([hurt, hurt, hurt])).toBe(3);
-  expect(rowOf([hurt, good, hurt, { hurt: 0 }])).toBe(2);
-  expect(rowOf([hurt, good])).toBe(0);
-  // Only warm-ups, so the exercise wasn't tried
-  expect(rowOf([hurt, { did: [] }])).toBe(1);
+describe("the pains since the last day without one", () => {
+  const rowOf = (all: WorkoutRecord[], today = TODAY) =>
+    painsInRow(liftDays(all, keyOf(bench)), today);
+
+  it.each<[string, Day[], number]>([
+    ["nothing done yet", [], 0],
+    ["every time", [hurt, hurt, hurt], 3],
+    ["a good day between", [hurt, good, hurt, { hurt: 0 }], 2],
+    ["a good day at the end", [hurt, good], 0],
+    ["only warm-ups at the end, so it wasn't tried", [hurt, { did: [] }], 1],
+  ])("%s", (_name, days, expected) => {
+    expect(rowOf(chain(bench, at62, days).all)).toBe(expected);
+  });
+
+  it("starts again after a good day only when its date has come", () => {
+    const { all } = chain(bench, at62, [hurt, hurt, good]);
+    expect(rowOf(all, "2026-11-02")).toBe(2);
+    expect(rowOf(all, "2026-11-03")).toBe(0);
+  });
+
+  it("counts a pain after today", () => {
+    expect(rowOf(chain(bench, at62, [hurt, good, hurt]).all, "2026-11-01")).toBe(2);
+  });
+
+  it("counts a workout with the exercise twice as one day", () => {
+    const { all } = chain(bench, at62, [hurt, hurt]);
+    const again = chain(bench, at62, [hurt, good]).all;
+    all.forEach((day, index) => day.exercises.push(...again[index]!.exercises));
+    expect(rowOf(all)).toBe(2);
+  });
 });
 
 it("holds in 10,000 random histories", () => {
@@ -514,6 +655,8 @@ it("holds in 10,000 random histories", () => {
         ...(chance(0.1) ? { did: asked.map((s) => ({ ...s, kg: lighterKg(e, s.kg) })) } : {}),
         ...(chance(0.05) ? { did: full } : {}),
       };
+      // Outside the app nothing says which weight is missing
+      if (!day.outside && chance(0.1)) day.did = asked.map((set) => ({ ...set, kg: 0 }));
       all.push(workout(e, number, full, asked, day));
       const days = liftDays(all, keyOf(e));
       const last = days.at(-1);
@@ -525,6 +668,8 @@ it("holds in 10,000 random histories", () => {
       if (cap && (cap.most < 0 || (cap.most === 0 && !(isHung && cap.unit === "kg")))) say("0");
       if (cap?.reps === 0) say("0 reps");
       if (last?.pain && !cap) say("no cap after pain");
+      const hasWeight = !!last?.full?.some(({ kg }) => kg > 0);
+      if (last?.pain && hasWeight && cap?.unit !== "kg") say("no weight after pain");
       if (before && isMore(e, cap, before)) {
         raised++;
         if (!complete) say("up without a complete workout");
@@ -533,7 +678,8 @@ it("holds in 10,000 random histories", () => {
           ended++;
           const same = JSON.stringify(under(e, full, before)) === JSON.stringify(full);
           // heavierKg never gives less help than one step, so the last bit is smaller than a step
-          const isLastHelp = e === assisted && before.most === e.stepKg;
+          const isLastHelp =
+            e === assisted && before.most === e.stepKg && full.every(({ kg }) => kg < e.stepKg);
           if (!same && !isLastHelp) say("over before the plan was reached");
         }
       }
