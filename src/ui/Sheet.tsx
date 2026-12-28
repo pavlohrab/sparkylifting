@@ -275,7 +275,8 @@ function Layer({
     onDeactivate: (e) => {
       "worklet";
       if (leaving.get()) return;
-      if (!e.canceled && (e.translationY > height.get() / 3 || e.velocityY >= 500))
+      const far = e.translationY > height.get() / 3 && e.velocityY > -500;
+      if (!e.canceled && (far || e.velocityY >= 500))
         scheduleOnRN(close); // It waits here for the answer.
       else rise(e.velocityY);
     },
