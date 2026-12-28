@@ -328,5 +328,5 @@ test("with the number pad under it, the rest bar leaves no room for the system b
   await moment();
   expect(restBar()).toHaveStyle({ paddingBottom: 46 });
   await press(/set 2, (Weight not set|[\d.]+ kg)$/ as unknown as string);
-  expect(restBar()).toHaveStyle({ paddingBottom: 12 });
+  expect(restBar()).toHaveStyle({ paddingBottom: 6 });
 });

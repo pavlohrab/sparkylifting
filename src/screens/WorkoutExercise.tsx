@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { isHelp } from "../core/assisted";
 import { easier, lighterKg } from "../core/loads";
@@ -26,6 +25,9 @@ type Props = {
   onAddSet: () => void;
   /** These open sets get this weight. */
   onLighter: (setIds: string[], kg: number) => void;
+  /** The sets after which the person keeps the weight. */
+  kept: string[] | undefined;
+  onKeep: (setId: string) => void;
   typing: Typing;
 };
 
@@ -62,8 +64,6 @@ function scheme({ restSeconds, program, timed, repsMin, repsMax }: RoutineExerci
 export function WorkoutExercise(p: Props) {
   const { colors } = useTheme();
   const { exercise, planned } = p;
-  /** The set after which the person keeps the weight. */
-  const [kept, setKept] = useState("");
   const offer = lighterFor(exercise, planned);
   const { name, supersetGroup } = exercise;
   const sub = [planned && scheme(planned), supersetGroup !== null && "Superset"];
@@ -88,7 +88,7 @@ export function WorkoutExercise(p: Props) {
         </Press>
       )}
       <SetTable exercise={exercise} nextId={p.nextId} onTick={p.onTick} typing={p.typing} />
-      {offer && offer.after !== kept && (
+      {offer && !p.kept?.includes(offer.after) && (
         <View style={[styles.offer, { backgroundColor: colors.amberSoft }]}>
           <Text style={[styles.name, { color: colors.ink }]}>
             {offer.help ? "That was hard." : "That was heavy."}
@@ -104,7 +104,7 @@ export function WorkoutExercise(p: Props) {
           <Button
             kind="soft"
             label={offer.help ? "Keep the help" : "Keep the weight"}
-            onPress={() => setKept(offer.after)}
+            onPress={() => p.onKeep(offer.after)}
           />
         </View>
       )}

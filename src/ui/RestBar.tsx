@@ -32,14 +32,14 @@ function nextAfter({ exercises, rest }: LiveSession): string {
 type Props = {
   /** With a rest. */
   session: LiveSession;
+  /** One low row, while the number pad needs the room. */
+  slim: boolean;
   onChange: (seconds: number) => void;
   onSkip: () => void;
   onEnd: () => void;
-  /** At the foot of the screen, so it keeps clear of the system bar. */
-  isLast: boolean;
 };
 
-export function RestBar({ session, onChange, onSkip, onEnd, isLast }: Props) {
+export function RestBar({ session, slim, onChange, onSkip, onEnd }: Props) {
   const { colors, dark } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const left = useRestLeft(session);
@@ -60,27 +60,55 @@ export function RestBar({ session, onChange, onSkip, onEnd, isLast }: Props) {
       onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
       style={[
         styles.bar,
-        { backgroundColor: colors.timer, paddingBottom: isLast ? 12 + bottom : 12 },
+        { backgroundColor: colors.timer, paddingBottom: 12 + bottom },
+        slim && styles.slim,
       ]}
     >
-      <View style={styles.words}>
-        <Text style={[styles.clock, { color: ink }]}>{restClock(left)}</Text>
-        <Text style={[styles.next, { color: ink }]}>{`Rest, then ${nextAfter(session)}`}</Text>
+      <View style={slim ? styles.grow : styles.words}>
+        <Text maxFontSizeMultiplier={slim ? 1.3 : undefined} style={[styles.clock, { color: ink }]}>
+          {restClock(left)}
+        </Text>
+        {!slim && (
+          <Text style={[styles.next, { color: ink }]}>{`Rest, then ${nextAfter(session)}`}</Text>
+        )}
       </View>
       <View style={styles.buttons}>
-        <Choice label="15 seconds less" text="−15" ink={ink} onPress={() => onChange(-15)} />
-        <Choice label="15 seconds more" text="+15" ink={ink} onPress={() => onChange(15)} />
-        <Choice label="Skip rest" text="Skip" ink={ink} onPress={onSkip} />
+        <Choice
+          label="15 seconds less"
+          text="−15"
+          slim={slim}
+          ink={ink}
+          onPress={() => onChange(-15)}
+        />
+        <Choice
+          label="15 seconds more"
+          text="+15"
+          slim={slim}
+          ink={ink}
+          onPress={() => onChange(15)}
+        />
+        <Choice label="Skip rest" text="Skip" slim={slim} ink={ink} onPress={onSkip} />
       </View>
       <View style={[styles.line, { width: `${share * 100}%`, backgroundColor: ink }]} />
     </View>
   );
 }
 
-function Choice(p: { label: string; text: string; ink: string; onPress: () => void }) {
+function Choice(p: {
+  label: string;
+  text: string;
+  slim: boolean;
+  ink: string;
+  onPress: () => void;
+}) {
   return (
     <Press label={p.label} onPress={p.onPress} style={styles.choice}>
-      <Text style={[styles.choiceText, { color: p.ink }]}>{p.text}</Text>
+      <Text
+        maxFontSizeMultiplier={p.slim ? 1.3 : undefined}
+        style={[styles.choiceText, { color: p.ink }]}
+      >
+        {p.text}
+      </Text>
     </Press>
   );
 }
@@ -95,6 +123,9 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingHorizontal: SIZE.gutter,
   },
+  // The pad under it has the room at the bottom of the phone
+  slim: { paddingTop: 4, paddingBottom: 6 },
+  grow: { flexGrow: 1 },
   words: { flexGrow: 1, flexShrink: 1, flexBasis: 120 },
   clock: { fontFamily: FONT.semibold, fontSize: 30, fontVariant: ["tabular-nums"] },
   next: { fontFamily: FONT.medium, fontSize: SIZE.small },
