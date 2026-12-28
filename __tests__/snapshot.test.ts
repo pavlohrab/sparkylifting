@@ -14,6 +14,7 @@ import { liveWorkout } from "../src/services/liveWorkout";
 import { mockExercises } from "../src/services/mockExercises";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
+import type { Hold } from "../src/core/targets";
 import type { Running, WorkoutServices } from "../src/services/workoutTypes";
 import { pushWorkouts } from "../src/sync/workouts";
 import { allowMadeUpIds, fakeServer } from "./helpers/fakeServer";
@@ -73,18 +74,23 @@ type Step = Partial<FinishAnswers> & {
   kg?: number;
   reps?: number;
   during?: (workouts: WorkoutServices) => Promise<unknown>;
+  routine?: Routine;
+  /** All sets are warm-up sets. */
+  warmup?: boolean;
 };
 
 /** A workout with all sets ticked, with `kg` and `reps` when they are given. */
-async function start(day: number, { kg, reps, during }: Step = {}, workouts = service()) {
+async function start(day: number, step: Step = {}, workouts = service()) {
+  const { kg, reps, during, routine = ROUTINE, warmup } = step;
   goTo(day);
-  expect(await workouts.start(ROUTINE, dateOf(day), [])).toEqual({ state: "started" });
+  expect(await workouts.start(routine, dateOf(day), [])).toEqual({ state: "started" });
   await during?.(workouts);
   const completedAt = new Date().toISOString();
   const done = (set: LiveSet) => ({
     ...set,
     ...(kg !== undefined && { kg }),
     ...(reps !== undefined && { reps }),
+    ...(warmup && { warmup }),
     completedAt,
   });
   await workouts.change((r: Running) => ({
@@ -170,8 +176,8 @@ describe("finish writes a snapshot", () => {
 
     expect(await store.get("running", "current")).toBeNull();
     const snapshot = (await snapshotOf(id))!;
-    expect(snapshot.holds[BENCH]).toEqual(before.bench);
-    expect(snapshot.holds[PRESS]).toBeUndefined();
+    expect(snapshot.holds![BENCH]).toEqual(before.bench);
+    expect(snapshot.holds![PRESS]).toBeUndefined();
     expect(snapshot.choice).toEqual({ date: dateOf(3), routineId: "r1" });
     expect(snapshot.parts).toBeNull();
     expect(snapshot.marks.opened).toHaveLength(SHOULDER.length);
@@ -407,6 +413,126 @@ describe("remove", () => {
   });
 });
 
+const PRESS_ONLY: Routine = { ...ROUTINE, id: "r2", exercises: [lift(PRESS)] } as Routine;
+
+describe("remove and what to repeat", () => {
+  const bench = () => store.get<Hold>("hold", BENCH);
+  /** 40 kg to repeat, then 200 kg typed by mistake. */
+  async function typo() {
+    await train(0, { kg: 40, repeat: [BENCH] });
+    const original = await bench();
+    const id = await train(3, { kg: 200, repeat: [BENCH] });
+    return { original, mistake: await bench(), id };
+  }
+
+  it("takes it back when no later workout did the exercise, and Undo brings it back", async () => {
+    const { original, mistake, id } = await typo();
+    await train(5, { routine: PRESS_ONLY });
+    const before = await everything();
+    const { undo } = await service().remove(id);
+    expect(await bench()).toEqual(original);
+    await undo();
+    expect(await bench()).toEqual(mistake);
+    expect(await everything()).toEqual(before);
+  });
+
+  it("keeps it when a later workout did the exercise", async () => {
+    const { original, id } = await typo();
+    const later = await train(5, { kg: 50, repeat: [BENCH] });
+    const newer = await bench();
+    const before = await everything();
+    const { undo } = await service().remove(id);
+    expect(await bench()).toEqual(newer);
+    await undo();
+    expect(await everything()).toEqual(before);
+    await service().remove(id);
+    await service().remove(later);
+    expect(await bench()).toEqual(original);
+  });
+
+  it("does not count a later workout with only warm-up sets", async () => {
+    const { original, mistake, id } = await typo();
+    await train(5, { warmup: true });
+    const { undo } = await service().remove(id);
+    expect(await bench()).toEqual(original);
+    await undo();
+    expect(await bench()).toEqual(mistake);
+  });
+
+  it("does not count a later workout where the exercise follows a program", async () => {
+    const { original, mistake, id } = await typo();
+    const inProgram = {
+      ...ROUTINE,
+      id: "r4",
+      exercises: [{ ...lift(BENCH), program: { kind: "t3" } }],
+    };
+    await train(5, { routine: inProgram as Routine });
+    const { undo } = await service().remove(id);
+    expect(await bench()).toEqual(original);
+    await undo();
+    expect(await bench()).toEqual(mistake);
+  });
+
+  it("brings nothing over a later workout that left nothing to repeat", async () => {
+    await train(0);
+    const id = await train(3, { kg: 200, repeat: [BENCH] });
+    const { undo } = await service().remove(id);
+    await train(5);
+    await undo();
+    expect(await bench()).toBeNull();
+  });
+
+  const ORDERS = [
+    [0, 1],
+    [1, 0],
+  ] as const;
+  for (const removes of ORDERS) {
+    for (const undoes of ORDERS) {
+      it(`deletes two older ones in the order ${removes}, with Undo in the order ${undoes}`, async () => {
+        await train(0, { kg: 40, repeat: [BENCH] });
+        const original = await bench();
+        const older = [
+          await train(2, { kg: 100, repeat: [BENCH] }),
+          await train(4, { kg: 200, repeat: [BENCH] }),
+        ];
+        const left = await bench();
+        await train(6, { routine: PRESS_ONLY });
+        const before = await everything();
+
+        const undos: (() => Promise<void>)[] = [];
+        for (const i of removes) undos[i] = (await service().remove(older[i]!)).undo;
+        expect(await bench()).toEqual(original);
+
+        await undos[undoes[0]]!();
+        // The one that is back is the newest with this exercise
+        const kg = undoes[0] === 0 ? 100 : 200;
+        expect((await bench())?.sets[0]).toMatchObject({ kg });
+        await undos[undoes[1]]!();
+        expect(await bench()).toEqual(left);
+        expect(await everything()).toEqual(before);
+
+        // What each one hands on is right again too
+        await service().remove(older[1]!);
+        expect((await bench())?.sets[0]).toMatchObject({ kg: 100 });
+      });
+    }
+  }
+
+  it("deletes a workout whose snapshot has null for its holds", async () => {
+    const id = await train(0, { repeat: [BENCH] });
+    const left = await bench();
+    const snapshot = await snapshotOf(id);
+    await store.write([{ kind: "snapshot", id, value: { ...snapshot, holds: null } }]);
+    const { undo } = await service().remove(id);
+    expect(await ids()).toEqual([]);
+    expect(await snapshotOf(id)).toBeNull();
+    expect(await bench()).toEqual(left);
+    await undo();
+    expect(await ids()).toEqual([id]);
+    expect(await snapshotOf(id)).toEqual({ ...snapshot, holds: null });
+  });
+});
+
 /** A small random number generator, so that a failure can be run again. */
 function seeded(seed: number) {
   let state = seed;
@@ -474,4 +600,52 @@ it("never gives more than the pains in the log allow, after random workouts, rem
   }
   expect(removed).toBeGreaterThan(30);
   expect(capped).toBeGreaterThan(50);
+}, 60_000);
+
+it("has the holds as if the deleted workouts were never finished", async () => {
+  const BENCH_ONLY = { ...ROUTINE, id: "r3", exercises: [lift(BENCH)] } as Routine;
+  let checked = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    db.close();
+    await fresh();
+    const random = seeded(seed);
+    /** What each finish decided, in the order of the finishes. */
+    const finishes: { id: string; left: Record<string, unknown> }[] = [];
+    const gone = new Map<string, () => Promise<void>>();
+    let day = 0;
+    for (let step = 0; step < 16; step++) {
+      const what = random.below(7);
+      const all = await ids();
+      if (what <= 1 && all.length > 0) {
+        const id = random.pick(all);
+        gone.set(id, (await service().remove(id)).undo);
+      } else if (what === 2 && gone.size > 0) {
+        const id = random.pick([...gone.keys()]);
+        await gone.get(id)!();
+        gone.delete(id);
+      } else {
+        day += 1;
+        const routine = random.pick([ROUTINE, PRESS_ONLY, BENCH_ONLY]);
+        const warmup = random.below(5) === 0;
+        const id = await train(day, {
+          ...{ routine, warmup },
+          kg: random.pick([20, 40, 60]),
+          repeat: random.pick([[], [BENCH], [PRESS], [BENCH, PRESS]]),
+        });
+        const left: Record<string, unknown> = {};
+        const done = (await log()).find((w) => w.id === id)!.exercises;
+        for (const { key } of warmup ? [] : done) left[key] = await store.get("hold", key);
+        finishes.push({ id, left });
+      }
+      for (const key of [BENCH, PRESS]) {
+        const newest = finishes.filter(({ id, left }) => !gone.has(id) && key in left).at(-1);
+        const hold = newest?.left[key] ?? null;
+        expect({ seed, step, key, hold: await store.get("hold", key) }).toEqual({
+          ...{ seed, step, key, hold },
+        });
+        checked += 1;
+      }
+    }
+  }
+  expect(checked).toBe(30 * 16 * 2);
 }, 60_000);

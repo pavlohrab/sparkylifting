@@ -1,0 +1,123 @@
+[
+  {
+    "id": "p1",
+    "sport": "swim",
+    "place": "team",
+    "name": "Endurance",
+    "text": "Steady 100s. Good to start with.",
+    "needs": "",
+    "waits": null,
+    "parts": ["easy", "catchup", "steady", "easy"],
+    "source": null
+  },
+  {
+    "id": "p2",
+    "sport": "swim",
+    "place": "team",
+    "name": "Hard 4 minutes",
+    "text": "Four hard blocks with long rests, for swimmers who already train.",
+    "needs": "",
+    "waits": null,
+    "parts": ["easy", "catchup", "four", "easy"],
+    "source": "Water polo players who did this twice a week for eight weeks, next to strength training, got faster and stronger (Botonis et al., 2016)."
+  },
+  {
+    "id": "p3",
+    "sport": "swim",
+    "place": "team",
+    "name": "Technique",
+    "text": "Drills and easy swimming between harder days.",
+    "needs": "",
+    "waits": null,
+    "parts": ["easy", "catchup", "single", "scull", "side", "easy"],
+    "source": null
+  },
+  {
+    "id": "p4",
+    "sport": "swim",
+    "place": "team",
+    "name": "All strokes",
+    "text": "Every stroke once, so your shoulders move in different ways.",
+    "needs": "",
+    "waits": null,
+    "parts": ["easy", "back", "breast", "fly", "steady", "easy"],
+    "source": null
+  },
+  {
+    "id": "p7",
+    "sport": "swim",
+    "place": "team",
+    "name": "Medley",
+    "text": "All four strokes, first apart and then together.",
+    "needs": "",
+    "waits": null,
+    "parts": ["easy", "fly", "back", "breast", "strokes", "medley", "easy"],
+    "source": null
+  },
+  {
+    "id": "p6",
+    "sport": "polo",
+    "place": "alone",
+    "name": "Water polo fitness",
+    "text": "Sprints, turns and counterattacks.",
+    "needs": "A lane.",
+    "waits": null,
+    "parts": ["easy", "sprint", "turn", "break", "easy"],
+    "source": null
+  },
+  {
+    "id": "p5",
+    "sport": "polo",
+    "place": "alone",
+    "name": "Water polo legs",
+    "text": "Eggbeater, upright and on your back.",
+    "needs": "A deep corner.",
+    "waits": null,
+    "parts": ["easy", "egg", "egghands", "eggmove", "backpolo", "easy"],
+    "source": "When water polo players get tired, their eggbeater pushes less, from 212 to 164 newton in one test (Oliveira et al., 2016)."
+  },
+  {
+    "id": "p11",
+    "sport": "polo",
+    "place": "alone",
+    "name": "Speed and power",
+    "text": "Jumps, lunges and sprints with long rests.",
+    "needs": "A deep corner and a lane.",
+    "waits": "sprint",
+    "parts": ["easy", "jump", "lunge", "sprint", "easy"],
+    "source": "Trained players who did power work two or three times a week for 6 to 18 weeks jumped higher out of the water and threw faster (Sáez de Villarreal et al., 2015; Veliz et al., 2015). They were fit and not coming back from an injury. Players who jump higher also did better in attack and defense (Sekulic et al., 2016)."
+  },
+  {
+    "id": "p8",
+    "sport": "polo",
+    "place": "team",
+    "name": "Ball skills",
+    "text": "Handling, passes and shots.",
+    "needs": "Ball and goal.",
+    "waits": null,
+    "parts": ["easy", "dribble", "pickup", "pass", "fake", "shoot", "easy"],
+    "source": null
+  },
+  {
+    "id": "p10",
+    "sport": "polo",
+    "place": "team",
+    "name": "With a partner",
+    "text": "Contact, position and passes.",
+    "needs": "Partner and ball.",
+    "waits": null,
+    "parts": ["easy", "press", "post", "longpass", "oneone", "easy"],
+    "source": null
+  },
+  {
+    "id": "p9",
+    "sport": "polo",
+    "place": "team",
+    "name": "Goalkeeper",
+    "text": "Eggbeater, side steps and jumps.",
+    "needs": "Goal.",
+    "waits": null,
+    "parts": ["easy", "egg", "kside", "khands", "kcorner", "easy"],
+    "source": null
+  }
+]

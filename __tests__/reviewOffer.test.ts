@@ -128,12 +128,19 @@ describe("the offer for an exercise that stands still", () => {
   });
 
   it.each([
-    ["a sore muscle", marked("chest", "sore")],
     ["a pain", marked("triceps", "hurt")],
     ["an injury", HURT],
   ])("offers nothing for an exercise that is held back by %s", (_, body) => {
     expect(offer(planned(PUSH_UP, { restSeconds: 60 }), { body })).toBeNull();
     expect(offer(planned(PUSH_UP), { body })).toBeNull();
+  });
+
+  it("offers as usual while a muscle is only sore", () => {
+    const sore = marked("chest", "sore");
+    expect(offer(planned(PUSH_UP, { restSeconds: 60 }), { body: sore })).toEqual({
+      kind: "rest",
+      seconds: 120,
+    });
   });
 
   it("offers nothing for an exercise that the body leaves out", () => {

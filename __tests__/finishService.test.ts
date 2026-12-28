@@ -169,6 +169,18 @@ describe("finish", () => {
     expect(await store.get("running", "current")).toBeNull();
   });
 
+  it("puts what was said on the screen into no record and no other row", async () => {
+    await history(routine, { [BENCH]: sets(60, 12, 12, 12) });
+    const workouts = await startOn(3, routine);
+    await workouts.change((r) => ({
+      ...r,
+      atFinish: { feel: "ok", repeat: [], answer: { no: true, chosen: {} } },
+    }));
+    await tick(workouts);
+    await workouts.finish(OK, dateOf(3));
+    expect(JSON.stringify(await store.rows())).not.toContain("atFinish");
+  });
+
   it("throws without a running workout", async () => {
     await expect(service().finish(OK, dateOf(0))).rejects.toThrow("No workout is running");
   });
@@ -290,6 +302,19 @@ describe("the target that comes", () => {
     expect(result.targets[BENCH]!.why).toBe(
       "Next time it is light again, because it felt too hard.",
     );
+  });
+
+  it("asks for no more reps after a pain than the sets that were repeated", async () => {
+    await history(routine, { [BENCH]: sets(40, 8, 8, 8) });
+    await train(3, routine, { edit: () => ({ reps: 8 }), repeat: [BENCH] });
+    const { result } = await train(6, routine, hurtIn("shoulder"));
+    expect(result.targets[BENCH]!.sets.map(({ kg, reps }) => [kg, reps])).toEqual([
+      ...[
+        [35, 8],
+        [35, 8],
+        [35, 8],
+      ],
+    ]);
   });
 
   it("has more help after a pain on an assisted machine", async () => {

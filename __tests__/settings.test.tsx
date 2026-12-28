@@ -96,6 +96,7 @@ test("About names what comes from others, with authors, licenses and our changes
   expect(words()).toBe(
     [
       "Settings",
+      "Connect SparkyFitness",
       "Remind me about missed muscles",
       "Save a copy",
       "Bring a copy back",

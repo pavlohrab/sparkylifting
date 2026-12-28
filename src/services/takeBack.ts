@@ -1,7 +1,7 @@
 /**
- * Takes a finished workout back. The workout and its snapshot go in one write, and for the newest
- * one, what its finish changed goes back in the same write. Whenever it isn't clear that a mark
- * comes only from this workout, it stays.
+ * Takes a finished workout back. The workout and its snapshot go in one write, and what its finish
+ * changed goes back in the same write: what to repeat where `takeBackHolds` says so, and the rest
+ * for the newest workout. Whenever it isn't clear that a mark comes only from this workout, it stays.
  */
 import { momentOf, musclesOf } from "../core/body";
 import type { Mark } from "../core/body";
@@ -9,20 +9,19 @@ import type { Muscle } from "../catalog/types";
 import { hadPain } from "../core/painCap";
 import { isPool } from "../core/routineTypes";
 import type { Routine } from "../core/routineTypes";
-import { bySnapshotAge, isSnapshot, newestSnapshot } from "../core/snapshot";
+import { isSnapshot, newestSnapshot } from "../core/snapshot";
 import type { FinishSnapshot } from "../core/snapshot";
 import type { TodayChoice } from "../core/week";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { written } from "./livePlan";
-import type { Change, Kind, LocalStore } from "./store/storeTypes";
+import type { Change, LocalStore } from "./store/storeTypes";
+import { fill, slotsAfter, step, withHolds } from "./takeBackHolds";
+import type { Kept, Step } from "./takeBackHolds";
 import { isRepeat, isWorkout } from "./workoutRow";
 import type { Running } from "./workoutTypes";
 
 type Undo = { undo(): Promise<void> };
 type Turn = <T>(work: () => Promise<T>) => Promise<T>;
-/** A change, with what the row had before it. */
-type Step = Change & { ifChange: number; before: unknown };
-
 const CHOICE = { kind: "setting", id: "choice-today" } as const;
 const TRIES = 3;
 
@@ -47,19 +46,6 @@ export async function snapshotRow(
     parts: null,
   };
   return { kind: "snapshot", id, value, ifChange: 0 };
-}
-
-/** `null` when the row already has this value. */
-async function step(
-  store: LocalStore,
-  kind: Kind,
-  id: string,
-  value: unknown,
-): Promise<Step | null> {
-  const row = await store.row(kind, id);
-  const before = row?.value ?? null;
-  if (JSON.stringify(before) === JSON.stringify(value)) return null;
-  return { kind, id, value, ifChange: row?.change ?? 0, before };
 }
 
 /**
@@ -112,17 +98,14 @@ async function marksBack(
   ]);
 }
 
-/** Everything that the finish of the newest workout changed. */
+/** What only the finish of the newest workout gives back. */
 async function allBack(
   store: LocalStore,
   snapshot: FinishSnapshot,
   running: Running | null,
 ): Promise<(Step | null)[]> {
-  const { holds, choice, parts } = snapshot;
-  const steps = await Promise.all([
-    ...Object.entries(holds).map(([key, value]) => step(store, "hold", key, value)),
-    step(store, CHOICE.kind, CHOICE.id, choice),
-  ]);
+  const { choice, parts } = snapshot;
+  const steps = [await step(store, CHOICE.kind, CHOICE.id, choice)];
   const routine = parts && (await store.get<Routine>("routine", parts.routineId));
   if (parts && isPool(routine)) {
     steps.push(await step(store, "routine", routine.id, { ...routine, parts: parts.parts }));
@@ -130,63 +113,62 @@ async function allBack(
   return [...steps, ...(await marksBack(store, snapshot, running))];
 }
 
-/**
- * For an older workout. A later snapshot can have the hold that the old one wrote, and taking the
- * later workout back would bring it back. It gets the hold from before the old one instead.
- */
-async function passOn(
-  store: LocalStore,
-  all: FinishSnapshot[],
-  old: FinishSnapshot,
-): Promise<(Step | null)[]> {
-  const later = all.filter((s) => s !== old && bySnapshotAge(s, old) > 0).sort(bySnapshotAge);
-  const changed = new Map<string, FinishSnapshot>();
-  for (const [key, value] of Object.entries(old.holds)) {
-    const next = later.find((s) => Object.hasOwn(s.holds, key));
-    if (!next) continue;
-    const now = changed.get(next.sessionId) ?? next;
-    changed.set(next.sessionId, { ...now, holds: { ...now.holds, [key]: value } });
-  }
-  return Promise.all([...changed.values()].map((s) => step(store, "snapshot", s.sessionId, s)));
-}
+const snapshots = async (store: LocalStore): Promise<FinishSnapshot[]> =>
+  (await store.list<unknown>("snapshot")).filter(isSnapshot);
+
+type Removal = {
+  /** The workout is first. */
+  steps: Step[];
+  own: FinishSnapshot | undefined;
+  /** What the finish left to repeat, for Undo. */
+  left: Map<string, Kept>;
+};
 
 /** Also for a workout without a snapshot, such as an imported one. `null` when it isn't there. */
 async function removal(
   store: LocalStore,
   id: string,
   running: Running | null,
-): Promise<Step[] | null> {
+): Promise<Removal | null> {
   const workout = await step(store, "workout", id, null);
   if (!workout) return null;
-  const all = (await store.list<unknown>("snapshot")).filter(isSnapshot);
+  const all = await snapshots(store);
   const own = all.find((s) => s.sessionId === id);
-  if (!own) return [workout];
-  const isNewest = newestSnapshot(all) === own;
-  const rest = isNewest ? await allBack(store, own, running) : await passOn(store, all, own);
+  if (!own) return { steps: [workout], own, left: new Map() };
+  const slots = await slotsAfter(store, all, own, workout.before);
+  const rest = [
+    ...(await fill(store, slots, (key) => own.holds?.[key])),
+    ...(newestSnapshot(all) === own ? await allBack(store, own, running) : []),
+  ];
   // The workout is first, because `written` looks at the first one after a write that threw
-  return [workout, await step(store, "snapshot", id, null), ...rest].filter((s) => s !== null);
+  const steps = [workout, await step(store, "snapshot", id, null), ...rest];
+  return {
+    steps: steps.filter((s) => s !== null),
+    own,
+    left: new Map(slots.map(({ key, value }) => [key, value])),
+  };
 }
 
 /**
- * The exercises that were done in a workout that was finished here after the one of `old`. What it
- * left to repeat counts, also when it left nothing and so wrote no row.
+ * The snapshot and what to repeat, as they belong between the finishes that are there now. So Undo
+ * never puts a repeat over what a newer workout left.
  */
-async function doneSince(store: LocalStore, old: unknown): Promise<Set<string>> {
-  if (!isSnapshot(old)) return new Set();
-  const later = (await store.list<unknown>("snapshot"))
-    .filter(isSnapshot)
-    .filter((s) => bySnapshotAge(s, old) > 0);
-  const workouts = await Promise.all(later.map((s) => store.get("workout", s.sessionId)));
-  return new Set(
-    workouts
-      .filter(isWorkout)
-      .flatMap(({ exercises }) => exercises.filter(({ sets }) => sets.length > 0))
-      .map(({ key }) => key),
-  );
+async function holdsAgain(
+  store: LocalStore,
+  { steps, own, left }: Removal,
+): Promise<(Step | null)[]> {
+  if (!own) return [];
+  const slots = await slotsAfter(store, await snapshots(store), own, steps[0]!.before);
+  const before = slots.map(({ key, value }): [string, Kept] => [key, value]);
+  return [
+    await step(store, "snapshot", own.sessionId, withHolds(own, before)),
+    ...(await fill(store, slots, (key) => left.get(key))),
+  ];
 }
 
-/** Writes each old value again, where nothing has changed it since. */
-async function putBack(store: LocalStore, [workout, ...rest]: Step[]): Promise<void> {
+/** Writes the workout again, and each other old value where nothing has changed it since. */
+async function putBack(store: LocalStore, removed: Removal): Promise<void> {
+  const [workout, ...rest] = removed.steps;
   for (let tries = 0; tries < TRIES; tries++) {
     const row = await store.row("workout", workout!.id);
     // Undone before
@@ -194,14 +176,16 @@ async function putBack(store: LocalStore, [workout, ...rest]: Step[]): Promise<v
     const changes: Change[] = [
       { kind: "workout", id: row.id, value: workout!.before, ifChange: row.change },
     ];
-    const done = await doneSince(store, rest.find((s) => s.kind === "snapshot")?.before);
     for (const { kind, id, before, ifChange } of rest) {
-      if (kind === "hold" && done.has(id)) continue;
+      // `holdsAgain` has these
+      if (kind === "hold" || kind === "snapshot") continue;
       const now = await store.row(kind, id);
       if (now?.change === ifChange + 1) {
         changes.push({ kind, id, value: before, ifChange: now.change });
       }
     }
+    const holds = (await holdsAgain(store, removed)).filter((s) => s !== null);
+    changes.push(...holds.map(({ before: _, ...change }) => change));
     if (await written(store, changes)) return;
   }
   throw new Error("The workout could not be brought back");
@@ -214,11 +198,11 @@ export function takeBack(store: LocalStore, inTurn: Turn) {
 
   return async (id: string, running: Running | null): Promise<Undo> => {
     for (let tries = 0; tries < TRIES; tries++) {
-      const steps = await removal(store, id, running);
-      if (!steps) return undos.get(id) ?? { undo: async () => {} };
-      const changes = steps.map(({ before: _, ...change }) => change);
+      const removed = await removal(store, id, running);
+      if (!removed) return undos.get(id) ?? { undo: async () => {} };
+      const changes = removed.steps.map(({ before: _, ...change }) => change);
       if (!(await written(store, changes))) continue;
-      const undo = { undo: () => inTurn(() => putBack(store, steps)) };
+      const undo = { undo: () => inTurn(() => putBack(store, removed)) };
       undos.set(id, undo);
       return undo;
     }

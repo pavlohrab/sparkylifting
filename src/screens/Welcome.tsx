@@ -26,6 +26,10 @@ export function Welcome({ navigation }: NativeStackScreenProps<LiftingStackParam
     navigation.replace("Tabs");
   };
 
+  const connect = () => {
+    if (!leaving.current) navigation.navigate("Connect");
+  };
+
   return (
     <Screen top="now">
       <ScrollView contentContainerStyle={styles.screen}>
@@ -44,6 +48,10 @@ export function Welcome({ navigation }: NativeStackScreenProps<LiftingStackParam
           <Button label="Start training" kind="main" onPress={start} />
           <Text style={[styles.line, { color: colors.ink2 }]}>
             Your workouts stay on this phone.
+          </Text>
+          <Button label="Connect SparkyFitness" kind="main" onPress={connect} />
+          <Text style={[styles.line, { color: colors.ink2 }]}>
+            Your workouts are saved on your server.
           </Text>
         </View>
       </ScrollView>

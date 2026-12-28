@@ -67,8 +67,11 @@ export function mockBody(
     return rows.some(({ value }) => value.id === id) ? newId(kind) : id;
   };
   const live = liveBody(rowsInMemory(rows), from.exercises ?? mockExercises(), newId);
-  return {
+  const mock: BodyServices = {
     ...live,
+    // Its rows are its own, so a finish on another store doesn't change them
+    on: () => mock,
     read: async (today) => structuredClone({ ...(await live.read(today)), ...others }),
   };
+  return mock;
 }
