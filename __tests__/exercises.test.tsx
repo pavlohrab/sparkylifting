@@ -76,7 +76,7 @@ async function startApp() {
   await store.write([{ kind: "setting", id: "started", value: true }]);
   jest.mocked(openFile).mockImplementation(() => openStore(own));
   render(<App />);
-  await screen.findByText("How do you want to start?");
+  await screen.findByText("You have no routines yet.");
   await go("Exercises");
 }
 

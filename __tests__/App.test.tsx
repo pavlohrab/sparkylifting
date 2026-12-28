@@ -113,7 +113,7 @@ test("in dark, the navigation has our background", async () => {
   await store.write([{ kind: "setting", id: "started", value: true }]);
   jest.mocked(openFile).mockResolvedValue(store);
   render(<App />);
-  let view = (await screen.findByRole("button", { name: "Compound lifts" })).parent;
+  let view = (await screen.findByText("You have no routines yet.")).parent;
   const background = () => StyleSheet.flatten(view?.props.style)?.backgroundColor;
   while (view && background() === undefined) view = view.parent;
   expect(background()).toBe("#0c1e2b");

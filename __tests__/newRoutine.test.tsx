@@ -1,0 +1,350 @@
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
+import { Dimensions, StyleSheet, Text } from "react-native";
+import { byId } from "../src/catalog/types";
+import { type Routine, routineExercise } from "../src/core/routineTypes";
+import { Builder } from "../src/screens/Builder";
+import { Train } from "../src/screens/Train";
+import { liveRoutines } from "../src/services/liveRoutines";
+import { mockRoutines } from "../src/services/mockRoutines";
+import type { RoutineServices } from "../src/services/routinesTypes";
+import { openStore } from "../src/services/store/openStore";
+import { drawScreen, moment } from "./helpers/drawScreen";
+import { createRawTestDb } from "./helpers/testDb";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+let mockIds = 0;
+jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
+
+type Lifting = Extract<Routine, { sport: "lift" }>;
+const PRESS = "barbell-bench-press";
+const CURL = "barbell-curl";
+const lifting = (id: string, name: string, folder: string | null = null): Lifting => ({
+  id,
+  name,
+  folder,
+  sport: "lift",
+  exercises: [PRESS, CURL].map((each) => routineExercise(byId(each)!)),
+});
+const EMPTY = "You have no routines yet.";
+const BIG = { fontScale: 2, width: 320, height: 640, scale: 2 };
+const USUAL = { fontScale: 1, width: 412, height: 915, scale: 2 };
+
+let routines: RoutineServices;
+const start = async (given: Parameters<typeof mockRoutines>[0] = {}) => {
+  routines = mockRoutines(given);
+  await draw();
+};
+const draw = async () => {
+  drawScreen(Train, { Builder, ChooseExercise: () => <Text>Choose</Text> }, { routines });
+  await moment();
+};
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+/** A chip is a button, and one of the tabs is a tab. */
+const pick = (name: string) => fireEvent.press(screen.queryByRole("tab", { name }) ?? button(name));
+const go = async (name: string | RegExp) => {
+  fireEvent.press(button(name));
+  await moment();
+};
+const words = () => screen.getAllByText(/./).map(({ props }) => [props.children].flat().join(""));
+/** The names of the exercises in the builder, from the top. */
+const names = () =>
+  within(screen.getByTestId("exercises"))
+    .queryAllByTestId("name")
+    .map(({ props }) => props.children);
+const builderIsOpen = (title: string) =>
+  expect(screen.getByRole("header", { name: title })).toBeTruthy();
+const nameField = () => screen.getByLabelText("Routine name").props.value;
+const window = (size: typeof BIG) => act(() => Dimensions.set({ window: size, screen: size }));
+
+const before = Dimensions.get("window");
+beforeEach(() => window(USUAL));
+afterEach(() => {
+  window(before as typeof BIG);
+  jest.restoreAllMocks();
+});
+
+describe("New routine", () => {
+  const open = async (way: string) => {
+    await start();
+    await go("New routine");
+    await go(way);
+  };
+
+  test("has three ways to start, and says nothing of SparkyFitness", async () => {
+    await start();
+    await go("New routine");
+    const ways = within(screen.getByTestId("ways")).getAllByRole("button");
+    expect(ways.map(({ props }) => props.accessibilityLabel)).toEqual([
+      "Choose muscles and time",
+      "Compound lifts, You need a gym for these.",
+      "Start with an empty routine",
+    ]);
+    expect(words().join("\n")).not.toMatch(/SparkyFitness|ready-made/);
+  });
+
+  test("Choose muscles and time opens the builder with the built routine", async () => {
+    await open("Choose muscles and time");
+    ["Chest", "Lats", "Biceps"].forEach(pick);
+    pick("45 min");
+    await go("Make the routine");
+    builderIsOpen("New routine");
+    expect(nameField()).toBe("Chest, lats and biceps");
+    expect(names()).toEqual(expect.arrayContaining(["Barbell Bench Press", "Lat Pulldown"]));
+    expect(screen.queryByText(/didn’t fit|found no/)).toBeNull();
+    expect(await routines.list()).toEqual([]);
+  });
+
+  test("names the muscles without time", async () => {
+    await open("Choose muscles and time");
+    ["Chest", "Lats", "Upper Back", "Biceps", "Quads"].forEach(pick);
+    pick("30 min");
+    await go("Make the routine");
+    expect(names()).toEqual(["Barbell Bench Press", "Lat Pulldown", "Cable Seated Row"]);
+    expect(screen.getByText("Biceps and quads didn’t fit in 30 minutes.")).toBeTruthy();
+  });
+
+  test("names the muscles that have no exercise for the equipment", async () => {
+    await open("Choose muscles and time");
+    ["Chest", "Lats", "Biceps"].forEach(pick);
+    pick("No equipment");
+    await go("Make the routine");
+    expect(names()).toContain("Push-Up");
+    expect(
+      screen.getByText("We found no exercise for lats and biceps without equipment."),
+    ).toBeTruthy();
+  });
+
+  test("stays open when no exercise fits, and says why until something changes", async () => {
+    await open("Choose muscles and time");
+    pick("Lats");
+    pick("No equipment");
+    await go("Make the routine");
+    const why = "We found no exercise for lats without equipment.";
+    expect(screen.getByText(why)).toBeTruthy();
+    expect(screen.queryByLabelText("Routine name")).toBeNull();
+    expect(await routines.drafts()).toEqual([]);
+    pick("Gym");
+    expect(screen.queryByText(why)).toBeNull();
+    await go("Make the routine");
+    builderIsOpen("New routine");
+  });
+
+  test("Fewest sets takes the sets that the muscles need", async () => {
+    await open("Choose muscles and time");
+    ["Chest", "Quads"].forEach(pick);
+    expect(screen.queryByText(/twice a week/)).toBeNull();
+    pick("Fewest sets");
+    expect(screen.getByText(/twice a week/)).toBeTruthy();
+    await go("Make the routine");
+    const [draft] = (await routines.drafts()) as Lifting[];
+    expect(draft!.exercises.map(({ sets }) => sets)).toEqual([2, 2]);
+  });
+
+  test("needs a muscle, from the body or by its name", async () => {
+    await open("Choose muscles and time");
+    expect(button("Choose a muscle first")).toBeDisabled();
+    fireEvent(screen.getByTestId("body"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 380, height: 330 } },
+    });
+    // The one on the body comes before its name.
+    fireEvent.press(screen.getAllByRole("button", { name: "Quads" })[0]!);
+    const chips = within(screen.getByTestId("muscles"));
+    expect(chips.getByRole("button", { name: "Quads" })).toBeSelected();
+    fireEvent.press(chips.getByRole("button", { name: "Quads" }));
+    expect(button("Choose a muscle first")).toBeDisabled();
+  });
+
+  test("Compound lifts opens the builder with compound lifts only", async () => {
+    await open("Compound lifts, You need a gym for these.");
+    pick("Upper body");
+    pick("60 min");
+    await go("Make the routine");
+    expect(nameField()).toBe("Upper body");
+    const [draft] = (await routines.drafts()) as Lifting[];
+    const lifts = draft!.exercises.map(({ catalogId }) => byId(catalogId!)!);
+    expect(names()).toEqual(lifts.map(({ name }) => name));
+    expect(lifts.length).toBeGreaterThan(3);
+    expect(lifts.every(({ mechanic }) => mechanic === "compound")).toBe(true);
+    expect(await routines.list()).toEqual([]);
+  });
+
+  test("Start with an empty routine opens an empty builder and leaves nothing behind", async () => {
+    await open("Start with an empty routine");
+    builderIsOpen("New routine");
+    expect(nameField()).toBe("");
+    expect(names()).toEqual([]);
+    await go("Close");
+    expect(screen.getByText(EMPTY)).toBeTruthy();
+    expect(await routines.drafts()).toEqual([]);
+  });
+
+  test("a saved one stands on Train", async () => {
+    await open("Compound lifts, You need a gym for these.");
+    await go("Make the routine");
+    await go("Save");
+    expect(button(/^Whole body, \d exercises, about \d+ min$/)).toBeTruthy();
+    expect(screen.queryByText("Not saved yet.")).toBeNull();
+  });
+});
+
+describe("Train", () => {
+  test("with nothing saved has one sentence and one button", async () => {
+    await start();
+    expect(words()).toEqual(["Train", EMPTY, "New routine"]);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
+
+  test("shows the routines in their folders, and those without one below", async () => {
+    const saved = [
+      lifting("a", "Arms"),
+      lifting("p", "Push", "Gym"),
+      lifting("f", "Floor", "Home"),
+    ];
+    await start({ routines: [...saved, lifting("l", "Legs", "Gym")] });
+    const about = "2 exercises, about 15 min";
+    expect(words()).toEqual(
+      ["Train", "Routines", "New routine"].concat(
+        ["Gym", "Legs", about, "Push", about],
+        ["Home", "Floor", about],
+        ["Arms", about],
+      ),
+    );
+    expect(screen.queryByText(/SparkyFitness/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Start/ })).toBeNull();
+  });
+
+  test("a saved routine opens in the builder", async () => {
+    await start({ routines: [lifting("p", "Push")] });
+    await go(/^Push, /);
+    builderIsOpen("Edit routine");
+    expect(nameField()).toBe("Push");
+  });
+
+  test("a routine with unsaved changes says so, and opens with them", async () => {
+    const changed = { ...lifting("p", "Push"), exercises: lifting("p", "").exercises.slice(1) };
+    await start({ routines: [lifting("p", "Push")], drafts: [changed] });
+    expect(screen.getAllByRole("button", { name: /^Push/ })).toHaveLength(1);
+    await go("Push, Not saved yet.");
+    builderIsOpen("Edit routine");
+    expect(names()).toEqual(["Barbell Curl"]);
+  });
+
+  test("a new routine that was never saved stands there with its name or without", async () => {
+    await start({ drafts: [lifting("a", ""), lifting("b", "Back", "Gym")] });
+    expect(button("Back, Not saved yet.")).toBeTruthy();
+    await go("New routine, Not saved yet.");
+    builderIsOpen("New routine");
+    expect(names()).toEqual(["Barbell Bench Press", "Barbell Curl"]);
+  });
+
+  test("a new routine that was never saved can be deleted, with Undo", async () => {
+    await start({ drafts: [lifting("a", "")] });
+    await go("More for New routine");
+    await go("Delete");
+    expect(screen.getByText(EMPTY)).toBeTruthy();
+    expect(await routines.drafts()).toEqual([]);
+    await go("Undo");
+    expect(button("New routine, Not saved yet.")).toBeTruthy();
+    expect(await routines.drafts()).toEqual([lifting("a", "")]);
+  });
+
+  test("the menu of a saved routine changes and deletes it, with Undo", async () => {
+    const draft = lifting("p", "Pushes");
+    await start({ routines: [lifting("p", "Push")], drafts: [draft] });
+    await go("More for Push");
+    await go("Change");
+    builderIsOpen("Edit routine");
+    await go("Close");
+    await go("Discard changes");
+    await routines.keepDraft(draft);
+    await go("More for Push");
+    await go("Delete");
+    expect(await routines.list()).toEqual([]);
+    expect(screen.getByText("Routine deleted.")).toBeTruthy();
+    expect(screen.getByText(EMPTY)).toBeTruthy();
+    await go("Undo");
+    expect(button("Push, Not saved yet.")).toBeTruthy();
+    expect(await routines.drafts()).toEqual([draft]);
+  });
+
+  test("says when it can't delete, and the routine stays", async () => {
+    await start({ routines: [lifting("p", "Push")] });
+    routines.remove = () => Promise.reject(new Error("disk full"));
+    await go("More for Push");
+    await go("Delete");
+    expect(screen.getByText("The routine couldn’t be deleted. Try again.")).toBeTruthy();
+    expect(button(/^Push, /)).toBeTruthy();
+  });
+
+  test("Undo after deleting in the builder brings the routine back on Train", async () => {
+    await start({ routines: [lifting("p", "Push")] });
+    await go(/^Push, /);
+    await go("Delete routine");
+    await go("Delete");
+    expect(screen.getByText(EMPTY)).toBeTruthy();
+    await go("Undo");
+    expect(button(/^Push, /)).toBeTruthy();
+  });
+
+  test("reads the routines again after it couldn't", async () => {
+    routines = mockRoutines({ routines: [lifting("p", "Push")] });
+    const { list } = routines;
+    routines.list = () => Promise.reject(new Error("broken"));
+    await draw();
+    expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(screen.getByText("The routines couldn’t be opened.")).toBeTruthy();
+    routines.list = list;
+    await go("Try again");
+    expect(button(/^Push, /)).toBeTruthy();
+  });
+
+  test("shows a new draft of the live store too, and forgets it with the builder", async () => {
+    const db = createRawTestDb();
+    routines = liveRoutines(await openStore(db));
+    await draw();
+    await go("New routine");
+    await go("Start with an empty routine");
+    fireEvent.changeText(screen.getByLabelText("Routine name"), "Back");
+    fireEvent.changeText(screen.getByLabelText("Routine name"), "");
+    await go("Close");
+    expect(screen.getByText(EMPTY)).toBeTruthy();
+    await act(() => routines.keepDraft(lifting("a", "Back")));
+    await moment();
+    expect(button("Back, Not saved yet.")).toBeTruthy();
+    screen.unmount();
+    db.close();
+  });
+});
+
+describe.each([USUAL, BIG])("the buttons on a screen of $width with text $fontScale", (size) => {
+  const heights = () =>
+    screen.getAllByRole("button").map((each) => {
+      const { minHeight, height } = StyleSheet.flatten(each.props.style);
+      return [each.props.accessibilityLabel, Math.max(minHeight ?? 0, height ?? 0)];
+    });
+  const tooSmall = (own: RegExp) =>
+    heights().filter(([label, height]) => own.test(label) && height < 48);
+
+  test("are at least 48 high", async () => {
+    window(size);
+    await start({ routines: [lifting("p", "Push")] });
+    expect(heights().map(([label]) => label)).toHaveLength(3);
+    expect(tooSmall(/./)).toEqual([]);
+    await go("More for Push");
+    expect(tooSmall(/Change|Delete/)).toEqual([]);
+    await go("Close");
+    await go("New routine");
+    expect(tooSmall(/muscles|Compound|empty/)).toEqual([]);
+  });
+
+  test("have room for their words", async () => {
+    window(size);
+    await start();
+    await go("New routine");
+    await go("Choose muscles and time");
+    // Side by side, the longest words don't fit in large text.
+    expect(screen.queryAllByRole("tab")).toHaveLength(size === BIG ? 0 : 7);
+    expect(screen.getByLabelText("45 min")).toBeSelected();
+    expect(screen.getByLabelText("Gym")).toBeSelected();
+  });
+});

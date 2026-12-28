@@ -16,4 +16,6 @@ export interface RoutineServices {
   keepDraft(routine: Routine): Promise<void>;
   /** Does nothing when there is none. */
   dropDraft(id: string): Promise<void>;
+  /** Calls it after every change here, an Undo too, until the function that it returns is called. */
+  onChange(listener: () => void): () => void;
 }

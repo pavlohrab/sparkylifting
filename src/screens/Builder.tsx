@@ -65,7 +65,7 @@ type Opened = {
 const NO_NAME = "Give it a name.";
 const FOLDERS = ["Gym", "Home"];
 /** The large muscles, which a suggestion should add. */
-const WATCHED: Muscle[] = [
+export const WATCHED: Muscle[] = [
   "chest",
   "lats",
   "upper-back",
@@ -438,6 +438,9 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
           }}
         />
         {nameless && <Problem text={NO_NAME} />}
+        {route.params?.note && (
+          <Text style={[styles.text, styles.note, { color: colors.ink }]}>{route.params.note}</Text>
+        )}
         {exercises.length > 0 && <Volume exercises={exercises} />}
         <View testID="exercises" onLayout={(e) => (listTop.current = e.nativeEvent.layout.y)}>
           {exercises.map((exercise, index) => (
@@ -628,6 +631,9 @@ function NameField({
   );
 }
 
+export const aboutMinutes = (exercises: RoutineExercise[]) =>
+  `about ${Math.max(5, Math.round(routineMinutes(exercises) / 5) * 5)} min`;
+
 /** From so many sets on, a muscle is a main one of the routine. */
 const MAIN_SETS = 3;
 
@@ -645,7 +651,6 @@ function Volume({ exercises }: { exercises: RoutineExercise[] }) {
     };
   }, [exercises]);
   const sets = all.slice(0, most);
-  const minutes = Math.max(5, Math.round(routineMinutes(exercises) / 5) * 5);
   return (
     <View style={styles.volume}>
       {/* The muscles beside it say the same. */}
@@ -669,7 +674,7 @@ function Volume({ exercises }: { exercises: RoutineExercise[] }) {
             <Text style={[styles.sub, styles.count, { color: colors.ink }]}>{count}</Text>
           </View>
         ))}
-        <Text style={[styles.sub, { color: colors.ink2 }]}>{`about ${minutes} min`}</Text>
+        <Text style={[styles.sub, { color: colors.ink2 }]}>{aboutMinutes(exercises)}</Text>
       </View>
     </View>
   );
@@ -793,6 +798,7 @@ const styles = StyleSheet.create({
   },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   problem: { marginTop: 8 },
+  note: { marginTop: 14 },
   volume: { flexDirection: "row", gap: 16, marginTop: 16, marginBottom: 4 },
   body: { width: "44%", maxWidth: 168 },
   small: { fontFamily: FONT.semibold, fontSize: SIZE.h3 },
