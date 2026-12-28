@@ -1,3 +1,4 @@
+import type { ViewStyle } from "react-native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { BackHandler, Dimensions, StyleSheet, Text } from "react-native";
 import { byId } from "../src/catalog/types";
@@ -100,16 +101,17 @@ describe("New routine", () => {
     await go(way);
   };
 
-  test("has three ways to start, and says nothing of SparkyFitness", async () => {
+  test("has four ways to start, and says nothing of SparkyFitness", async () => {
     await start();
     await go("New routine");
     const ways = within(screen.getByTestId("ways")).getAllByRole("button");
     expect(ways.map(({ props }) => props.accessibilityLabel)).toEqual([
+      "Use a ready-made plan",
       "Choose muscles and time",
       "Compound lifts, You need a gym for these.",
       "Start with an empty routine",
     ]);
-    expect(words().join("\n")).not.toMatch(/SparkyFitness|ready-made/);
+    expect(words().join("\n")).not.toMatch(/SparkyFitness/);
   });
 
   test("Choose muscles and time opens the builder with the built routine", async () => {
@@ -122,6 +124,14 @@ describe("New routine", () => {
     expect(names()).toEqual(expect.arrayContaining(["Barbell Bench Press", "Lat Pulldown"]));
     expect(screen.queryByText(/didn’t fit|found no/)).toBeNull();
     expect(await routines.list()).toEqual([]);
+  });
+
+  test("the two bodies leave room for all three questions", async () => {
+    window({ width: 412, height: 915, scale: 2.625, fontScale: 1 });
+    await open("Choose muscles and time");
+    const place = StyleSheet.flatten(screen.getByTestId("figures").props.style) as ViewStyle;
+    // The bodies are 535 wide and 462 high, and 200 is what the three questions leave them
+    expect((Number(place.maxWidth) * 462) / 535).toBeLessThanOrEqual(200);
   });
 
   test("names the muscles without time", async () => {

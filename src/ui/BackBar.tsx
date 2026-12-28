@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon, type IconName } from "./Icon";
@@ -7,21 +8,26 @@ type Props = {
   title?: string;
   onBack: () => void;
   icon?: IconName;
+  /** Stands at the end of the bar. */
+  right?: ReactNode;
 };
 
 /** The top of a screen that opens above the tabs. */
-export function BackBar({ title, onBack, icon = "chevron-left" }: Props) {
+export function BackBar({ title, onBack, icon = "chevron-left", right }: Props) {
   const { colors } = useTheme();
   return (
     <View style={styles.bar}>
       <Press label="Back" onPress={onBack} style={styles.back}>
         <Icon name={icon} />
       </Press>
-      {!!title && (
+      {title ? (
         <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
           {title}
         </Text>
+      ) : (
+        right && <View style={styles.title} />
       )}
+      {right}
     </View>
   );
 }

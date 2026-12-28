@@ -1,0 +1,150 @@
+import { fireEvent, screen } from "@testing-library/react-native";
+import { Text } from "react-native";
+import { MUSCLE_NAME } from "../src/catalog/labels";
+import type { Muscle } from "../src/catalog/types";
+import type { Body } from "../src/core/body";
+import { Plans } from "../src/screens/Plans";
+import { Train } from "../src/screens/Train";
+import { liveRoutines } from "../src/services/liveRoutines";
+import { mockBody } from "../src/services/mockBody";
+import { mockPlan } from "../src/services/mockPlan";
+import type { PlanServices } from "../src/services/planTypes";
+import { READY_PLANS } from "../src/services/planTypes";
+import type { RoutineServices } from "../src/services/routinesTypes";
+import { mockStore } from "../src/services/store/mockStore";
+import { drawScreen, moment } from "./helpers/drawScreen";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+let mockIds = 0;
+jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
+
+const injured = (area: "hip" | "shoulder"): Partial<Body> => ({
+  injuries: [
+    {
+      id: "injury-1",
+      area,
+      side: "left",
+      cleared: null,
+      from: { day: "2026-12-01", at: "2026-12-01T10:00:00.000Z" },
+      to: null,
+    },
+  ],
+});
+
+let plan: PlanServices;
+let routines: RoutineServices;
+const draw = async (body?: Partial<Body>, old?: string) => {
+  const store = mockStore();
+  plan = mockPlan({}, store);
+  routines = liveRoutines(store);
+  if (old)
+    await plan.use(
+      READY_PLANS.find(({ id }) => id === old)!,
+      "2026-12-01",
+    );
+  const others = { Plans, Builder: () => <Text>Builder is open</Text> };
+  drawScreen(Train, others, { plan, routines, body: mockBody(body) });
+  await moment();
+};
+const go = async (name: string | RegExp) => {
+  fireEvent.press(screen.queryByRole("tab", { name }) ?? screen.getByRole("button", { name }));
+  await moment();
+};
+const openPlans = async () => {
+  await go("New routine");
+  await go("Use a ready-made plan");
+};
+const under = (...muscles: Muscle[]) =>
+  `Fewer than 4 sets a week: ${muscles.map((each) => MUSCLE_NAME[each].toLowerCase()).join(", ")}.`;
+const FULL_BODY = /^Full body, 3 days/;
+
+test("a ready plan shows its counted sets and the muscles under 4 before it is used", async () => {
+  await draw();
+  await openPlans();
+  expect(screen.queryByText(/GZCLP|5\/3\/1/)).toBeNull();
+  await go(FULL_BODY);
+  expect(screen.getByRole("header", { name: "Sets a week" })).toBeTruthy();
+  expect(screen.getByLabelText(`${MUSCLE_NAME.chest}, 9 sets`)).toBeTruthy();
+  expect(screen.getByText(under("side-delts", "rear-delts", "calves"))).toBeTruthy();
+});
+
+test("Use this plan shows its first workout on Train, and the card opens it", async () => {
+  await draw();
+  await openPlans();
+  await go(FULL_BODY);
+  await go("Use this plan");
+  expect(screen.getByRole("header", { name: "Full body A is next" })).toBeTruthy();
+  await go(/^Full body A is next/);
+  expect(screen.getByText("Builder is open")).toBeTruthy();
+});
+
+test("Undo brings the old plan back", async () => {
+  await draw(undefined, "linear_5x5");
+  expect(screen.getByRole("header", { name: "Workout A is next" })).toBeTruthy();
+  await go(/^Your plan/);
+  await go(FULL_BODY);
+  await go("Use this plan");
+  expect(screen.getByRole("header", { name: "Full body A is next" })).toBeTruthy();
+  await go("Undo");
+  expect(screen.getByRole("header", { name: "Workout A is next" })).toBeTruthy();
+  expect(screen.queryByRole("header", { name: "Full body" })).toBeNull();
+});
+
+test("Undo while Your plan is open shows the old plan there, and keeps it", async () => {
+  await draw(undefined, "linear_5x5");
+  await go(/^Your plan/);
+  await go(FULL_BODY);
+  await go("Use this plan");
+  await go(/^Your plan/);
+  await go("Undo");
+  await go("More days a week");
+  await go("Back");
+  expect(screen.getByRole("header", { name: "Workout A is next" })).toBeTruthy();
+});
+
+test("Undo says that a plan you changed stays", async () => {
+  await draw(undefined, "linear_5x5");
+  await go(/^Your plan/);
+  await go(FULL_BODY);
+  await go("Use this plan");
+  await go(/^Your plan/);
+  await go("More days a week");
+  await go("Undo");
+  expect(screen.getByText("You changed this plan, so it stays.")).toBeTruthy();
+});
+
+test("Use a ready-made plan shows the ready-made plans, also when you have one", async () => {
+  await draw(undefined, "linear_5x5");
+  await openPlans();
+  expect(screen.getByRole("header", { name: "Ready-made plans" })).toBeTruthy();
+  expect(screen.queryByText("Days a week")).toBeNull();
+});
+
+test("the days a week of your plan change the counted sets", async () => {
+  await draw(undefined, "full_body_3");
+  await go(/^Your plan/);
+  expect(screen.getByText(under("side-delts", "rear-delts", "calves"))).toBeTruthy();
+  await go("More days a week");
+  expect(screen.getByLabelText(`${MUSCLE_NAME.chest}, 12 sets`)).toBeTruthy();
+  expect(screen.getByText(under("rear-delts", "calves"))).toBeTruthy();
+  expect((await plan.read())?.daysPerWeek).toBe(4);
+});
+
+test("with an injury a plan says what it leaves out, and so does the next workout", async () => {
+  await draw(injured("shoulder"));
+  await openPlans();
+  await go(FULL_BODY);
+  expect(
+    screen.getByText(/^While you are injured, we leave out Dumbbell Seated Shoulder Press\.$/),
+  ).toBeTruthy();
+  await go("Use this plan");
+  expect(screen.getAllByText("Not today").length).toBeGreaterThan(0);
+});
+
+test("Compound lifts says why there is nothing for the lower body", async () => {
+  await draw(injured("hip"));
+  await go("New routine");
+  await go(/^Compound lifts/);
+  await go("Lower body");
+  expect(screen.getByText(/^Nothing for .* while .*hip/)).toBeTruthy();
+});

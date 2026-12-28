@@ -51,7 +51,9 @@ export function Volume({ exercises }: { exercises: RoutineExercise[] }) {
             <Text style={[styles.sub, styles.count, { color: colors.ink }]}>{count}</Text>
           </View>
         ))}
-        <Text style={[styles.sub, { color: colors.ink2 }]}>{aboutMinutes(exercises)}</Text>
+        {all.length > most && (
+          <Text style={[styles.sub, { color: colors.ink2 }]}>and {all.length - most} more</Text>
+        )}
       </View>
     </View>
   );

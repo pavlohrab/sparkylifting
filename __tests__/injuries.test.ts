@@ -475,6 +475,7 @@ describe.each([
       day: today,
       sport: "lift",
       good: true,
+      throws: null,
     });
   });
 });

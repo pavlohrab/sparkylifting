@@ -5,7 +5,7 @@
  * long as the break (strongerbyscience.com/detraining). The parts are our own choice.
  */
 import { daysBetween } from "./body";
-import { allDone, daysUntil, workoutsOf } from "./painCap";
+import { allDone, daysUntil, wasFull, workoutsOf } from "./painCap";
 import type { LiftDay } from "./painCap";
 
 export type WayBack = {
@@ -101,13 +101,6 @@ function afterWorkout(way: Way | null, workout: [LiftDay, ...LiftDay[]]): Way | 
   if (!isGood) return { ...way, weeksDone: weeksOn(way, date), from: null, tooHard: hard };
   return way.weeks === 0 ? null : { ...way, from: way.from ?? date, tooHard: false };
 }
-
-/** The day asked for the full target, as when the person chose to do it as planned. */
-const wasFull = ({ asked, full }: LiftDay): boolean =>
-  !!asked?.every((set, index) => {
-    const goal = full?.[index];
-    return set.kg === goal?.kg && set.reps === goal.reps && set.seconds === goal.seconds;
-  });
 
 /** Full weeks on the way. A pain can have a date after today, and that is no week less. */
 const weeksOn = ({ weeksDone, from }: Way, date: string): number =>

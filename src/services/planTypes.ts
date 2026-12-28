@@ -53,4 +53,11 @@ export interface PlanServices {
   choice(today: string): Promise<TodayChoice | null>;
   /** `null` clears the choice. */
   chooseToday(choice: TodayChoice | null): Promise<{ undo(): Promise<void> }>;
+  /** The routine and the day of each finished workout from `since` on. */
+  done(since: string): Promise<{ routineId: string | null; date: string }[]>;
+  /**
+   * Calls it after every write here, an Undo too, until the function that it returns is called.
+   * The routines of a plan don't call `RoutineServices.onChange`.
+   */
+  onChange(listener: () => void): () => void;
 }
