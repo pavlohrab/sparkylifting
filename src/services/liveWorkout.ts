@@ -34,7 +34,14 @@ import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
 import { previewOf } from "./finishPreview";
-import { chosenHurt, finishWorkout, painRecord, recordNow, toTarget } from "./finishRecord";
+import {
+  chosenHurt,
+  finishWorkout,
+  painRecord,
+  recordNow,
+  saidAtFinish,
+  toTarget,
+} from "./finishRecord";
 import type { Finished } from "./finishRecord";
 import { inBodyTurn, markChanges, saidHurts, withMark } from "./liveBody";
 import { written } from "./livePlan";
@@ -585,7 +592,7 @@ export function liveWorkout(
     discard: () =>
       inBothTurns(async () => {
         const value = current ?? (await savedRunning(store))?.value;
-        const said = chosenHurt(value?.atFinish?.answer.chosen ?? {});
+        const said = chosenHurt(value ? saidAtFinish(value).answer.chosen : {});
         const lost = value ? painRecord(value, said) : null;
         const pain: RowChange[] = lost ? [{ kind: "lost-pain", id: lost.id, value: lost }] : [];
         const marks = value ? await markedAtFinish(value, said) : [];

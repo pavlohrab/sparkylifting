@@ -638,6 +638,13 @@ describe("a workout that is thrown away", () => {
     expect(await store.list("lost-pain")).toMatchObject([{ pain: true, exercises: [] }]);
   });
 
+  it("is thrown away when what was said at Finish can't be read", async () => {
+    const lifting = await started(lift(BENCH));
+    await lifting.change((r) => ({ ...r, atFinish: { feel: "hard" } as never }));
+    await lifting.discard();
+    expect(lifting.running()).toBeNull();
+  });
+
   it("writes no such row without a pain, or after Undo", async () => {
     const lifting = await started(lift(BENCH));
     await lifting.discard();

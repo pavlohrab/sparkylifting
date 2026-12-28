@@ -2,7 +2,7 @@
  * What a finish saves: the workout, the pain in it, and the sets that the person chose to repeat.
  * Nothing here reads or writes the store. The next weight follows from the record by itself.
  */
-import { momentOf, musclesOf, NO_BODY } from "../core/body";
+import { isArea, momentOf, musclesOf, NO_BODY } from "../core/body";
 import type { Body, Mark, Moment } from "../core/body";
 import { areasOf } from "../core/bodyState";
 import type { BodyState } from "../core/bodyState";
@@ -47,6 +47,21 @@ export function chosenHurt(chosen: SaidAtFinish["answer"]["chosen"]) {
   return Object.entries(chosen).flatMap(([key, area]) =>
     area ? [{ key: key === OTHER ? null : key, area }] : [],
   );
+}
+
+/** What the row has of the Finish screen. A part that can't be read isn't said. */
+export function saidAtFinish({ atFinish }: Partial<Running>): SaidAtFinish {
+  const { feel, answer, repeat } = (atFinish ?? {}) as Partial<SaidAtFinish>;
+  const chosen = typeof answer?.chosen === "object" ? Object.entries(answer.chosen ?? {}) : [];
+  return {
+    feel: feel === "easy" || feel === "ok" || feel === "hard" ? feel : null,
+    answer: {
+      no: answer?.no === true,
+      // A place that can't be read is asked for again
+      chosen: Object.fromEntries(chosen.map(([key, area]) => [key, isArea(area) ? area : null])),
+    },
+    repeat: Array.isArray(repeat) ? repeat.filter((key) => typeof key === "string") : [],
+  };
 }
 
 /** `comeback`: the person is on the way back to a sport. */

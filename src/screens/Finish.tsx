@@ -7,7 +7,7 @@ import { keyOf } from "../core/dayPlan";
 import type { FinishAnswers } from "../core/workoutTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
-import { needsPainAnswer } from "../services/finishRecord";
+import { needsPainAnswer, saidAtFinish } from "../services/finishRecord";
 import { useServices } from "../services/types";
 import type { Running, SaidAtFinish, WorkoutServices } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -15,7 +15,7 @@ import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { DiscardMenu } from "./DiscardMenu";
-import { hurtOf, isWhole, NO_ANSWER, OTHER } from "./finishHurt";
+import { hurtOf, isWhole, OTHER } from "./finishHurt";
 import { canRepeat, doneSets, FinishNext } from "./FinishNext";
 import { FinishMuscles } from "./FinishMuscles";
 import { FinishTop } from "./FinishTop";
@@ -23,8 +23,6 @@ import { FinishQuestions } from "./FinishQuestions";
 import { useBody } from "./useBody";
 import { useNextTime } from "./useNextTime";
 import { useRunning } from "./useRunning";
-
-const NOTHING: SaidAtFinish = { feel: null, answer: NO_ANSWER, repeat: [] };
 
 /** It is outside the component, because the React compiler can't compile a `try` in it. */
 async function save(workout: WorkoutServices, answers: FinishAnswers): Promise<boolean> {
@@ -63,10 +61,10 @@ export function Finish() {
   const [running, setRunning] = useState(now);
   if (now && now !== running) setRunning(now);
   const body = useBody();
-  const { feel, answer, repeat } = running?.atFinish ?? NOTHING;
+  const { feel, answer, repeat } = saidAtFinish(running ?? {});
   // Not awaited, because a tap shows at once
   const say = (part: Partial<SaidAtFinish>) =>
-    void workout.change((r) => ({ ...r, atFinish: { ...NOTHING, ...r.atFinish, ...part } }));
+    void workout.change((r) => ({ ...r, atFinish: { ...saidAtFinish(r), ...part } }));
   const [state, setState] = useState<"asking" | "saving" | "saved" | "failed">("asking");
   const saving = useRef(false);
 
