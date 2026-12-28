@@ -82,9 +82,17 @@ test.each<[string, (exercise: (typeof CATALOG)[number]) => boolean]>([
 });
 
 // "tru" is the start of `trunk`, which only says what kind an exercise is
-test("half a word never stands for a kind of exercise", () => {
+test("a few letters of a word don't stand for a kind of exercise", () => {
   expect(names("hip tru").filter((name) => !name.includes("Hip Thrust"))).toEqual([]);
-  expect(names("compoun")).toEqual([]);
+});
+
+test.each([
+  ["compo", "compound"],
+  ["compoun", "compound"],
+  ["isola", "isolation"],
+  ["isolatio", "isolation"],
+])("%s finds what %s finds, while a person types", (half, whole) => {
+  expect(names(half)).toEqual(names(whole));
 });
 
 test.each<[string, (exercise: (typeof CATALOG)[number]) => boolean]>([

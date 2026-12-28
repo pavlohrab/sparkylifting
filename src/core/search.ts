@@ -372,12 +372,13 @@ const PLACES = [
   { of: (entry: Entry) => entry.muscles, found: 20, mistake: 9, guessFrom: 3 },
   { of: (entry: Entry) => entry.equipment, found: 18, mistake: 0, guessFrom: Infinity },
 ];
-type Places = ((typeof PLACES)[number] & { wholeOnly?: boolean })[];
+/** `startFrom` is the fewest letters that find a word by its start. */
+type Places = ((typeof PLACES)[number] & { startFrom?: number })[];
 /** Tried only when nothing else fits. No name has `compound`, and few people type it. */
 const WITH_KIND: Places = [
   ...PLACES,
-  // Half a word would find too much: `tru` is the start of `trunk`
-  { of: (entry) => entry.kind, found: 20, mistake: 0, guessFrom: Infinity, wholeOnly: true },
+  // A few letters would find too much: `tru` is the start of `trunk`
+  { of: (entry) => entry.kind, found: 20, mistake: 0, guessFrom: Infinity, startFrom: 5 },
 ];
 /** The start of a word counts for less than the whole word. */
 const START_SHARE = 0.8;
@@ -391,11 +392,12 @@ const EXTRA_WORD_COST = 2.5;
 /** The best score of one typed word, or 0 when the entry doesn't have it. */
 function wordScore(word: string, entry: Entry, allowMistake: boolean, places: Places): number {
   let best = 0;
-  for (const { of, found, mistake, guessFrom, wholeOnly } of places) {
+  for (const { of, found, mistake, guessFrom, startFrom = 1 } of places) {
     const guess = allowMistake && word.length >= guessFrom;
     for (const other of of(entry)) {
       if (other === word) best = Math.max(best, found);
-      else if (!wholeOnly && other.startsWith(word)) best = Math.max(best, found * START_SHARE);
+      else if (word.length >= startFrom && other.startsWith(word))
+        best = Math.max(best, found * START_SHARE);
       else if (guess && mistake > best && oneMistake(word, other)) best = mistake;
     }
   }

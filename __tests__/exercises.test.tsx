@@ -447,10 +447,10 @@ describe("filters", () => {
   test.each([
     ["Other", { equipment: ["other"] }],
     ["Kettlebell", { equipment: ["kettlebell"] }],
-    ["Squat", { patterns: ["squat"] }],
-    ["Bend at the hips", { patterns: ["hinge"] }],
+    ["Squats", { patterns: ["squat"] }],
+    ["Deadlifts, hip hinges", { patterns: ["hinge"] }],
     [
-      "Keep your back still",
+      "Planks, holding still",
       { patterns: ["anti-extension", "anti-rotation", "anti-lateral-flexion"] },
     ],
     ["Many muscles", { mechanic: "compound" }],
@@ -499,22 +499,22 @@ describe("filters", () => {
     expect(options.map(({ label }) => label).toSorted()).toEqual([...joints].toSorted());
   });
 
-  test("the movements and types are in plain words", () => {
+  test("movements go by the names of their exercises, and types are in plain words", () => {
     const labels = (title: string) =>
       SECTIONS.find((section) => section.title === title)!.options.map(({ label }) => label);
     expect(labels("Movement")).toEqual([
-      "Push forward",
-      "Push overhead, dips",
-      "Pull toward you",
-      "Pull down",
-      "Squat",
-      "Bend at the hips",
-      "Lunge",
-      "Carry",
+      "Bench press, push-ups",
+      "Overhead press, dips",
+      "Rows",
+      "Pull-ups, pulldowns",
+      "Squats",
+      "Deadlifts, hip hinges",
+      "Lunges",
+      "Carries",
       "Crunches, leg raises",
-      "Twist",
-      "Bend sideways",
-      "Keep your back still",
+      "Twists",
+      "Side bends",
+      "Planks, holding still",
     ]);
     expect(labels("Type")).toEqual(["Many muscles", "One muscle"]);
     expect(labels("Direction")).toEqual(["Forward and back", "Side to side", "Turning"]);

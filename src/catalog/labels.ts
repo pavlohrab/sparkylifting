@@ -53,19 +53,19 @@ export const REGIONS: readonly { name: string; muscles: Muscle[] }[] = [
 
 /** Every movement once. The three that keep the body from moving are one for a person. */
 export const MOVEMENTS: readonly { name: string; patterns: Pattern[] }[] = [
-  { name: "Push forward", patterns: ["horizontal-push"] },
-  { name: "Push overhead, dips", patterns: ["vertical-push"] },
-  { name: "Pull toward you", patterns: ["horizontal-pull"] },
-  { name: "Pull down", patterns: ["vertical-pull"] },
-  { name: "Squat", patterns: ["squat"] },
-  { name: "Bend at the hips", patterns: ["hinge"] },
-  { name: "Lunge", patterns: ["lunge"] },
-  { name: "Carry", patterns: ["carry"] },
+  { name: "Bench press, push-ups", patterns: ["horizontal-push"] },
+  { name: "Overhead press, dips", patterns: ["vertical-push"] },
+  { name: "Rows", patterns: ["horizontal-pull"] },
+  { name: "Pull-ups, pulldowns", patterns: ["vertical-pull"] },
+  { name: "Squats", patterns: ["squat"] },
+  { name: "Deadlifts, hip hinges", patterns: ["hinge"] },
+  { name: "Lunges", patterns: ["lunge"] },
+  { name: "Carries", patterns: ["carry"] },
   { name: "Crunches, leg raises", patterns: ["trunk-flexion"] },
-  { name: "Twist", patterns: ["trunk-rotation"] },
-  { name: "Bend sideways", patterns: ["lateral-flexion"] },
+  { name: "Twists", patterns: ["trunk-rotation"] },
+  { name: "Side bends", patterns: ["lateral-flexion"] },
   {
-    name: "Keep your back still",
+    name: "Planks, holding still",
     patterns: ["anti-extension", "anti-rotation", "anti-lateral-flexion"],
   },
 ];
