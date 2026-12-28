@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { byId } from "../src/catalog/types";
 import { routineExercise } from "../src/core/routineTypes";
 import type { OwnExercise, Routine, RoutineExercise } from "../src/core/routineTypes";
+import { addLog } from "../src/log";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockRoutines } from "../src/services/mockRoutines";
 import type { Db } from "../src/services/store/db";
@@ -56,6 +57,7 @@ let db: Awaited<ReturnType<typeof createFileTestDb>>;
 let store: LocalStore;
 
 beforeEach(async () => {
+  jest.mocked(addLog).mockClear();
   folder = mkdtempSync(join(tmpdir(), "routine-"));
   db = await createFileTestDb(join(folder, "store.db"));
   store = await openStore(db);
@@ -76,8 +78,8 @@ const exercisesOf = async (id: string) => {
 const dump = () => db.all("SELECT * FROM store_rows ORDER BY kind, id");
 
 /** Puts text that isn't JSON into a row. */
-const damage = (kind: string, id: string) =>
-  db.run("UPDATE store_rows SET value = ? WHERE kind = ? AND id = ?", ["{damaged", kind, id]);
+const damage = (kind: string, id: string, text = "{damaged") =>
+  db.run("UPDATE store_rows SET value = ? WHERE kind = ? AND id = ?", [text, kind, id]);
 
 describe.each([
   ["live", () => liveRoutines(store)],
@@ -151,6 +153,36 @@ describe.each([
     await Promise.all([routines.keepDraft(pushDay), routines.save(pushDay)]);
     expect(await routines.draft()).toBeNull();
     expect(await routines.list()).toEqual([pushDay]);
+  });
+
+  it("save the routine and the draft as they were at the call", async () => {
+    const routines = make();
+    const routine = structuredClone(pushDay);
+    const draft = lift("b", "Draft", [structuredClone(press)]);
+    const writes = [routines.save(routine), routines.keepDraft(draft)];
+    routine.exercises[0]!.sets = 99;
+    draft.exercises[0]!.sets = 99;
+    await Promise.all(writes);
+    expect(await routines.list()).toEqual([pushDay]);
+    expect(await routines.draft()).toEqual(lift("b", "Draft"));
+  });
+
+  it("keep what they have when a returned one changes", async () => {
+    const routines = make();
+    await routines.save(pushDay);
+    await routines.keepDraft(lift("b", "Draft"));
+    const returned = [...(await routines.list()), await routines.draft()] as LiftRoutine[];
+    for (const { exercises } of returned) exercises[0] = { ...press, sets: 99 };
+    expect(await routines.list()).toEqual([pushDay]);
+    expect(await routines.draft()).toEqual(lift("b", "Draft"));
+  });
+
+  it("remove a routine that an undo still brings back", async () => {
+    const routines = make();
+    await routines.save(pushDay);
+    const { undo } = await routines.remove("a");
+    await Promise.all([undo(), routines.remove("a")]);
+    expect(await routines.list()).toEqual([]);
   });
 
   it("refuse a pool routine", async () => {
@@ -287,6 +319,49 @@ describe("a write that fails", () => {
   });
 });
 
+test("a removal that throws after its COMMIT counts, and undo works", async () => {
+  const routines = liveRoutines(store);
+  await routines.save(pushDay);
+  const transaction = db.transaction;
+  jest.spyOn(db, "transaction").mockImplementationOnce(async (task) => {
+    await transaction(task);
+    throw new Error("could not close");
+  });
+  const { undo } = await routines.remove("a");
+  expect(await routines.list()).toEqual([]);
+  await undo();
+  expect(await routines.list()).toEqual([pushDay]);
+});
+
+test("two services on one store take turns", async () => {
+  await Promise.all([liveRoutines(store).keepDraft(pushDay), liveRoutines(store).save(pushDay)]);
+  expect(await liveRoutines(store).draft()).toBeNull();
+});
+
+describe("a broken row", () => {
+  it.each([
+    ["no exercises", { ...pushDay, id: "b", exercises: undefined }],
+    ["an exercise that is null", { ...pushDay, id: "b", exercises: [null] }],
+    ["no name", { ...pushDay, id: "b", name: undefined }],
+  ])("with %s hides only itself", async (_what, value) => {
+    await liveRoutines(store).save(pushDay);
+    await store.write([{ kind: "routine", id: "b", value }]);
+    expect(await liveRoutines(store).list()).toEqual([pushDay]);
+    expect(addLog).toHaveBeenCalledWith("[Lifting] Could not read routine b", "ERROR");
+    expect(await store.get("routine", "b")).not.toBeNull();
+  });
+
+  it("of an own exercise keeps the saved muscles", async () => {
+    const withOwn = lift("a", "Raise", [routineExercise(own)]);
+    await liveRoutines(store).save(withOwn);
+    await liveRoutines(store).keepDraft(withOwn);
+    await store.write([{ kind: "own-exercise", id: own.id, value: { id: own.id } }]);
+    expect(await liveRoutines(store).list()).toEqual([withOwn]);
+    expect(await liveRoutines(store).draft()).toEqual(withOwn);
+    expect(addLog).toHaveBeenCalledWith(`[Lifting] Could not read own-exercise ${own.id}`, "ERROR");
+  });
+});
+
 describe("a row that can't be read", () => {
   const copies = async () =>
     (await store.rows())
@@ -311,6 +386,31 @@ describe("a row that can't be read", () => {
       }
     }
     expect(await store.get(kind, id)).toEqual(pushDay);
+  });
+
+  it("is copied as it is at the write, and the routine is saved", async () => {
+    await store.write([{ kind: "routine", id: "a", value: pushDay }]);
+    await damage("routine", "a");
+    const write = jest.fn(store.write).mockImplementationOnce(async (changes) => {
+      await store.write([{ kind: "routine", id: "a", value: pushDay }]);
+      await damage("routine", "a", "{later");
+      return store.write(changes);
+    });
+    await liveRoutines({ ...store, write }).save({ ...pushDay, name: "New" });
+    expect(await liveRoutines(store).list()).toEqual([{ ...pushDay, name: "New" }]);
+    expect(await copies()).toMatchObject([{ value: { text: "{later" } }]);
+  });
+
+  it("isn't mixed up with an unreadable link", async () => {
+    const link = { serverId: "1", state: "linked", sentChange: 1, revision: null } as const;
+    await store.write(
+      [],
+      [{ account: "me", kind: "routine", id: "a", link: { ...link, original: {} } }],
+    );
+    await db.run("UPDATE store_links SET original = ?", ["{damaged"]);
+    expect(await store.unreadable()).toHaveLength(1);
+    await liveRoutines(store).save(pushDay);
+    expect(await copies()).toEqual([]);
   });
 
   it("is copied before the draft is forgotten", async () => {

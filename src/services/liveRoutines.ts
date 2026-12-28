@@ -1,17 +1,23 @@
 import { byId } from "../catalog/types";
 import { routineExercise } from "../core/routineTypes";
 import type { OwnExercise, Routine, RoutineExercise } from "../core/routineTypes";
+import { addLog } from "../log";
 import type { RoutineServices } from "./routinesTypes";
 import type { Change, Kind, LocalStore } from "./store/storeTypes";
 
 const DRAFT = { kind: "setting", id: "draft" } as const;
 
+/** The last write of each store. Two services on one share their turns. */
+const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
+
 export function liveRoutines(store: LocalStore): RoutineServices {
-  let last: Promise<unknown> = Promise.resolve();
   /** One after another, so a draft that is still being written can't come after its save. */
   function inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const run = last.then(work);
-    last = run.catch(() => {});
+    const run = (lastWrites.get(store) ?? Promise.resolve()).then(work);
+    lastWrites.set(
+      store,
+      run.catch(() => {}),
+    );
     return run;
   }
 
@@ -36,10 +42,15 @@ export function liveRoutines(store: LocalStore): RoutineServices {
 
   async function musclesNow(exercise: RoutineExercise): Promise<RoutineExercise> {
     const { catalogId, ownId } = exercise;
-    const found =
-      (catalogId !== null && byId(catalogId)) ||
-      (ownId !== null && (await store.get<OwnExercise>("own-exercise", ownId)));
-    return found ? { ...exercise, muscles: routineExercise(found).muscles } : exercise;
+    try {
+      const found =
+        (catalogId !== null && byId(catalogId)) ||
+        (ownId !== null && (await store.get<OwnExercise>("own-exercise", ownId)));
+      return found ? { ...exercise, muscles: routineExercise(found).muscles } : exercise;
+    } catch {
+      addLog(`[Lifting] Could not read own-exercise ${ownId}`, "ERROR");
+      return exercise;
+    }
   }
 
   async function withMuscles(routine: Routine): Promise<Routine> {
@@ -47,30 +58,53 @@ export function liveRoutines(store: LocalStore): RoutineServices {
     return { ...routine, exercises: await Promise.all(routine.exercises.map(musclesNow)) };
   }
 
+  /** Empty for a broken routine, so that it doesn't hide the others. */
+  async function readable(routine: Routine): Promise<Routine[]> {
+    try {
+      if (typeof routine.name !== "string") throw new Error("no name");
+      return [await withMuscles(routine)];
+    } catch {
+      addLog(`[Lifting] Could not read routine ${routine.id}`, "ERROR");
+      return [];
+    }
+  }
+
+  /** Whether the row is gone. A write that throws may still be saved. */
+  async function removed(id: string, change: number): Promise<boolean> {
+    try {
+      return await store.write([{ kind: "routine", id, value: null, ifChange: change }]);
+    } catch (error) {
+      const now = await store.row("routine", id);
+      if (now?.deleted && now.change === change + 1) return true;
+      throw error;
+    }
+  }
+
   return {
     list: async () => {
-      const routines = await Promise.all((await store.list<Routine>("routine")).map(withMuscles));
-      return routines.sort((a, b) => a.name.localeCompare(b.name));
+      const routines = await Promise.all((await store.list<Routine>("routine")).map(readable));
+      return routines.flat().sort((a, b) => a.name.localeCompare(b.name));
     },
     save: async (routine) => {
       if (routine.sport !== "lift") throw new Error(`Could not save a ${routine.sport} routine`);
+      // As it is now, because the caller may go on changing it
+      const value = structuredClone(routine);
       await inTurn(() =>
         writeFitting(async () => {
-          const changes = await replacing("routine", routine.id, routine);
+          const changes = await replacing("routine", value.id, value);
           const draft = await store.get<Routine>(DRAFT.kind, DRAFT.id);
-          return draft?.id === routine.id ? [...changes, { ...DRAFT, value: null }] : changes;
+          return draft?.id === value.id ? [...changes, { ...DRAFT, value: null }] : changes;
         }),
       );
     },
     remove: (id) =>
       inTurn(async () => {
-        const row = { kind: "routine", id } as const;
         let old = await store.row("routine", id);
         while (old && !old.deleted) {
           const { value, change } = old;
-          if (await store.write([{ ...row, value: null, ifChange: change }])) {
+          if (await removed(id, change)) {
             // Without a newer one in its place
-            const back = { ...row, value, ifChange: change + 1 };
+            const back: Change = { kind: "routine", id, value, ifChange: change + 1 };
             return { undo: () => inTurn(async () => void (await store.write([back]))) };
           }
           old = await store.row("routine", id);
@@ -81,7 +115,9 @@ export function liveRoutines(store: LocalStore): RoutineServices {
       const draft = await store.get<Routine>(DRAFT.kind, DRAFT.id);
       return draft && withMuscles(draft);
     },
-    keepDraft: (routine) =>
-      inTurn(() => writeFitting(() => replacing(DRAFT.kind, DRAFT.id, routine))),
+    keepDraft: async (routine) => {
+      const value = structuredClone(routine);
+      await inTurn(() => writeFitting(() => replacing(DRAFT.kind, DRAFT.id, value)));
+    },
   };
 }

@@ -4,13 +4,16 @@ import type { RoutineServices } from "./routinesTypes";
 export function mockRoutines(
   start: { routines?: Routine[]; draft?: Routine } = {},
 ): RoutineServices {
-  const routines = new Map(start.routines?.map((routine) => [routine.id, routine]));
-  let draft = start.draft ?? null;
+  const routines = new Map(
+    structuredClone(start.routines)?.map((routine) => [routine.id, routine]),
+  );
+  let draft = structuredClone(start.draft ?? null);
   return {
-    list: async () => [...routines.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    list: async () =>
+      structuredClone([...routines.values()]).sort((a, b) => a.name.localeCompare(b.name)),
     save: async (routine) => {
       if (routine.sport !== "lift") throw new Error(`Could not save a ${routine.sport} routine`);
-      routines.set(routine.id, routine);
+      routines.set(routine.id, structuredClone(routine));
       if (draft?.id === routine.id) draft = null;
     },
     remove: async (id) => {
@@ -22,9 +25,9 @@ export function mockRoutines(
         },
       };
     },
-    draft: async () => draft,
+    draft: async () => structuredClone(draft),
     keepDraft: async (routine) => {
-      draft = routine;
+      draft = structuredClone(routine);
     },
   };
 }
