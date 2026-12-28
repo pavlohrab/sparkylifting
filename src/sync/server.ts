@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import type { ServerExercise } from "../core/match";
 import { createExercise } from "./createExercise";
-import { ApiError, request } from "./http";
+import { ApiError, NoAnswerError, request, savedServer, type Server } from "./http";
 import {
   exerciseHistoryResponseSchema,
   presetSessionResponseSchema,
@@ -18,6 +18,9 @@ import {
   type WorkoutPreset,
 } from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
+
+/** `request`, always to the one server of a `SyncServer`. */
+type Ask = <T>(path: string, options?: Parameters<typeof request>[1]) => Promise<T>;
 
 const PAGE_SIZE = 100;
 const PRESETS = "/api/workout-presets";
@@ -67,12 +70,12 @@ function pagesOfOneList() {
   };
 }
 
-async function exercises(): Promise<ServerExercise[]> {
+async function exercises(ask: Ask): Promise<ServerExercise[]> {
   const all: ServerExercise[] = [];
   const addPage = pagesOfOneList();
   for (let page = 1; ; page += 1) {
     const { exercises: rows, pagination } = exercisePageSchema.parse(
-      await request(`/api/v2/exercises/search?page=${page}&pageSize=${PAGE_SIZE}`),
+      await ask(`/api/v2/exercises/search?page=${page}&pageSize=${PAGE_SIZE}`),
     );
     addPage(rows, pagination.totalCount);
     all.push(...rows.map(toServerExercise));
@@ -82,13 +85,11 @@ async function exercises(): Promise<ServerExercise[]> {
 }
 
 /** `total` counts every preset that the account can see, also those of other people. */
-async function presets(account: string): Promise<WorkoutPreset[]> {
+async function presets(ask: Ask, account: string): Promise<WorkoutPreset[]> {
   const own: WorkoutPreset[] = [];
   const addPage = pagesOfOneList();
   for (let page = 1; ; page += 1) {
-    const answer = presetPageSchema.parse(
-      await request(`${PRESETS}?page=${page}&limit=${PAGE_SIZE}`),
-    );
+    const answer = presetPageSchema.parse(await ask(`${PRESETS}?page=${page}&limit=${PAGE_SIZE}`));
     const seen = addPage(answer.presets, answer.total);
     const mine = answer.presets.filter((p) => p.user_id === account);
     own.push(...mine.map((p) => workoutPresetSchema.parse(p)));
@@ -104,25 +105,42 @@ const workoutOf = (answer: unknown) => presetSessionResponseSchema.parse(answer)
 
 const feedbackPath = (id: string) => `/api/v2/workout-coaching/sessions/${id}/feedback`;
 
+/** As no answer, so a run that gets it ends and tries nothing more. */
+export const connectionChanged = () => new NoAnswerError("The connection changed");
+
+/**
+ * Of the server that is saved when this is made, for as long as it lives. Once another one or none
+ * is saved, every request fails, so a list of several pages never comes from two servers.
+ */
 export function realServer(account: string): SyncServer {
+  const first = savedServer();
+  async function own(): Promise<Server> {
+    const [mine, now] = await Promise.all([first, savedServer()]);
+    if (!mine || now?.address !== mine.address || now.key !== mine.key) {
+      throw connectionChanged();
+    }
+    return mine;
+  }
+  const ask: Ask = async (path, options) => request(path, { ...options, server: await own() });
   return {
-    exercises,
-    createExercise,
-    presets: () => presets(account),
+    exercises: () => exercises(ask),
+    createExercise: async (payload, animationUri) =>
+      createExercise(payload, animationUri, await own()),
+    presets: () => presets(ask, account),
     savePreset: async (serverId, body) =>
       workoutPresetSchema.parse(
         await onPreset(
           serverId === null
-            ? request(PRESETS, { method: "POST", body })
-            : request(`${PRESETS}/${serverId}`, { method: "PUT", body }),
+            ? ask(PRESETS, { method: "POST", body })
+            : ask(`${PRESETS}/${serverId}`, { method: "PUT", body }),
         ),
       ),
     removePreset: async (serverId) => {
-      await onPreset(request(`${PRESETS}/${serverId}`, { method: "DELETE" }));
+      await onPreset(ask(`${PRESETS}/${serverId}`, { method: "DELETE" }));
     },
-    plans: async () => planList(await request(PLANS)),
+    plans: async () => planList(await ask(PLANS)),
     activePlans: async (today) => {
-      const answer = await request<unknown>(`${PLANS}/active/${today}`);
+      const answer = await ask<unknown>(`${PLANS}/active/${today}`);
       if (answer === null) return [];
       return planList(Array.isArray(answer) ? answer : [answer]);
     },
@@ -130,32 +148,31 @@ export function realServer(account: string): SyncServer {
       const sent = { ...body, currentClientDate: today };
       return workoutPlanTemplateSchema.parse(
         serverId === null
-          ? await request(PLANS, { method: "POST", body: sent })
-          : await request(`${PLANS}/${serverId}`, { method: "PUT", body: sent }),
+          ? await ask(PLANS, { method: "POST", body: sent })
+          : await ask(`${PLANS}/${serverId}`, { method: "PUT", body: sent }),
       );
     },
     removePlan: async (serverId) => {
-      await request(`${PLANS}/${serverId}`, { method: "DELETE" });
+      await ask(`${PLANS}/${serverId}`, { method: "DELETE" });
     },
-    createWorkout: async (body) =>
-      workoutOf(await request(`${WORKOUTS}/`, { method: "POST", body })),
-    getWorkout: async (id) => workoutOf(await request(`${WORKOUTS}/${id}`)),
+    createWorkout: async (body) => workoutOf(await ask(`${WORKOUTS}/`, { method: "POST", body })),
+    getWorkout: async (id) => workoutOf(await ask(`${WORKOUTS}/${id}`)),
     updateWorkout: async (id, body) =>
-      workoutOf(await request(`${WORKOUTS}/${id}`, { method: "PUT", body })),
+      workoutOf(await ask(`${WORKOUTS}/${id}`, { method: "PUT", body })),
     deleteWorkout: async (id) => {
-      await request(`${WORKOUTS}/${id}`, { method: "DELETE" });
+      await ask(`${WORKOUTS}/${id}`, { method: "DELETE" });
     },
     deleteEntry: async (id) => {
-      await request(`/api/exercise-entries/${id}`, { method: "DELETE" });
+      await ask(`/api/exercise-entries/${id}`, { method: "DELETE" });
     },
     readFeedback: async (id) =>
-      workoutSessionFeedbackResponseSchema.parse(await request(feedbackPath(id))),
+      workoutSessionFeedbackResponseSchema.parse(await ask(feedbackPath(id))),
     feedback: async (id, body) => {
-      await request(feedbackPath(id), { method: "PUT", body });
+      await ask(feedbackPath(id), { method: "PUT", body });
     },
     history: async (page) =>
       exerciseHistoryResponseSchema.parse(
-        await request(`/api/v2/exercise-entries/history?page=${page}&pageSize=${PAGE_SIZE}`),
+        await ask(`/api/v2/exercise-entries/history?page=${page}&pageSize=${PAGE_SIZE}`),
       ),
   };
 }
