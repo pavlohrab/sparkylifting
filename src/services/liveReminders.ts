@@ -23,6 +23,8 @@ type Saved = ReminderSettings & {
   comes: number | null;
 };
 
+type DueOn = (day: string) => { muscle: Muscle; sets: number }[];
+
 const ROW = { kind: "setting", id: "reminders" } as const;
 const START: Saved = {
   goal: 10,
@@ -68,25 +70,37 @@ export function liveReminders(
     ...(await store.get<Partial<Saved>>(ROW.kind, ROW.id)),
   });
 
-  async function dueNow(saved: Saved, day: string) {
+  /** What is due on a day, if nothing is trained or marked until then. */
+  async function dueFrom(saved: Saved, day: string) {
     const [recent, state] = await Promise.all([history.recentSets(DAYS, day), body.read(day)]);
     const sets = recent.flatMap((item) =>
       Object.entries(setsPerMuscle([item]))
         .filter(([, count]) => count > 0)
         .map(([muscle, count]) => ({ muscle: muscle as Muscle, date: item.date, sets: count })),
     );
-    return dueMuscles(sets, day, {
-      minSets: Math.min(MIN_SETS, saved.goal),
-      watched: saved.watched,
-      // Nothing adds an exercise for a muscle yet
-      planned: [],
-      snoozedUntil: saved.snoozedUntil,
-      body: state,
-    }).slice(0, 3);
+    return (date: string) =>
+      dueMuscles(sets, date, {
+        minSets: Math.min(MIN_SETS, saved.goal),
+        watched: saved.watched,
+        // Nothing adds an exercise for a muscle yet
+        planned: [],
+        snoozedUntil: saved.snoozedUntil,
+        body: state,
+      }).slice(0, 3);
+  }
+
+  /** The first morning from `soonest` on which something is due, also while the app stays closed. */
+  function nextDue(soonest: number, dueOn: DueOn) {
+    for (let days = 0; days < DAYS; days++) {
+      const time = morning(soonest, days);
+      const muscles = dueOn(momentOf(new Date(time)).day).map((each) => each.muscle);
+      if (muscles.length) return { time, muscles };
+    }
+    return null;
   }
 
   /** Plans, changes or cancels the notification. At most one comes in seven days. */
-  async function notify(saved: Saved, muscles: Muscle[]): Promise<void> {
+  async function notify(saved: Saved, dueOn: DueOn): Promise<void> {
     const now = Date.now();
     if (saved.comes !== null && saved.comes <= now) {
       saved.came = saved.comes;
@@ -94,20 +108,31 @@ export function liveReminders(
     }
     try {
       await Notifications.cancelScheduledNotificationAsync(ID);
-      const isWanted = saved.notification && muscles.length > 0;
-      if (!isWanted || !(await Notifications.getPermissionsAsync()).granted) {
+      // Who is in the app sees the card, and a shown one may not be true anymore
+      await Notifications.dismissNotificationAsync(ID);
+      const isWanted = saved.notification && (await Notifications.getPermissionsAsync()).granted;
+      const soonest = morning(now, 1);
+      const next = isWanted
+        ? nextDue(saved.came === null ? soonest : Math.max(soonest, morning(saved.came, 7)), dueOn)
+        : null;
+      if (!next) {
         saved.comes = null;
-        await Notifications.dismissNotificationAsync(ID);
         return;
       }
-      const soonest = morning(now, 1);
       // A planned time stays, or opening the app every day would put it off forever
-      saved.comes ??= saved.came === null ? soonest : Math.max(soonest, morning(saved.came, 7));
+      const kept = saved.comes;
+      const isKept =
+        kept !== null && kept < next.time && dueOn(momentOf(new Date(kept)).day).length > 0;
+      const date = isKept ? kept : next.time;
+      const muscles = isKept
+        ? dueOn(momentOf(new Date(kept)).day).map((each) => each.muscle)
+        : next.muscles;
+      saved.comes = date;
       await Notifications.setNotificationChannelAsync(ID, CHANNEL);
       await Notifications.scheduleNotificationAsync({
         identifier: ID,
         content: { title: dueTitle(muscles) },
-        trigger: { type: SchedulableTriggerInputTypes.DATE, date: saved.comes, channelId: ID },
+        trigger: { type: SchedulableTriggerInputTypes.DATE, date, channelId: ID },
       });
     } catch (error) {
       saved.comes = null;
@@ -119,15 +144,12 @@ export function liveReminders(
   async function update(change: Partial<Saved>, day: string) {
     const old = await load();
     const saved: Saved = { ...old, ...change };
-    const due = await dueNow(saved, day);
-    await notify(
-      saved,
-      due.map((each) => each.muscle),
-    );
+    const dueOn = await dueFrom(saved, day);
+    await notify(saved, dueOn);
     if (JSON.stringify(saved) !== JSON.stringify(old)) {
       await store.write([{ ...ROW, value: saved }]);
     }
-    return due;
+    return dueOn(day);
   }
 
   async function allow(): Promise<boolean> {

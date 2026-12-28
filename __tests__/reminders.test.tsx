@@ -161,16 +161,37 @@ test("the notification is cancelled when its muscles are trained or hurt", async
   jest.clearAllMocks();
   await reminders.due(today);
   expect(cancel).toHaveBeenCalledWith(ID);
-  expect(plan).not.toHaveBeenCalled();
+  // The next one is for a later week, and not about the calves
+  expect(plan.mock.lastCall![0].content.title).not.toMatch(/calves/i);
 
   sets = week(today, { calves: 1 });
+  jest.clearAllMocks();
   await reminders.due(today);
-  expect(plan).toHaveBeenCalledTimes(1);
+  expect(plan.mock.lastCall![0].content.title).toBe("Calves need more sets");
   await body.mark(["calves"], "hurt", momentOf(new Date()));
   jest.clearAllMocks();
   await reminders.due(today);
   expect(cancel).toHaveBeenCalledWith(ID);
-  expect(plan).not.toHaveBeenCalled();
+  expect(plan.mock.lastCall![0].content.title).not.toMatch(/calves/i);
+});
+
+test("a reminder comes also when the app stays closed until a muscle is due", async () => {
+  jest.useFakeTimers({ now: at(1, 18) });
+  const reminders = mockReminders(mockHistory(week("2026-12-01", {})));
+  await reminders.setNotification(true);
+  expect(plan).toHaveBeenCalledTimes(1);
+  // The sets of 29 November count until 6 December
+  expect(comes()).toBe(at(7, 10).getTime());
+});
+
+test("a shown reminder goes away after training, also while other muscles are due", async () => {
+  let sets = week(today, { calves: 1, abs: 2 });
+  const reminders = mockReminders({ recentSets: async () => sets });
+  await reminders.setNotification(true);
+  sets = [...sets, did("calves", 3, today)];
+  jest.clearAllMocks();
+  await reminders.due(today);
+  expect(jest.mocked(Notifications.dismissNotificationAsync)).toHaveBeenCalledWith(ID);
 });
 
 test("one tap changes the weekly goal on Progress", async () => {
@@ -179,7 +200,9 @@ test("one tap changes the weekly goal on Progress", async () => {
   drawScreen(Progress, {}, { history, reminders });
   await moment();
   expect(screen.getByLabelText("Chest, 6 of 10 sets")).toBeTruthy();
-  await act(async () => void fireEvent.press(screen.getByRole("button", { name: /more.*goal/i })));
+  const more = screen.getByRole("button", { name: /more.*goal/i });
+  expect(more).toHaveStyle({ minHeight: 48 });
+  await act(async () => void fireEvent.press(more));
   await moment();
   expect(screen.getByLabelText("Chest, 6 of 11 sets")).toBeTruthy();
 });
