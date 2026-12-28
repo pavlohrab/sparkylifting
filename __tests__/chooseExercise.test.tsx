@@ -112,6 +112,7 @@ async function start({
   from = "Builder" as "Builder" | "Workout",
   exercises = mockExercises({ own: OWN }),
   has = undefined as string[] | undefined,
+  behind = false,
 } = {}) {
   render(
     <GestureHandlerRootView>
@@ -120,6 +121,7 @@ async function start({
           <NavigationContainer
             initialState={{
               routes: [
+                ...(behind ? [{ name: "Workout" }] : []),
                 { name: from, params: from === "Builder" ? { routineId: "r1" } : undefined },
               ],
             }}
@@ -251,6 +253,22 @@ describe("choosing some", () => {
     await wait();
     expect(screen.getByText("Builder")).toBeTruthy();
     expect(got).not.toHaveBeenCalled();
+  });
+
+  test("two quick taps on Leave close this screen only", async () => {
+    screen.unmount();
+    await start({ behind: true });
+    mark("Barbell Bench Press");
+    press("Back");
+    await wait();
+    const { onPress } = screen.UNSAFE_getByProps({ label: "Leave", kind: "danger" }).props;
+    act(() => {
+      onPress();
+      onPress();
+    });
+    await wait();
+    expect(screen.getByText("Builder")).toBeTruthy();
+    expect(screen.queryByText("Workout")).toBeNull();
   });
 
   test("two quick taps on the button bring them once", async () => {

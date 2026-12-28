@@ -77,6 +77,61 @@ describe("notRested", () => {
     expect(notRested([last, first], TODAY)).toEqual(expected);
   });
 
+  it.each([
+    [[6, 6], 3],
+    [[9.5, 0.5], 3],
+    [[4, 3, 3], 3],
+    [[5, 4.5], 2],
+    [[0.5, 0.5], 1],
+  ])("adds the sets of one day up: %j leave %s days", (sets, left) => {
+    const days = sets.map((chest) => training({ sets: { chest } }));
+    expect(notRested(days, TODAY).chest?.daysLeft).toBe(left);
+    const one = training({ sets: { chest: sets.reduce((sum, some) => sum + some) } });
+    expect(notRested([one], TODAY)).toEqual(notRested(days, TODAY));
+    const tomorrow = notRested(days, "2026-12-28").chest?.daysLeft ?? 0;
+    expect(tomorrow).toBe(left - 1);
+  });
+
+  it("adds up only what is from one day, for each muscle", () => {
+    const before = training({ date: "2026-12-26", sets: { chest: 6 } });
+    const now = training({ sets: { chest: 6, lats: 6 } });
+    expect(notRested([before, now], TODAY)).toEqual({
+      chest: { daysLeft: 2, from: "Push" },
+      lats: { daysLeft: 2, from: "Push" },
+    });
+  });
+
+  it("adds the minutes in the pool up, and not to the sets", () => {
+    const swim = (lats: number) => training({ poolMinutes: { lats } });
+    expect(notRested([swim(15), swim(15)], TODAY).lats?.daysLeft).toBe(2);
+    expect(notRested([swim(4), training({ sets: { lats: 9 } })], TODAY).lats?.daysLeft).toBe(2);
+  });
+
+  it("adds up what was too hard by itself", () => {
+    const some = (chest: number, hard: boolean) => training({ sets: { chest }, hard });
+    expect(notRested([some(0.5, true), some(0.5, true)], TODAY).chest?.daysLeft).toBe(3);
+    expect(notRested([some(0.5, true), some(3, false)], TODAY).chest?.daysLeft).toBe(2);
+    expect(notRested([some(1, true), some(3, false)], TODAY).chest?.daysLeft).toBe(3);
+  });
+
+  it("names the workout of the day with the most work for the muscle, or the last one", () => {
+    const some = (name: string, chest: number) => training({ name, sets: { chest } });
+    const from = (...days: TrainingDay[]) => notRested(days, TODAY).chest;
+    expect(from(some("Late", 1), some("Early", 9))).toEqual({ daysLeft: 3, from: "Early" });
+    expect(from(some("Late", 6), some("Early", 6))).toEqual({ daysLeft: 3, from: "Late" });
+    expect(from(some("Late", 0), some("Early", 0.5), some("First", 0.5))).toEqual({
+      daysLeft: 1,
+      from: "Early",
+    });
+  });
+
+  it("adds a date after today to today", () => {
+    const [today, tomorrow] = [TODAY, "2026-12-28"].map((date) =>
+      training({ date, sets: { chest: 6 } }),
+    );
+    expect(notRested([tomorrow!, today!], TODAY).chest?.daysLeft).toBe(3);
+  });
+
   it("never leaves more than 3 days, also when the phone went back over a time zone", () => {
     expect(chestLeft({ date: "2026-12-28", sets: { chest: 10 } })).toBe(3);
   });
