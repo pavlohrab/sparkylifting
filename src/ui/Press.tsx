@@ -17,7 +17,7 @@ export function Press(p: {
   label: string;
   onPress: () => void;
   disabled?: boolean | undefined;
-  role?: "button" | "link" | "switch" | "tab";
+  role?: "button" | "link" | "switch" | "tab" | "checkbox";
   state?: AccessibilityState | undefined;
   style: ViewStyle;
   scale?: number;
