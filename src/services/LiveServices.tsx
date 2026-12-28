@@ -7,6 +7,7 @@ import { liveExercises } from "./liveExercises";
 import { liveHistory } from "./liveHistory";
 import { livePlan } from "./livePlan";
 import { liveReminders } from "./liveReminders";
+import { liveReview } from "./liveReview";
 import { liveRoutines } from "./liveRoutines";
 import { liveSettings } from "./liveSettings";
 import { liveSwims } from "./liveSwims";
@@ -28,15 +29,19 @@ export function LiveServices(p: {
     const body = liveBody(store, exercises);
     const history = liveHistory(store, exercises);
     const workout = liveWorkout(store, body);
+    const plan = livePlan(store);
+    const reminders = liveReminders(store, history, body);
+    const routines = liveRoutines(store);
     return {
       backup: liveBackup(store, openAgain),
       body,
       connection: liveConnection(store),
       exercises,
       history,
-      plan: livePlan(store),
-      reminders: liveReminders(store, history, body),
-      routines: liveRoutines(store),
+      plan,
+      reminders,
+      review: liveReview(store, { body, plan, reminders, routines, workout }),
+      routines,
       settings: liveSettings(store),
       swims: liveSwims(store, body, workout),
       workout,
