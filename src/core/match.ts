@@ -4,7 +4,7 @@
  * count.
  */
 import { CATALOG, EQUIPMENT, byId } from "../catalog/types";
-import type { CatalogExercise } from "../catalog/types";
+import type { CatalogExercise, Muscle } from "../catalog/types";
 import otherNames from "../catalog/otherNames.json";
 import type { OwnExercise } from "./routineTypes";
 
@@ -102,14 +102,17 @@ function partsOf(fullName: string, equipment: string[]): Parts {
 
 const keyOf = ({ name, load }: Parts): string => `${name}|${load ?? ""}`;
 
+/** What of ours loads. An empty text is the own body. */
+const loadOf = (e: CatalogExercise) => partsOf("", e.equipment).load ?? "";
+
 type Index = Map<string, Set<CatalogExercise>>;
 
 const BY_NAME: Index = new Map();
 const BY_ALIAS: Index = new Map();
 /** By name or alias, with whatever equipment. */
 const BY_ANY: Index = new Map();
-/** Ours without equipment, by the name as it stands. */
-const WITHOUT_EQUIPMENT: Index = new Map();
+/** By name or alias as it stands, with its equipment words. */
+const AS_WRITTEN: Index = new Map();
 
 function add(index: Index, key: string, exercise: CatalogExercise) {
   index.set(key, (index.get(key) ?? new Set()).add(exercise));
@@ -120,35 +123,60 @@ for (const exercise of CATALOG) {
     const parts = partsOf(name, exercise.equipment);
     add(name === exercise.name ? BY_NAME : BY_ALIAS, keyOf(parts), exercise);
     add(BY_ANY, parts.name, exercise);
+    add(AS_WRITTEN, comparable(name), exercise);
   }
-  if (!exercise.equipment.length) add(WITHOUT_EQUIPMENT, comparable(exercise.name), exercise);
 }
 
-/** Names of other apps that the rules don't find, by hand. */
+/** Names of other apps that the rules don't find, by hand. `null` is a name that isn't sure. */
 const BY_HAND = new Map(
-  Object.entries(otherNames).map(([name, id]) => [comparable(name), byId(id)]),
+  Object.entries(otherNames).map(([name, id]) => [comparable(name), id === null ? null : byId(id)]),
 );
 
-/** The one by hand, unless the server says other equipment than ours has. */
-function byHand(s: ServerExercise): CatalogExercise | undefined {
+/**
+ * The one by hand, unless the server says other equipment than ours has. `null` is surely no match,
+ * and `undefined` leaves it to the rules.
+ */
+function byHand(s: ServerExercise): CatalogExercise | null | undefined {
   const ours = BY_HAND.get(comparable(s.name));
-  if (!ours || !s.equipment.length) return ours;
-  return partsOf("", s.equipment).load === partsOf("", ours.equipment).load ? ours : undefined;
+  if (!s.equipment.length) return ours;
+  return ours && partsOf("", s.equipment).load === loadOf(ours) ? ours : undefined;
 }
 
 const linkedTo = (s: ServerExercise): CatalogExercise | undefined =>
   s.source === OUR_SOURCE && s.source_id ? byId(s.source_id) : undefined;
 
+const LEGS: Muscle[] = ["quads", "hamstrings", "glutes", "calves"];
+
+/** People do these with a weight too and still write the plain name. */
+const isForLegs = (e: CatalogExercise): boolean =>
+  e.category === "strength" && (e.pattern === "hinge" || e.primary.some((m) => LEGS.includes(m)));
+
+/** Whether another of ours has this name with another load. */
+const isShared = (name: string): boolean => (BY_ANY.get(partsOf(name, []).name)?.size ?? 0) > 1;
+
+/**
+ * Nobody said the load. One of ours has to be called just this, because `Leg Curl` isn't our
+ * `Stability Ball Leg Curl`. When others share the name, the one without a load counts, as for
+ * `Push Up`. For the legs none does, by whichever of its names: `Front Lunge` is `Forward Lunge`.
+ */
+function withoutLoad(fullName: string): CatalogExercise | null {
+  const called = [...(AS_WRITTEN.get(comparable(fullName)) ?? [])].filter((e) => {
+    // `Bodyweight Standing Leg Curl` says its load, and the server's name doesn't
+    if (partsOf(e.name, []).load === "") return false;
+    if (loadOf(e)) return !isShared(fullName);
+    return !isForLegs(e) || ![e.name, ...e.aliases].some(isShared);
+  });
+  return called.length === 1 ? called[0]! : null;
+}
+
 /** The server's exercise, find ours. A name counts before an alias, and two of either are none. */
 export function matchServer(s: ServerExercise): CatalogExercise | null {
   const known = linkedTo(s) ?? byHand(s);
-  if (known) return known;
+  if (known !== undefined) return known;
   const parts = partsOf(s.name, s.equipment);
+  if (parts.load === null) return withoutLoad(s.name);
   const key = keyOf(parts);
-  const found =
-    parts.load === null
-      ? (WITHOUT_EQUIPMENT.get(comparable(s.name)) ?? BY_ANY.get(parts.name))
-      : (BY_NAME.get(key) ?? BY_ALIAS.get(key));
+  const found = BY_NAME.get(key) ?? BY_ALIAS.get(key);
   return found?.size === 1 ? [...found][0]! : null;
 }
 

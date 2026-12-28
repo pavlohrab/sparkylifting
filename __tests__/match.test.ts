@@ -39,6 +39,7 @@ test("an exercise that another of ours made is not taken by its name", () => {
   const other = ours("1", "Bench Press (Barbell)", squat.id);
   expect(matchExercise(bench, [other])).toEqual(none);
   expect(matchServer(other)).toBe(squat);
+  expect(matchServer(ours("1", "Face Pull", squat.id))).toBe(squat);
 });
 
 test("Hevy's Bench Press (Barbell) is our barbell bench press, both ways", () => {
@@ -115,7 +116,7 @@ const NAMES: [name: string, ourId: string][] = [
   ["Pull Up", "pull-up"],
   ["Chin Up", "chin-up"],
   ["Lat Pulldown (Cable)", "lat-pulldown"],
-  ["Seated Cable Row - V Grip (Cable)", "cable-seated-row"],
+  ["Seated Cable Row - V Grip (Cable)", "none"],
   ["Seated Row (Cable)", "cable-seated-row"],
   ["Bent Over Row (Barbell)", "barbell-bent-over-row"],
   ["Dumbbell Row", "none"],
@@ -130,7 +131,7 @@ const NAMES: [name: string, ourId: string][] = [
   ["Goblet Squat", "none"],
   ["Leg Press (Machine)", "leg-press"],
   ["Bulgarian Split Squat", "none"],
-  ["Lunge (Dumbbell)", "dumbbell-forward-lunge"],
+  ["Lunge (Dumbbell)", "none"],
   ["Leg Extension (Machine)", "leg-extension"],
   ["Lying Leg Curl (Machine)", "lying-leg-curl"],
   ["Seated Leg Curl (Machine)", "seated-leg-curl"],
@@ -190,12 +191,42 @@ test("no equipment said matches only a name that one of ours has", () => {
   expect(matchServer(server("1", "Lying Leg Curl"))).toBeNull();
   expect(matchServer(server("1", "Zercher Squat"))?.id).toBe("barbell-zercher-squat");
   expect(matchServer(server("1", "Zercher Squat", { equipment: ["body only"] }))).toBeNull();
-  // Ours without equipment has just this name, and `Barbell Forward Lunge` says more
-  expect(matchServer(server("1", "Forward Lunge"))?.id).toBe("forward-lunge");
+});
+
+test("no equipment said is not one of ours that says its load", () => {
+  // Ours are `Stability Ball Leg Curl`, `Smith Machine Flat Bench Press`, `Treadmill Run` ...
+  const names = ["Leg Curl", "Flat Bench Press", "Run", "Straight Leg Deadlift", "Toe Raise"];
+  const bodyweight = ["Standing Leg Curls", "Single Leg Romanian Deadlift"];
+  for (const name of [...names, ...bodyweight, "Torso Rotation", "Chest Stretch", "Adductor"])
+    expect([name, matchServer(server("1", name))?.id]).toEqual([name, undefined]);
+});
+
+test("a name that others share is the bodyweight one, but not for the legs", () => {
+  const find = (name: string, equipment: string[] = []) =>
+    matchServer(server("1", name, { equipment }))?.id;
+  expect(find("Plyo Push-Up")).toBe("plyometric-push-up");
+  expect(find("Muscle Up")).toBe("muscle-up");
+  expect(find("Bench Dip")).toBe("bench-dip");
+  const legs = ["Forward Lunge", "Front Lunge", "Walking Lunge", "Glute Bridge", "Back Extension"];
+  for (const name of [...legs, "Backward Lunge", "Static Lunge", "Plie Squat", "Donkey Calf Raise"])
+    expect([name, find(name)]).toEqual([name, undefined]);
+  expect(find("Forward Lunge", ["body only"])).toBe("forward-lunge");
+  expect(find("Bulgarian Split Squat (Bodyweight)")).toBe("bulgarian-split-squat");
+});
+
+test("a weighted, assisted or easier version is not the plain one", () => {
+  const plain = ["Pull Up", "Chin Up", "Push Up", "Chest Dip", "Triceps Dip", "Plank", "Sit Up"];
+  for (const name of plain)
+    for (const more of ["Weighted", "Assisted", "Knees", "Band"]) {
+      const id = matchServer(server("1", name))!.id;
+      expect(matchServer(server("1", `${name} (${more})`))?.id).not.toBe(id);
+      expect(matchServer(server("1", `${more} ${name}`))?.id).not.toBe(id);
+    }
 });
 
 test("every name of the list has an exercise, and other equipment turns it off", () => {
   for (const [name, id] of Object.entries(otherNames)) {
+    if (id === null) continue;
     expect([name, byId(id)?.id]).toEqual([name, id]);
     expect([name, matchServer(server("1", name))?.id]).toEqual([name, id]);
   }
@@ -205,13 +236,33 @@ test("every name of the list has an exercise, and other equipment turns it off",
   expect(front(["body only"])).toBeUndefined();
 });
 
+test("a name that isn't sure is no match, until the equipment is said", () => {
+  const find = (name: string, equipment: string[] = []) =>
+    matchServer(server("1", name, { equipment }))?.id;
+  const unsure = Object.entries(otherNames).filter(([, id]) => id === null);
+  expect(unsure.map(([name]) => name)).toEqual(["Body Saw", "Suitcase Deadlift"]);
+  for (const [name] of unsure) expect([name, find(name)]).toEqual([name, undefined]);
+  expect(find("Suitcase Deadlift", ["barbell"])).toBe("barbell-suitcase-deadlift");
+  expect(find("Body Saw", ["foam roll"])).toBe("foam-roller-body-saw");
+  expect(find("Lunge (Barbell)")).toBe("barbell-forward-lunge");
+});
+
 test("every exercise of ours finds itself on a server, with and without its link", () => {
   const ids = CATALOG.map((e) => e.id);
   for (const source of ["sparkylifting", "Hevy"]) {
     const all = CATALOG.map((e) =>
-      server(e.id, e.name, { source, source_id: e.id, equipment: e.equipment }),
+      server(e.id, e.name, {
+        source,
+        source_id: e.id,
+        equipment: e.equipment.length ? e.equipment : ["body only"],
+      }),
     );
     expect(all.map((s) => matchServer(s)?.id)).toEqual(ids);
+    const back = CATALOG.filter((_, i) => i % 40 === 0);
+    const kind = source === "Hevy" ? "exact" : "linked";
+    expect(back.map((e) => matchExercise(e, all))).toEqual(
+      back.map((e) => ({ kind, serverId: e.id })),
+    );
   }
   // Without equipment a name may find nothing, and never another one
   const bare = CATALOG.map((e) => [e.id, matchServer(server("1", e.name))?.id ?? e.id]);
