@@ -1,6 +1,8 @@
 /**
  * How long a workout takes, and a shorter version of it for a day with less time.
  */
+import type { Body } from "./body";
+import { leftOut } from "./dayPlan";
 import type { RoutineExercise } from "./routineTypes";
 
 const SET_SECONDS = 40;
@@ -30,12 +32,19 @@ const supersetOf = (exercise: RoutineExercise, all: RoutineExercise[]): RoutineE
 const canLoseSet = ({ sets, program }: RoutineExercise): boolean => !program && sets > LEAST_SETS;
 
 /**
- * Drops exercises from the end, and then sets, until the workout fits in `minutes`. The rest
- * between sets stays, and so do the lifts of a program with all their sets.
+ * Drops what the body leaves out, then exercises from the end, and then sets, until the workout
+ * fits in `minutes`. The rest between sets stays, and so do the other lifts of a program with all
+ * their sets.
  * The result can still be too long, so compare it with `routineMinutes`.
  */
-export function shorten(exercises: RoutineExercise[], minutes: number): RoutineExercise[] {
-  const short = exercises.map((exercise) => ({ ...exercise }));
+export function shorten(
+  exercises: RoutineExercise[],
+  minutes: number,
+  body: Body,
+): RoutineExercise[] {
+  const short = exercises
+    .filter((exercise) => !leftOut(exercise, body))
+    .map((exercise) => ({ ...exercise }));
   while (routineMinutes(short) > minutes) {
     const last = short.findLastIndex(({ program }, at) => at >= KEPT_EXERCISES && !program);
     if (last < 0) break;

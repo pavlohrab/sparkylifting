@@ -16,6 +16,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { byId } from "../src/catalog/types";
+import type { Body } from "../src/core/body";
 import { toggleSuperset } from "../src/core/draft";
 import {
   type OwnExercise,
@@ -28,6 +29,7 @@ import type { LiftingStackParamList } from "../src/navigation";
 import { Builder } from "../src/screens/Builder";
 import { liveExercises } from "../src/services/liveExercises";
 import { liveRoutines } from "../src/services/liveRoutines";
+import { mockBody } from "../src/services/mockBody";
 import { mockExercises } from "../src/services/mockExercises";
 import { mockRoutines } from "../src/services/mockRoutines";
 import { mockServices } from "../src/services/mockServices";
@@ -62,6 +64,18 @@ jest.mock("expo-image", () => {
 let mockIds = 0;
 jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
 
+const INJURED: Partial<Body> = {
+  injuries: [
+    {
+      id: "injury-1",
+      area: "shoulder",
+      side: "left",
+      cleared: null,
+      from: { day: "2026-12-01", at: "2026-12-01T10:00:00.000Z" },
+      to: null,
+    },
+  ],
+};
 const PRESS = "barbell-bench-press";
 const RAISE = "dumbbell-lateral-raise";
 const CURL = "barbell-curl";
@@ -175,12 +189,14 @@ async function open(
     routines?: Routine[];
     drafts?: Routine[];
     own?: OwnExercise[];
+    body?: Partial<Body>;
   } = {},
 ) {
   params = given.params;
   services = mockServices({
     routines: mockRoutines(given),
     exercises: mockExercises({ own: given.own }),
+    body: mockBody(given.body),
   });
   app();
   await enter();
@@ -769,6 +785,28 @@ describe("the exercises", () => {
     await edit();
     expect(screen.getByLabelText("Chest, 3 sets")).toBeTruthy();
     expect(screen.getByText(/^about \d+ min$/)).toBeTruthy();
+  });
+
+  test("suggests no press over the head for an injured shoulder", async () => {
+    const saved = routine(
+      [
+        "barbell-back-squat",
+        PRESS,
+        "lat-pulldown",
+        "cable-seated-row",
+        "barbell-romanian-deadlift",
+      ].map(lift),
+    );
+    const suggested = () =>
+      within(screen.getByTestId("suggested")).queryByRole("button", {
+        name: `Add ${nameOf("dumbbell-shoulder-press")}`,
+      });
+    await edit(saved);
+    expect(suggested()).toBeTruthy();
+    screen.unmount();
+    const params = { routineId: saved.id };
+    await open({ params, routines: [saved], body: INJURED });
+    expect(suggested()).toBeNull();
   });
 
   test("a suggested exercise is added at the end, and Undo takes it away", async () => {

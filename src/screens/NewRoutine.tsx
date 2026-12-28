@@ -3,7 +3,9 @@ import { useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { MUSCLE_NAME, musclesOf } from "../catalog/labels";
 import { byId, type Muscle } from "../catalog/types";
+import type { Body } from "../core/body";
 import { buildRoutine, fewest, type Kit, today, type TodayArea } from "../core/build";
+import { noneBecause } from "../core/liftRules";
 import { type Routine, type RoutineExercise, routineExercise } from "../core/routineTypes";
 import { newUuid } from "../newUuid";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -16,6 +18,7 @@ import { Sheet } from "../ui/Sheet";
 import { Tabs } from "../ui/Tabs";
 import { WATCHED } from "./Builder";
 import { Still } from "./BuilderRow";
+import { useBody } from "./useBody";
 
 /** Without a routine it starts with an empty one. `note` says which muscles got no exercise. */
 type OnStart = (start?: Routine, note?: string) => void;
@@ -79,14 +82,22 @@ const made = (name: string, exercises: RoutineExercise[]): Routine => ({
 });
 
 /** The exercises, the muscles that they are for, and a sentence for those that got none. */
-function build(muscles: Muscle[], minutes: Minutes | null, kit: Kit) {
-  // An injury has to leave out exercises here, and in Compound lifts below.
+function build(muscles: Muscle[], minutes: Minutes | null, kit: Kit, body: Body) {
   const { exercises, noTime, noExercise } =
-    minutes === null ? fewestOf(muscles, kit) : inMinutes(muscles, minutes, kit);
+    minutes === null ? fewestOf(muscles, kit, body) : inMinutes(muscles, minutes, kit, body);
   const kitWords = kit === "none" ? "without equipment" : "with this equipment";
+  const reasons = new Map<string | null, Muscle[]>();
+  for (const muscle of noExercise) {
+    const because = noneBecause(muscle, kit, body);
+    reasons.set(because, [...(reasons.get(because) ?? []), muscle]);
+  }
+  const notInKit = reasons.get(null);
   const note = [
     noTime.length && `${capital(listed(noTime))} didn’t fit in ${minutes} minutes.`,
-    noExercise.length && `We found no exercise for ${listed(noExercise)} ${kitWords}.`,
+    notInKit && `We found no exercise for ${listed(notInKit)} ${kitWords}.`,
+    ...[...reasons].map(
+      ([because, none]) => because && `Nothing for ${listed(none)} while ${because}.`,
+    ),
   ];
   return {
     exercises,
@@ -94,12 +105,12 @@ function build(muscles: Muscle[], minutes: Minutes | null, kit: Kit) {
     note: note.filter(Boolean).join(" "),
   };
 }
-function inMinutes(muscles: Muscle[], minutes: Minutes, kit: Kit) {
-  const { exercises, ...none } = buildRoutine(muscles, minutes, kit);
+function inMinutes(muscles: Muscle[], minutes: Minutes, kit: Kit, body: Body) {
+  const { exercises, ...none } = buildRoutine(muscles, minutes, kit, body);
   return { exercises: exercises.map(routineExercise), ...none };
 }
-function fewestOf(muscles: Muscle[], kit: Kit) {
-  const { exercises, noExercise } = fewest(muscles, kit);
+function fewestOf(muscles: Muscle[], kit: Kit, body: Body) {
+  const { exercises, noExercise } = fewest(muscles, kit, body);
   return {
     exercises: exercises.map(({ id, sets }) => ({ ...routineExercise(byId(id)!), sets })),
     noTime: [],
@@ -171,6 +182,7 @@ function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
   const [muscles, setMuscles] = useState<Muscle[]>([]);
   const [time, setTime] = useState<keyof typeof TIMES>("45 min");
   const [kit, setKit] = useState<keyof typeof KITS>("Gym");
+  const body = useBody(open);
   /** Why there is no routine. */
   const [problem, setProblem] = useState("");
   const levels = useMemo(
@@ -184,7 +196,8 @@ function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
     );
   };
   const make = () => {
-    const { exercises, trained, note } = build(muscles, TIMES[time], KITS[kit]);
+    if (!body) return;
+    const { exercises, trained, note } = build(muscles, TIMES[time], KITS[kit], body);
     if (!exercises.length) {
       setProblem(note);
       AccessibilityInfo.announceForAccessibility(note);
@@ -204,7 +217,7 @@ function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
           <Button
             kind="main"
             label={muscles.length ? "Make the routine" : "Choose a muscle first"}
-            disabled={!muscles.length}
+            disabled={!muscles.length || !body}
             onPress={make}
           />
         </>
@@ -253,7 +266,11 @@ function Compound({ open, onClose, onBack, onStart }: QuestionProps) {
   const { colors } = useTheme();
   const [area, setArea] = useState<keyof typeof AREAS>("Whole body");
   const [time, setTime] = useState<keyof typeof MINUTES>("45 min");
-  const lifts = useMemo(() => today(AREAS[area], MINUTES[time], true), [area, time]);
+  const body = useBody(open);
+  const lifts = useMemo(
+    () => (body ? today(AREAS[area], MINUTES[time], true, body) : []),
+    [area, time, body],
+  );
   return (
     <Sheet
       title="Compound lifts"
@@ -264,6 +281,7 @@ function Compound({ open, onClose, onBack, onStart }: QuestionProps) {
         <Button
           kind="main"
           label="Make the routine"
+          disabled={!lifts.length}
           onPress={() => onStart(made(area, lifts.map(routineExercise)))}
         />
       }
