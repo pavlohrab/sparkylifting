@@ -50,6 +50,7 @@ const TABLE: {
 const AFTER_SWIMS = "fly medley medley2 strokes mednobr egghands".split(" ");
 /** These have seconds, but they move from one place to another. */
 const MOVES = "four turn counter driveshot longpass".split(" ");
+const STOPS = "turn driveshot longpass".split(" ");
 
 const LEVELS: SwimLevel[] = [25, 50, 100, 200, 400];
 const AREAS: InjuryArea[] = ["shoulder", "arm", "back", "hip", "knee", "ankle", "head", "other"];
@@ -70,12 +71,12 @@ const PLANS: PoolPartId[][] = [
 ];
 
 const metersOf = (parts: PoolPart[]) =>
-  parts.reduce(
-    (sum, { part, repeats, meters = 0, seconds = 0 }) =>
-      // A steady pace of 2 minutes for 100 m
-      sum + repeats * (part === "four" ? (seconds / 120) * 100 : meters),
-    0,
-  );
+  parts.reduce((sum, { part, repeats, meters = 0, seconds = 0 }) => {
+    if (!seconds || !MOVES.includes(part)) return sum + repeats * meters;
+    // A steady pace of 2 minutes for 100 m, and half of the time goes to stops, throws and passes
+    const swims = STOPS.includes(part) ? seconds / 2 : seconds;
+    return sum + repeats * (swims / 120) * 100;
+  }, 0);
 const secondsOf = (parts: PoolPart[]) =>
   parts.reduce(
     (sum, { part, repeats, seconds = 0, reps }) =>
@@ -216,6 +217,43 @@ describe("the meters of a stage", () => {
     expect(shown(swimNow(plan, comeback("head", 5)))).toEqual(["four 2 x 240"]);
     const unknown = { ...comeback("head", 5), pace: null };
     expect(shown(swimNow(plan, unknown))).toEqual(["four 1 x 240"]);
+  });
+
+  it("count the seconds of parts that move, and half of them with stops or passes", () => {
+    const ready = comeback("shoulder", 5, { throwStep: 5, goodThrowDays: 2 });
+    // 3 times 4 minutes are 600 m
+    const counter = swimNow(planOf(["easy", "counter", "easy"]), ready);
+    expect(shown(counter)).toEqual(["easy 1 x 200", null, "easy 1 x 200"]);
+    expect(counter[1]!.why).toBe("Not more than 550 m in stage 5.");
+    const alone = swimNow(planOf(["counter"]), ready);
+    expect(shown(alone)).toEqual(["counter 2 x 240"]);
+    for (const part of ["turn", "driveshot", "longpass"] as const) {
+      const rows = swimNow(planOf(["easy", part, part, part, "easy"]), ready);
+      expect(metersOf(swum(rows))).toBeLessThanOrEqual(550);
+    }
+  });
+
+  it("are said in at most two sentences for a part", () => {
+    const day = (n: number) => momentOf(new Date(Date.UTC(2026, 2, n, 8)));
+    const over = [
+      { id: "i", area: "knee" as const, side: null, cleared: null, from: day(2), to: day(20) },
+    ];
+    const workouts = [21, 22].map((n) => ({
+      startedAt: day(n).at,
+      finishedAt: day(n).at,
+      day: day(n).day,
+      sport: "swim" as const,
+      good: true,
+      throws: null,
+    }));
+    const body: Body = { ...NO_BODY, over, workouts };
+    const state = swimmer({ body, rows: rowsNow(null, [], body) });
+    const rows = swimNow(
+      planOf(["easy", "headup", "break", "roll", "dribble", "lunge", "easy"]),
+      state,
+    );
+    expect(rows[1]!.why).toBe("Not yet. Not more than 450 m today.");
+    for (const { why } of rows) expect(why.split(". ").length).toBeLessThanOrEqual(2);
   });
 
   it("count what is finished, and leave it as it was", () => {

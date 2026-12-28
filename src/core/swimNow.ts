@@ -471,15 +471,19 @@ function whyOf({ id, now, name, loads, lacks, late }: Closed): string {
   }
   const missing = missingText(lacks);
   const lack = !now && isThrow(id) && missing === NO_BALL ? "Throws need a ball." : missing;
-  return `${late || lack}${ending}`;
+  return ending ? sentence(late || lack) + ending : late || lack;
 }
 
 const missingText = (lacks: Need[]): string =>
   MISSING.find(([need]) => lacks.includes(need))?.[1] ?? "";
 
-/** The second text after the first one, once. */
-const also = (first: string, second: string): string =>
-  first.includes(second) ? first : [first, second].filter(Boolean).join(" ");
+const sentence = (text: string) => text.replace(/\. .*/, ".");
+
+/** Two reasons on one card, with one sentence of each. */
+const also = (first: string, second: string): string => {
+  if (!first || first.includes(second)) return first || second;
+  return `${sentence(first)} ${sentence(second)}`;
+};
 
 const replaced = ({ planned, now }: SwimRow): boolean =>
   !!now && (now.part !== planned.part || now.step !== planned.step);
@@ -536,17 +540,25 @@ type Day = Pick<SwimPlan, "noBall" | "noCornerFrom">;
 /** Without the corner a swim gets at most this much longer. */
 const LONGER = 50;
 
-/** These have seconds, but aren't done in one place. */
-const MOVES: PoolPartId[] = ["four", "turn", "counter", "driveshot", "longpass"];
+/** These have seconds, but aren't done in one place. The number is the part of them that is swum. */
+const MOVES: Partial<Record<PoolPartId, number>> = {
+  four: 1,
+  counter: 1,
+  turn: 0.5,
+  driveshot: 0.5,
+  longpass: 0.5,
+};
 
 /** The seconds in one place. Parts that go by repeats, such as jumps, don't count. */
 const heldFor = ({ part, repeats, seconds = 0, reps }: PoolPart): number =>
-  reps || MOVES.includes(part) ? 0 : repeats * seconds;
+  reps || MOVES[part] ? 0 : repeats * seconds;
 
-/** 4 minutes hard are as far as this person swims in them, and without a known pace as a fast one. */
+/** Seconds are as far as this person swims in them, and without a known pace as a fast one. */
 function metersOf({ part, repeats, meters = 0, seconds }: PoolPart, pace: number | null): number {
-  if (part !== "four" || !seconds) return repeats * meters;
-  return (repeats * seconds * 100) / ((pace ?? Math.min(...UNKNOWN_PACE)) + PARTS.four.pace);
+  const swims = MOVES[part];
+  if (!swims || !seconds) return repeats * meters;
+  const each = (pace ?? Math.min(...UNKNOWN_PACE)) + PARTS[part].pace;
+  return (repeats * seconds * swims * 100) / each;
 }
 
 const sumOf = (rows: SwimRow[], of: (part: PoolPart) => number): number =>
@@ -566,7 +578,7 @@ function less(part: PoolPart, poolMeters: number): PoolPart | null {
  */
 function keepShort(
   given: SwimRow[],
-  { parts, done, noBall, noCornerFrom, asPlanned }: SwimPlan,
+  { done, noBall, noCornerFrom, asPlanned }: SwimPlan,
   { body, rows: stages, pace, poolMeters }: Swimmer,
   { limits, describe }: Today,
   shown: (day: Day) => SwimRow[],
@@ -695,12 +707,7 @@ function keepShort(
     const farOn = (day: Day) => sumOf(shown(day), far);
     // It doesn't matter in which order the ball and the corner went
     const before: Day[] = noBall ? [{ noBall: false, noCornerFrom }] : [];
-    if (noCornerFrom !== null) {
-      const later = parts.flatMap(({ part }, i) =>
-        i > noCornerFrom && !done[i] && NEEDS[part].includes("deep") ? [i] : [],
-      );
-      before.push(...[null, ...later].map((from) => ({ noBall, noCornerFrom: from })));
-    }
+    if (noCornerFrom !== null) before.push({ noBall, noCornerFrom: null });
     const longestSwim = Math.min(most, ...before.map((day) => farOn(day) + extra));
     const goal = Math.min(longestSwim, farOn({ noBall: false, noCornerFrom: null }) + extra);
 

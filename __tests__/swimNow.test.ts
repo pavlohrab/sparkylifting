@@ -500,9 +500,11 @@ it("is fast with all 56 parts", () => {
   const plan = planOf(ALL, { noCornerFrom: 0, noBall: true });
   const state = comeback("shoulder", 4);
   for (let i = 0; i < 20; i++) swimNow(plan, state);
-  const start = performance.now();
-  swimNow(plan, state);
-  const ms = performance.now() - start;
-  // 20 ms is the goal, and a busy machine gets more
-  expect(ms).toBeLessThan(100);
+  const times = Array.from({ length: 5 }, () => {
+    const start = performance.now();
+    swimNow(plan, state);
+    return performance.now() - start;
+  });
+  // 20 ms is the goal. A busy machine gets more, and only the best call counts
+  expect(Math.min(...times)).toBeLessThan(100);
 });
