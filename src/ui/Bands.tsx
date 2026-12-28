@@ -7,7 +7,6 @@ import Animated, {
   withDelay,
   withTiming,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Defs, LinearGradient, Path, Rect, Stop, Svg } from "react-native-svg";
 import { useTheme } from "../theme";
 
@@ -42,19 +41,24 @@ function Line({ color, d, length, delay }: (typeof LINES)[number] & { delay: num
   );
 }
 
-/** The status bar for which the bands are drawn. Below a higher one they move down. */
-const STATUS_BAR = 24;
+/** The cover ends so far below the status bar, in dp. It is slow at both ends, so no edge shows. */
 const FADE = 28;
+const COVER = [
+  [0, 1],
+  [0.15, 0.9],
+  [0.3, 0.7],
+  [0.45, 0.49],
+  [0.6, 0.29],
+  [0.8, 0.08],
+  [0.9, 0.02],
+  [1, 0],
+];
 
-/** They fade behind the status bar, so that the clock and the battery stay readable. */
+/** They come out from under the status bar, so nothing is behind the clock and the battery. */
 export function Bands({ height }: { height: number }) {
   const { colors } = useTheme();
-  const { top } = useSafeAreaInsets();
-  const down = Math.max(0, top - STATUS_BAR);
-  const end = top - down + FADE;
   return (
     <Svg
-      style={{ marginTop: down }}
       width={(height * 210) / 120}
       height={height}
       viewBox="0 0 210 120"
@@ -67,12 +71,12 @@ export function Bands({ height }: { height: number }) {
       ))}
       <Defs>
         <LinearGradient id="fade" x1={0} y1={0} x2={0} y2={1}>
-          <Stop offset={0} stopColor={colors.now} stopOpacity={1} />
-          <Stop offset={1 - FADE / end} stopColor={colors.now} stopOpacity={0.75} />
-          <Stop offset={1} stopColor={colors.now} stopOpacity={0} />
+          {COVER.map(([offset, opacity]) => (
+            <Stop key={offset} offset={offset} stopColor={colors.now} stopOpacity={opacity} />
+          ))}
         </LinearGradient>
       </Defs>
-      <Rect width={210} height={(end * 120) / height} fill="url(#fade)" />
+      <Rect width={210} height={(FADE * 120) / height} fill="url(#fade)" />
     </Svg>
   );
 }

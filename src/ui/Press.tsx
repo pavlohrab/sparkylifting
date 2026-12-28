@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pressable, type ViewStyle } from "react-native";
+import { type AccessibilityState, Pressable, type ViewStyle } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -17,7 +17,8 @@ export function Press(p: {
   label: string;
   onPress: () => void;
   disabled?: boolean | undefined;
-  role?: "button" | "link";
+  role?: "button" | "link" | "switch";
+  state?: AccessibilityState | undefined;
   style: ViewStyle;
   scale?: number;
   children: ReactNode;
@@ -30,6 +31,7 @@ export function Press(p: {
     <AnimatedPressable
       accessibilityRole={p.role ?? "button"}
       accessibilityLabel={p.label}
+      accessibilityState={p.state}
       disabled={p.disabled}
       onPress={p.onPress}
       onPressIn={() => {

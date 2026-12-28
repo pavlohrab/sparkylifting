@@ -1,14 +1,17 @@
+import { NavigationContainer } from "@react-navigation/native";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { Linking, ScrollView, StyleSheet } from "react-native";
+import { Dimensions, Linking, ScrollView, StyleSheet } from "react-native";
 import { Circle, Path } from "react-native-svg";
 import { App } from "../src/App";
 import { addLog } from "../src/log";
+import { Settings } from "../src/screens/Settings";
 import { openFile } from "../src/services/store/openFile";
 import { openStore } from "../src/services/store/openStore";
-import { FONT } from "../src/theme";
+import { FONT, SIZE } from "../src/theme";
 import { ICONS } from "../src/ui/Icon";
+import { ToastProvider } from "../src/ui/Toast";
 import { createRawTestDb } from "./helpers/testDb";
 
 jest.mock("expo-splash-screen", () => ({
@@ -69,7 +72,13 @@ const scrollersWith = (text: string | RegExp) =>
 const styleOf = (element: { props: { style?: unknown } }) =>
   StyleSheet.flatten(element.props.style as object) as Record<string, unknown>;
 
-test("the tab Settings comes after Train and has the gear", () => {
+type Part = ReturnType<typeof screen.UNSAFE_getByType>;
+const textOf = (part: Part): string =>
+  part.children.map((child) => (typeof child === "string" ? child : textOf(child))).join("");
+const insideText = ({ parent }: Part): boolean =>
+  !!parent && ((parent.type as unknown) === "Text" || insideText(parent));
+
+test("the tab Settings comes last and has the gear", () => {
   const tab = screen.getByRole("button", { name: "Settings", selected: true });
   const paths = within(tab)
     .UNSAFE_getAllByType(Path)
@@ -77,7 +86,7 @@ test("the tab Settings comes after Train and has the gear", () => {
   // The library draws the icon twice, for the open tab and for the closed one.
   expect([...new Set(paths)]).toEqual(ICONS.settings.filter((shape) => typeof shape === "string"));
   expect(within(tab).UNSAFE_getAllByType(Circle)).not.toHaveLength(0);
-  expect(words().endsWith("Train\nSettings")).toBe(true);
+  expect(words().endsWith("Train\nExercises\nSettings")).toBe(true);
 }, 15_000);
 
 test("About names what comes from others, with authors, licenses and our changes, and no more", () => {
@@ -95,6 +104,7 @@ test("About names what comes from others, with authors, licenses and our changes
       SPARKY_LICENSE,
       "We use its rules for the next weight.",
       "Train",
+      "Exercises",
       "Settings",
     ].join("\n"),
   );
@@ -104,6 +114,29 @@ test("About names what comes from others, with authors, licenses and our changes
 test("Settings scrolls", () => {
   expect(scrollersWith("About")).toHaveLength(1);
   expect(scrollersWith("About")[0]!.props.scrollEnabled).not.toBe(false);
+});
+
+test.each([1, 1.3, 2])("the lines have the same space above and below, text %s", (fontScale) => {
+  const window = Dimensions.get("window");
+  act(() => Dimensions.set({ window: { ...window, fontScale } }));
+  screen.unmount();
+  render(
+    <NavigationContainer>
+      <ToastProvider>
+        <Settings />
+      </ToastProvider>
+    </NavigationContainer>,
+  );
+  const link = screen.getByRole("link", { name: SPARKY });
+  let entry = link.parent;
+  while (entry && styleOf(entry)?.borderBottomWidth === undefined) entry = entry.parent;
+  const style = styleOf(entry!);
+  const { paddingTop = style.paddingVertical, paddingBottom = style.paddingVertical } = style;
+  // The font needs 1.303 of its size for a line. The rest of the link is around it.
+  const line = 1.303 * SIZE.h3 * fontScale;
+  const around = (Math.max(Number(styleOf(link).minHeight), line) - line) / 2;
+  expect(paddingBottom).toBeCloseTo(Number(paddingTop) + around, 1);
+  act(() => Dimensions.set({ window }));
 });
 
 test.each([
@@ -142,16 +175,37 @@ test("the SparkyFitness license is a screen of the app, and Back leads to Settin
   await screen.findByRole("header", { name: SPARKY_LICENSE });
   expect(openURL).not.toHaveBeenCalled();
 
-  // All of the file, with only the breaks inside a paragraph taken out.
-  const shown = screen.getByText(/^Copyright/);
-  const oneSpace = (text: string) => text.replace(/\s+/g, " ");
-  expect(oneSpace(shown.props.children)).toBe(oneSpace(FULL_TEXT));
-  expect(shown.props.children).toContain("Use Only  \n   The Software");
-  expect(shown.props.children).toContain("indirectly, in any product, service, or project");
-  expect(styleOf(shown).fontFamily).toBe(FONT.medium);
-  expect(shown.props.numberOfLines).toBeUndefined();
-  expect(scrollersWith(/^Copyright/)).toHaveLength(1);
-  expect(words()).toBe([SPARKY_LICENSE, shown.props.children].join("\n"));
+  // Every word of the file, in its order. Only the signs of Markdown are drawn and not written.
+  const [area, ...others] = scrollersWith(/^Copyright/);
+  expect(others).toHaveLength(0);
+  const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean);
+  const paragraphs = area!.findAll(
+    (part) => (part.type as unknown) === "Text" && !insideText(part),
+  );
+  const shown = paragraphs.map(textOf);
+  const plain = FULL_TEXT.replace(/^---$/gm, "").replace(/^> /gm, "").replace(/\*\*/g, "");
+  expect(wordsOf(shown.join("\n"))).toEqual(wordsOf(plain));
+  expect(shown.join("\n")).not.toMatch(/\*\*|---|^>/m);
+  expect(shown.join("\n")).toContain("Use Only  \n   The Software");
+  expect(shown.join("\n")).toContain("indirectly, in any product, service, or project");
+  for (const paragraph of paragraphs) {
+    expect(styleOf(paragraph).fontFamily).toBe(FONT.medium);
+    expect(paragraph.props.numberOfLines).toBeUndefined();
+  }
+
+  const bold = area!.findAll(
+    (part) => (part.type as unknown) === "Text" && styleOf(part).fontFamily === FONT.bold,
+  );
+  expect(bold.map(textOf)).toEqual(["non-commercial purposes only", "all", "Note:"]);
+  // The line is between "in your possession." and "For commercial use".
+  const line = within(area!).getByTestId("line");
+  expect(styleOf(line)).toMatchObject({ height: 1, backgroundColor: "#dce9f0" });
+  const parts = area!.findAll((part) => part === line || paragraphs.includes(part));
+  const at = parts.indexOf(line);
+  expect(textOf(parts[at - 1]!)).toMatch(/in your possession\.$/);
+  expect(textOf(parts[at + 1]!)).toMatch(/^For commercial use/);
+  const indented = paragraphs.filter((part) => Number(styleOf(part).marginLeft) > 0);
+  expect(indented.map(textOf)).toEqual([expect.stringMatching(/^Note: “codewithcj” refers/)]);
 
   const back = screen.getByRole("button", { name: "Back" });
   expect(styleOf(back).width).toBeGreaterThanOrEqual(44);
