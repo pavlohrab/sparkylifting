@@ -2,8 +2,10 @@ import { liveRoutines } from "./liveRoutines";
 import { mockBody } from "./mockBody";
 import { mockConnection } from "./mockConnection";
 import { mockExercises } from "./mockExercises";
+import { mockHistory } from "./mockHistory";
 import { mockPlan } from "./mockPlan";
 import { mockSettings } from "./mockSettings";
+import { mockWorkout } from "./mockWorkout";
 import { mockStore } from "./store/mockStore";
 import type { LiftingServices } from "./types";
 
@@ -13,13 +15,16 @@ import type { LiftingServices } from "./types";
  */
 export function mockServices(overrides: Partial<LiftingServices> = {}): LiftingServices {
   const store = mockStore();
+  const body = overrides.body ?? mockBody();
   return {
-    body: mockBody(),
+    body,
     connection: mockConnection(),
     exercises: mockExercises(),
+    history: mockHistory(),
     plan: mockPlan({}, store),
     routines: liveRoutines(store),
     settings: mockSettings(),
+    workout: mockWorkout(store, body),
     ...overrides,
   };
 }

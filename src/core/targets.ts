@@ -7,9 +7,10 @@ import { isWarmupOrDropSetType } from "../sparkyfitness/dropSetCalculator";
 import { resolveLiveSetTargets } from "../sparkyfitness/setTargets";
 import type { ExerciseCoachingSignal, ExerciseRecentSessionSet } from "../sparkyfitness/types";
 import { isHelp } from "./assisted";
+import type { BodyState } from "./bodyState";
 import { bestSingleKg, easier, heavierKg, kgForMoreReps, lighterKg } from "./loads";
 import type { RoutineExercise } from "./routineTypes";
-import type { LoggedSet, TargetSet } from "./targetTypes";
+import type { DayItem, LoggedSet, TargetSet, TargetView } from "./targetTypes";
 
 export type BaseTarget = {
   sets: TargetSet[];
@@ -17,6 +18,12 @@ export type BaseTarget = {
   last: TargetSet[];
   why: string;
   from: "rule" | "program" | "timed";
+};
+
+/** What waits for the next time: the full target, or the sets that the person chose to repeat. */
+export type Hold = {
+  sets: TargetSet[];
+  reason: "day" | "injury" | "pain" | "unfinished" | "repeat";
 };
 
 type Session = ExerciseRecentSessionSet[];
@@ -191,4 +198,91 @@ export function timedTarget(
     return { kg, reps: null, seconds: inRange(before.seconds + (isComplete ? STEP_SECONDS : 0)) };
   });
   return { sets, last: done, why: "", from: "timed" };
+}
+
+// ---- What waits after a workout
+
+/** The target before anything about today. */
+export const fullTarget = (base: BaseTarget, hold: Hold | null): TargetSet[] =>
+  hold?.sets ?? base.sets;
+
+/** The target of today, before `capped` looks at a pain and a long break. */
+export function nextTarget(
+  base: BaseTarget,
+  hold: Hold | null,
+  dayItem: DayItem | null,
+): TargetView {
+  const full = fullTarget(base, hold);
+  const pains = 0;
+  if (dayItem?.kind === "light") {
+    return { sets: dayItem.sets ?? full, full, why: dayItem.why, from: "day", pains };
+  }
+  if (dayItem?.kind === "hold") {
+    const sets = full.map((set, i) =>
+      noHarder(dayItem.key, set, base.last[i] ?? base.last.at(-1) ?? set),
+    );
+    return { sets, full, why: dayItem.why, from: "day", pains };
+  }
+  return { sets: full, full, why: base.why, from: hold ? "hold" : base.from, pains };
+}
+
+/** The last set again when the full one is harder, by its weight or else by its reps or seconds. */
+function noHarder(key: string, full: TargetSet, last: TargetSet): TargetSet {
+  const hasOtherKg = full.kg !== last.kg;
+  if (hasOtherKg && easier({ catalogId: key, stepKg: 0 }, full.kg, last.kg) === full.kg)
+    return full;
+  const amount = (goal: number | null, done: number | null): number | null => {
+    // A set without a rep is nothing to repeat
+    if (goal === null || !done) return goal;
+    return hasOtherKg ? done : Math.min(goal, done);
+  };
+  return {
+    ...full,
+    kg: last.kg,
+    reps: amount(full.reps, last.reps),
+    seconds: amount(full.seconds, last.seconds),
+  };
+}
+
+/**
+ * What waits after this workout, and `null` when the next target follows from its sets. The first
+ * line that fits decides. `done` has no warm-ups, and `from` is the one of the target at the start.
+ * `hardAgain`: a `too_hard_streak` of 2 or more, with this workout in it. A target that is too heavy
+ * would wait forever if the missing sets kept it.
+ */
+export function holdAfter({
+  full: planOfDay,
+  done,
+  planned,
+  state,
+  dayItem,
+  pain,
+  from,
+  repeat,
+  hardAgain,
+}: {
+  full: TargetSet[];
+  done: TargetSet[];
+  planned: number;
+  state: BodyState;
+  dayItem: DayItem | null;
+  pain: boolean;
+  from: TargetView["from"];
+  repeat: boolean;
+  hardAgain: boolean;
+}): Hold | null {
+  const last = done.at(-1);
+  const allSets = last ? times(Math.max(planned, done.length), (i) => done[i] ?? last) : planOfDay;
+  // The first time there is no weight to keep, so it is the one that the person chose
+  const isFirstKg = planOfDay.every(({ kg }) => kg === 0) && done.some(({ kg }) => kg > 0);
+  const full = isFirstKg ? allSets : planOfDay;
+
+  if (state === "injury") return { sets: full, reason: "injury" };
+  if (state === "hurt" || pain || from === "pain") return { sets: full, reason: "pain" };
+  if (from === "light") return { sets: full, reason: "day" };
+  if (repeat) return { sets: allSets, reason: "repeat" };
+  // Also when it was too hard, because of the body and not of the target
+  if (dayItem?.kind === "light" || dayItem?.kind === "hold") return { sets: full, reason: "day" };
+  if (done.length < planned && !hardAgain) return { sets: full, reason: "unfinished" };
+  return null;
 }

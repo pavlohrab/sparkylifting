@@ -1,6 +1,7 @@
 import { byId, CATALOG, MUSCLES } from "../src/catalog/types";
 import type { CatalogExercise, Muscle } from "../src/catalog/types";
 import { biomech } from "../src/core/biomech";
+import { NO_BODY } from "../src/core/body";
 import { fewest, suggest, today } from "../src/core/build";
 import type { TodayArea } from "../src/core/build";
 import { routineExercise } from "../src/core/routineTypes";
@@ -22,7 +23,12 @@ const KITS = ["gym", "dumbbells", "none"] as const;
 const everyDay = () =>
   AREAS.flatMap((area) =>
     MINUTES.flatMap((minutes) =>
-      [true, false].map((only) => ({ area, minutes, only, lifts: today(area, minutes, only) })),
+      [true, false].map((only) => ({
+        area,
+        minutes,
+        only,
+        lifts: today(area, minutes, only, NO_BODY),
+      })),
     ),
   );
 
@@ -33,7 +39,9 @@ const CHOICES: Muscle[][] = [
   ...MUSCLES.slice(2).map((muscle, at) => [...MUSCLES.slice(at, at + 2), muscle]),
 ];
 const everyFewest = () =>
-  CHOICES.flatMap((muscles) => KITS.map((kit) => ({ muscles, kit, ...fewest(muscles, kit) })));
+  CHOICES.flatMap((muscles) =>
+    KITS.map((kit) => ({ muscles, kit, ...fewest(muscles, kit, NO_BODY) })),
+  );
 
 const setsFor = (muscle: Muscle, list: { id: string; sets: number }[]): number =>
   list.reduce((sum, { id, sets }) => {
@@ -70,7 +78,7 @@ describe("today", () => {
   });
 
   test("30 minutes of whole body are a squat, a horizontal push and a horizontal pull", () => {
-    const lifts = today("whole", 30, true);
+    const lifts = today("whole", 30, true, NO_BODY);
     expect(patterns(lifts)).toEqual(["squat", "horizontal-push", "horizontal-pull"]);
   });
 
@@ -97,7 +105,7 @@ describe("today", () => {
 
   test("more time keeps the lifts of less time", () => {
     for (const area of AREAS) {
-      const lifts = MINUTES.map((minutes) => ids(today(area, minutes, true)));
+      const lifts = MINUTES.map((minutes) => ids(today(area, minutes, true, NO_BODY)));
       lifts.slice(1).forEach((longer, at) => {
         const shorter = lifts[at] ?? [];
         expect(longer.slice(0, shorter.length)).toEqual(shorter);
@@ -106,7 +114,7 @@ describe("today", () => {
   });
 
   test("with small exercises too, the big lifts come first and the trunk last", () => {
-    expect(ids(today("whole", 60, false))).toEqual([
+    expect(ids(today("whole", 60, false, NO_BODY))).toEqual([
       "barbell-back-squat",
       "barbell-bench-press",
       "cable-seated-row",
@@ -119,19 +127,19 @@ describe("today", () => {
 
   test("squat, push, pull and hinge come before any small exercise", () => {
     const first = ["squat", "horizontal-push", "horizontal-pull"];
-    expect(patterns(today("whole", 30, false))).toEqual(first);
-    expect(patterns(today("whole", 45, false)).slice(0, 4)).toEqual([...first, "hinge"]);
-    expect(patterns(today("whole", 35, false))).toEqual(first);
+    expect(patterns(today("whole", 30, false, NO_BODY))).toEqual(first);
+    expect(patterns(today("whole", 45, false, NO_BODY)).slice(0, 4)).toEqual([...first, "hinge"]);
+    expect(patterns(today("whole", 35, false, NO_BODY))).toEqual(first);
   });
 
   test("an area has only its own movements", () => {
-    expect(new Set(patterns(today("push", 90, true)))).toEqual(
+    expect(new Set(patterns(today("push", 90, true, NO_BODY)))).toEqual(
       new Set(["horizontal-push", "vertical-push"]),
     );
-    expect(new Set(patterns(today("pull", 90, true)))).toEqual(
+    expect(new Set(patterns(today("pull", 90, true, NO_BODY)))).toEqual(
       new Set(["horizontal-pull", "vertical-pull"]),
     );
-    expect(new Set(patterns(today("lower", 90, true)))).toEqual(
+    expect(new Set(patterns(today("lower", 90, true, NO_BODY)))).toEqual(
       new Set(["squat", "hinge", "lunge"]),
     );
   });
@@ -160,14 +168,14 @@ describe("suggest", () => {
 
   test("gives as many compound lifts as asked for, and none that the routine has", () => {
     for (const routine of ROUTINES) {
-      const lifts = suggest(routine, WATCHED, 4);
+      const lifts = suggest(routine, WATCHED, 4, NO_BODY);
       expect(lifts).toHaveLength(4);
       expect(lifts.filter(({ mechanic }) => mechanic !== "compound")).toEqual([]);
       expect(ids(lifts).filter((id) => routine.includes(id))).toEqual([]);
       expect(new Set(lifts).size).toBe(4);
     }
-    expect(suggest([], WATCHED, 2)).toHaveLength(2);
-    expect(suggest([], WATCHED, 0)).toEqual([]);
+    expect(suggest([], WATCHED, 2, NO_BODY)).toHaveLength(2);
+    expect(suggest([], WATCHED, 0, NO_BODY)).toEqual([]);
   });
 
   test("while a movement is missing, no movement comes twice", () => {
@@ -175,7 +183,7 @@ describe("suggest", () => {
       for (const routine of ROUTINES) {
         const had = new Set(routine.map((id) => exercise(id).pattern));
         const missing = BIG.filter((pattern) => !had.has(pattern as CatalogExercise["pattern"]));
-        const first = patterns(suggest(routine, watched, missing.length));
+        const first = patterns(suggest(routine, watched, missing.length, NO_BODY));
         expect([...first].sort()).toEqual([...missing].sort());
       }
     }
@@ -183,19 +191,19 @@ describe("suggest", () => {
 
   test("a movement that trains more new muscles comes first", () => {
     const routine = ["barbell-back-squat", "barbell-bench-press"];
-    expect(ids(suggest(routine, WATCHED, 4))).toEqual([
+    expect(ids(suggest(routine, WATCHED, 4, NO_BODY))).toEqual([
       "lat-pulldown",
       "cable-seated-row",
       "barbell-romanian-deadlift",
       "dumbbell-shoulder-press",
     ]);
     // The pulldown trains neither the chest nor the triceps
-    expect(ids(suggest(["lat-pulldown"], WATCHED, 1))).toEqual(["barbell-bench-press"]);
+    expect(ids(suggest(["lat-pulldown"], WATCHED, 1, NO_BODY))).toEqual(["barbell-bench-press"]);
   });
 
   test("keeps the rules together with the routine", () => {
     for (const routine of ROUTINES) {
-      expectGoTogether([...routine.map(exercise), ...suggest(routine, WATCHED, 4)]);
+      expectGoTogether([...routine.map(exercise), ...suggest(routine, WATCHED, 4, NO_BODY)]);
     }
   });
 
@@ -203,13 +211,13 @@ describe("suggest", () => {
     // The pulldowns are in the routine, so another vertical pull is one that hangs
     const everything = CATALOG.filter(({ id, rank }) => rank > 0 && !/pull-up|chin-up/.test(id));
     const vertical = everything.filter(({ pattern }) => pattern === "vertical-pull");
-    expect(ids(suggest(ids(vertical), WATCHED, 20))).toContain("pull-up");
-    const lifts = ROUTINES.flatMap((routine) => suggest(routine, WATCHED, 20));
+    expect(ids(suggest(ids(vertical), WATCHED, 20, NO_BODY))).toContain("pull-up");
+    const lifts = ROUTINES.flatMap((routine) => suggest(routine, WATCHED, 20, NO_BODY));
     expect(ids(lifts).filter((id) => biomech(id).level === "expert")).toEqual([]);
   });
 
   test("passes over an exercise that isn't in the catalog", () => {
-    expect(suggest(["own-1"], WATCHED, 4)).toEqual(suggest([], WATCHED, 4));
+    expect(suggest(["own-1"], WATCHED, 4, NO_BODY)).toEqual(suggest([], WATCHED, 4, NO_BODY));
   });
 });
 
@@ -229,14 +237,18 @@ describe("fewest", () => {
   });
 
   test("chest, side delts and triceps take 4 sets", () => {
-    const { exercises, sets, noExercise } = fewest(["chest", "side-delts", "triceps"], "gym");
+    const { exercises, sets, noExercise } = fewest(
+      ["chest", "side-delts", "triceps"],
+      "gym",
+      NO_BODY,
+    );
     expect(sets).toBe(4);
     expect(noExercise).toEqual([]);
     expect(exercises).toHaveLength(2);
   });
 
   test("a second set of an exercise comes before another exercise that helps as much", () => {
-    const { exercises } = fewest(["abs", "obliques", "hip-flexors"], "gym");
+    const { exercises } = fewest(["abs", "obliques", "hip-flexors"], "gym", NO_BODY);
     expect(exercises).toEqual([{ id: "dead-bug", sets: 4 }]);
   });
 
@@ -263,7 +275,7 @@ describe("fewest", () => {
   });
 
   test("uses only the equipment, and names the muscles that have no exercise", () => {
-    const bare = fewest(["chest", "biceps"], "none");
+    const bare = fewest(["chest", "biceps"], "none", NO_BODY);
     expect(bare.exercises).toEqual([{ id: "push-up", sets: 2 }]);
     expect(bare.noExercise).toEqual(["biceps"]);
     const allowed = ["dumbbell", "bench", "adjustable-bench"];
@@ -274,6 +286,6 @@ describe("fewest", () => {
   });
 
   test("no muscles give nothing to do", () => {
-    expect(fewest([], "gym")).toEqual({ exercises: [], noExercise: [], sets: 0 });
+    expect(fewest([], "gym", NO_BODY)).toEqual({ exercises: [], noExercise: [], sets: 0 });
   });
 });

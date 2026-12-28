@@ -7,8 +7,10 @@ import { useReducedMotion } from "react-native-reanimated";
 import { equipmentOf, JOINT_PLAIN, MUSCLE_NAME } from "../catalog/labels";
 import { animation, still } from "../catalog/media";
 import { byId, type CatalogExercise, type Muscle } from "../catalog/types";
+import type { Body } from "../core/body";
 import { biomech } from "../core/biomech";
 import { gearOf } from "../core/gear";
+import { fitsBody } from "../core/liftRules";
 import { similar } from "../core/similar";
 import { ladder, variations } from "../core/variations";
 import type { LiftingStackParamList } from "../navigation";
@@ -20,6 +22,7 @@ import { Gear } from "../ui/Gear";
 import { Icon } from "../ui/Icon";
 import { Screen } from "../ui/Screen";
 import { Tabs } from "../ui/Tabs";
+import { useBody } from "./useBody";
 
 type Props = NativeStackScreenProps<LiftingStackParamList, "Exercise">;
 type Open = (exercise: CatalogExercise) => void;
@@ -38,6 +41,7 @@ export function Exercise({ route, navigation }: Props) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("How to");
   // The page is drawn first, and the rows under it follow.
   const below = useDeferredValue(exercise ?? null, null);
+  const body = useBody();
   // A page of its own for each, so that Back leads to the one before.
   const open = useCallback<Open>(
     ({ id }) => navigation.isFocused() && navigation.push("Exercise", { id }),
@@ -57,7 +61,7 @@ export function Exercise({ route, navigation }: Props) {
           <Equipment exercise={exercise} />
           <Tabs names={TABS} open={tab} onOpen={setTab} />
           {tab === "How to" ? <Steps steps={exercise.steps} /> : <Muscles exercise={exercise} />}
-          {below && <Others exercise={below} onOpen={open} />}
+          {below && body && <Others exercise={below} body={body} onOpen={open} />}
         </ScrollView>
       )}
     </Screen>
@@ -174,18 +178,27 @@ function KeyLine({ color, name, muscles }: { color: ColorName; name: string; mus
   );
 }
 
-function Others({ exercise: { id }, onOpen }: { exercise: CatalogExercise; onOpen: Open }) {
+function Others(p: { exercise: CatalogExercise; body: Body; onOpen: Open }) {
+  const {
+    exercise: { id },
+    body,
+    onOpen,
+  } = p;
+  const fitting = (other: string | undefined) => {
+    const found = other ? byId(other) : undefined;
+    return found && fitsBody(found, body) ? found : undefined;
+  };
   const { easier, harder } = ladder(id);
   const steps = [
-    { over: "Easier", exercise: easier && byId(easier) },
-    { over: "Harder", exercise: harder && byId(harder) },
+    { over: "Easier", exercise: fitting(easier) },
+    { over: "Harder", exercise: fitting(harder) },
   ].flatMap(({ over, exercise }) => (exercise ? [{ over, exercise }] : []));
   const versions = variations(id).filter((other) => other !== easier && other !== harder);
-  const others = similar(id).map((other) => other.id);
+  const others = similar(id, body).map((other) => other.id);
   const alike = [...new Set([...versions.slice(0, VERSIONS), ...others, ...versions])]
     .filter((other) => other !== easier && other !== harder)
-    .slice(0, ROWS)
-    .flatMap((other) => byId(other) ?? []);
+    .flatMap((other) => fitting(other) ?? [])
+    .slice(0, ROWS);
   const right = <Icon name="chevron-right" size={18} />;
   return (
     <>

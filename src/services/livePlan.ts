@@ -7,6 +7,7 @@ import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { PlanServices, ReadyPlan } from "./planTypes";
 import type { Change, Kind, LocalStore } from "./store/storeTypes";
+import { isWorkout } from "./workoutRow";
 
 type Key = { kind: Kind; id: string };
 /** A row as we read it. `copy` keeps the text of one that can't be read. */
@@ -166,7 +167,13 @@ async function freeFolder(store: LocalStore, name: string): Promise<string> {
 /** The last write of each store. Two services on one share their turns. */
 const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
 
+const listenersOf = new WeakMap<LocalStore, Set<() => void>>();
+
 export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
+  const listeners = listenersOf.get(store) ?? new Set<() => void>();
+  listenersOf.set(store, listeners);
+  const changed = () => listeners.forEach((listener) => listener());
+
   function inTurn<T>(work: () => Promise<T>): Promise<T> {
     const run = (lastWrites.get(store) ?? Promise.resolve()).then(work);
     lastWrites.set(
@@ -253,6 +260,7 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
           return [{ ...PLAN, value, ifChange: change }, ...copy];
         }),
       );
+      changed();
     },
     use: async (ready, today) => {
       const { name, mode, daysPerWeek, routines } = structuredClone(ready);
@@ -261,7 +269,7 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
         sport: "lift" as const,
         exercises: routine.exercises.map(toExercise),
       }));
-      return inTurn(async () => {
+      const used = await inTurn(async () => {
         for (;;) {
           const old = await find(PLAN);
           const oldInUse = plansInUse.get(store);
@@ -294,9 +302,16 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
             });
             if (isBack) plansInUse.set(store, oldInUse);
           };
-          return { undo: () => inTurn(undo) };
+          return {
+            undo: async () => {
+              await inTurn(undo);
+              changed();
+            },
+          };
         }
       });
+      changed();
+      return used;
     },
     choice: async (today) => {
       const choice = await store.get<unknown>(CHOICE.kind, CHOICE.id);
@@ -315,6 +330,14 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
           return { undo: () => inTurn(() => writeFitting(() => backTo(CHOICE, old))) };
         }
       });
+    },
+    done: async (since) =>
+      (await store.workoutsSince(since))
+        .filter(isWorkout)
+        .map(({ routineId, date }) => ({ routineId, date })),
+    onChange: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
     },
   };
 }
