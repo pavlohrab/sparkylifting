@@ -2,12 +2,14 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react-n
 import {
   AccessibilityInfo,
   BackHandler,
+  DeviceEventEmitter,
   Dimensions,
   FlatList,
   Keyboard,
   StyleSheet,
   TextInput,
 } from "react-native";
+import * as SafeArea from "react-native-safe-area-context";
 import { App } from "../src/App";
 import * as Labels from "../src/catalog/labels";
 import { CATALOG, MUSCLES } from "../src/catalog/types";
@@ -47,6 +49,12 @@ const type = (text: string) => fireEvent.changeText(field(), text);
 const list = () => screen.UNSAFE_getByType(FlatList);
 const styleOf = (element: { props: { style?: unknown } }) =>
   StyleSheet.flatten(element.props.style as object) as Record<string, any>;
+const keyboard = (height: number) =>
+  act(() => {
+    DeviceEventEmitter.emit(height ? "keyboardDidShow" : "keyboardDidHide", {
+      endCoordinates: { height },
+    });
+  });
 const lastFilters = () => jest.mocked(Search.search).mock.lastCall![0];
 /** The names of the exercises that are drawn, from the top. */
 const names = () =>
@@ -186,6 +194,22 @@ describe("typing", () => {
     expect(focused).toHaveBeenCalledTimes(1);
   });
 
+  test("the last results can be scrolled above the keyboard", async () => {
+    screen.unmount();
+    jest
+      .spyOn(SafeArea, "useSafeAreaInsets")
+      .mockReturnValue({ top: 24, right: 0, bottom: 24, left: 0 });
+    await start();
+    type("db bench");
+    const under = () => StyleSheet.flatten(list().props.contentContainerStyle).paddingBottom;
+    expect(under()).toBe(24);
+    // Android leaves the navigation bar out of the height.
+    keyboard(312);
+    expect(under()).toBe(24 + 312 + 24);
+    keyboard(0);
+    expect(under()).toBe(24);
+  });
+
   test("new results start at the top", () => {
     const scroll = jest.spyOn(FlatList.prototype, "scrollToOffset");
     type("row");
@@ -200,6 +224,15 @@ describe("typing", () => {
     expect(focused).not.toHaveBeenCalled();
     await go("Exercises");
     expect(focused).toHaveBeenCalledTimes(1);
+  });
+
+  test("it leaves the field first, because focus alone does not bring the keyboard back", async () => {
+    const { instance } = screen.UNSAFE_getByType(TextInput);
+    const calls: string[] = [];
+    jest.spyOn(instance, "blur").mockImplementation(() => void calls.push("blur"));
+    jest.spyOn(instance, "focus").mockImplementation(() => void calls.push("focus"));
+    await go("Exercises");
+    expect(calls).toEqual(["blur", "focus"]);
   });
 });
 
@@ -427,6 +460,23 @@ test("on a small screen with large text the title scrolls away and the field sta
   expect(inList("Exercises")).toBeTruthy();
   expect(inList("Muscle")).toBeTruthy();
   expect(within(list()).queryByLabelText("Search exercises")).toBeNull();
+});
+
+test("there too, a letter draws the list once", () => {
+  const small = { width: 320, height: 640, scale: 2, fontScale: 2 };
+  act(() => Dimensions.set({ window: small, screen: small }));
+  press("Barbell");
+  const drawn = jest.spyOn(FlatList.prototype, "render");
+  type("c");
+  expect(drawn).toHaveBeenCalledTimes(1);
+  type("cu");
+  expect(drawn).toHaveBeenCalledTimes(2);
+  press("Remove Barbell");
+  drawn.mockClear();
+  type("");
+  expect(drawn).toHaveBeenCalledTimes(1);
+  type("c");
+  expect(drawn).toHaveBeenCalledTimes(2);
 });
 
 test("every button and field is at least 44 high", () => {

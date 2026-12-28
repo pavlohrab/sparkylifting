@@ -39,6 +39,7 @@ import { Chip } from "../ui/Chip";
 import { ExerciseRow } from "../ui/ExerciseRow";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
+import { useKeyboard } from "../ui/useKeyboard";
 import { counted, FilterSheet, MuscleSheet } from "./ExerciseFilters";
 import { chosen, NO_FILTERS, QUICK } from "./filterOptions";
 
@@ -70,10 +71,13 @@ function find(filters: Filters): CatalogExercise[] {
 
 export function Exercises() {
   const { colors } = useTheme();
-  const { top } = useSafeAreaInsets();
+  const insets = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
   const navigation = useNavigation<Navigation>();
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const [typed, setTyped] = useState("");
+  // What is typed is kept apart, so that a letter doesn't draw the chips again.
+  const [picked, setPicked] = useState(NO_FILTERS);
+  const filters = useMemo(() => ({ ...picked, q: typed }), [picked, typed]);
   const [sheet, setSheet] = useState<"muscle" | "filters" | null>(null);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   // A letter or a chip is drawn first, and the search follows.
@@ -85,7 +89,10 @@ export function Exercises() {
     () =>
       navigation.addListener("tabPress", () => {
         // The field is far from the thumb, and the open tab is near it.
-        if (navigation.isFocused()) field.current?.focus();
+        if (!navigation.isFocused()) return;
+        // Back closes the keyboard and stays in the field, and focus alone then does nothing.
+        field.current?.blur();
+        field.current?.focus();
       }),
     [navigation],
   );
@@ -98,57 +105,70 @@ export function Exercises() {
     },
     [navigation],
   );
-  const clear = useCallback(() => setFilters(({ q }) => ({ ...NO_FILTERS, q })), []);
-  const openSheet = (name: "muscle" | "filters") => {
-    Keyboard.dismiss();
-    setSheet(name);
-  };
+  const clear = useCallback(() => setPicked(NO_FILTERS), []);
 
   const cramped = height / fontScale < ROOM;
-  const active = chosen(filters);
-  const title = (
-    <Text
-      accessibilityRole="header"
-      maxFontSizeMultiplier={1.5}
-      style={[styles.title, { color: colors.ink }]}
-    >
-      Exercises
-    </Text>
+  // It follows the search, so that the first letter changes the chips and the results at once.
+  const quick = !wanted?.q;
+  const title = useMemo(
+    () => (
+      <Text
+        accessibilityRole="header"
+        maxFontSizeMultiplier={1.5}
+        style={[styles.title, { color: colors.ink }]}
+      >
+        Exercises
+      </Text>
+    ),
+    [colors],
   );
-  const chips = (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      style={[styles.chips, cramped && styles.chipsInList]}
-      contentContainerStyle={styles.chipsInside}
-    >
-      <Chip label="Muscle" icon="person-standing" onPress={() => openSheet("muscle")} />
-      <Chip label="Filters" icon="sliders-horizontal" onPress={() => openSheet("filters")} />
-      {active.map(({ label, without }) => (
-        <Chip key={label} label={label} on removes onPress={() => setFilters(without)} />
-      ))}
-      {!active.length &&
-        !filters.q &&
-        QUICK.map(({ label, toggle }) => (
-          <Chip key={label} label={label} onPress={() => setFilters(toggle)} />
+  const chips = useMemo(() => {
+    const active = chosen(picked);
+    const openSheet = (name: "muscle" | "filters") => {
+      Keyboard.dismiss();
+      setSheet(name);
+    };
+    return (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        style={[styles.chips, cramped && styles.chipsInList]}
+        contentContainerStyle={styles.chipsInside}
+      >
+        <Chip label="Muscle" icon="person-standing" onPress={() => openSheet("muscle")} />
+        <Chip label="Filters" icon="sliders-horizontal" onPress={() => openSheet("filters")} />
+        {active.map(({ label, without }) => (
+          <Chip key={label} label={label} on removes onPress={() => setPicked(without)} />
         ))}
-    </ScrollView>
+        {!active.length &&
+          quick &&
+          QUICK.map(({ label, toggle }) => (
+            <Chip key={label} label={label} onPress={() => setPicked(toggle)} />
+          ))}
+      </ScrollView>
+    );
+  }, [cramped, picked, quick]);
+  const top = useMemo(
+    () =>
+      cramped && (
+        <>
+          {title}
+          {chips}
+        </>
+      ),
+    [chips, cramped, title],
   );
   const sheetProps = {
     filters,
-    onChange: setFilters,
+    onChange: setPicked,
     onClose: () => setSheet(null),
     count: found?.length ?? 0,
   };
   return (
-    <View style={[styles.screen, { paddingTop: top + 12 }]}>
+    <View style={[styles.screen, { paddingTop: insets.top + 12 }]}>
       {!cramped && <View style={styles.head}>{title}</View>}
-      <SearchField
-        ref={field}
-        value={filters.q}
-        onChange={(q) => setFilters((now) => ({ ...now, q }))}
-      />
+      <SearchField ref={field} value={typed} onChange={setTyped} />
       {!cramped && chips}
       {found && wanted && (
         <Results
@@ -157,14 +177,7 @@ export function Exercises() {
           filtered={chosen(wanted).length > 0}
           onOpen={open}
           onClear={clear}
-          top={
-            cramped && (
-              <>
-                {title}
-                {chips}
-              </>
-            )
-          }
+          top={top}
         />
       )}
       <MuscleSheet {...sheetProps} open={sheet === "muscle"} />
@@ -254,6 +267,7 @@ const Results = memo(function Results(p: {
 }) {
   const { found, typed, onOpen } = p;
   const { colors } = useTheme();
+  const keyboard = useKeyboard();
   const list = useRef<FlatList<CatalogExercise>>(null);
   useLayoutEffect(() => {
     list.current?.scrollToOffset({ offset: 0, animated: false });
@@ -275,7 +289,7 @@ const Results = memo(function Results(p: {
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       style={styles.list}
-      contentContainerStyle={styles.listInside}
+      contentContainerStyle={[styles.listInside, { paddingBottom: 24 + keyboard }]}
       ListHeaderComponent={
         <>
           {p.top}
@@ -321,7 +335,7 @@ const styles = StyleSheet.create({
   chipsInList: { marginHorizontal: -SIZE.gutter },
   chipsInside: { gap: 8, paddingVertical: 10, paddingHorizontal: SIZE.gutter },
   list: { flex: 1 },
-  listInside: { paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
+  listInside: { paddingHorizontal: SIZE.gutter },
   count: { marginVertical: 4, fontFamily: FONT.medium, fontSize: SIZE.small },
   nothing: { alignItems: "flex-start", gap: 14, paddingTop: 14 },
   nothingText: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
