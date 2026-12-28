@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { MOST_SETS, type RoutineExercise } from "../core/routineTypes";
@@ -35,11 +36,9 @@ export type BuilderRowProps = {
 export function BuilderEdit(p: BuilderRowProps) {
   const { exercise, onChange } = p;
   const { restSeconds, timed, program } = exercise;
-  const large = useWindowDimensions().fontScale > LARGE_TEXT;
   const reps = timed ? SECONDS : REPS;
   const unit = timed ? "seconds" : "reps";
   const seconds = timed ? { unit: "s" } : {};
-  const cell = [styles.cell, large && styles.wide];
 
   const stepper = (
     label: string,
@@ -53,7 +52,7 @@ export function BuilderEdit(p: BuilderRowProps) {
       onChange((now) => ({ ...now, ...set(next(valueOf(now)), now) }));
     // Something imported can be outside the range, and never jumps back into it the wrong way.
     return (
-      <View style={cell}>
+      <Cell>
         <Stepper
           label={label}
           value={String(value)}
@@ -64,11 +63,11 @@ export function BuilderEdit(p: BuilderRowProps) {
           onMore={value < most ? () => to((old) => Math.min(most, old + step)) : null}
           {...more}
         />
-      </View>
+      </Cell>
     );
   };
   return (
-    <Animated.View entering={FadeIn.duration(160)} style={styles.edit}>
+    <Cells>
       {!program &&
         stepper(
           "Sets",
@@ -101,29 +100,43 @@ export function BuilderEdit(p: BuilderRowProps) {
           )}
         </>
       )}
-      <View style={cell}>
+      <Cell>
         <Action label="Swap" onPress={p.onSwap} />
-      </View>
-      <View style={cell}>
+      </Cell>
+      <Cell>
         <Action label="Move up" onPress={p.onUp} />
-      </View>
-      <View style={cell}>
+      </Cell>
+      <Cell>
         <Action label="Move down" onPress={p.onDown} />
-      </View>
-      <View style={cell}>
+      </Cell>
+      <Cell>
         <Action
           label={exercise.supersetGroup === null ? "Superset with next" : "Remove superset"}
           onPress={p.onSuperset}
         />
-      </View>
-      <View style={cell}>
+      </Cell>
+      <Cell>
         <Action label="Remove" onPress={p.onRemove} danger />
-      </View>
+      </Cell>
+    </Cells>
+  );
+}
+
+/** What can be changed in an open row. */
+export function Cells({ children }: { children: ReactNode }) {
+  return (
+    <Animated.View entering={FadeIn.duration(160)} style={styles.edit}>
+      {children}
     </Animated.View>
   );
 }
 
-function Action(p: { label: string; onPress: (() => void) | null; danger?: boolean }) {
+export function Cell({ children }: { children: ReactNode }) {
+  const large = useWindowDimensions().fontScale > LARGE_TEXT;
+  return <View style={[styles.cell, large && styles.wide]}>{children}</View>;
+}
+
+export function Action(p: { label: string; onPress: (() => void) | null; danger?: boolean }) {
   const { colors } = useTheme();
   return (
     <Press
