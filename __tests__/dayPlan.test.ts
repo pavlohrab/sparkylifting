@@ -4,10 +4,13 @@ import { isHelp } from "../src/core/assisted";
 import { musclesOf, NO_BODY } from "../src/core/body";
 import type { Body, Injury, InjuryArea, Mark, Side } from "../src/core/body";
 import {
+  BACK_LIGHT,
   BACK_OUT,
   BAR_ON_BACK,
   CARE,
   dayPlan,
+  GRIP,
+  KNEE_LIGHT,
   leftOut,
   lightWhy,
   SHOULDER_LIGHT,
@@ -43,6 +46,7 @@ const LEFT = body({ injuries: [injury("shoulder", "left")] });
 const BOTH = body({ injuries: [injury("shoulder", "right"), injury("shoulder", "left")] });
 const LEFT_AND_PAIN = body({ ...LEFT, marks: [mark("hurt", "rotator-cuff")] });
 const BACK = body({ injuries: [injury("back")] });
+const KNEE = body({ injuries: [injury("knee", "right")] });
 
 function lift(id: string, changes: Partial<RoutineExercise> = {}): RoutineExercise {
   const found = byId(id);
@@ -354,7 +358,17 @@ const ROWS: Row[] = [
     {
       kind: "light",
       kg: three(20),
-      why: "This also works your left shoulder, so use an empty bar, or a lighter one.",
+      why: "This also works your left shoulder, so use an empty bar, or a lighter one. Stop if it hurts.",
+    },
+  ],
+  [
+    "triceps hurt, bench press with the empty bar",
+    hurts("triceps"),
+    bench,
+    three(20),
+    {
+      kind: "light",
+      why: "This also works your arms, so use an empty bar, or a lighter one. Stop if it hurts.",
     },
   ],
 ];
@@ -450,11 +464,17 @@ describe("lightWhy", () => {
     expect(lightWhy("Your left shoulder has just healed", bench, setsOf(55))).toBe(
       "Your left shoulder has just healed, so do 55 kg today.",
     );
+    expect(lightWhy("Your left shoulder has just healed", bench, setsOf(20))).toBe(
+      "Your left shoulder has just healed, so use an empty bar, or a lighter one.",
+    );
   });
 });
 
 describe("the lists", () => {
-  const lists = { CARE, BACK_OUT, SHOULDER_OUT, SHOULDER_LIGHT, BAR_ON_BACK };
+  const lists = {
+    ...{ CARE, BACK_OUT, BACK_LIGHT, SHOULDER_OUT, SHOULDER_LIGHT, BAR_ON_BACK },
+    ...{ KNEE_LIGHT, GRIP },
+  };
   it.each(Object.entries(lists))("%s has ids of the catalog, each one once", (_name, ids) => {
     expect(ids.filter((id) => !byId(id))).toEqual([]);
     expect(new Set(ids).size).toBe(ids.length);
@@ -579,6 +599,136 @@ describe("a bad shoulder and the exercises where the data doesn't name it", () =
   });
 });
 
+describe("a bad back", () => {
+  const BACK_BODIES: [string, Body][] = [
+    ["back injury", BACK],
+    ...(["lower-back", "upper-back", "traps"] as const).map((muscle): [string, Body] => [
+      `${muscle} hurts`,
+      hurts(muscle),
+    ]),
+  ];
+
+  it.each(BACK_BODIES)("%s: standing presses overhead are lighter", (_name, on) => {
+    expect(BACK_LIGHT.filter((id) => planOf(lift(id), on).item.kind !== "light")).toEqual([]);
+    const { item } = planOf(lift("barbell-overhead-press"), on, three(40));
+    expect(item).toMatchObject({
+      sets: setsOf(35, 35, 35),
+      why: "This also works your back, so do 35 kg today. Stop if it hurts.",
+    });
+  });
+
+  it("knows every standing press with a bar, a dumbbell or a kettlebell", () => {
+    const loads = ["barbell", "smith-machine", "dumbbell", "kettlebell"];
+    const planned = CATALOG.filter(
+      ({ id, pattern, equipment }) =>
+        pattern === "vertical-push" &&
+        equipment.some((each) => loads.includes(each)) &&
+        planOf(lift(id), BACK).item.kind === "planned",
+    ).map(({ id }) => id);
+    // Sitting, or with the far end of the bar on the floor
+    expect(planned.filter((id) => !/seated|landmine/.test(id))).toEqual(["dumbbell-arnold-press"]);
+  });
+
+  it.each(["dumbbell-seated-shoulder-press", "barbell-seated-overhead-press"])(
+    "leaves %s as planned with an injury",
+    (id) => expect(planOf(lift(id), BACK).item.kind).toBe("planned"),
+  );
+
+  // The catalog names no back muscle for these, so only the list leaves them out
+  it.each(["kettlebell-windmill", "kettlebell-double-windmill", "kettlebell-bent-press"])(
+    "leaves out %s",
+    (id) => {
+      for (const [, on] of BACK_BODIES) expect(leftOut(lift(id), on)).toBe(true);
+      expect(planOf(lift(id), BACK).item.ask).toBe(ASK_BACK);
+    },
+  );
+});
+
+describe("an injured knee", () => {
+  it("makes the hinges where the knee hardly bends lighter", () => {
+    expect(KNEE_LIGHT.filter((id) => planOf(lift(id), KNEE).item.kind !== "light")).toEqual([]);
+    expect(KNEE_LIGHT.filter((id) => leftOut(lift(id), KNEE))).toEqual([]);
+  });
+
+  it.each([
+    ...["barbell-romanian-deadlift", "dumbbell-stiff-leg-deadlift", "barbell-good-morning"],
+    ...["back-extension", "kettlebell-swing"],
+  ])("makes %s lighter", (id) => {
+    const { item } = planOf(lift(id, { stepKg: 2.5 }), KNEE, three(60));
+    expect(item).toMatchObject({
+      kind: "light",
+      ask: null,
+      why: "This also works your right knee, so do 52.5 kg today. Stop if it hurts.",
+    });
+  });
+
+  it.each(["barbell-deadlift", "seated-leg-curl", "lying-leg-curl", "leg-extension", "leg-press"])(
+    "leaves out %s",
+    (id) => expect(leftOut(lift(id), KNEE)).toBe(true),
+  );
+
+  it("leaves them out when a main muscle hurts, or the back or the hip is injured too", () => {
+    const romanian = lift("barbell-romanian-deadlift");
+    expect(leftOut(romanian, hurts("hamstrings"))).toBe(true);
+    expect(leftOut(romanian, body({ ...KNEE, marks: [mark("hurt", "hamstrings")] }))).toBe(true);
+    for (const area of ["back", "hip"] as const)
+      expect(leftOut(romanian, body({ injuries: [...KNEE.injuries, injury(area)] }))).toBe(true);
+  });
+});
+
+describe("forearms that hurt, for an elbow or a wrist", () => {
+  const FOREARMS = hurts("forearms");
+
+  it.each([
+    ...["cable-triceps-pushdown", "barbell-lying-triceps-extension", "barbell-curl"],
+    ...["barbell-close-grip-bench-press", "cable-seated-row", "machine-lat-pulldown"],
+    ...["barbell-deadlift", "cable-deadlift", "sandbag-bear-hug-carry", "barbell-power-clean"],
+    ...["cable-straight-arm-pulldown", "hanging-leg-raise"],
+  ])("makes %s lighter", (id) => {
+    expect(planOf(lift(id), FOREARMS).item).toMatchObject({
+      kind: "light",
+      because: "This also works your arms",
+      muscle: "forearms",
+    });
+  });
+
+  it("makes every pull with a strong grip lighter, or leaves it out", () => {
+    const pulls = CATALOG.filter(({ id }) =>
+      /-row$|pulldown|pull-up|chin-up|deadlift|carry|farmers|clean|snatch|swing$/.test(id),
+    ).map(({ id }) => id);
+    expect(pulls.length).toBeGreaterThan(150);
+    // Nothing to pull or to hold on to
+    expect(pulls.filter((id) => planOf(lift(id), FOREARMS).item.kind === "planned")).toEqual([
+      "barbell-snatch-balance",
+      "bodyweight-single-leg-deadlift",
+      "front-to-back-leg-swing",
+      "side-to-side-leg-swing",
+    ]);
+  });
+
+  it("leaves out a farmer's walk, where the forearms are a main muscle", () => {
+    expect(leftOut(lift("dumbbell-farmers-walk"), FOREARMS)).toBe(true);
+  });
+
+  it("does the same for an own exercise with the biceps", () => {
+    expect(planOf(own({ main: ["biceps"], helping: [] }), FOREARMS).item.kind).toBe("light");
+  });
+
+  it("counts for an injured arm too", () => {
+    const arm = body({ injuries: [injury("arm", "right")] });
+    expect(planOf(lift("cable-deadlift"), arm).item).toMatchObject({
+      kind: "light",
+      because: "This also works your right arm",
+    });
+    expect(leftOut(lift("barbell-curl"), arm)).toBe(true);
+  });
+
+  it.each(["leg-press", "barbell-bench-press", "barbell-hip-thrust", "crunch"])(
+    "leaves %s as planned",
+    (id) => expect(planOf(lift(id), FOREARMS).item.kind).toBe("planned"),
+  );
+});
+
 describe("as many reps as you can", () => {
   const last: TargetSet = { kg: 85, reps: 5, seconds: null, orMore: true };
   const target = [...setsOf(65, 75), last];
@@ -633,12 +783,16 @@ describe("every exercise with every single injury and pain", () => {
         const { item } = planOf(exercise, on, weights);
         const isCare =
           CARE.includes(item.key) && on.injuries.some(({ area }) => area === "shoulder");
+        const bendsLittle =
+          KNEE_LIGHT.includes(item.key) && on.injuries.some(({ area }) => area === "knee");
         const loadsIt = exercise.muscles?.main.some((muscle) => bad.includes(muscle));
         const helps = exercise.muscles?.helping.some((muscle) => bad.includes(muscle));
         const sign = isHelp(exercise.catalogId) ? -1 : 1;
         const problems = [
           leftOut(exercise, on) !== (item.kind === "out") && "leftOut differs",
-          loadsIt && item.kind !== (isCare ? "light" : "out") && "a main muscle stays",
+          loadsIt &&
+            item.kind !== (isCare || bendsLittle ? "light" : "out") &&
+            "a main muscle stays",
           helps && item.kind === "planned" && "a helping muscle stays",
           item.kind === "planned" &&
             exercise.muscles?.main.some((muscle) => SHOULDER.includes(muscle)) &&

@@ -9,14 +9,26 @@ import { musclesOf, partOf } from "./body";
 import type { Body, InjuryArea } from "./body";
 import { sidesOf } from "./bodyState";
 import type { BodyState } from "./bodyState";
-import { BACK_OUT, BAR_ON_BACK, CARE, SHOULDER_LIGHT, SHOULDER_OUT } from "./dayPlanLists";
+import {
+  BACK_LIGHT,
+  BACK_OUT,
+  BAR_ON_BACK,
+  CARE,
+  GRIP,
+  KNEE_LIGHT,
+  SHOULDER_LIGHT,
+  SHOULDER_OUT,
+} from "./dayPlanLists";
 import { EMPTY_BAR_KG, lighterKg, nearEmptyBar } from "./loads";
 import type { Routine, RoutineExercise } from "./routineTypes";
 import type { Change, DayItem, Lift, TargetSet } from "./targetTypes";
 
-export { BACK_OUT, BAR_ON_BACK, CARE, SHOULDER_LIGHT, SHOULDER_OUT } from "./dayPlanLists";
+export * from "./dayPlanLists";
 
 const SHOULDER = musclesOf("shoulder");
+const KNEE = musclesOf("knee");
+/** Pain in the elbow or the wrist is marked here. */
+const FOREARMS: Muscle[] = ["forearms"];
 /** Traps that hurt count as the back too. An injured back is only the other two. */
 const BACK: Muscle[] = ["lower-back", "upper-back", "traps"];
 
@@ -61,8 +73,16 @@ function decide({ catalogId, muscles }: Lift, body: Body): Decision | null {
     return { kind: "light", state: "injury", muscle: "rotator-cuff", care: true };
   }
 
-  // 1. A main muscle
-  const mainBad = badOf(main, body);
+  // 1. A main muscle. An injured knee allows the hinges where it hardly bends, unless the muscle
+  // itself hurts. Those go on to rule 4.
+  const spared = main.filter(
+    (muscle) =>
+      !!known && KNEE_LIGHT.includes(known.id) && KNEE.includes(muscle) && !isHurting(muscle, body),
+  );
+  const mainBad = badOf(
+    main.filter((muscle) => !spared.includes(muscle)),
+    body,
+  );
   if (mainBad) return { kind: "out", ...mainBad };
 
   // 2. Pressing over your head, dips, hanging and the rest of the list, with a bad shoulder
@@ -76,18 +96,28 @@ function decide({ catalogId, muscles }: Lift, body: Body): Decision | null {
     !!known && (BACK_OUT.includes(known.id) || (known.pattern === "hinge" && usesLowerBack));
   if (lowerBack && bendsBack) return { kind: "out", ...lowerBack };
 
-  // 4. A helping muscle, a shoulder that the data leaves out, or a back that holds up the weight.
-  // An injury comes before a pain.
-  const holdsWeight =
-    known?.pattern === "carry" ||
-    (known?.pattern === "squat" && known.equipment.includes("barbell"));
+  // 4. A helping muscle, a knee that hardly bends, a shoulder that the data leaves out, a back that
+  // holds up the weight, or an elbow and a wrist that pull or hold it. An injury comes before a
+  // pain.
   const usesShoulder =
     main.some((muscle) => SHOULDER.includes(muscle)) ||
     (!!known && SHOULDER_LIGHT.includes(known.id));
+  const holdsWeight =
+    known?.pattern === "carry" ||
+    (known?.pattern === "squat" && known.equipment.includes("barbell")) ||
+    (!!known && BACK_LIGHT.includes(known.id));
+  const usesForearms =
+    main.includes("biceps") ||
+    main.includes("triceps") ||
+    known?.pattern === "horizontal-pull" ||
+    known?.pattern === "vertical-pull" ||
+    known?.pattern === "carry" ||
+    (!!known && GRIP.includes(known.id));
   const helpers = [
-    badOf(helping, body),
+    badOf([...helping, ...spared], body),
     usesShoulder ? shoulder : null,
     holdsWeight ? lowerBack : null,
+    usesForearms ? badOf(FOREARMS, body) : null,
   ];
   const helper = helpers.find((bad) => bad?.state === "injury") ?? helpers.find((bad) => bad);
   return helper ? { kind: "light", ...helper } : null;
@@ -142,12 +172,13 @@ export function lightWhy(
   const weights = [...new Set(sets?.map(({ kg }) => kg).filter((kg) => kg > 0))];
   if (weights.length === 0) return `${because}. Start light, and stop if it hurts.`;
   const heaviest = Math.max(...weights);
+  // What has just healed doesn't need the warning
+  const stop = because.startsWith(ALSO_WORKS) ? ` ${STOP}` : "";
   if (heaviest <= EMPTY_BAR_KG && nearEmptyBar(e, heaviest))
-    return `${because}, so use an empty bar, or a lighter one.`;
+    return `${because}, so use an empty bar, or a lighter one.${stop}`;
   const kg = `${listOf(weights)} kg`;
   const what = isHelp(e.catalogId) ? `take ${kg} of help` : `do ${kg}`;
-  // What has just healed doesn't need the warning
-  return `${because}, so ${what} today.${because.startsWith(ALSO_WORKS) ? ` ${STOP}` : ""}`;
+  return `${because}, so ${what} today.${stop}`;
 }
 
 function outOf(decision: Decision, body: Body): Pick<DayItem, "why" | "ask"> {

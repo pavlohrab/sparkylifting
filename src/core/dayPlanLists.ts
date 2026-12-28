@@ -426,3 +426,102 @@ export const BAR_ON_BACK: readonly string[] = [
   "barbell-seated-good-morning",
   "smith-machine-good-morning",
 ];
+
+/** These load the back although the data names no back muscle. They are lighter with a bad back. */
+export const BACK_LIGHT: readonly string[] = [
+  // Standing presses overhead: the back holds up the body and the weight
+  "barbell-behind-the-neck-press",
+  "barbell-bradford-press",
+  "barbell-close-grip-overhead-press",
+  "barbell-overhead-press",
+  "barbell-wide-grip-overhead-press",
+  "smith-machine-behind-the-neck-press",
+  "smith-machine-standing-shoulder-press",
+  "dumbbell-alternating-hammer-curl-to-press",
+  "dumbbell-alternating-shoulder-press",
+  "dumbbell-neutral-grip-shoulder-press",
+  "dumbbell-shoulder-press",
+  "dumbbell-single-arm-neutral-grip-shoulder-press",
+  "dumbbell-single-arm-shoulder-press",
+  "kettlebell-alternating-overhead-press",
+  "kettlebell-arnold-press",
+  "kettlebell-bottoms-up-press",
+  "kettlebell-double-overhead-press",
+  "kettlebell-single-arm-overhead-press",
+];
+
+/**
+ * The hamstrings are a main muscle, but the knee hardly bends. They are lighter with an injured
+ * knee and not left out. Back extensions aren't here, because there the hamstrings only help.
+ */
+export const KNEE_LIGHT: readonly string[] = [
+  // Romanian and stiff-leg deadlifts on both legs: the knee stays a little bent
+  "barbell-romanian-deadlift",
+  "dumbbell-romanian-deadlift",
+  "kettlebell-romanian-deadlift",
+  "smith-machine-romanian-deadlift",
+  "band-stiff-leg-deadlift",
+  "barbell-stiff-leg-deadlift",
+  "dumbbell-stiff-leg-deadlift",
+  // Good mornings: the same with the weight on the back
+  "band-good-morning",
+  "barbell-good-morning",
+  "smith-machine-good-morning",
+  // Swings and pull-throughs: the hips move the weight
+  "kettlebell-swing",
+  "kettlebell-single-arm-swing",
+  "kettlebell-american-swing",
+  "band-pull-through",
+  "cable-pull-through",
+  "dumbbell-sumo-pull-through",
+];
+
+/**
+ * These need a strong grip although the data doesn't name the forearms. Rows, pulldowns, pull-ups
+ * and carries aren't here, because their pattern makes them lighter when the forearms are bad.
+ */
+export const GRIP: readonly string[] = [
+  // Deadlifts and pull-throughs: the hands hold the whole weight
+  "band-stiff-leg-deadlift",
+  "cable-deadlift",
+  "dumbbell-kickstand-deadlift",
+  "dumbbell-single-leg-deadlift",
+  "kettlebell-single-leg-deadlift",
+  "band-pull-through",
+  "cable-pull-through",
+  "dumbbell-sumo-pull-through",
+  // Cleans, snatches, high pulls and swings: the weight jerks at the hands and the wrists
+  "barbell-clean",
+  "barbell-hang-clean",
+  "barbell-hang-power-clean",
+  "barbell-power-clean",
+  "barbell-clean-and-jerk",
+  "barbell-clean-and-press",
+  "dumbbell-clean-and-press",
+  "kettlebell-double-clean-and-jerk",
+  "kettlebell-single-arm-clean-and-press",
+  "barbell-hang-power-snatch",
+  "barbell-hang-snatch",
+  "barbell-power-snatch",
+  "barbell-single-arm-snatch",
+  "barbell-snatch",
+  "barbell-hang-high-pull",
+  "barbell-sumo-deadlift-high-pull",
+  "kettlebell-sumo-high-pull",
+  "kettlebell-american-swing",
+  // Straight-arm pulldowns and rows without the pattern of a pull
+  "cable-straight-arm-pulldown",
+  "cable-incline-straight-arm-pulldown",
+  "cable-kayak-row",
+  "band-squat-to-row",
+  "cable-squat-to-row",
+  "rowing-machine",
+  // Hangs and levers: the hands hold the whole body
+  "hanging-knee-raise",
+  "hanging-leg-raise",
+  "back-lever",
+  "front-lever",
+  "front-lever-raise",
+  "human-flag",
+  "skin-the-cat",
+];
