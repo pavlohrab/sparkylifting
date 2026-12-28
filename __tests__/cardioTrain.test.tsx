@@ -2,8 +2,8 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { fireEvent, screen } from "@testing-library/react-native";
 import type { Routine } from "../src/core/routineTypes";
-import { CardioMachine } from "../src/screens/CardioMachine";
-import { CardioRun } from "../src/screens/CardioRun";
+import { Cardio } from "../src/cardio/screens/Cardio";
+import { CardioRun } from "../src/cardio/screens/CardioRun";
 import { Train } from "../src/screens/Train";
 import { Workout } from "../src/screens/Workout";
 import { WorkoutBar } from "../src/screens/WorkoutBar";
@@ -53,7 +53,7 @@ async function draw(isRunning = false) {
       state: "started",
     });
   const services = { body, workout, cardio, routines: mockRoutines({ routines: [push] }) };
-  await drawScreen(Tabs, { Workout, Cardio: CardioMachine, CardioRun }, services);
+  await drawScreen(Tabs, { Workout, Cardio, CardioRun }, services);
   return { cardio, workout };
 }
 const press = async (name: string | RegExp) =>

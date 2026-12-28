@@ -1,12 +1,23 @@
 /** The six machines, the page of one, and all its workouts. */
 import { useCallback, useEffect, useState } from "react";
+import { useTaps } from "../../screens/ChangeSheets";
+import { useServices } from "../../services/types";
 import { View } from "react-native";
 import { BackBar } from "../../ui/BackBar";
+import { Sheet } from "../../ui/Sheet";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
-import { easyId, LENGTHS, type Length, type Machine, SESSIONS, sessionById } from "../core";
-import type { Offer, StartWhat } from "../services/types";
-import { useCardio } from "./context";
+import {
+  easyId,
+  LENGTHS,
+  type Length,
+  type Machine,
+  programById,
+  SESSIONS,
+  sessionById,
+} from "../core";
+import { WHY } from "../core/words";
+import type { Offer, PlanView, StartWhat } from "../services/types";
 import { Note, Page, Row, Shape } from "./parts";
 import { MACHINES, machineName, today } from "./words";
 
@@ -31,6 +42,8 @@ type Shown = {
   id: string | null;
   /** The chosen length, where the workout is a plain easy one. */
   len: Length | null;
+  /** The plan of this machine, when it is finished. */
+  done: PlanView | null;
 };
 
 export function MachinePage(p: {
@@ -38,25 +51,28 @@ export function MachinePage(p: {
   /** One workout from All workouts. Without it the suggested one. */
   id: string | undefined;
   onBack: () => void;
-  onStart: (what: StartWhat) => void;
+  onStart: (what: StartWhat, name: string) => void;
   onPrograms: () => void;
   onAll: () => void;
 }) {
-  const cardio = useCardio();
+  const { cardio } = useServices();
   const { machine } = p;
   const [shown, setShown] = useState<Shown | null>(null);
+  const [asking, setAsking] = useState(false);
+  const { isTooSoon, wait } = useTaps();
   const load = useCallback(async (): Promise<Shown> => {
-    const offer = await cardio.today(today(), machine);
-    if (p.id) return { offer, id: p.id, len: null };
+    const [offer, plan] = await Promise.all([cardio.today(today(), machine), cardio.plan(today())]);
+    const done = plan?.over && programById(plan.id).machine === machine ? plan : null;
+    if (p.id) return { offer, id: p.id, len: null, done };
     const id =
       offer.state === "offer"
         ? offer.session.id
         : offer.state === "closed"
           ? null
           : (await cardio.suggest(today(), machine)).first;
-    const [you, log] = await Promise.all([cardio.you(), cardio.list()]);
-    const len = LENGTHS.find((n) => id && easyId(machine, log, you.len, n) === id) ?? null;
-    return { offer, id, len };
+    const log = await cardio.list();
+    const len = LENGTHS.find((n) => id && easyId(machine, log, n) === id) ?? null;
+    return { offer, id, len, done };
   }, [cardio, machine, p.id]);
   const read = () => load().then(setShown);
   useEffect(() => void load().then(setShown), [load]);
@@ -67,6 +83,15 @@ export function MachinePage(p: {
   const line = !p.id && offer?.state === "offer" ? offer.line : "";
   const can = !p.id && offer?.state === "offer" && offer.can;
   const min = session ? Math.round(session.steps.reduce((a, s) => a + s.sec, 0) / 60) : 0;
+  const injury = !p.id && offer?.state === "offer" && offer.injury;
+  const done = p.id ? null : shown?.done;
+  /** A button that goes or changes under the finger takes no second tap. */
+  const tap = (work: () => void) => {
+    if (isTooSoon()) return;
+    wait();
+    work();
+  };
+  const asPlanned = () => void cardio.doAsPlanned(session!.id, today()).then(read);
   return (
     <>
       <BackBar title={p.id ? SESSIONS[p.id]!.name : machineName(machine)} onBack={p.onBack} />
@@ -78,14 +103,14 @@ export function MachinePage(p: {
               {can && (
                 <Button
                   kind="quiet"
-                  label="Do as planned"
-                  onPress={() => void cardio.doAsPlanned(session.id, today()).then(read)}
+                  label={injury ? "Do it anyway" : "Do as planned"}
+                  onPress={() => tap(injury ? () => setAsking(true) : asPlanned)}
                 />
               )}
               <Button
                 kind="main"
                 label="Start"
-                onPress={() => p.onStart(p.id ? { id: p.id } : { machine })}
+                onPress={() => p.onStart(p.id ? { id: p.id } : { machine }, session.name)}
               />
             </>
           )
@@ -99,6 +124,18 @@ export function MachinePage(p: {
               label="A doctor said yes"
               onPress={() => void cardio.doctorSaidYes().then(read)}
             />
+          </>
+        )}
+        {done && (
+          <>
+            <Note>{WHY.planDone(done.name, done.then ? programById(done.then).name : null)}</Note>
+            {done.then && (
+              <Button
+                kind="soft"
+                label="Use this plan"
+                onPress={() => tap(() => void cardio.follow(done.then!).then(read))}
+              />
+            )}
           </>
         )}
         {session && (
@@ -126,6 +163,29 @@ export function MachinePage(p: {
           </View>
         )}
       </Page>
+      <Sheet
+        title={session?.name ?? ""}
+        open={asking}
+        onClose={() => setAsking(false)}
+        footer={
+          // The safe one is where Do it anyway was, so a second quick tap changes nothing
+          <>
+            <Button kind="soft" label="Not today" onPress={() => tap(() => setAsking(false))} />
+            <Button
+              kind="danger"
+              label="Do it anyway"
+              onPress={() =>
+                tap(() => {
+                  setAsking(false);
+                  asPlanned();
+                })
+              }
+            />
+          </>
+        }
+      >
+        <Note>{line}</Note>
+      </Sheet>
     </>
   );
 }
@@ -135,7 +195,7 @@ export function AllWorkouts(p: {
   onBack: () => void;
   onWorkout: (id: string) => void;
 }) {
-  const cardio = useCardio();
+  const { cardio } = useServices();
   const [ids, setIds] = useState<string[]>([]);
   useEffect(() => {
     // The weeks of a plan are on the page of the plan

@@ -24,8 +24,8 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import { addLog } from "./log";
 import { type LiftingStackParamList, type LiftingTabParamList, LINKING } from "./navigation";
 import { Builder } from "./screens/Builder";
-import { CardioMachine } from "./screens/CardioMachine";
-import { CardioRun } from "./screens/CardioRun";
+import { Cardio } from "./cardio/screens/Cardio";
+import { CardioRun } from "./cardio/screens/CardioRun";
 import { ChooseExercise } from "./screens/ChooseExercise";
 import { Connect } from "./screens/Connect";
 import { Exercise } from "./screens/Exercise";
@@ -210,7 +210,7 @@ function Screens({ store, linking }: { store: LocalStore; linking: typeof LINKIN
             <Stack.Screen name="Plans" component={Plans} />
             <Stack.Screen name="ImportPlan" component={ImportPlan} />
             <Stack.Screen name="YourBody" component={YourBody} />
-            <Stack.Screen name="Cardio" component={CardioMachine} />
+            <Stack.Screen name="Cardio" component={Cardio} />
             <Stack.Screen name="CardioRun" component={CardioRun} />
           </Stack.Navigator>
         </BehindSheet>

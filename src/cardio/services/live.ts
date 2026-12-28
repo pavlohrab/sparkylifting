@@ -328,8 +328,15 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     setSettings: async (given) =>
       void (await changeYou((y) => ({ ...y, settings: { ...y.settings, ...given } }))),
     doctorSaidYes: async () => void (await changeYou((y) => ({ ...y, doctor: stamp(y.warning) }))),
-    setLevels: async (levels) =>
-      void (await changeYou((y) => ({ ...y, me: { ...y.me, ...levels } }))),
+    setLevels: async (levels) => {
+      await changeYou((y) => ({ ...y, me: { ...y.me, ...levels } }));
+      // The running workout shows its numbers the new way at once
+      await changeRunning((r) => ({
+        ...r,
+        me: { ...r.me, ...levels },
+        ...(r.baseMe ? { baseMe: { ...r.baseMe, ...levels } } : {}),
+      }));
+    },
     setLength: async (machine, min) => {
       const own = savedOn(machine, await list());
       await changeYou((y) => ({ ...y, len: { ...y.len, [machine]: { len: min, own } } }));

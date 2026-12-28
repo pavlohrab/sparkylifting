@@ -2,13 +2,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { useTaps } from "../../screens/ChangeSheets";
+import { useServices } from "../../services/types";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
 import { type Machine, planOpen, PROGRAMS, programById, sessionById } from "../core";
 import { WHY } from "../core/words";
 import { dayNumber } from "../services/record";
 import type { PlanView } from "../services/types";
-import { useCardio } from "./context";
 import { Note, Page, Row } from "./parts";
 import { today } from "./words";
 
@@ -17,7 +17,7 @@ export function Programs(p: {
   onBack: () => void;
   onProgram: (id: string) => void;
 }) {
-  const cardio = useCardio();
+  const { cardio } = useServices();
   const [rows, setRows] = useState<{ id: string; name: string; right: string }[]>([]);
   useEffect(() => {
     void Promise.all([cardio.you(), cardio.list()]).then(([you, log]) => {
@@ -69,7 +69,7 @@ export function ProgramPage(p: {
   /** On to the workout of the plan, where Start is. */
   onUsed: () => void;
 }) {
-  const cardio = useCardio();
+  const { cardio } = useServices();
   const { isTooSoon, wait } = useTaps();
   const [plan, setPlan] = useState<PlanView | null | undefined>(undefined);
   const [open, setOpen] = useState(true);
@@ -92,11 +92,8 @@ export function ProgramPage(p: {
   const read = () => load().then(set);
   useEffect(() => void load().then(set), [load, set]);
 
-  /** A finished plan gives the workouts of the one after it. It is offered, never taken. */
-  const after =
-    plan?.next && !program.weeks.some((week) => week.s.includes(plan.next!))
-      ? Object.values(PROGRAMS).find((one) => one.weeks.some((w) => w.s.includes(plan.next!)))
-      : undefined;
+  /** A finished plan offers the one after it. It is never taken without a tap. */
+  const after = plan?.over && plan.then ? programById(plan.then) : undefined;
   const rows = plan?.workouts ?? program.weeks[0]!.s.map((id) => ({ id, done: false }));
   /** The button changes under the finger, so the second of two taps would take it back. */
   const tap = (work: () => Promise<unknown>, then: () => unknown) => {
@@ -120,11 +117,14 @@ export function ProgramPage(p: {
               <Button kind="main" label="Use this plan" onPress={() => follow(after.id)} />
             </>
           ) : plan ? (
-            <Button
-              kind="soft"
-              label="Stop this plan"
-              onPress={() => tap(() => cardio.stopPlan(), read)}
-            />
+            <>
+              {plan.over && <Note>{WHY.planDone(program.name, null)}</Note>}
+              <Button
+                kind="soft"
+                label="Stop this plan"
+                onPress={() => tap(() => cardio.stopPlan(), read)}
+              />
+            </>
           ) : (
             <>
               {!open && <Note>{`Not open yet. ${needs}`}</Note>}

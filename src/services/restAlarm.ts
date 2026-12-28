@@ -17,6 +17,33 @@ export interface RestAlarm {
 /** The same one in every run of the app, so there is never a second notification. */
 const REST = "rest";
 
+/** Android asks for the permission only when there is a channel. */
+const channel = () =>
+  Notifications.setNotificationChannelAsync(REST, {
+    name: "Rest timer",
+    importance: AndroidImportance.HIGH,
+    // Android keeps what a channel had when it was made, so a later version can't add this.
+    enableVibrate: true,
+  });
+
+/**
+ * A new part of a cardio workout. It comes on the channel of the rest timer, so that the settings of
+ * Android for that one count for both.
+ */
+export async function partSignal(name: string): Promise<void> {
+  try {
+    await channel();
+    if (!(await Notifications.getPermissionsAsync()).granted) return;
+    await Notifications.scheduleNotificationAsync({
+      identifier: "part",
+      content: { title: name },
+      trigger: { channelId: REST },
+    });
+  } catch (error) {
+    warn("The signal for a new part failed", error);
+  }
+}
+
 const warn = (what: string, error: unknown) => addLog(`${what}: ${String(error)}`, "WARNING");
 
 export function restAlarm(): RestAlarm {
@@ -42,13 +69,7 @@ export function restAlarm(): RestAlarm {
     await Notifications.dismissNotificationAsync(REST).catch((error) =>
       warn("The old rest notification stayed", error),
     );
-    // Android 13 asks for the permission only when there is a channel.
-    await Notifications.setNotificationChannelAsync(REST, {
-      name: "Rest timer",
-      importance: AndroidImportance.HIGH,
-      // Android keeps what a channel had when it was made, so a later version can't add this.
-      enableVibrate: true,
-    });
+    await channel();
     if (!(await isAllowed())) {
       addLog("No rest notification: it is not allowed.", "WARNING");
       return;
