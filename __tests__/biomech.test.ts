@@ -444,8 +444,18 @@ describe("level and status", () => {
     expect(biomech("barbell-back-squat").level).toBeNull();
   });
 
-  it("has 269 levels, all for exercises of the catalog", () => {
-    expect(CATALOG.filter((e) => biomech(e.id).level !== null)).toHaveLength(269);
+  it.each([
+    ["push-up", "beginner"],
+    ["pull-up", "intermediate"],
+    ["chin-up", "intermediate"],
+    ["trap-bar-deadlift", "intermediate"],
+    ["dragon-flag", "expert"],
+  ])("puts %s at %s", (id, level) => {
+    expect(biomech(id).level).toBe(level);
+  });
+
+  it("has 270 levels, all for exercises of the catalog", () => {
+    expect(CATALOG.filter((e) => biomech(e.id).level !== null)).toHaveLength(270);
   });
 
   it("marks every answer as derived that isn't in the file of checked exercises", () => {

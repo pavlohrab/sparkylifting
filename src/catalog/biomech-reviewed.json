@@ -228,7 +228,7 @@
     "plane": "sagittal",
     "force": "pull",
     "position": "Hanging",
-    "level": "beginner"
+    "level": "intermediate"
   },
   "machine-seated-row": {
     "joints": ["Shoulder extension", "Elbow flexion", "Shoulder blades together"],
@@ -347,7 +347,7 @@
     "plane": "sagittal",
     "force": "pull",
     "position": "Standing",
-    "level": "beginner"
+    "level": "intermediate"
   },
   "bodyweight-squat": {
     "joints": ["Knee extension", "Hip extension"],
@@ -431,7 +431,7 @@
     "plane": "sagittal",
     "force": "pull",
     "position": "Kneeling",
-    "level": null
+    "level": "expert"
   },
   "bodyweight-standing-calf-raise": {
     "joints": ["Ankle plantar flexion"],

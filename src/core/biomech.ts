@@ -438,7 +438,7 @@ const IDS_BY_LEVEL: Record<Level, string> = {
     cable-reverse-wrist-curl cable-seated-chest-press cable-seated-crunch
     cable-seated-shoulder-internal-rotation cable-shoulder-press cable-standing-calf-raise
     cable-standing-crunch cable-standing-shoulder-external-rotation cable-wrist-curl cat-cow
-    chin-tuck chin-up clamshell close-grip-push-up cross-body-shoulder-stretch dead-bug
+    chin-tuck clamshell close-grip-push-up cross-body-shoulder-stretch dead-bug
     decline-push-up decline-sit-up donkey-kick doorway-chest-stretch dumbbell-bench-press
     dumbbell-deadlift dumbbell-decline-bench-press dumbbell-decline-shrug
     dumbbell-decline-triceps-extension dumbbell-forearm-pronation dumbbell-forearm-supination
@@ -452,9 +452,9 @@ const IDS_BY_LEVEL: Record<Level, string> = {
     inchworm incline-close-grip-push-up incline-push-up inverted-row kettlebell-goblet-squat
     kettlebell-halo kettlebell-romanian-deadlift kneeling-hip-flexor-stretch kneeling-side-plank
     lateral-box-jump machine-triceps-extension medicine-ball-chest-pass overhead-triceps-stretch
-    prone-y-raise pull-up reverse-crunch reverse-lunge-with-overhead-reach scapular-pull-up
+    prone-y-raise push-up reverse-crunch reverse-lunge-with-overhead-reach scapular-pull-up
     scissor-kick seated-leg-raise seated-lower-back-stretch side-plank-hip-adduction sled-push
-    standing-pelvic-tilt superman-push-up supine-pelvic-tilt trap-bar-deadlift tuck-crunch
+    standing-pelvic-tilt superman-push-up supine-pelvic-tilt tuck-crunch
     upper-back-stretch walking-lunge wall-push-up wall-sit weighted-decline-sit-up wrist-roller`,
   intermediate: `
     45-side-bend ab-wheel-rollout back-lever backward-jump band-alternating-v-up band-bench-press
@@ -471,7 +471,7 @@ const IDS_BY_LEVEL: Record<Level, string> = {
     cable-bench-press cable-concentration-curl cable-deadlift cable-decline-fly cable-drag-curl
     cable-incline-fly cable-lying-fly cable-overhead-curl cable-seated-curl cable-seated-row
     cable-seated-twist cable-seated-wide-grip-row cable-shrug cable-side-bend cable-upright-row
-    chest-dip clock-push-up decline-crunch diamond-push-up donkey-calf-raise dumbbell-arnold-press
+    chest-dip chin-up clock-push-up decline-crunch diamond-push-up donkey-calf-raise dumbbell-arnold-press
     dumbbell-burpee dumbbell-clean dumbbell-concentration-curl
     dumbbell-contralateral-forward-lunge dumbbell-cuban-press dumbbell-decline-fly
     dumbbell-floor-press dumbbell-fly dumbbell-incline-fly dumbbell-lying-rear-delt-row
@@ -484,13 +484,13 @@ const IDS_BY_LEVEL: Record<Level, string> = {
     kettlebell-double-push-press kettlebell-double-windmill kettlebell-figure-8
     kettlebell-front-squat kettlebell-hang-clean kettlebell-sumo-high-pull kettlebell-swing
     kettlebell-thruster kettlebell-windmill kneeling-lat-stretch mountain-climber plate-pinch
-    push-up push-up-plus rocking-frog-stretch rope-climb russian-twist shoulder-tap-push-up
-    single-leg-glute-bridge sleeper-stretch stalder-press straddle-planche tire-flip triceps-dip
+    pull-up push-up-plus rocking-frog-stretch rope-climb russian-twist shoulder-tap-push-up
+    single-leg-glute-bridge sleeper-stretch stalder-press straddle-planche tire-flip trap-bar-deadlift triceps-dip
     weighted-bench-dip weighted-crunch weighted-donkey-calf-raise weighted-pull-up
     weighted-russian-twist weighted-straight-bar-dip`,
   expert: `
     barbell-front-squat barbell-press-sit-up barbell-seated-overhead-triceps-extension
-    dumbbell-push-press handstand hanging-leg-raise kettlebell-bent-press kettlebell-double-snatch
+    dragon-flag dumbbell-push-press handstand hanging-leg-raise kettlebell-bent-press kettlebell-double-snatch
     kettlebell-pistol-squat nordic-hamstring-curl sissy-squat weighted-sissy-squat`,
 };
 
