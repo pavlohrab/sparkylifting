@@ -40,7 +40,7 @@ export function SwimHurts() {
   return (
     <>
       <Button
-        kind="danger"
+        kind="quiet"
         label="It hurts"
         onPress={() => {
           wait();

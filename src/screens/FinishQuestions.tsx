@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { InjuryArea } from "../core/body";
 import type { Feel } from "../core/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
+import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { type Answer, OTHER, tapExercise } from "./finishHurt";
 import { PLACES } from "./places";
@@ -28,6 +30,7 @@ type Props = {
 export function FinishQuestions(p: Props) {
   const { colors } = useTheme();
   const { answer, said } = p;
+  const [open, setOpen] = useState(false);
   const all = [...p.names, { key: OTHER, name: "Something else" }];
   const tap = (key: string): Answer => {
     if (!p.water || key === OTHER) return tapExercise(answer, key);
@@ -50,54 +53,39 @@ export function FinishQuestions(p: Props) {
           />
         ))}
       </View>
-      <Text accessibilityRole="header" style={[styles.head, { color: colors.ink }]}>
-        Did something hurt?
-      </Text>
-      <View style={styles.chips}>
-        <Chip
-          label="No"
-          on={answer.no && said.length === 0}
-          onPress={() => said.length === 0 && p.onAnswer({ no: true, chosen: {} })}
-        />
-        {all.map(({ key, name }) => (
-          <Chip
-            key={key}
-            label={name}
-            on={said.includes(key) || answer.chosen[key] !== undefined}
-            onPress={() => !said.includes(key) && p.onAnswer(tap(key))}
-          />
-        ))}
-      </View>
-      {all
-        .filter(({ key }) => answer.chosen[key] !== undefined && (!p.water || key === OTHER))
-        .map(({ key, name }) => (
-          <View key={key} style={styles.where}>
-            <Text style={[styles.text, { color: colors.ink }]}>{`Where? ${name}`}</Text>
-            <View style={styles.chips}>
-              {PLACES.map(([label, area]: [string, InjuryArea]) => (
-                <Chip
-                  key={area}
-                  label={label}
-                  on={answer.chosen[key] === area}
-                  onPress={() =>
-                    p.onAnswer({ ...answer, chosen: { ...answer.chosen, [key]: area } })
-                  }
-                />
-              ))}
+      <Button kind="quiet" label="Did something hurt?" onPress={() => setOpen(true)} />
+      {open && (
+        <View style={styles.chips}>
+          {all.map(({ key, name }) => (
+            <Chip
+              key={key}
+              label={name}
+              on={said.includes(key) || answer.chosen[key] !== undefined}
+              onPress={() => !said.includes(key) && p.onAnswer(tap(key))}
+            />
+          ))}
+        </View>
+      )}
+      {open &&
+        all
+          .filter(({ key }) => answer.chosen[key] !== undefined && (!p.water || key === OTHER))
+          .map(({ key, name }) => (
+            <View key={key} style={styles.where}>
+              <Text style={[styles.text, { color: colors.ink }]}>{`Where? ${name}`}</Text>
+              <View style={styles.chips}>
+                {PLACES.map(([label, area]: [string, InjuryArea]) => (
+                  <Chip
+                    key={area}
+                    label={label}
+                    on={answer.chosen[key] === area}
+                    onPress={() =>
+                      p.onAnswer({ ...answer, chosen: { ...answer.chosen, [key]: area } })
+                    }
+                  />
+                ))}
+              </View>
             </View>
-          </View>
-        ))}
-      {Object.values(answer.chosen).some(Boolean) && (
-        <Text style={[styles.text, { color: colors.ink2 }]}>
-          We mark it on your body and leave out or lighten what loads it, until you say that it is
-          gone.
-        </Text>
-      )}
-      {(said.length > 0 || Object.keys(answer.chosen).length > 0) && (
-        <Text style={[styles.text, { color: colors.ink2 }]}>
-          If a joint hurts, the pain is sharp or it stays, see a doctor or a physiotherapist.
-        </Text>
-      )}
+          ))}
       {p.feel === "hard" && (
         <View style={[styles.note, { backgroundColor: colors.amberSoft }]}>
           <Text style={[styles.strong, { color: colors.ink }]}>Tomorrow, take it easy.</Text>

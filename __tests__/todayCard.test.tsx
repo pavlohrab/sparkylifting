@@ -168,11 +168,12 @@ test("with nothing tired, the muscle that is due shows", async () => {
 
 const PRESSES = lift("Press", "barbell-overhead-press", "dumbbell-shoulder-press");
 
-test("a reason that all rows share stands once, on top", async () => {
+test("a lighter exercise says that it is lighter today, and no more", async () => {
   await draw({ routines: [PUSH], marks: [injured] });
   await press("Lighter today");
-  expect(screen.getAllByText(/your left shoulder/i)).toHaveLength(1);
-  expect(screen.getAllByText("Lighter").length).toBeGreaterThanOrEqual(2);
+  expect(screen.queryAllByText(/left shoulder|hurts/i)).toHaveLength(0);
+  // The button and a row
+  expect(screen.getAllByText("Lighter today").length).toBeGreaterThanOrEqual(2);
 });
 
 test("Do as planned asks once more for an injury, and Start then does it", async () => {
@@ -265,13 +266,27 @@ test("with a workout that can't be read nothing is offered", async () => {
   expect(button("Do Pull first")).toBe(false);
 });
 
+test("Train asks nothing about a pain of yesterday", async () => {
+  await draw({
+    routines: [PUSH],
+    marks: [
+      {
+        ...{ id: "m1", muscle: "chest", kind: "hurt" },
+        from: momentOf(new Date(2026, 11, 26, 10)),
+        to: null,
+      },
+    ],
+  });
+  expect(has(/still hurt/)).toBe(false);
+});
+
 test("a change that stays also as planned has no Do as planned", async () => {
   const hurt = record(dayBefore(TODAY, 5), PUSH);
   hurt.pain = true;
   hurt.exercises[0]!.pain = { after: 4, bar: [] };
   await draw({ routines: [PUSH], workouts: [hurt] });
   await press("Lighter today");
-  expect(has("It hurt last time, so it is lighter today.")).toBe(true);
+  expect(has(/it hurt/i)).toBe(false);
   expect(button("Do as planned")).toBe(false);
 });
 

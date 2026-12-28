@@ -20,7 +20,6 @@ import { useToast } from "../ui/Toast";
 import { counted } from "./BuilderRow";
 import { NewRoutine } from "./NewRoutine";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
-import { StillHurts } from "./StillHurts";
 import { TodayCard } from "./TodayCard";
 import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
 import { ShortSheet, TodayStarts } from "./TrainToday";
@@ -187,7 +186,6 @@ export function Train() {
         {entries && (
           <View style={styles.inside}>
             <RunningCard />
-            <StillHurts onChange={() => setTries((n) => n + 1)} />
             <YourPlan
               key={`plan-${tries}`}
               asPlanned={asPlanned}

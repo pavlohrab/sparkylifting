@@ -161,11 +161,7 @@ describe("marks", () => {
     await press("Chest");
     expect(await marks()).toEqual(["chest hurt"]);
     expect(fill("front", "chest", "left")).toBe(RED);
-    expect(
-      screen.getByText(
-        "If it hurts for more than a week or comes back, have it checked. Dark urine, or pain and weakness much worse than you expect, needs a doctor today.",
-      ),
-    ).toBeTruthy();
+    expect(screen.queryByText(/doctor|have it checked|until you say/)).toBeNull();
   });
 
   test("Undo takes a new mark back, and brings a removed one back", async () => {

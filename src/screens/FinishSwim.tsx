@@ -6,7 +6,7 @@ import { type InjuryArea, momentOf } from "../core/body";
 import type { SwimCard } from "../core/swimCards";
 import type { FinishAnswers } from "../core/workoutTypes";
 import { addLog } from "../log";
-import { needsPainAnswer, saidAtFinish } from "../services/finishRecord";
+import { saidAtFinish } from "../services/finishRecord";
 import { useServices } from "../services/types";
 import type { Running } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -14,10 +14,9 @@ import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { DiscardSwim } from "./DiscardSwim";
-import { hurtOf, isWhole } from "./finishHurt";
+import { hurtOf } from "./finishHurt";
 import { FinishQuestions } from "./FinishQuestions";
 import { PLACES } from "./places";
-import { useBody } from "./useBody";
 import { useFinish } from "./useFinish";
 import { useSecondsSince } from "./useRunning";
 import { useSwim } from "./useSwim";
@@ -30,7 +29,6 @@ export function FinishSwim({ running }: { running: Running }) {
   const { colors } = useTheme();
   const { swims } = useServices();
   const navigation = useNavigation();
-  const body = useBody();
   const { state, say, save } = useFinish();
   const { cards: now, failed, again } = useSwim();
   // They are gone as soon as the swim is saved, and the screen stays until Saved is there
@@ -46,11 +44,9 @@ export function FinishSwim({ running }: { running: Running }) {
   // A swim has no exercises, so a pain names none
   const hurt = Array.isArray(said) ? said.map(({ area }) => ({ key: null, area })) : said;
   const answers: FinishAnswers = { feel, hurt, repeat: [] };
-  const whole = isWhole(answer);
 
-  const asked = whole ? JSON.stringify(answers) : null;
+  const asked = JSON.stringify(answers);
   useEffect(() => {
-    if (!asked) return;
     let isOld = false;
     swims.preview(JSON.parse(asked) as FinishAnswers, momentOf(new Date()).day).then(
       (line) => {
@@ -106,10 +102,6 @@ export function FinishSwim({ running }: { running: Running }) {
     key: area as string,
     name: PLACES.find(([, one]) => one === area)![0],
   }));
-  // A pain said in the water is in the swim already
-  const waits =
-    !body || !whole || (hurt === null && water.length === 0 && needsPainAnswer(body, false));
-
   return (
     <Screen>
       <BackBar title={title} onBack={navigation.goBack} />
@@ -133,7 +125,7 @@ export function FinishSwim({ running }: { running: Running }) {
             answer={answer}
             onAnswer={(next) => say({ answer: next })}
           />
-          {why !== null && !waits && (
+          {why !== null && (
             <>
               <Text accessibilityRole="header" style={[styles.head, { color: colors.ink }]}>
                 Next time
@@ -149,15 +141,10 @@ export function FinishSwim({ running }: { running: Running }) {
             Your swim wasn’t saved. Try again.
           </Text>
         )}
-        {waits && body && (
-          <Text style={[styles.text, { color: colors.ink2 }]}>
-            {whole ? "Answer “Did something hurt?” to save." : "Choose where it hurt."}
-          </Text>
-        )}
         <Button
           kind="main"
           label="Save swim"
-          disabled={waits || state === "saving" || state === "saved"}
+          disabled={state === "saving" || state === "saved"}
           onPress={() => void save(() => swims.finish(answers, momentOf(new Date()).day))}
         />
       </View>

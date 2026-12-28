@@ -2,24 +2,13 @@ import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { Change, DayItem } from "../core/targetTypes";
 import { FONT, SIZE, useTheme } from "../theme";
+import { LIGHTER } from "./painWords";
 
 const SHORT: Record<Change["kind"], string> = {
   out: "Left out",
   light: "Lighter",
   hold: "Same as last time",
 };
-
-/** The reason that all the changes share, or `null`. */
-function sharedReason(changes: Change[], items: DayItem[]): string | null {
-  const [first] = changes;
-  if (!first || changes.length < 2) return null;
-  if (changes.every(({ why }) => why === first.why)) return first.why;
-  const becauseOf = (key: string) => items.find((item) => item.key === key)?.because ?? null;
-  const because = becauseOf(first.key);
-  if (because === null || changes.some(({ key }) => becauseOf(key) !== because)) return null;
-  const stop = changes.every(({ why }) => /stop if/i.test(why)) ? " Stop if it hurts." : "";
-  return `${because}.${stop}`;
-}
 
 /** What isn't as planned today. A reason that is the same for all stands once, on top. */
 export function TodayList({
@@ -34,7 +23,13 @@ export function TodayList({
   under?: ((change: Change) => ReactNode) | undefined;
 }) {
   const { colors } = useTheme();
-  const shared = sharedReason(changes, items);
+  // A lift that is lighter says only that. A swim has no items, and keeps its reasons.
+  const isLighter = ({ kind }: Change) => items.length > 0 && kind === "light";
+  const [first] = changes;
+  const shared =
+    changes.length > 1 && changes.every((one) => !isLighter(one) && one.why === first!.why)
+      ? first!.why
+      : null;
   return (
     <View>
       {shared && <Text style={[styles.shared, { color: colors.ink }]}>{shared}</Text>}
@@ -42,7 +37,8 @@ export function TodayList({
         <View key={change.key} style={[styles.row, { borderColor: colors.line }]}>
           <Text style={[styles.name, { color: colors.ink }]}>{change.name}</Text>
           <Text style={[styles.why, { color: colors.ink2 }]}>
-            {line?.(change) ?? (shared ? SHORT[change.kind] : change.why)}
+            {line?.(change) ??
+              (isLighter(change) ? LIGHTER : shared ? SHORT[change.kind] : change.why)}
           </Text>
           {under?.(change)}
         </View>

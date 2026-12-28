@@ -288,7 +288,7 @@ describe("Add exercise", () => {
 });
 
 describe("It hurts", () => {
-  const SAID = "Lighter now, because it hurts.";
+  const SAID = "Lighter today";
 
   it("asks where, marks it, makes the sets lighter and shows Swap", async () => {
     await draw([BENCH], [done(BENCH, 3)]);
@@ -303,6 +303,7 @@ describe("It hurts", () => {
     expect(screen.getByText(`Swap ${nameOf(BENCH)}`)).toBeOnTheScreen();
     expect(screen.getAllByText(SAID).length).toBeGreaterThan(0);
     expect(screen.queryByText(/target stays/)).toBeNull();
+    expect(screen.queryByText(/because it hurts/i, { includeHiddenElements: true })).toBeNull();
   });
 
   it("takes it back with Undo", async () => {

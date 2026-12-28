@@ -117,7 +117,7 @@ export function Swim() {
                 />
               </View>
               <Text style={[styles.note, { color: colors.ink2 }]}>
-                Tick a part when you are back at the wall. Stop if it hurts.
+                Tick a part when you are back at the wall.
               </Text>
               {cards.map((card, i) => (
                 <SwimPartCard

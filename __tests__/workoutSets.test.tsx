@@ -163,8 +163,9 @@ test("a lighter exercise shows its reason above the sets, and a tap says why", a
   await start();
   const why = workout.running()!.day.targets[BENCH]!.why;
   expect(why).toMatch(/left shoulder/);
-  await press(why);
+  await press("Lighter today");
   expect(screen.getByRole("header", { name: "Why this target" })).toBeOnTheScreen();
+  expect(screen.queryByText(/left shoulder/i)).toBeNull();
   expect(screen.queryByText("How to is open")).toBeNull();
 });
 
@@ -175,15 +176,16 @@ test("unknown muscles during an injury show their reason above the sets", async 
   expect(screen.getByRole("button", { name: /^We don't know which muscles/ })).toBeOnTheScreen();
 });
 
-test("the same reason for all changes is said once, on top", async () => {
+test("two lighter exercises each say only that", async () => {
   await draw(routineOf(lift(BENCH), lift(INCLINE)), { injuries: [shoulder] });
   await start();
   const { changes, items } = workout.running()!.day;
   expect(changes).toHaveLength(2);
   expect(items[0]!.because).toBe(items[1]!.because);
   await press("Changed for today");
-  expect(screen.getByText(new RegExp(`^${items[0]!.because}\\.`))).toBeOnTheScreen();
-  expect(screen.getAllByText("Lighter")).toHaveLength(2);
+  expect(screen.queryByText(new RegExp(items[0]!.because!))).toBeNull();
+  // Two cards behind the sheet and two rows in it
+  expect(screen.getAllByText("Lighter today", { includeHiddenElements: true })).toHaveLength(4);
 });
 
 test("a lift that is lighter after a long break has Do as planned, which asks nothing", async () => {

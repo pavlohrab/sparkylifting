@@ -16,6 +16,7 @@ import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
+import { lighterToday } from "./painWords";
 import { PLACES } from "./places";
 import { SwapSheet } from "./SwapSheet";
 import { useBody } from "./useBody";
@@ -64,7 +65,9 @@ async function sayHurts(
     const running = workout.running();
     const exercise = running?.session.exercises.find((e) => e.entryId === entryId);
     const isOpen = exercise?.sets.some((set) => set.completedAt === null && !set.warmup);
-    const why = running?.day.targets[exercise?.key ?? ""]?.why;
+    const target = running?.day.targets[exercise?.key ?? ""];
+    const item = running?.day.items.find((one) => one.key === exercise?.key);
+    const why = lighterToday(target, item) ?? target?.why;
     const said = isOpen && why ? why : "Noted. Skip it or swap it today.";
     show(saved ? said : "The pain couldn’t be saved. Keep the app open.", {
       undo: () =>
@@ -223,7 +226,7 @@ export function ChangeSheets(p: Props) {
             <Button kind="soft" label="Remove exercise" onPress={() => remove("exercise")} />
             {/* Last, where it has always been */}
             <Button
-              kind="danger"
+              kind="quiet"
               label="It hurts"
               onPress={() => {
                 if (isTooSoon()) return;
