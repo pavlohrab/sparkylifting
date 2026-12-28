@@ -1,0 +1,159 @@
+/**
+ * What the finished workouts say about one exercise: the sets of the last times, and the answers
+ * to how it felt. The rules for the next weight need both. SparkyFitness makes them on its server,
+ * in getRecentSessionsForExercise and buildCoachingSignal, and these follow the same rules.
+ */
+import { VARIATION_WINDOW_DAYS } from "../sparkyfitness/adaptiveCoaching";
+import { PROGRESSION_HISTORY_SESSIONS } from "../sparkyfitness/progression";
+import type {
+  ExerciseCoachingSignal,
+  ExerciseRecentSessionSet,
+  WorkoutFeedbackDifficulty,
+} from "../sparkyfitness/types";
+import { daysBetween } from "./body";
+import type { BodyState } from "./bodyState";
+import type { DoneExercise, DoneSet, Feel, WorkoutRecord } from "./workoutTypes";
+
+// The code outside core/ may not import it from sparkyfitness/.
+export { isWarmupOrDropSetType } from "../sparkyfitness/dropSetCalculator";
+
+const METERS_PER_KM = 1000;
+/** The streaks look at this many of the last days with the exercise. */
+const STREAK_DAYS = 3;
+
+const DIFFICULTY: Record<Feel, WorkoutFeedbackDifficulty> = {
+  easy: "too_easy",
+  ok: "just_right",
+  hard: "too_hard",
+};
+
+/** One exercise of one workout. */
+type Session = { workout: WorkoutRecord; done: DoneExercise };
+
+/** Every time the exercise was in a workout, the newest first. */
+function sessionsOf(all: WorkoutRecord[], key: string): Session[] {
+  return [...all].sort(newestFirst).flatMap((workout) =>
+    workout.exercises
+      .filter((done) => done.key === key)
+      .map((done) => ({ workout, done }))
+      .reverse(),
+  );
+}
+
+/** The id decides between two that finished at the same time, so that the order is always the same. */
+function newestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
+  return (
+    daysBetween(a.date, b.date) ||
+    // As a number, because the same ISO time can be written in more than one way
+    Date.parse(b.finishedAt) - Date.parse(a.finishedAt) ||
+    (a.id < b.id ? 1 : -1)
+  );
+}
+
+/**
+ * The sets of the last times, the newest first. With a `routineId` only those of that routine,
+ * or all when it has none yet.
+ */
+export function pastSets(
+  all: WorkoutRecord[],
+  key: string,
+  routineId: string | null,
+): ExerciseRecentSessionSet[][] {
+  const past = sessionsOf(all, key)
+    .map(({ workout, done }) => ({ routineId: workout.routineId, sets: setsWithValues(done.sets) }))
+    .filter(({ sets }) => sets.length > 0);
+  const ofRoutine = past.filter((session) => routineId !== null && session.routineId === routineId);
+  return (ofRoutine.length > 0 ? ofRoutine : past)
+    .slice(0, PROGRESSION_HISTORY_SESSIONS)
+    .map(({ sets }) => sets);
+}
+
+function setsWithValues(sets: DoneSet[]): ExerciseRecentSessionSet[] {
+  return sets
+    .map(({ kg, reps, seconds, meters, warmup, setType }) => ({
+      setType: setType ?? (warmup ? "warmup" : null),
+      weight: kg === 0 ? null : kg,
+      reps,
+      duration: seconds,
+      distance: meters === null ? null : meters / METERS_PER_KM,
+    }))
+    .filter((set) => [set.weight, set.reps, set.duration, set.distance].some((v) => v !== null))
+    .map((set, index) => ({ setNumber: index + 1, ...set }));
+}
+
+type Answer = {
+  difficulty: ExerciseCoachingSignal["last_difficulty"];
+  pain: ExerciseCoachingSignal["last_pain"];
+};
+
+/** How the exercise went in the last 28 days, or `null` when it wasn't done. */
+export function signal(
+  all: WorkoutRecord[],
+  key: string,
+  today: string,
+): ExerciseCoachingSignal | null {
+  const recent = sessionsOf(all, key).filter(
+    ({ workout }) => daysBetween(workout.date, today) <= VARIATION_WINDOW_DAYS,
+  );
+  const days = [...new Set(recent.map(({ workout }) => workout.date))];
+  const [lastDate] = days;
+  if (lastDate === undefined) return null;
+
+  const sessionsOn = (date: string) => recent.filter(({ workout }) => workout.date === date);
+  const answers = days.slice(0, STREAK_DAYS).map((date) => answerOfDay(sessionsOn(date)));
+  const lastSets = sessionsOn(lastDate)
+    .flatMap(({ done }) => done.sets)
+    .filter(({ warmup }) => !warmup);
+  return {
+    exercise_id: key,
+    last_performed_date: lastDate,
+    // A date after today comes from a phone that went back over a time zone. It counts as today.
+    days_since_last_performed: Math.max(0, daysBetween(lastDate, today)),
+    last_difficulty: answers[0]?.difficulty ?? null,
+    last_pain: answers[0]?.pain ?? null,
+    too_easy_streak: streak(answers, ({ difficulty }) => difficulty === "too_easy"),
+    too_hard_streak: streak(answers, ({ difficulty }) => difficulty === "too_hard"),
+    pain_streak: streak(answers, ({ pain }) => pain === "exercise"),
+    avg_rpe: average(lastSets.map(({ rpe }) => rpe)),
+    avg_rir: average(lastSets.map(({ rir }) => rir)),
+    sessions_in_variation_window: days.length,
+  };
+}
+
+/** One answer for all workouts of a day: the newest `feel` that counts, and pain in any of them. */
+function answerOfDay(sessions: Session[]): Answer {
+  const feel = sessions
+    .map(({ workout, done }) => (explainsHardDay(done.state) ? null : workout.feel))
+    .find((given) => given !== null);
+  const hurtHere = sessions.some(({ done }) => done.pain !== null);
+  const hurtSomewhere = sessions.some(({ workout }) => workout.pain);
+  return {
+    difficulty: feel ? DIFFICULTY[feel] : null,
+    pain: hurtHere ? "exercise" : hurtSomewhere ? "session" : null,
+  };
+}
+
+/** A hard day on a muscle that is sore or hurts says nothing about the weight. */
+function explainsHardDay(state: BodyState): boolean {
+  switch (state) {
+    case "sore":
+    case "back":
+    case "hurt":
+    case "injury":
+      return true;
+    case "tired":
+    case null:
+      return false;
+  }
+}
+
+/** How many answers in a row match, from the newest on. */
+function streak(answers: Answer[], matches: (answer: Answer) => boolean): number {
+  const end = answers.findIndex((answer) => !matches(answer));
+  return end === -1 ? answers.length : end;
+}
+
+function average(values: (number | null)[]): number | null {
+  const given = values.filter((value) => value !== null);
+  return given.length === 0 ? null : given.reduce((sum, value) => sum + value, 0) / given.length;
+}
