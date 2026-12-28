@@ -2,7 +2,7 @@ import { useIsFocused } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Image } from "expo-image";
 import { type ReactNode, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { equipmentOf, JOINT_PLAIN, MUSCLE_NAME } from "../catalog/labels";
 import { animation, still } from "../catalog/media";
@@ -25,8 +25,9 @@ type Props = NativeStackScreenProps<LiftingStackParamList, "Exercise">;
 type Open = (exercise: CatalogExercise) => void;
 
 const TABS = ["How to", "Muscles"] as const;
-/** The rest of a big family stays in the search. */
-const VERSIONS = 8;
+/** Versions come first, and leave room for other movements. */
+const VERSIONS = 4;
+const ROWS = 8;
 
 export function Exercise({ route, navigation }: Props) {
   const exercise = byId(route.params.id);
@@ -34,7 +35,10 @@ export function Exercise({ route, navigation }: Props) {
   // The page is drawn first, and the rows under it follow.
   const below = useDeferredValue(exercise ?? null, null);
   // A page of its own for each, so that Back leads to the one before.
-  const open = useCallback<Open>(({ id }) => navigation.push("Exercise", { id }), [navigation]);
+  const open = useCallback<Open>(
+    ({ id }) => navigation.isFocused() && navigation.push("Exercise", { id }),
+    [navigation],
+  );
   return (
     <Screen>
       <BackBar title={exercise?.name ?? ""} onBack={navigation.goBack} />
@@ -51,11 +55,23 @@ export function Exercise({ route, navigation }: Props) {
   );
 }
 
+/** Android keeps an animation running behind other apps. */
+function useInFront() {
+  const [inFront, setInFront] = useState(AppState.currentState !== "background");
+  useEffect(() => {
+    const change = AppState.addEventListener("change", (now) => setInFront(now !== "background"));
+    return () => change.remove();
+  }, []);
+  return inFront;
+}
+
 /** Only the page on top plays. */
 function Movement({ exercise: { id, name } }: { exercise: CatalogExercise }) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
-  const playing = useIsFocused() && !reduced;
+  const onTop = useIsFocused();
+  const inFront = useInFront();
+  const playing = onTop && inFront && !reduced;
   const image = useRef<Image>(null);
   useEffect(() => {
     // `autoplay` counts only while the file loads. A page that closes has no picture anymore.
@@ -66,7 +82,7 @@ function Movement({ exercise: { id, name } }: { exercise: CatalogExercise }) {
     <Image
       ref={image}
       testID="movement"
-      source={reduced ? still(id) : animation(id)}
+      source={animation(id)}
       placeholder={still(id)}
       placeholderContentFit="contain"
       contentFit="contain"
@@ -114,8 +130,8 @@ function Muscles({ exercise: { id, primary, secondary } }: { exercise: CatalogEx
     <View style={styles.muscles}>
       <BodyMap levels={levels} />
       <View style={styles.key}>
-        <KeyLine color="red" name="Main" muscles={primary} />
-        <KeyLine color="orange" name="Helping" muscles={secondary} />
+        <KeyLine color="redInk" name="Main" muscles={primary} />
+        <KeyLine color="bodyHelping" name="Helping" muscles={secondary} />
       </View>
       {joints.length > 0 && (
         <Section title="Joints">
@@ -141,7 +157,7 @@ function KeyLine({ color, name, muscles }: { color: ColorName; name: string; mus
   if (!muscles.length) return null;
   return (
     <View style={styles.keyLine}>
-      <View style={[styles.dot, { backgroundColor: colors[color] }]} />
+      <View testID="dot" style={[styles.dot, { backgroundColor: colors[color] }]} />
       <Text style={[styles.keyText, { color: colors.ink }]}>
         {`${name}: ${muscles.map((muscle) => MUSCLE_NAME[muscle]).join(", ")}`}
       </Text>
@@ -156,9 +172,10 @@ function Others({ exercise: { id }, onOpen }: { exercise: CatalogExercise; onOpe
     { over: "Harder", exercise: harder && byId(harder) },
   ].flatMap(({ over, exercise }) => (exercise ? [{ over, exercise }] : []));
   const versions = variations(id).filter((other) => other !== easier && other !== harder);
-  const ids = new Set([...versions.slice(0, VERSIONS), ...similar(id).map((other) => other.id)]);
-  const alike = [...ids]
+  const others = similar(id).map((other) => other.id);
+  const alike = [...new Set([...versions.slice(0, VERSIONS), ...others, ...versions])]
     .filter((other) => other !== easier && other !== harder)
+    .slice(0, ROWS)
     .flatMap((other) => byId(other) ?? []);
   const right = <Icon name="chevron-right" size={18} />;
   return (

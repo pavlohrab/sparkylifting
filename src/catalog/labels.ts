@@ -71,11 +71,11 @@ export const PATTERN_NAME: Record<Pattern, string> = {
 
 /** What a joint does, in plain words. */
 export const JOINT_PLAIN: Record<JointAction, string> = {
-  "Shoulder flexion": "Upper arm goes forward and up",
-  "Shoulder extension": "Upper arm goes down and back",
-  "Shoulder abduction": "Upper arm goes up to the side",
+  "Shoulder flexion": "Upper arm goes forward or up",
+  "Shoulder extension": "Upper arm goes down or back",
+  "Shoulder abduction": "Upper arm goes out to the side and up",
   "Shoulder adduction": "Upper arm comes down from the side",
-  "Shoulder horizontal adduction": "Upper arm comes in across the chest",
+  "Shoulder horizontal adduction": "Upper arm moves in front of the chest",
   "Shoulder horizontal abduction": "Upper arm opens out to the side",
   "Shoulder internal rotation": "Upper arm turns in",
   "Shoulder external rotation": "Upper arm turns out",
@@ -91,12 +91,12 @@ export const JOINT_PLAIN: Record<JointAction, string> = {
   "Hip adduction": "Leg comes in from the side",
   "Knee extension": "Knee straightens",
   "Knee flexion": "Knee bends",
-  "Ankle plantar flexion": "Foot points down",
+  "Ankle plantar flexion": "Ankle straightens",
   "Ankle dorsiflexion": "Toes come up toward the shin",
-  "Spine flexion": "Back rounds",
+  "Spine flexion": "Back bends forward",
   "Spine extension": "Back bends backward",
-  "Spine rotation": "Upper body turns",
-  "Spine side bending": "Upper body bends to the side",
+  "Spine rotation": "Body twists at the waist",
+  "Spine side bending": "Body bends to the side",
 };
 
 /** Those that don't read as their id. */

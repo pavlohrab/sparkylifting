@@ -2,7 +2,7 @@ import { createNavigationContainerRef, NavigationContainer } from "@react-naviga
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { Image } from "expo-image";
-import { Dimensions, StyleSheet, View } from "react-native";
+import { AppState, type AppStateStatus, Dimensions, StyleSheet, View } from "react-native";
 import * as Reanimated from "react-native-reanimated";
 import { equipmentOf, JOINT_PLAIN } from "../src/catalog/labels";
 import { animation, still } from "../src/catalog/media";
@@ -10,6 +10,7 @@ import { byId, CATALOG } from "../src/catalog/types";
 import { biomech } from "../src/core/biomech";
 import { gearOf } from "../src/core/gear";
 import * as Similar from "../src/core/similar";
+import { familyOf } from "../src/core/variations";
 import type { LiftingStackParamList } from "../src/navigation";
 import { Exercise } from "../src/screens/Exercise";
 
@@ -79,10 +80,11 @@ describe("the animation", () => {
     expect(picture().props.accessibilityLabel).toBe("Push-Up");
   });
 
-  test("is the still with reduced motion", () => {
+  test("stands on its first frame with reduced motion", () => {
     jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
     open("push-up");
-    expect(movement().props.source).toEqual(still("push-up"));
+    expect(movement().props).toMatchObject({ source: animation("push-up"), autoplay: false });
+    expect(animate).not.toHaveBeenCalled();
     expect(picture().props.accessibilityLabel).toBe("Push-Up");
   });
 
@@ -100,6 +102,21 @@ describe("the animation", () => {
     expect(movement().props.autoplay).toBe(true);
     expect(animate).toHaveBeenCalledTimes(1);
   });
+});
+
+test("stops behind another app", () => {
+  let change!: (now: AppStateStatus) => void;
+  jest.spyOn(AppState, "addEventListener").mockImplementation((_, listener) => {
+    change = listener;
+    return { remove() {} } as any;
+  });
+  open("push-up");
+  stop.mockClear();
+  act(() => change("background"));
+  expect(movement().props.autoplay).toBe(false);
+  expect(stop).toHaveBeenCalledTimes(1);
+  act(() => change("active"));
+  expect(movement().props.autoplay).toBe(true);
 });
 
 describe("the equipment", () => {
@@ -161,6 +178,21 @@ describe("Muscles", () => {
     expect(screen.getByText("Main: Chest")).toBeTruthy();
     expect(screen.getByText("Helping: Front Delts, Triceps")).toBeTruthy();
     expect(screen.getByRole("image", { name: /^Main: chest\. Helping:/ })).toBeTruthy();
+  });
+
+  test("the dots have the colors of the body", () => {
+    open("push-up");
+    muscles();
+    const fills = ["front chest", "back triceps"].map(
+      (testID) => screen.UNSAFE_getAllByProps({ testID })[0]!.props.fill,
+    );
+    const dots = screen.getAllByTestId("dot").map((dot) => styleOf(dot).backgroundColor);
+    expect(dots).toEqual(fills);
+  });
+
+  test("a dip and a row say where the upper arm goes", () => {
+    expect(JOINT_PLAIN["Shoulder flexion"]).toBe("Upper arm goes forward or up");
+    expect(JOINT_PLAIN["Shoulder extension"]).toBe("Upper arm goes down or back");
   });
 
   test("leaves Helping out when no muscle helps", () => {
@@ -235,6 +267,24 @@ describe("other exercises", () => {
     expect(names.indexOf("Barbell Bench Press")).toBeGreaterThan(names.indexOf("Ring Push-Up"));
     expect(new Set(names).size).toBe(names.length);
     expect(names).not.toContain("Push-Up");
+  });
+
+  test("Similar has at most 8, with other movements among them", () => {
+    open("barbell-bench-press");
+    expect(rows()).toHaveLength(8);
+    const family = familyOf("barbell-bench-press");
+    const ids = rows().map((l) => CATALOG.find((e) => l.startsWith(`${e.name},`))!.id);
+    expect(ids.some((id) => familyOf(id) !== family)).toBe(true);
+  });
+
+  test("two quick taps open one page", async () => {
+    open("barbell-bench-press");
+    const row = screen.getAllByRole("button")[1]!;
+    fireEvent.press(row);
+    fireEvent.press(row);
+    await settle();
+    await go("Back");
+    expect(title("Barbell Bench Press")).toBeTruthy();
   });
 
   test("without similar ones there is no section", () => {
