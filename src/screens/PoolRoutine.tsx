@@ -7,7 +7,7 @@ import { momentOf } from "../core/body";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import { isPool, type PoolRoutine as Pool } from "../core/routineTypes";
-import type { Swimmer, SwimRow } from "../core/swimNow";
+import { steadyPace, swum, type Swimmer, type SwimRow } from "../core/swimNow";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { newUuid } from "../newUuid";
@@ -18,6 +18,7 @@ import { Screen } from "../ui/Screen";
 import { SwitchRow } from "../ui/SwitchRow";
 import { useToast } from "../ui/Toast";
 import { AddParts } from "./AddParts";
+import { PoolVolume } from "./BuilderVolume";
 import { BuilderFrame, type Opened, Opening, Problem, useEditor } from "./BuilderFrame";
 import { LevelGate } from "./LevelGate";
 import { Choice } from "./NewRoutine";
@@ -214,6 +215,9 @@ function Parts(p: {
         chosen={PLACE_NAMES.find((name) => PLACES[name] === place)!}
         onChoose={(name) => p.onPlace(PLACES[name])}
       />
+      {swum(rows).length > 0 && parts.length > 0 && (
+        <PoolVolume parts={swum(rows)} pace={steadyPace(pace)} />
+      )}
       <View>
         {parts.map((part, index) => (
           <PoolPartRow

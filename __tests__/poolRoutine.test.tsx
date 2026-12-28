@@ -1,5 +1,6 @@
 import { fireEvent, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
+import { MUSCLE_NAME } from "../src/catalog/labels";
 import type { Body } from "../src/core/body";
 import { EGG_HANDS_LOW, fitToLevel, PARTS } from "../src/core/poolParts";
 import { NEEDS } from "../src/core/poolPlace";
@@ -355,4 +356,17 @@ test("a pool routine can be taken out of your plan, and leaving first asks", asy
   await go("Keep editing");
   await go("Save");
   expect((await plans.read())?.order).toEqual([]);
+});
+
+test("the builder shows the muscles of a pool routine", async () => {
+  await start();
+  await make("Water polo");
+  expect(screen.queryByRole("header", { name: "Minutes per muscle" })).toBeNull();
+  await go("Add parts");
+  await go("Add Eggbeater hold");
+  await go("Done");
+  expect(screen.getByRole("header", { name: "Minutes per muscle" })).toBeTruthy();
+  // 6 times 30 seconds, and hard seconds count three times
+  const [first] = PARTS.egg.main;
+  expect(screen.getByLabelText(`${MUSCLE_NAME[first!]}, 9 min`)).toBeTruthy();
 });
