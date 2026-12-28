@@ -11,6 +11,16 @@ const PROGRAM: Record<NonNullable<RoutineExercise["program"]>["kind"], string> =
   w531: "Your training weight is 90% of what we think you can lift once. The three main sets are a part of it and get heavier each week. After the round it goes up a little.",
 };
 
+const OPEN_SET: Partial<Record<NonNullable<RoutineExercise["program"]>["kind"], string>> = {
+  t1: "On the last set do as many as you can, and stop when you could do one or two more.",
+  t3: "On the last set do as many as you can, up to 25.",
+  w531: "On the third set do as many reps as you can, and stop when you could do one or two more.",
+};
+
+/** For a set with "or more", when the program has nothing else to say. */
+export const openSetHint = (e: RoutineExercise | undefined): string =>
+  (e?.program && OPEN_SET[e.program.kind]) ?? "";
+
 function howItWorks(e: RoutineExercise): string {
   if (e.program) return PROGRAM[e.program.kind];
   const stays = "If you don’t finish every set, the target stays the same.";

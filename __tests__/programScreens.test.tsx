@@ -2,9 +2,11 @@ import { useNavigation } from "@react-navigation/native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { byId } from "../src/catalog/types";
-import { momentOf } from "../src/core/body";
+import { momentOf, NO_BODY } from "../src/core/body";
+import { startState } from "../src/core/programs";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
 import { tick } from "../src/core/running";
+import { similar } from "../src/core/similar";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { Builder } from "../src/screens/Builder";
 import { Finish } from "../src/screens/Finish";
@@ -145,6 +147,17 @@ test("5/3/1 asks each lift once and starts it in both routines", async () => {
   }
 });
 
+test.each(["62,5", "62.5"])("a best of five typed as %s is 62.5 kg", async (text) => {
+  await drawPlans([done(SQUAT, 100, 5, 7)]);
+  await openPlan(/^GZCLP/);
+  fireEvent.press(screen.getByRole("adjustable", { name: `${squat}, 100 kg` }));
+  fireEvent.changeText(screen.getByLabelText(squat), text);
+  await go("Use this plan");
+  const [day1] = (await rows("routine")).filter((r) => r.name.startsWith("Day"));
+  const start = await store.get<any>("program", `${day1.id}:${SQUAT}`);
+  expect(start.start).toEqual(startState({ kind: "t1" }, 62.5));
+});
+
 test("a failed save changes nothing, and a second try starts all lifts", async () => {
   const plan = await drawPlans();
   const before = await plan.read();
@@ -204,8 +217,11 @@ test("the set to do as many reps as you can says or more", async () => {
   await train();
   expect(screen.getByLabelText("3 or more reps")).toBeTruthy();
   expect(screen.getAllByLabelText("3 reps")).toHaveLength(4);
+  const hint = "On the last set do as many as you can, and stop when you could do one or two more.";
+  expect(screen.getByText(hint)).toBeTruthy();
   await act(async () => void (await workout.hurts(BENCH, "shoulder", today())));
   expect(screen.queryByLabelText(/or more/)).toBeNull();
+  expect(screen.queryByText(hint)).toBeNull();
 });
 
 test("Finish shows the reason of the program and offers no repeat", async () => {
@@ -223,7 +239,7 @@ test("Finish shows the reason of the program and offers no repeat", async () => 
   expect(screen.queryByRole("button", { name: "Repeat today’s sets" })).toBeNull();
 });
 
-async function edit(value: Routine) {
+async function edit(value: Routine, name = bench) {
   await setUp();
   await store.write([{ kind: "routine", id: "r1", value }]);
   const routines = liveRoutines(store);
@@ -244,7 +260,7 @@ async function edit(value: Routine) {
     { routines, programs },
   );
   await go("Open");
-  await go(new RegExp(`^${bench}`));
+  await go(new RegExp(`^${name}`));
 }
 
 test("editing keeps the program lift and lets you change the rest", async () => {
@@ -267,4 +283,51 @@ test("a program lift without a start is started from the routine", async () => {
   const hidden = { includeHiddenElements: true };
   const list = within(screen.getByTestId("exercises", hidden));
   expect(list.queryByRole("button", { name: "Start the program", ...hidden })).toBeNull();
+});
+
+test("a program lift of your own exercise is started from the routine", async () => {
+  const own = {
+    id: "own-1",
+    name: "Cable thing",
+    muscles: null,
+    equipment: [],
+    metric: "weight" as const,
+  };
+  const lift = { ...routineExercise(own), program: { kind: "t1" as const } };
+  await edit({ ...routine(), exercises: [lift] } as Routine, "Cable thing");
+  await go("Start the program");
+  await go("Start the program");
+  expect((await store.get<any>("program", "r1:own-1")).start.kg).toBe(20);
+});
+
+test("a swap says that the program goes, and Undo brings it back with its state", async () => {
+  await edit(routine());
+  await livePrograms(store).start("r1", BENCH, 100);
+  const [lift] = (routine() as Extract<Routine, { sport: "lift" }>).exercises;
+  const before = await livePrograms(store).target("r1", lift!);
+  await go("Swap");
+  await go(new RegExp(`^${similar(BENCH, NO_BODY)[0]!.name}, `));
+  expect(screen.getByText(`${bench} swapped and its program removed.`)).toBeTruthy();
+  await go("Undo");
+  await go("Save");
+  const [saved] = await rows("routine");
+  expect(saved.exercises[0].program).toEqual({ kind: "t1" });
+  expect(await livePrograms(store).target("r1", saved.exercises[0])).toEqual(before);
+});
+
+test("the first exercise chosen again after two swaps has its program", async () => {
+  await edit(routine());
+  await livePrograms(store).start("r1", BENCH, 100);
+  const [one, two] = similar(BENCH, NO_BODY);
+  await go("Swap");
+  await go(new RegExp(`^${one!.name}, `));
+  await go("Swap");
+  fireEvent.changeText(screen.getByLabelText("Search exercises"), two!.name);
+  await go(new RegExp(`^${two!.name}, `));
+  await go("Swap");
+  fireEvent.changeText(screen.getByLabelText("Search exercises"), bench);
+  await go(new RegExp(`^${bench}, `));
+  await go("Save");
+  const [saved] = await rows("routine");
+  expect(saved.exercises[0]).toEqual((routine() as { exercises: unknown[] }).exercises[0]);
 });
