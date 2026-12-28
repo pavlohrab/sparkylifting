@@ -1,6 +1,6 @@
 /**
- * The one suggestion on Train. A routine of the plan that fits today's body better comes first,
- * and after it the muscles that are due.
+ * The one suggestion on Train: a routine of the plan that fits today's body better comes first.
+ * Each visit also brings the notification about missed muscles up to date.
  */
 import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
@@ -14,7 +14,6 @@ import { type LiftingServices, useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
-import { DueCard } from "./DueCard";
 import { upNext } from "./upNext";
 import { useRunning } from "./useRunning";
 
@@ -48,15 +47,15 @@ async function offerFor(services: LiftingServices, today: string): Promise<Offer
   return { routine, line };
 }
 
-export function TodayCard() {
+/** `onTaken`: the card goes, and what is below it moves up. */
+export function TodayCard({ onTaken }: { onTaken: () => void }) {
   const { colors } = useTheme();
   const services = useServices();
-  const { plan: plans, routines } = services;
+  const { plan: plans, routines, reminders } = services;
   const { show } = useToast();
   const focused = useIsFocused();
   const running = !!useRunning();
-  /** `undefined` until it is read, so that the due muscles don't show for a moment. */
-  const [offer, setOffer] = useState<Offer | null>();
+  const [offer, setOffer] = useState<Offer | null>(null);
   // The place of the offer stays empty until the next visit, so a second tap hits nothing
   const [isTaken, setTaken] = useState(false);
   const busy = useRef(false);
@@ -67,6 +66,7 @@ export function TodayCard() {
     let last = 0;
     const update = () => {
       const now = ++last;
+      reminders.due(today).catch((error: unknown) => failed("read what is due", error));
       offerFor(services, today).then(
         (next) => {
           if (now === last) setOffer(next);
@@ -84,13 +84,14 @@ export function TodayCard() {
       stops.forEach((stop) => stop());
       setTaken(false);
     };
-  }, [focused, services, routines, plans, today]);
+  }, [focused, services, routines, plans, reminders, today]);
 
   const take = async ({ routine }: Offer) => {
     if (busy.current) return;
     busy.current = true;
     try {
       const { undo } = await plans.chooseToday({ date: today, routineId: routine.id });
+      onTaken();
       setTaken(true);
       show(`${routine.name} is first today.`, {
         undo: () => {
@@ -109,8 +110,7 @@ export function TodayCard() {
     }
   };
 
-  if (isTaken || offer === undefined) return null;
-  if (!offer || running) return <DueCard />;
+  if (isTaken || !offer || running) return null;
   return (
     <View style={[styles.card, { backgroundColor: colors.soft }]}>
       <Text style={[styles.text, { color: colors.ink }]}>{offer.line}</Text>

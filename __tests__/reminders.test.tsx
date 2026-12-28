@@ -1,18 +1,14 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import * as Notifications from "expo-notifications";
-import { Text } from "react-native";
 import type { Muscle } from "../src/catalog/types";
 import { dayBefore, momentOf } from "../src/core/body";
-import type { RoutineExercise } from "../src/core/routineTypes";
 import { Progress } from "../src/screens/Progress";
 import { Settings } from "../src/screens/Settings";
 import { Train } from "../src/screens/Train";
 import type { HistoryServices, RecentSets } from "../src/services/historyTypes";
 import { liveReminders } from "../src/services/liveReminders";
-import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
 import { mockHistory } from "../src/services/mockHistory";
-import { mockPlan } from "../src/services/mockPlan";
 import { mockReminders } from "../src/services/mockReminders";
 import { TRACKED } from "../src/services/remindersTypes";
 import { mockStore } from "../src/services/store/mockStore";
@@ -49,60 +45,22 @@ const week = (day: string, few: Partial<Record<Muscle, number>>) =>
   );
 const FEW = { "side-delts": 0, calves: 1, abs: 2, biceps: 3 };
 
-const exercise = (name: string, muscle: Muscle): RoutineExercise => ({
-  catalogId: null,
-  ownId: name,
-  name,
-  muscles: { main: [muscle], helping: [] },
-  sets: 3,
-  restSeconds: 90,
-  timed: false,
-  repsMin: 8,
-  repsMax: 12,
-  stepKg: 2.5,
-  supersetGroup: null,
-  program: null,
-});
-
-async function drawTrain() {
-  const store = mockStore();
-  const routines = liveRoutines(store);
-  for (const [name, muscle] of [
-    ["Leg day", "quads"],
-    ["Push day", "front-delts"],
-  ] as const) {
-    await routines.save({
-      id: name,
-      name,
-      folder: null,
-      sport: "lift",
-      exercises: [exercise(`${name} lift`, muscle)],
-    });
-  }
-  const reminders = mockReminders(mockHistory(week(today, FEW)));
-  const others = { Builder: () => <Text>Builder is open</Text> };
-  drawScreen(Train, others, { routines, plan: mockPlan({}, store), reminders });
-  await moment();
-}
 const press = async (name: string | RegExp, role: "button" | "switch" = "button") => {
   fireEvent.press(screen.getByRole(role, { name }));
   await moment();
 };
 const HEADING = "Side delts, calves and abs need more sets";
 
-test("Train names the three muscles with the fewest sets and opens the routine of that region", async () => {
-  await drawTrain();
-  expect(screen.getByRole("header", { name: HEADING })).toBeTruthy();
-  // Nothing trains the side delts themselves, and Push day trains the shoulders
-  await press("Open Push day");
-  expect(screen.getByText("Builder is open")).toBeTruthy();
-});
-
-test("Not this week takes the card away", async () => {
-  await drawTrain();
-  await press("Not this week");
-  expect(screen.queryByRole("header", { name: HEADING })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Not this week" })).toBeNull();
+test("opening Train brings the notification up to date, and shows no card", async () => {
+  const reminders = mockReminders(mockHistory(week(today, FEW)));
+  await reminders.setNotification(true);
+  jest.clearAllMocks();
+  drawScreen(Train, {}, { reminders });
+  await moment();
+  expect(plan).toHaveBeenLastCalledWith(
+    expect.objectContaining({ identifier: ID, content: { title: HEADING } }),
+  );
+  expect(screen.queryByText(HEADING)).toBeNull();
 });
 
 const SWITCH = "Remind me about missed muscles";

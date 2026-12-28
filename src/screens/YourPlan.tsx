@@ -49,9 +49,16 @@ function planLine(plan: Plan, routines: Routine[]): string {
   return `${names.join(", ")} ${plan.mode === "fixed" ? "on fixed days" : `in order, ${days}`}`;
 }
 
-/** `onDay` tells that today’s swim has changed. */
-export function YourPlan(p: { onDay: () => void; asPlanned: ReturnType<typeof useKept> }) {
-  const { onDay } = p;
+/**
+ * `onDay` tells that today’s swim has changed. `startFor` gives what Start on the row of a routine
+ * does, so the card starts the same.
+ */
+export function YourPlan(p: {
+  onDay: () => void;
+  asPlanned: ReturnType<typeof useKept>;
+  startFor: (routineId: string) => (() => void) | undefined;
+}) {
+  const { onDay, startFor } = p;
   const { kept, keep } = p.asPlanned;
   const { colors } = useTheme();
   const services = useServices();
@@ -144,6 +151,7 @@ export function YourPlan(p: { onDay: () => void; asPlanned: ReturnType<typeof us
           title={next.title}
           size={next.size}
           rows={next.rows}
+          onStart={startFor(next.routine.id)}
           onPress={() =>
             navigation.navigate("PoolRoutine", {
               routineId: next.routine.id,
@@ -165,6 +173,7 @@ export function YourPlan(p: { onDay: () => void; asPlanned: ReturnType<typeof us
           title={lift.title}
           size={aboutMinutes(lift.routine.exercises)}
           rows={liftRows(lift.routine, lift.view.items)}
+          onStart={startFor(lift.routine.id)}
           onPress={() => navigation.navigate("Builder", { routineId: lift.routine.id })}
         />
       )}
@@ -217,34 +226,44 @@ const liftRows = (routine: Lift, items: DayItem[]): Row[] =>
     return { name: exercise.name, text: TODAY_SAYS[kind] ?? setsText(exercise) };
   });
 
-function NextWorkout(p: { title: string; size: string; rows: Row[]; onPress: () => void }) {
+function NextWorkout(p: {
+  title: string;
+  size: string;
+  rows: Row[];
+  onPress: () => void;
+  onStart: (() => void) | undefined;
+}) {
   const { colors } = useTheme();
   const { title, size, rows } = p;
   return (
-    <Press
-      label={[title, size, ...rows.map(({ name, text }) => `${name} ${text}`)].join(", ")}
-      onPress={p.onPress}
-      scale={0.98}
-      style={{ ...styles.card, backgroundColor: colors.soft }}
-    >
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-        {title}
-      </Text>
-      <Text style={[styles.sub, { color: colors.ink2 }]}>{size}</Text>
-      {rows.map(({ name, text }, i) => (
-        <View key={i} style={styles.exercise}>
-          <Text style={[styles.text, styles.grow, { color: colors.ink }]}>{name}</Text>
-          <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>
-        </View>
-      ))}
-    </Press>
+    <View style={[styles.card, { backgroundColor: colors.soft }]}>
+      <Press
+        label={[title, size, ...rows.map(({ name, text }) => `${name} ${text}`)].join(", ")}
+        onPress={p.onPress}
+        scale={0.98}
+        style={styles.about}
+      >
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+          {title}
+        </Text>
+        <Text style={[styles.sub, { color: colors.ink2 }]}>{size}</Text>
+        {rows.map(({ name, text }, i) => (
+          <View key={i} style={styles.exercise}>
+            <Text style={[styles.text, styles.grow, { color: colors.ink }]}>{name}</Text>
+            <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>
+          </View>
+        ))}
+      </Press>
+      {p.onStart && <Button kind="main" label="Start" onPress={p.onStart} />}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   all: { gap: 8, marginBottom: 20 },
   grow: { flex: 1 },
-  card: { padding: 16, gap: 4, borderRadius: SIZE.buttonRadius },
+  card: { padding: 16, gap: 12, borderRadius: SIZE.buttonRadius },
+  about: { gap: 4 },
   title: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
   exercise: { flexDirection: "row", gap: 12 },
   row: {

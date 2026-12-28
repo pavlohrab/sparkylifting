@@ -24,8 +24,14 @@ function questionOf(muscles: Muscle[]): string {
   return `${does ? "Does" : "Do"} your ${listed} still hurt?`;
 }
 
-/** `onChange`: a pain was closed or opened again here, and the rest of the screen reads anew. */
-export function StillHurts({ onChange }: { onChange?: () => void }) {
+type Props = {
+  /** A pain was closed or opened again here, and the rest of the screen reads anew. */
+  onChange?: () => void;
+  /** An answer is taken, so the card goes and what is below it moves up. */
+  onAnswer?: () => void;
+};
+
+export function StillHurts({ onChange, onAnswer }: Props) {
   const { colors } = useTheme();
   const { body } = useServices();
   const { show } = useToast();
@@ -77,6 +83,7 @@ export function StillHurts({ onChange }: { onChange?: () => void }) {
       failed("save the answer about a pain", error);
       show("That couldn’t be saved. Try again.");
     }
+    onAnswer?.();
     await refresh();
     busy.current = false;
   };
