@@ -27,6 +27,7 @@ const now = on(27);
 const today = now.day;
 
 const BENCH = "barbell-bench-press";
+const DUMBBELL_BENCH = "dumbbell-bench-press";
 const PRESS = "barbell-overhead-press";
 
 const set = (parts: Partial<DoneSet> = {}): DoneSet => ({
@@ -369,6 +370,34 @@ describe.each([
     expect(tired.chest).toEqual({ daysLeft: 2, from: "Push" });
     expect((await body.read("2026-12-28")).tired.chest?.daysLeft).toBe(1);
     expect((await body.read("2026-12-29")).tired).toEqual({});
+  });
+
+  it("tire a muscle for three days after a lot of sets", async () => {
+    const sets = Array.from({ length: 10 }, () => set());
+    const body = await make(workout(on(25), [done(BENCH, { sets })]));
+    expect((await body.read(today)).tired.chest).toEqual({ daysLeft: 1, from: "Push" });
+    expect((await body.read("2026-12-28")).tired).toEqual({});
+  });
+
+  const six = { sets: Array.from({ length: 6 }, () => set()) };
+
+  it("add up over the exercises of a workout", async () => {
+    const body = await make(workout(now, [done(BENCH, six), done(DUMBBELL_BENCH, six)]));
+    expect((await body.read(today)).tired.chest).toEqual({ daysLeft: 3, from: "Push" });
+  });
+
+  it("add up over the workouts of a day", async () => {
+    const body = await make(
+      workout(on(27, 8), [done(BENCH, six)], { name: "Early" }),
+      workout(on(27, 18), [done(BENCH, six)], { name: "Late" }),
+    );
+    expect(await body.trainingDays(today, 1)).toHaveLength(2);
+    expect((await body.read(today)).tired.chest).toEqual({ daysLeft: 3, from: "Late" });
+  });
+
+  it("don't add up over two days", async () => {
+    const body = await make(...[26, 27].map((day) => workout(on(day), [done(BENCH, six)])));
+    expect((await body.read(today)).tired.chest).toEqual({ daysLeft: 2, from: "Push" });
   });
 
   it("are the last days with today, the newest first", async () => {
