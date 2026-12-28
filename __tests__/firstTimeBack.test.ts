@@ -344,6 +344,22 @@ describe("the first time back in a day plan", () => {
     );
   });
 
+  it.each<[InjuryArea, RoutineExercise]>([
+    ["shoulder", bench],
+    ["knee", squat],
+  ])("names only the side that has just healed when the other did long ago: %s", (area, e) => {
+    const right = injury(area, "right", on(1), on(5));
+    const both = over(injury(area, "left"), right);
+    // 21 days after the right one, and then 22
+    expect(itemOf(e, both, 60, "2026-12-26").because).toBe(`Your ${area}s have just healed`);
+    expect(itemOf(e, both, 60).because).toBe(`Your left ${area} has just healed`);
+    // 21 days after the left one, and then 22
+    expect(itemOf(e, both, 60, "2027-01-16").because).toBe(`Your left ${area} has just healed`);
+    expect(itemOf(e, both, 60, "2027-01-17").because).toBe(
+      `It is your first time since your ${area}s hurt`,
+    );
+  });
+
   it("names one side when the other was trained since it healed", () => {
     const both = over(
       injury("shoulder", "left", on(20), on(22)),
