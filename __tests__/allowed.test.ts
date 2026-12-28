@@ -759,24 +759,29 @@ describe("the throws of a finished swim", () => {
   const pain = { after: 0, bar: [] };
 
   it("have the step, and how it went", () => {
-    const throws = done("easythrow", { step: 2 });
+    const throws = done("pool:easythrow:polo", { step: 2 });
     expect(throwsOf([throws])).toEqual({ step: 2, hurt: false, hard: false });
     expect(throwsOf([throws], { feel: "hard" })).toEqual({ step: 2, hurt: false, hard: true });
     expect(throwsOf([throws], { pain: true })).toEqual({ step: 2, hurt: true, hard: false });
-    expect(throwsOf([throws, done("easy", { pain })])).toEqual({
+    expect(throwsOf([throws, done("pool:easy:polo", { pain })])).toEqual({
       step: 2,
       hurt: true,
       hard: false,
     });
-    expect(throwsOf([done("easythrow", { step: 2, pain, sets: [] })])).toEqual({
+    expect(throwsOf([done("pool:easythrow:polo", { step: 2, pain, sets: [] })])).toEqual({
       step: 2,
       hurt: true,
       hard: false,
     });
   });
 
+  it("are found in a swim too, where the key has no sport", () => {
+    const throws = done("pool:easythrow", { step: 2 });
+    expect(throwsOf([throws], { sport: "swim" })).toMatchObject({ step: 2 });
+  });
+
   it("have no step outside the ladder", () => {
-    expect(throwsOf([done("pass", { step: null })])).toEqual({
+    expect(throwsOf([done("pool:pass:polo", { step: null })])).toEqual({
       step: null,
       hurt: false,
       hard: false,
@@ -784,16 +789,20 @@ describe("the throws of a finished swim", () => {
   });
 
   it("count for nothing when the step isn't known", () => {
-    expect(throwsOf([done("easythrow")])).toBeNull();
+    expect(throwsOf([done("pool:easythrow:polo")])).toBeNull();
     for (const step of [0, 6, 2.5, "2"]) {
-      expect(throwsOf([done("easythrow", { step: step as 1 })])).toBeNull();
+      expect(throwsOf([done("pool:easythrow:polo", { step: step as 1 })])).toBeNull();
     }
-    expect(throwsOf([done("pass", { step: null }), done("easythrow")])).toBeNull();
+    expect(
+      throwsOf([done("pool:pass:polo", { step: null }), done("pool:easythrow:polo")]),
+    ).toBeNull();
   });
 
   it("aren't there without a throw", () => {
-    expect(throwsOf([done("easy"), done("egg")])).toBeNull();
-    expect(throwsOf([done("easythrow", { step: 1, sets: [] }), done("easy")])).toBeNull();
+    expect(throwsOf([done("pool:easy:polo"), done("pool:egg:polo")])).toBeNull();
+    expect(
+      throwsOf([done("pool:easythrow:polo", { step: 1, sets: [] }), done("pool:easy:polo")]),
+    ).toBeNull();
     expect(throwsOf([done("barbell-bench-press")], { sport: "lift" })).toBeNull();
   });
 });
