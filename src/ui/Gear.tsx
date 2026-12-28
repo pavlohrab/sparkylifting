@@ -556,6 +556,8 @@ const mat = (): Drawing => ({
   ],
 });
 
+type GearProps = { kind: GearKind; large?: boolean; still?: number };
+
 const DRAWINGS = {
   bar: barbell,
   ez: ezBar,
@@ -574,10 +576,13 @@ const DRAWINGS = {
   wheel,
 } satisfies Record<GearKind, (edge: string) => Drawing>;
 
-/** A screen reader skips it, so the name of the equipment has to stand beside it. */
-export function Gear({ kind, large }: { kind: GearKind; large?: boolean }) {
+/**
+ * A screen reader skips it, so the name of the equipment has to stand beside it. `still` is the
+ * width of a drawing that doesn't move, for a list that has many.
+ */
+export function Gear({ kind, large, still: size }: GearProps) {
   const { dark } = useTheme();
-  const width = large ? 240 : 100;
+  const width = size ?? (large ? 240 : 100);
   const { still, parts, middle = 60 }: Drawing = DRAWINGS[kind](dark ? LIGHT_RING : RING);
   return (
     <View
@@ -588,10 +593,12 @@ export function Gear({ kind, large }: { kind: GearKind; large?: boolean }) {
     >
       <Svg width="100%" height="100%" viewBox={box(middle)}>
         {still}
+        {size !== undefined && parts.map((part, i) => <G key={i}>{part.art}</G>)}
       </Svg>
-      {parts.map((part, i) => (
-        <Moving key={`${kind}${i}`} {...part} scale={width / 200} middle={middle} />
-      ))}
+      {size === undefined &&
+        parts.map((part, i) => (
+          <Moving key={`${kind}${i}`} {...part} scale={width / 200} middle={middle} />
+        ))}
     </View>
   );
 }
