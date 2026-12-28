@@ -7,10 +7,21 @@ import type { Db } from "../../src/services/store/db";
  */
 export function killDb(real: Db, ops = Infinity) {
   let left = ops;
-  const life = { isDead: false, used: 0, db: null as unknown as Db };
+  let open = 0;
+  const life = {
+    isDead: false,
+    /** The stop came inside a transaction, or between its commit and the answer. */
+    isInWrite: false,
+    used: 0,
+    db: null as unknown as Db,
+    stopAfter: (more: number) => void (left = more),
+  };
   const step = () => {
     life.used += 1;
-    if (left-- <= 0) life.isDead = true;
+    if (left-- <= 0 && !life.isDead) {
+      life.isDead = true;
+      life.isInWrite = open > 0;
+    }
     if (life.isDead) throw new Error("The app is stopped");
   };
   const counted =
@@ -26,13 +37,18 @@ export function killDb(real: Db, ops = Infinity) {
     first: counted(real.first) as Db["first"],
     transaction: async (task) => {
       step();
-      const result = await real.transaction(async () => {
-        const made = await task(life.db);
+      open += 1;
+      try {
+        const result = await real.transaction(async () => {
+          const made = await task(life.db);
+          step();
+          return made;
+        });
         step();
-        return made;
-      });
-      step();
-      return result;
+        return result;
+      } finally {
+        open -= 1;
+      }
     },
   };
   return life;
