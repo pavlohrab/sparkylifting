@@ -27,14 +27,19 @@ const failed = (what: string, error: unknown) =>
 /** More of them would push what comes next far down. */
 const DRAWINGS = 3;
 
-export function Saved({ navigation }: NativeStackScreenProps<LiftingStackParamList, "Saved">) {
+export function Saved({
+  navigation,
+  route,
+}: NativeStackScreenProps<LiftingStackParamList, "Saved">) {
   const services = useServices();
   const { workout, history, exercises } = services;
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const { show } = useToast();
-  const [sessionId] = useState(() => workout.saved()?.sessionId);
-  const [summary, setSummary] = useState<SavedSummary | "failed" | null>(null);
+  // Cardio hands over its own summary
+  const given = route.params?.summary;
+  const [sessionId] = useState(() => given?.sessionId ?? workout.saved()?.sessionId);
+  const [summary, setSummary] = useState<SavedSummary | "failed" | null>(given ?? null);
   const [next, setNext] = useState("");
   const [muscles, setMuscles] = useState<Worked>({});
   const [tries, setTries] = useState(0);
@@ -58,7 +63,7 @@ export function Saved({ navigation }: NativeStackScreenProps<LiftingStackParamLi
   useEffect(() => giveUp(), []);
 
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || given) return;
     history.workout(sessionId).then(
       (record) => {
         setSummary(record ? summaryOf(record, "") : "failed");
@@ -74,7 +79,7 @@ export function Saved({ navigation }: NativeStackScreenProps<LiftingStackParamLi
         setSummary("failed");
       },
     );
-  }, [sessionId, history, exercises, tries]);
+  }, [sessionId, given, history, exercises, tries]);
 
   // On its own, so that the plan can't hold back the workout
   useEffect(() => {

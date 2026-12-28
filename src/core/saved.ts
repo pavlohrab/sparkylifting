@@ -13,7 +13,7 @@ import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
 
 export type SavedSummary = {
   sessionId: string;
-  sport: Sport;
+  sport: Sport | "cardio";
   name: string;
   date: string;
   big: { value: number; unit: string };

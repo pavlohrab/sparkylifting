@@ -1,0 +1,139 @@
+/** The programs of a machine, and one of them with its week and one button. */
+import { useCallback, useEffect, useState } from "react";
+import { View } from "react-native";
+import { BackBar } from "../../ui/BackBar";
+import { Button } from "../../ui/Button";
+import { type Machine, planOpen, PROGRAMS, programById, sessionById } from "../core";
+import { WHY } from "../core/words";
+import { dayNumber } from "../services/record";
+import type { PlanView } from "../services/types";
+import { useCardio } from "./context";
+import { Note, Page, Row } from "./parts";
+import { today } from "./words";
+
+export function Programs(p: {
+  machine: Machine;
+  onBack: () => void;
+  onProgram: (id: string) => void;
+}) {
+  const cardio = useCardio();
+  const [rows, setRows] = useState<{ id: string; name: string; right: string }[]>([]);
+  useEffect(() => {
+    void Promise.all([cardio.you(), cardio.list()]).then(([you, log]) => {
+      const opening = {
+        log,
+        today: dayNumber(today()),
+        me: you.me,
+        opened: you.opened,
+        plan: you.plan,
+      };
+      setRows(
+        Object.values(PROGRAMS)
+          .filter((one) => one.machine === p.machine)
+          .map(({ id, name, weeks }) => ({
+            id,
+            name,
+            right:
+              you.plan?.id === id
+                ? "Your plan"
+                : planOpen(id, opening)
+                  ? `${weeks.length} weeks`
+                  : "Not open yet",
+          })),
+      );
+    });
+  }, [cardio, p.machine]);
+  return (
+    <>
+      <BackBar title="Programs" onBack={p.onBack} />
+      <Page>
+        <View>
+          {rows.map((row) => (
+            <Row
+              key={row.id}
+              label={row.name}
+              right={row.right}
+              onPress={() => p.onProgram(row.id)}
+            />
+          ))}
+        </View>
+      </Page>
+    </>
+  );
+}
+
+export function ProgramPage(p: { id: string; onBack: () => void }) {
+  const cardio = useCardio();
+  const [plan, setPlan] = useState<PlanView | null | undefined>(undefined);
+  const [open, setOpen] = useState(true);
+  const program = programById(p.id);
+  const load = useCallback(async () => {
+    const [mine, you, log] = await Promise.all([cardio.plan(today()), cardio.you(), cardio.list()]);
+    const opening = {
+      log,
+      today: dayNumber(today()),
+      me: you.me,
+      opened: you.opened,
+      plan: you.plan,
+    };
+    return { open: planOpen(p.id, opening), plan: mine?.id === p.id ? mine : null };
+  }, [cardio, p.id]);
+  const set = useCallback((found: { open: boolean; plan: PlanView | null }) => {
+    setOpen(found.open);
+    setPlan(found.plan);
+  }, []);
+  const read = () => load().then(set);
+  useEffect(() => void load().then(set), [load, set]);
+
+  /** A finished plan gives the workouts of the one after it. It is offered, never taken. */
+  const after =
+    plan?.next && !program.weeks.some((week) => week.s.includes(plan.next!))
+      ? Object.values(PROGRAMS).find((one) => one.weeks.some((w) => w.s.includes(plan.next!)))
+      : undefined;
+  const rows = plan?.workouts ?? program.weeks[0]!.s.map((id) => ({ id, done: false }));
+  const follow = (id: string) => void cardio.follow(id).then(read);
+  return (
+    <>
+      <BackBar title={program.name} onBack={p.onBack} />
+      <Page
+        foot={
+          plan === undefined ? undefined : after ? (
+            <>
+              <Note>{WHY.planDone(program.name, after.name)}</Note>
+              <Button kind="main" label="Use this plan" onPress={() => follow(after.id)} />
+            </>
+          ) : plan ? (
+            <Button
+              kind="soft"
+              label="Stop this plan"
+              onPress={() => void cardio.stopPlan().then(read)}
+            />
+          ) : (
+            <>
+              {!open && <Note>Not open yet</Note>}
+              <Button
+                kind="main"
+                label="Use this plan"
+                disabled={!open}
+                onPress={() => follow(p.id)}
+              />
+            </>
+          )
+        }
+      >
+        <Note>{program.line}</Note>
+        <Note>{`Week ${plan?.week ?? 1} of ${program.weeks.length}`}</Note>
+        <View>
+          {rows.map((row, i) => {
+            const session = sessionById(row.id);
+            return (
+              <View key={i}>
+                <Note>{`${session.name}, ${session.min} min${row.done ? ", done" : ""}`}</Note>
+              </View>
+            );
+          })}
+        </View>
+      </Page>
+    </>
+  );
+}
