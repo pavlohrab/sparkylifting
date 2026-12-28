@@ -6,6 +6,7 @@ import { CardioRun } from "../src/cardio/screens/CardioRun";
 import { Cardio } from "../src/cardio/screens/Cardio";
 import { PROGRAMS, sessionById } from "../src/cardio/core";
 import type { Routine } from "../src/core/routineTypes";
+import { LINKING } from "../src/navigation";
 import { Saved } from "../src/screens/Saved";
 import { Train } from "../src/screens/Train";
 import { Workout } from "../src/screens/Workout";
@@ -70,9 +71,13 @@ async function toRunning() {
   await wait();
 }
 
+/** The addresses of the notifications that were planned. */
+const urls: unknown[] = [];
+
 /** Android, with what it was told to show later. Nobody has been asked for the permission. */
 function phone() {
   const planned = new Map<string, number>();
+  urls.length = 0;
   const answer = (granted: boolean) => ({ granted, canAskAgain: true }) as never;
   let granted = false;
   jest.mocked(Notifications.getPermissionsAsync).mockImplementation(async () => answer(granted));
@@ -82,6 +87,7 @@ function phone() {
   });
   jest.mocked(Notifications.scheduleNotificationAsync).mockImplementation(async (given) => {
     planned.set(given.identifier!, (given.trigger as { date: number }).date);
+    urls.push(given.content.data?.url);
     return given.identifier!;
   });
   jest.mocked(Notifications.cancelScheduledNotificationAsync).mockImplementation(async (id) => {
@@ -107,6 +113,9 @@ test("each new part vibrates at its time with the screen off, none after Pause o
   );
   expect(starts.length).toBeGreaterThan(2);
   expect(later()).toEqual(starts.slice(1));
+  // A tap on one opens the running workout, as the one of a rest does
+  expect(new Set(urls)).toEqual(new Set(["sparkylifting://cardio"]));
+  expect(LINKING.config?.screens).toMatchObject({ CardioRun: "cardio" });
   await press("Pause");
   expect(later()).toEqual([]);
   await press("Go on");
@@ -131,6 +140,9 @@ test("from Train to a running workout, back to Train, and again by the bar to Fi
   const { name } = (await cardio.running())!.running.session;
   await press(`Back to ${name}`);
   await press("Pause");
+  await press("Back");
+  expect(screen.getByText("Paused")).toBeOnTheScreen();
+  await press(`Back to ${name}`);
   await press("Finish");
   await press("Save workout");
   await wait();

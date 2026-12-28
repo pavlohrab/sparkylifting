@@ -50,5 +50,5 @@ export type LiftingTabParamList = {
 /** The workout notification opens sparkylifting://workout, with the tabs under it. */
 export const LINKING: LinkingOptions<LiftingStackParamList> = {
   prefixes: ["sparkylifting://"],
-  config: { initialRouteName: "Tabs", screens: { Workout: "workout" } },
+  config: { initialRouteName: "Tabs", screens: { Workout: "workout", CardioRun: "cardio" } },
 };

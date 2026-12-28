@@ -117,6 +117,7 @@ test("it hurts in the water is saved at once, and can be taken back", async () =
 test("Finish asks as for a lift and saves the swim with the line on the next one", async () => {
   await draw();
   await press("Finish");
+  expect(screen.getByRole("header", { name: "Finish Evening" })).toBeTruthy();
   expect(has("How did it feel?")).toBe(true);
   expect(has("Did something hurt?")).toBe(true);
   expect(has("400")).toBe(true);
@@ -125,7 +126,7 @@ test("Finish asks as for a lift and saves the swim with the line on the next one
   const why = await swims.preview({ feel: "ok", hurt: null, repeat: [] }, momentOf(new Date()).day);
   expect(why).toBeTruthy();
   expect(has(why!)).toBe(true);
-  await press("Save swim");
+  await press("Save workout");
   expect(await log()).toHaveLength(1);
   expect(workout.saved()?.why).toBe(why);
   expect(screen.getByRole("header", { name: "Saved" })).toBeTruthy();
@@ -142,7 +143,7 @@ test("a place chosen at Finish goes into the record and marks the body", async (
   expect(button("Shoulder")).toBe(false);
   await press("Did something hurt?");
   await press("Shoulder");
-  await press("Save swim");
+  await press("Save workout");
   expect(await log()).toMatchObject([{ pain: true }]);
   expect((await marks()).length).toBeGreaterThan(0);
 });
@@ -157,8 +158,8 @@ test("a pain said in the water is not asked again and stays after It is healed",
     );
   }
   await press("Finish");
-  expect(isOff("Save swim")).toBe(false);
-  await press("Save swim");
+  expect(isOff("Save workout")).toBe(false);
+  await press("Save workout");
   expect(await log()).toMatchObject([{ pain: true }]);
 });
 
@@ -174,17 +175,19 @@ test("with nothing ticked there is no save, and the swim can be discarded", asyn
   await draw(false);
   await press("Finish");
   expect(has("No part is ticked yet")).toBe(true);
-  expect(button("Save swim")).toBe(false);
-  await press("Discard swim");
-  await press("Discard swim", -1);
+  expect(button("Save workout")).toBe(false);
+  expect(button("Back to Evening")).toBe(true);
+  await press("Workout menu");
+  await press("Discard workout");
+  await press("Discard workout", -1);
   expect(workout.running()).toBeNull();
   expect(await log()).toEqual([]);
 });
 
-test("two quick taps on Save swim make one swim", async () => {
+test("two quick taps on Save workout make one swim", async () => {
   await draw();
   await press("Finish");
-  const save = screen.getByRole("button", { name: "Save swim" });
+  const save = screen.getByRole("button", { name: "Save workout" });
   fireEvent.press(save);
   fireEvent.press(save);
   await moment();

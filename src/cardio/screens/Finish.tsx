@@ -5,6 +5,7 @@ import { workedBy } from "../../core/saved";
 import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
 import { DiscardMenu } from "../../screens/DiscardMenu";
+import { FinishFoot } from "../../screens/FinishFoot";
 import type { Answer } from "../../screens/finishHurt";
 import { MusclesWorked } from "../../screens/FinishMuscles";
 import { FinishQuestions } from "../../screens/FinishQuestions";
@@ -39,6 +40,7 @@ export function FinishCardio(p: {
   const [run, setRun] = useState<RunView | null>(null);
   const { feel, answer } = p.said;
   const saving = useRef(false);
+  const [state, setState] = useState<"asking" | "saving" | "saved" | "failed">("asking");
 
   const read = useEffectEvent((view: RunView | null) => (view ? setRun(view) : p.onGone()));
   useEffect(() => {
@@ -54,6 +56,7 @@ export function FinishCardio(p: {
 
   // The Back button of the phone does what the arrow does
   const onBack = useEffectEvent(() => {
+    if (saving.current) return true;
     if (run && !run.over) p.onBack();
     else p.onGone();
     return true;
@@ -91,21 +94,25 @@ export function FinishCardio(p: {
   const minutes = short ? Math.round(done) : Math.round(done / 60);
   const unit = `${short ? "second" : "minute"}${minutes === 1 ? "" : "s"}`;
   const back = () => {
-    if (!isTooSoon()) p.onBack();
+    if (!saving.current && !isTooSoon()) p.onBack();
   };
   const save = async () => {
     if (saving.current || isTooSoon()) return;
     saving.current = true;
+    setState("saving");
     const chosen = Object.entries(answer.chosen);
     // A pain without a place is kept as "other", so that Save never waits
     const hurt = chosen.length > 0 ? (chosen[0]![1] ?? "other") : null;
     try {
       const result = await cardio.finish(running.uid, { feel, hurt });
-      if (result.state === "saved") return p.onSaved(result.entry);
+      if (result.state === "saved") {
+        setState("saved");
+        return p.onSaved(result.entry);
+      }
       p.onGone();
     } catch (error) {
       addLog(`[Cardio] Could not save: ${error}`, "ERROR");
-      show("The workout couldn’t be saved. Try again.");
+      setState("failed");
       saving.current = false;
     }
   };
@@ -124,19 +131,20 @@ export function FinishCardio(p: {
         title={`Finish ${name}`}
         onBack={canBack ? back : p.onGone}
         right={
-          <DiscardMenu
-            name={name}
-            lost={chest ? "It won’t be saved. The chest pain stays noted." : "It won’t be saved."}
-            discard={() => cardio.discard()}
-            onGone={p.onGone}
-          />
+          // Otherwise Back leads to the running workout, which has the menu
+          !canBack && (
+            <DiscardMenu
+              name={name}
+              lost={chest ? "It won’t be saved. The chest pain stays noted." : "It won’t be saved."}
+              discard={() => cardio.discard()}
+              onGone={p.onGone}
+            />
+          )
         }
       />
       <Page
         foot={
-          !short ? (
-            <Button kind="main" label="Save workout" onPress={() => void save()} />
-          ) : canBack ? (
+          !short ? undefined : canBack ? (
             <Button kind="main" label={`Back to ${name}`} onPress={back} />
           ) : (
             <Button kind="main" label="Close" onPress={() => void discard()} />
@@ -168,6 +176,7 @@ export function FinishCardio(p: {
         )}
         {!short && !chest && Object.keys(worked).length > 0 && <MusclesWorked levels={worked} />}
       </Page>
+      {!short && <FinishFoot state={state} onSave={() => void save()} />}
     </>
   );
 }

@@ -13,7 +13,8 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
-import { DiscardSwim } from "./DiscardSwim";
+import { DiscardMenu } from "./DiscardMenu";
+import { FinishFoot } from "./FinishFoot";
 import { hurtOf } from "./finishHurt";
 import { FinishQuestions } from "./FinishQuestions";
 import { PLACES } from "./places";
@@ -27,7 +28,7 @@ const USUAL: InjuryArea[] = ["shoulder", "knee", "back"];
 
 export function FinishSwim({ running }: { running: Running }) {
   const { colors } = useTheme();
-  const { swims } = useServices();
+  const { swims, workout } = useServices();
   const navigation = useNavigation();
   const { state, say, save } = useFinish();
   const { cards: now, failed, again } = useSwim();
@@ -35,7 +36,6 @@ export function FinishSwim({ running }: { running: Running }) {
   const [cards, setCards] = useState<SwimCard[] | null>(now);
   if (now && now !== cards) setCards(now);
   const seconds = useSecondsSince(running.session.startedAt);
-  const [discarding, setDiscarding] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
 
   const { feel, answer } = saidAtFinish(running);
@@ -59,12 +59,24 @@ export function FinishSwim({ running }: { running: Running }) {
     };
   }, [asked, running, swims]);
 
-  const title = "Finish swim";
+  const { name } = running.session;
+  const title = `Finish ${name}`;
   const ticked = cards?.filter((card) => card.ticked > 0) ?? [];
   if (!cards || ticked.length === 0) {
     return (
       <Screen>
-        <BackBar title={title} onBack={navigation.goBack} />
+        <BackBar
+          title={title}
+          onBack={navigation.goBack}
+          right={
+            <DiscardMenu
+              name={name}
+              lost="You haven’t ticked any parts."
+              discard={() => workout.discard()}
+              onGone={() => navigation.dispatch(StackActions.popTo("Tabs", { screen: "Train" }))}
+            />
+          }
+        />
         <View style={styles.page}>
           {failed && (
             <>
@@ -80,17 +92,10 @@ export function FinishSwim({ running }: { running: Running }) {
               <Text style={[styles.text, { color: colors.ink2 }]}>
                 Go back and tick what you swam.
               </Text>
-              <Button kind="soft" label="Back to the swim" onPress={navigation.goBack} />
-              <Button kind="danger" label="Discard swim" onPress={() => setDiscarding(true)} />
+              <Button kind="soft" label={`Back to ${name}`} onPress={navigation.goBack} />
             </>
           )}
         </View>
-        <DiscardSwim
-          open={discarding}
-          ticked={0}
-          onClose={() => setDiscarding(false)}
-          onGone={() => navigation.dispatch(StackActions.popTo("Tabs", { screen: "Train" }))}
-        />
       </Screen>
     );
   }
@@ -135,19 +140,10 @@ export function FinishSwim({ running }: { running: Running }) {
           )}
         </View>
       </ScrollView>
-      <View style={[styles.foot, { borderColor: colors.line }]}>
-        {state === "failed" && (
-          <Text accessibilityRole="alert" style={[styles.text, { color: colors.redInk }]}>
-            Your swim wasn’t saved. Try again.
-          </Text>
-        )}
-        <Button
-          kind="main"
-          label="Save swim"
-          disabled={state === "saving" || state === "saved"}
-          onPress={() => void save(() => swims.finish(answers, momentOf(new Date()).day))}
-        />
-      </View>
+      <FinishFoot
+        state={state}
+        onSave={() => void save(() => swims.finish(answers, momentOf(new Date()).day))}
+      />
     </Screen>
   );
 }
@@ -159,5 +155,4 @@ const styles = StyleSheet.create({
   big: { alignItems: "center" },
   number: { fontFamily: FONT.bold, fontSize: SIZE.h2 * 2 },
   centered: { fontFamily: FONT.medium, fontSize: SIZE.text, textAlign: "center" },
-  foot: { paddingHorizontal: SIZE.gutter, paddingVertical: 12, gap: 8, borderTopWidth: 1 },
 });

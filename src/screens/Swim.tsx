@@ -16,14 +16,17 @@ import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
+import { Stat } from "../ui/Stat";
 import { useToast } from "../ui/Toast";
 import { useTaps } from "./ChangeSheets";
-import { DiscardSwim } from "./DiscardSwim";
+import { DiscardMenu } from "./DiscardMenu";
 import { hasLowHands } from "./poolWords";
 import { SwimHurts } from "./SwimHurts";
 import { SwimPartCard } from "./SwimPartCard";
 import { useRunning } from "./useRunning";
 import { useSwim } from "./useSwim";
+import { Time } from "./Time";
+import { counted } from "./words";
 
 const metersOf = (cards: SwimCard[], repeats: (card: SwimCard) => number) =>
   cards
@@ -32,14 +35,13 @@ const metersOf = (cards: SwimCard[], repeats: (card: SwimCard) => number) =>
 
 export function Swim() {
   const { colors } = useTheme();
-  const { swims } = useServices();
+  const { swims, workout } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList, "Swim">>();
   const running = useRunning();
   const { cards, swimmer, failed, again } = useSwim();
   const [asking, setAsking] = useState<number | null>(null);
   const [undo, setUndo] = useState<{ index: number; run: () => Promise<void> } | null>(null);
-  const [discarding, setDiscarding] = useState(false);
   const busy = useRef(false);
   const { isTooSoon, wait } = useTaps();
   useKeepAwake();
@@ -95,7 +97,21 @@ export function Swim() {
         title={running.session.name}
         icon="chevron-down"
         onBack={navigation.goBack}
-        right={<Button kind="main" label="Finish" onPress={() => navigation.navigate("Finish")} />}
+        right={
+          <View style={styles.right}>
+            <Button kind="main" label="Finish" onPress={() => navigation.navigate("Finish")} />
+            <DiscardMenu
+              name={running.session.name}
+              lost={
+                ticked
+                  ? `You ticked ${counted(ticked, "part")}. ${ticked === 1 ? "It" : "They"} won’t be saved.`
+                  : "You haven’t ticked any parts."
+              }
+              discard={() => workout.discard()}
+              onGone={navigation.goBack}
+            />
+          </View>
+        }
       />
       <ScrollView>
         <View style={styles.page}>
@@ -110,10 +126,10 @@ export function Swim() {
           {cards && swimmer && (
             <>
               <View style={styles.stats}>
-                <Stat name="Swum" value={`${metersOf(cards, (card) => card.ticked)} m`} />
+                <Time startedAt={running.session.startedAt} />
                 <Stat
-                  name="Planned"
-                  value={`${metersOf(cards, (card) => (card.closed ? card.ticked : card.of))} m`}
+                  name="Swum"
+                  value={`${metersOf(cards, (card) => card.ticked)} of ${metersOf(cards, (card) => (card.closed ? card.ticked : card.of))} m`}
                 />
               </View>
               <Text style={[styles.note, { color: colors.ink2 }]}>
@@ -157,7 +173,6 @@ export function Swim() {
             </>
           )}
           <SwimHurts />
-          <Button kind="danger" label="Discard swim" onPress={() => setDiscarding(true)} />
         </View>
       </ScrollView>
       <Sheet
@@ -188,31 +203,14 @@ export function Swim() {
       >
         {null}
       </Sheet>
-      <DiscardSwim
-        open={discarding}
-        ticked={ticked}
-        onClose={() => setDiscarding(false)}
-        onGone={navigation.goBack}
-      />
     </Screen>
-  );
-}
-
-function Stat({ name, value }: { name: string; value: string }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.stat}>
-      <Text style={[styles.note, { color: colors.ink2 }]}>{name}</Text>
-      <Text style={[styles.number, { color: colors.ink }]}>{value}</Text>
-    </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
   stats: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
-  stat: { flex: 1 },
+  right: { flexDirection: "row", alignItems: "center", gap: 4 },
   note: { fontFamily: FONT.medium, fontSize: SIZE.small },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
-  number: { fontFamily: FONT.bold, fontSize: 24, fontVariant: ["tabular-nums"] },
 });

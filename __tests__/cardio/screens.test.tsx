@@ -499,7 +499,7 @@ test("a save that fails says so and can be tried again", async () => {
   await toPaused(90_000);
   await press("Finish");
   await press("Save workout");
-  expect(screen.getByText("The workout couldn’t be saved. Try again.")).toBeOnTheScreen();
+  expect(screen.getByText("Your workout wasn’t saved. Try again.")).toBeOnTheScreen();
   await press("Save workout");
   expect(finish).toHaveBeenCalledTimes(2);
   expect(await cardio.list()).toHaveLength(1);
@@ -534,4 +534,27 @@ test("Finish opens when the clock can't be stopped, and a failed Close says so",
   await wait(1000);
   await press("Close");
   expect(screen.getByText("The workout couldn’t be discarded. Try again.")).toBeOnTheScreen();
+});
+
+test("Finish has the menu only when there is no running screen to go back to", async () => {
+  await toRunning();
+  await wait(120_000);
+  await press("Pause");
+  await press("Finish");
+  expect(screen.queryByRole("button", { name: "Workout menu" })).toBeNull();
+  await press("Back");
+  await wait(3_600_000);
+  expect(screen.getByRole("button", { name: "Workout menu" })).toBeOnTheScreen();
+});
+
+test("Back does not leave Finish while the workout is being saved", async () => {
+  await toRunning();
+  await wait(120_000);
+  await press("Pause");
+  await press("Finish");
+  jest.spyOn(cardio, "finish").mockReturnValue(new Promise(() => {}));
+  await press("Save workout");
+  expect(screen.getByRole("button", { name: "Save workout" })).toBeDisabled();
+  await press("Back");
+  expect(screen.getByRole("button", { name: "Save workout" })).toBeOnTheScreen();
 });
