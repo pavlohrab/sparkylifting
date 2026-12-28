@@ -1,0 +1,233 @@
+import { useState } from "react";
+import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Path, Svg } from "react-native-svg";
+import { MUSCLE_NAME } from "../catalog/labels";
+import { MUSCLES, type Muscle } from "../catalog/types";
+import { SIZE, useTheme } from "../theme";
+import { BODY } from "./bodyPaths";
+
+type Side = "front" | "back";
+/** `low` and `ok` are for the sets of a week, and `main` is then the goal. */
+type Level = "main" | "helping" | "low" | "ok";
+export type BodyLevels = Partial<Record<Muscle, Level>>;
+
+/** From strong to weak. The stronger one wins in a region that muscles share. */
+const LEVELS = ["main", "helping", "ok", "low"] as const;
+const LEVEL_NAME: Record<Level, string> = {
+  main: "Main",
+  helping: "Helping",
+  ok: "OK",
+  low: "Low",
+};
+const PAINT = {
+  main: { color: "red", opacity: 1 },
+  helping: { color: "orange", opacity: 1 },
+  ok: { color: "red", opacity: 0.65 },
+  low: { color: "red", opacity: 0.32 },
+} as const;
+
+/** Muscles without a region of their own color the region they lie in. */
+const SHARES: Partial<Record<Muscle, Muscle[]>> = {
+  serratus: ["chest"],
+  "side-delts": ["front-delts", "rear-delts"],
+  "rotator-cuff": ["rear-delts"],
+  abductors: ["glutes"],
+  adductors: ["quads"],
+};
+
+const WIDTH = 535;
+const HEIGHT = 462;
+
+const REGIONS = (["front", "back"] as const).flatMap((side) =>
+  MUSCLES.flatMap((muscle) => {
+    const d = BODY[side].muscles[muscle];
+    return d === undefined ? [] : [{ side, muscle, d }];
+  }),
+);
+type Region = (typeof REGIONS)[number];
+
+/** Muscles that can't be tapped on the figure. A screen shows them in a row under it. */
+export const NOT_ON_BODY: readonly Muscle[] = MUSCLES.filter(
+  (muscle) => !REGIONS.some((region) => region.muscle === muscle),
+);
+
+type Point = [x: number, y: number];
+type Shape = Region & { outlines: Point[][]; box: Record<"x" | "y" | "width" | "height", number> };
+
+/** The outline of each part of a path, with four points on each curve. */
+function outlinesOf(d: string): Point[][] {
+  return d
+    .split("M")
+    .slice(1)
+    .map((part) => {
+      const [x = 0, y = 0, ...steps] = (part.match(/-?[\d.]+/g) ?? []).map(Number);
+      let from: Point = [x, y];
+      const points = [from];
+      for (let i = 0; i < steps.length; i += 6) {
+        const [ax, ay, bx, by, cx, cy] = steps.slice(i, i + 6) as [...Point, ...Point, ...Point];
+        const [fx, fy] = from;
+        const at = (t: number, a: number, b: number, c: number) =>
+          3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3 * c;
+        for (const t of [0.25, 0.5, 0.75, 1]) {
+          points.push([fx + at(t, ax, bx, cx), fy + at(t, ay, by, cy)]);
+        }
+        from = [fx + cx, fy + cy];
+      }
+      return points;
+    });
+}
+
+let known: Shape[] | undefined;
+/** The largest first, so that a small button lies on top. Only a figure to tap needs them. */
+function shapes(): Shape[] {
+  known ??= REGIONS.map((region) => {
+    const outlines = outlinesOf(region.d);
+    const xs = outlines.flat().map(([x]) => x);
+    const ys = outlines.flat().map(([, y]) => y);
+    const [x, y] = [Math.min(...xs), Math.min(...ys)];
+    const box = { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+    return { ...region, outlines, box };
+  }).sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height);
+  return known;
+}
+
+/** 0 inside the outline. */
+function distance([x, y]: Point, outline: Point[]): number {
+  let inside = false;
+  let nearest = Infinity;
+  outline.forEach(([bx, by], i) => {
+    const [ax, ay] = outline.at(i - 1)!;
+    if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+    const [dx, dy] = [bx - ax, by - ay];
+    const along = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1);
+    const t = Math.min(1, Math.max(0, along));
+    nearest = Math.min(nearest, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+  });
+  return inside ? 0 : nearest;
+}
+
+function regionAt(point: Point, reach: number): Region | undefined {
+  let best: Region | undefined;
+  let least = reach;
+  for (const shape of shapes()) {
+    const away = Math.min(...shape.outlines.map((outline) => distance(point, outline)));
+    if (away < least) [best, least] = [shape, away];
+  }
+  return best;
+}
+
+function levelOf({ muscle }: Region, levels: BodyLevels): Level | undefined {
+  const here = MUSCLES.filter((each) => each === muscle || SHARES[each]?.includes(muscle));
+  return LEVELS.find((level) => here.some((each) => levels[each] === level));
+}
+
+function sentence(levels: BodyLevels): string {
+  const parts = LEVELS.flatMap((level) => {
+    const names = (Object.keys(levels) as Muscle[])
+      .filter((muscle) => levels[muscle] === level)
+      .map((muscle) => MUSCLE_NAME[muscle].toLowerCase());
+    return names.length ? [`${LEVEL_NAME[level]}: ${names.join(", ")}.`] : [];
+  });
+  return parts.join(" ") || "Front and back of the body";
+}
+
+type OnPress = (muscle: Muscle, side: Side) => void;
+
+/** The whole figure can be tapped. A tap goes to the nearest region, whichever button it hits. */
+function Buttons({
+  levels,
+  width,
+  onPress,
+}: {
+  levels: BodyLevels;
+  width: number;
+  onPress: OnPress;
+}) {
+  const scale = width / WIDTH;
+  const tap = (left: number, top: number, own?: Region) => (event?: GestureResponderEvent) => {
+    const { locationX, locationY } = event?.nativeEvent ?? {};
+    // The press of a screen reader has no place.
+    const hit =
+      locationX === undefined || locationY === undefined
+        ? own
+        : regionAt([(left + locationX) / scale, (top + locationY) / scale], SIZE.touch / 2 / scale);
+    if (hit) onPress(hit.muscle, hit.side);
+  };
+  return (
+    <>
+      <Pressable
+        testID="body-tap"
+        style={StyleSheet.absoluteFill}
+        accessible={false}
+        importantForAccessibility="no"
+        onPress={tap(0, 0)}
+      />
+      {shapes().map((shape) => {
+        const { side, muscle, box } = shape;
+        const level = levelOf(shape, levels);
+        const twice = BODY.front.muscles[muscle] && BODY.back.muscles[muscle];
+        const size = {
+          width: Math.max(SIZE.touch, box.width * scale),
+          height: Math.max(SIZE.touch, box.height * scale),
+        };
+        const left = (box.x + box.width / 2) * scale - size.width / 2;
+        const top = (box.y + box.height / 2) * scale - size.height / 2;
+        return (
+          <Pressable
+            key={`${side} ${muscle}`}
+            style={[styles.button, { left, top, ...size }]}
+            accessibilityRole="button"
+            accessibilityLabel={MUSCLE_NAME[muscle] + (twice ? `, ${side}` : "")}
+            accessibilityValue={level && { text: LEVEL_NAME[level] }}
+            onPress={tap(left, top, shape)}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/** The front and the back of a body, as wide as its place. */
+export function BodyMap({ levels, onPress }: { levels: BodyLevels; onPress?: OnPress }) {
+  const { colors } = useTheme();
+  const [width, setWidth] = useState(0);
+  const line = { stroke: colors.bodyLine, strokeWidth: 0.8 };
+  return (
+    <View
+      testID="body"
+      style={styles.body}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+    >
+      <View accessible accessibilityRole="image" accessibilityLabel={sentence(levels)}>
+        <Svg width="100%" height="100%" viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
+          {[BODY.front.outline, BODY.front.rest, BODY.back.outline, BODY.back.rest].map((d) => (
+            <Path key={d} d={d} fill={colors.body} {...line} />
+          ))}
+          {REGIONS.map((region) => {
+            const level = levelOf(region, levels);
+            const { color, opacity } = level
+              ? PAINT[level]
+              : ({ color: "body", opacity: 1 } as const);
+            const name = `${region.side} ${region.muscle}`;
+            return (
+              <Path
+                key={name}
+                testID={name}
+                d={region.d}
+                fill={colors[color]}
+                fillOpacity={opacity}
+                {...line}
+              />
+            );
+          })}
+        </Svg>
+      </View>
+      {onPress && width > 0 && <Buttons levels={levels} width={width} onPress={onPress} />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { width: "100%", aspectRatio: WIDTH / HEIGHT },
+  button: { position: "absolute" },
+});
