@@ -7,6 +7,8 @@ import { CARDIO } from "../cardio/switch";
 import { daysBetween } from "../core/body";
 import { matchServer } from "../core/match";
 import type { ServerExercise } from "../core/match";
+import { sameWorkout } from "../core/sameWorkout";
+import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import type { LocalStore } from "../services/store/storeTypes";
 import { cardioOf, forgetTap, isOurCardio } from "./cardio";
@@ -101,6 +103,38 @@ async function isCardio(
 }
 
 /**
+ * True when this one is here already from a file of Hevy. Then the one here stays, and the server's
+ * is remembered as a deleted row, so that no later change here touches it.
+ */
+async function isImported(
+  store: LocalStore,
+  account: string,
+  theirs: WorkoutRecord,
+  saved: WorkoutRecord[],
+  taken: Set<string>,
+): Promise<boolean> {
+  // A pain is never left out
+  if (theirs.pain || theirs.exercises.some((e) => e.pain)) return false;
+  const here = saved.find((w) => w.from === "hevy" && !taken.has(w.id) && sameWorkout(w, theirs));
+  if (!here) return false;
+  taken.add(here.id);
+  // One that wasn't sent yet is on the server now, and is never sent
+  const link = await store.link(account, "workout", here.id);
+  const kept = { serverId: null, state: "kept" as const, revision: null, original: null };
+  const row = await store.row("workout", here.id);
+  await store.write(
+    [
+      { kind: "workout", id: theirs.id, value: theirs },
+      { kind: "workout", id: theirs.id, value: null },
+    ],
+    link
+      ? []
+      : [{ account, kind: "workout", id: here.id, link: { ...kept, sentChange: row!.change } }],
+  );
+  return true;
+}
+
+/**
  * One pass over the history, the newest first. `more`: the history isn't complete yet, run again.
  * An error goes up, what was saved stays.
  */
@@ -136,6 +170,10 @@ export async function pullWorkouts(
   let open: Open[] = before.open ?? [];
   let added = 0;
   let isMarked = false;
+  const taken = new Set<string>();
+  let imported: Promise<WorkoutRecord[]> | null = null;
+  /** The workouts that are saved, read at most once in a pass. */
+  const saved = () => (imported ??= store.list<WorkoutRecord>("workout"));
 
   /** False: the row was there already. */
   async function bringWatch(s: ExerciseSessionResponse & { type: "individual" }) {
@@ -255,6 +293,7 @@ export async function pullWorkouts(
       }
       if (record === "later" || record === null) continue;
       delete empty[s.id];
+      if (await isImported(store, account, record, await saved(), taken)) continue;
 
       if (isOpen) open = withOpen(open, s, today);
       await mark(isOpen);

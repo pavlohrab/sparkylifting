@@ -31,6 +31,7 @@ export type LiftingStackParamList = {
   /** `id`: one ready plan. `readyOnly`: without your plan. */
   Plans: { id?: string; readyOnly?: boolean } | undefined;
   ImportPlan: undefined;
+  ImportHevy: undefined;
   YourBody: undefined;
   /** The page of one machine of cardio. */
   CardioRoutine: { routineId?: string; machine?: Machine };

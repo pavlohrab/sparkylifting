@@ -36,7 +36,9 @@ export const sameInstant = (
 };
 
 /** A workout of this app says what it asked for. One from elsewhere asked for nothing. */
-export const madeElsewhere = (w: WorkoutRecord) => w.exercises.some((e) => e.asked === null);
+export const madeElsewhere = (w: WorkoutRecord) =>
+  // One from a file of Hevy was never there
+  w.from !== "hevy" && w.exercises.some((e) => e.asked === null);
 
 const sameSet = (mine: SentSet, there: ThereSet) =>
   mine.completed_at != null || there.completed_at != null

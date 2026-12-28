@@ -70,6 +70,8 @@ export type WorkoutRecord = {
   /** A swim that was shorter than its routine, on the way back after a long break. */
   eased?: true;
   exercises: DoneExercise[];
+  /** Brought in from a file of Hevy. */
+  from?: "hevy";
 };
 
 /** What the person says at Finish. `null` is for a question without an answer. */
