@@ -3,10 +3,12 @@
  * exercise that was never done on it asks for no more weight than was last done.
  */
 import { lightWhy } from "./dayPlan";
-import { easier } from "./loads";
+import { isWarmupOrDropSetType } from "./history";
+import { easier, lighterKg } from "./loads";
 import { daysUntil, isWeightMissing, wasLess } from "./painCap";
 import type { Capped, LiftDay } from "./painCap";
-import type { DayItem, TargetSet, TargetView } from "./targetTypes";
+import type { DayItem, LoggedSet, TargetSet, TargetView } from "./targetTypes";
+import type { DoneSet } from "./workoutTypes";
 
 const WHY = "Same weight as last time, until you have done it once on this phone.";
 
@@ -19,6 +21,10 @@ const isProof = (day: LiftDay): boolean =>
   !wasLess(day) &&
   (day.asked === null || (day.pain === null && !["injury", "hurt", "back"].includes(day.state!)));
 
+/** Without drop sets, which no target has. A day of the history has the sets as they were saved. */
+const working = (sets: LoggedSet[]): LoggedSet[] =>
+  sets.filter((set) => !isWarmupOrDropSetType((set as Partial<DoneSet>).setType));
+
 /** No set gets heavier than the one that was last done in its place. Run it after `capped`. */
 export function newHere(
   view: TargetView,
@@ -28,18 +34,26 @@ export function newHere(
   today: string,
 ): TargetView {
   const proofs = daysUntil(history, today).filter(isProof);
-  const done = proofs.at(-1)?.sets;
-  if (!done || proofs.some(({ asked }) => asked !== null)) return view;
+  if (proofs.some(({ asked }) => asked !== null)) return view;
+  const hasWeight = (set: LoggedSet) => !isWeightMissing(set, e);
+  const done = proofs.map(({ sets }) => working(sets)).findLast((sets) => sets.some(hasWeight));
+  if (!done) return view;
 
   let isLower = false;
   const cut = (set: TargetSet, index: number): TargetSet => {
-    const last = done[index] ?? done.at(-1)!;
-    const kg = isWeightMissing(last, e) ? set.kg : easier(e, set.kg, last.kg);
+    const at = done[index];
+    const last = at && hasWeight(at) ? at : done.findLast(hasWeight)!;
+    const kg = easier(e, set.kg, last.kg);
     isLower ||= kg !== set.kg;
     return kg === set.kg ? set : { ...set, kg };
   };
   // The full target too, or the day would count as a lighter one and the weight would wait for ever
-  const [sets, full] = [view.sets.map(cut), view.full.map(cut)];
+  const full = view.full.map(cut);
+  const sets = view.sets.map(cut).map((set, index) => {
+    // A lighter day stays lighter, also when the full target came down to its weight
+    const wasLighter = item?.kind === "light" && view.sets[index]!.kg !== view.full[index]?.kg;
+    return wasLighter && set.kg === full[index]?.kg ? { ...set, kg: lighterKg(e, set.kg) } : set;
+  });
   if (!isLower) return view;
 
   // A pain and a long break have a reason of their own. The one of a lighter day names a weight
