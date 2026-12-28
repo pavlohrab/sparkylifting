@@ -127,15 +127,26 @@ export async function repeatFollows(
   const own = all.find((s) => s.sessionId === before.id);
   if (!own) return [];
   const slots = await slotsAfter(store, all, own, before);
+  // Without a set of it the workout decides nothing about an exercise anymore
+  const gone = new Set<string>();
   const corrected = ({ key, value }: Slot): Kept => {
     const done = doneIn(after, key);
-    if (!isRepeat(value) || JSON.stringify(done) === JSON.stringify(doneIn(before, key))) {
-      return value;
+    if (JSON.stringify(done) === JSON.stringify(doneIn(before, key))) return value;
+    // So there is nothing to repeat, and what was there before this finish is back
+    if (done.length === 0) {
+      gone.add(key);
+      return own.holds?.[key] ?? null;
     }
-    // Without a set there is nothing to repeat, and what was there before this finish is back
-    if (done.length === 0) return own.holds?.[key] ?? null;
+    if (!isRepeat(value)) return value;
     return { sets: sameSets(done, Math.max(value.sets.length, done.length)), reason: "repeat" };
   };
   const values = new Map(slots.map((slot) => [slot.key, corrected(slot)]));
-  return (await fill(store, slots, (key) => values.get(key))).filter((s) => s !== null);
+  const steps = await fill(store, slots, (key) => values.get(key));
+  // It keeps no entry, so that no later delete takes it for the finish that decided last
+  if (gone.size > 0) {
+    const holds = Object.entries(own.holds ?? {}).filter(([key]) => !gone.has(key));
+    const value = { ...own, holds: Object.fromEntries(holds) };
+    steps.push(await step(store, "snapshot", own.sessionId, value));
+  }
+  return steps.filter((s) => s !== null);
 }
