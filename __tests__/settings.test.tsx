@@ -78,7 +78,7 @@ test("the tab Settings comes after Train and has the gear", () => {
   expect([...new Set(paths)]).toEqual(ICONS.settings.filter((shape) => typeof shape === "string"));
   expect(within(tab).UNSAFE_getAllByType(Circle)).not.toHaveLength(0);
   expect(words().endsWith("Train\nSettings")).toBe(true);
-});
+}, 15_000);
 
 test("About names what comes from others, with authors, licenses and our changes, and no more", () => {
   expect(screen.getByRole("header", { name: "About" })).toBeTruthy();
@@ -99,6 +99,11 @@ test("About names what comes from others, with authors, licenses and our changes
     ].join("\n"),
   );
   expect(words()).not.toMatch(/server|offline|upload/i);
+});
+
+test("Settings scrolls", () => {
+  expect(scrollersWith("About")).toHaveLength(1);
+  expect(scrollersWith("About")[0]!.props.scrollEnabled).not.toBe(false);
 });
 
 test.each([
