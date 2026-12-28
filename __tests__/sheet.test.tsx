@@ -24,6 +24,7 @@ import {
   getByGestureTestId,
 } from "react-native-gesture-handler/jest-utils";
 import * as Reanimated from "react-native-reanimated";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { mockServices } from "../src/services/mockServices";
 import { ServicesContext, useServices } from "../src/services/types";
 import { Button } from "../src/ui/Button";
@@ -676,6 +677,27 @@ describe("Sheet", () => {
     keyboard(0);
     wait(300);
     expect(down()).toBeCloseTo(0);
+  });
+
+  test("it also goes up by the navigation bar, which Android leaves out of the keyboard", () => {
+    const insets = { top: 24, right: 0, bottom: 24, left: 0 };
+    render(
+      <SafeAreaInsetsContext.Provider value={insets}>{sheet(true)}</SafeAreaInsetsContext.Provider>,
+    );
+    settle();
+    keyboard(312);
+    wait(300);
+    expect(down()).toBeCloseTo(-336);
+    expect(styleOf(bodyOf(-1)).maxHeight).toBeCloseTo(PHONE - 336 - 24);
+    expect(styleOf(screen.getByTestId("foot"))).toMatchObject({ paddingBottom: 18 });
+    // Android scrolls a field to the edge of the scroll view and no further.
+    const scroll = () => screen.UNSAFE_getByType(ScrollView);
+    expect(styleOf(scroll()).marginBottom).toBe(12);
+    keyboard(0);
+    wait(300);
+    expect(down()).toBeCloseTo(0);
+    expect(styleOf(screen.getByTestId("foot"))).toMatchObject({ paddingBottom: 42 });
+    expect(styleOf(scroll()).marginBottom).toBe(0);
   });
 
   test.each([
