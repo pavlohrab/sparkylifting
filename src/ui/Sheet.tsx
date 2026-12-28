@@ -331,7 +331,13 @@ function Layer({
             >
               {title}
             </Text>
-            <Press label="Close" onPress={close} style={styles.close} scale={0.88}>
+            <Press
+              label="Close"
+              onPress={close}
+              hitSlop={TOUCH_SLOP}
+              style={styles.close}
+              scale={0.88}
+            >
               <Icon name="x" />
             </Press>
           </View>

@@ -28,7 +28,7 @@ import { WATCHED } from "./Builder";
 import { Still } from "./BuilderRow";
 import { LevelGate } from "./LevelGate";
 import { Figure } from "./PoolPartRow";
-import { hasLowHands, planOf, sizeText, SPORT_NAME } from "./poolWords";
+import { type Drawing, drawingOf, planOf, sizeText, SPORT_NAME } from "./poolWords";
 import { useBody } from "./useBody";
 
 /** Without a routine it starts with an empty one. `note` says which muscles got no exercise. */
@@ -269,7 +269,7 @@ function Way(p: {
   );
 }
 
-type ReadyRow = { ready: Ready; routine: PoolRoutine; size: string; lowHands: boolean };
+type ReadyRow = { ready: Ready; routine: PoolRoutine; size: string; drawing: Drawing | null };
 
 /** Every ready-made one with what is left of it today, and an empty one. */
 function ReadyList(p: { sport: PoolRoutine["sport"]; onStart: (start?: PoolRoutine) => void }) {
@@ -287,7 +287,8 @@ function ReadyList(p: { sport: PoolRoutine["sport"]; onStart: (start?: PoolRouti
           const routine = readyRoutine(ready, swimmer.level, newUuid(), folder);
           const shown = await swims.show(planOf(routine.parts, ready.place), today);
           const size = sizeText(shown, swimmer.pace);
-          return { ready, routine, size, lowHands: hasLowHands(swimmer) };
+          const drawing = drawingOf(shown, swimmer, ready.place);
+          return { ready, routine, size, drawing };
         }),
       );
     };
@@ -308,10 +309,10 @@ function ReadyList(p: { sport: PoolRoutine["sport"]; onStart: (start?: PoolRouti
   if (!rows) return null;
   return (
     <View>
-      {rows.map(({ ready, routine, size, lowHands }) => (
+      {rows.map(({ ready, routine, size, drawing }) => (
         <Way
           key={ready.name}
-          picture={<Figure part={ready.parts[1]!} lowHands={lowHands} moving={false} />}
+          picture={drawing && <Figure {...drawing} moving={false} />}
           title={ready.name}
           text={size}
           onPress={() => p.onStart(routine)}

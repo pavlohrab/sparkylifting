@@ -19,6 +19,8 @@ type Props = {
   nextId: string | undefined;
   onOpen: () => void;
   onWhy: () => void;
+  /** Swap and It hurts. */
+  onOptions: () => void;
   /** Only for a lift that is lighter after a long break. */
   onAsPlanned: (() => void) | undefined;
   onTick: (set: LiveSet) => void;
@@ -69,13 +71,25 @@ export function WorkoutExercise(p: Props) {
   const sub = [planned && scheme(planned), supersetGroup !== null && "Superset"];
   return (
     <View style={styles.card}>
-      <Press label={`How to do ${name}`} onPress={p.onOpen} scale={0.98} style={styles.head}>
-        <Still catalogId={planned?.catalogId ?? null} name={name} />
-        <View style={styles.grow}>
-          <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
-          <Text style={[styles.sub, { color: colors.ink2 }]}>{sub.filter(Boolean).join(", ")}</Text>
-        </View>
-      </Press>
+      <View style={styles.top}>
+        <Press
+          label={`How to do ${name}`}
+          onPress={p.onOpen}
+          scale={0.98}
+          style={{ ...styles.head, ...styles.grow }}
+        >
+          <Still catalogId={planned?.catalogId ?? null} name={name} />
+          <View style={styles.grow}>
+            <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
+            <Text style={[styles.sub, { color: colors.ink2 }]}>
+              {sub.filter(Boolean).join(", ")}
+            </Text>
+          </View>
+        </Press>
+        <Press label={`Options for ${name}`} onPress={p.onOptions} style={styles.options}>
+          <Icon name="ellipsis" />
+        </Press>
+      </View>
       {p.reason !== "" && (
         <Press
           label={p.reason}
@@ -131,6 +145,13 @@ export function WorkoutExercise(p: Props) {
 
 const styles = StyleSheet.create({
   card: { paddingTop: 16, gap: 8 },
+  top: { flexDirection: "row", alignItems: "center", gap: 4 },
+  options: {
+    width: SIZE.button,
+    height: SIZE.button,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   head: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
   grow: { flex: 1 },
   name: { fontFamily: FONT.bold, fontSize: SIZE.h2 },

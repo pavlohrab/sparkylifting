@@ -1,5 +1,4 @@
 import { StyleSheet, Text, View } from "react-native";
-import type { PoolPartId } from "../core/poolTypes";
 import type { PoolRoutine, Routine } from "../core/routineTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
@@ -7,19 +6,13 @@ import { Press } from "../ui/Press";
 import { aboutMinutes } from "./Builder";
 import { counted, Still } from "./BuilderRow";
 import { Figure } from "./PoolPartRow";
+import type { Drawing } from "./poolWords";
 
 export type LiftRoutine = Extract<Routine, { sport: "lift" }>;
 type About = { name: string; isSaved: boolean; hasDraft: boolean };
-/** `size`: how far and how long a swim is today. `drawing`: a part of it, if anything is left. */
+/** `size`: how far and how long a swim is today. */
 export type Entry = About &
-  (
-    | { routine: LiftRoutine }
-    | {
-        routine: PoolRoutine;
-        size: string;
-        drawing: { part: PoolPartId; lowHands: boolean } | null;
-      }
-  );
+  ({ routine: LiftRoutine } | { routine: PoolRoutine; size: string; drawing: Drawing | null });
 
 /** A routine on Train. */
 export function RoutineRow(p: {

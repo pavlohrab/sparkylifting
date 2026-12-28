@@ -72,7 +72,8 @@ async function pushOne(
   }
   // The newest one, else what somebody added on the web since our last answer would be lost
   const original = link && (await presetOf(presets, id, link));
-  const body = toPreset({ routine, starts }, (key) => ids.serverIdOf(key)!, original);
+  const serverIdOf = (key: string) => ids.serverIdOf(key)!;
+  const body = toPreset({ routine, starts }, serverIdOf, original, ids.keyOf);
   const serverId = original ? String(original.id) : null;
   const sent = { sentChange: row.change, revision: null };
   if (serverId === null) {
