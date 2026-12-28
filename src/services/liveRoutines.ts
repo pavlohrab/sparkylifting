@@ -2,6 +2,7 @@ import { byId } from "../catalog/types";
 import { routineExercise } from "../core/routineTypes";
 import type { OwnExercise, Routine, RoutineExercise } from "../core/routineTypes";
 import { addLog } from "../log";
+import { planWithout, written } from "./livePlan";
 import type { RoutineServices } from "./routinesTypes";
 import type { Change, Kind, LocalStore } from "./store/storeTypes";
 
@@ -69,17 +70,6 @@ export function liveRoutines(store: LocalStore): RoutineServices {
     }
   }
 
-  /** Whether the row is gone. A write that throws may still be saved. */
-  async function removed(id: string, change: number): Promise<boolean> {
-    try {
-      return await store.write([{ kind: "routine", id, value: null, ifChange: change }]);
-    } catch (error) {
-      const now = await store.row("routine", id);
-      if (now?.deleted && now.change === change + 1) return true;
-      throw error;
-    }
-  }
-
   return {
     list: async () => {
       const routines = await Promise.all((await store.list<Routine>("routine")).map(readable));
@@ -102,10 +92,17 @@ export function liveRoutines(store: LocalStore): RoutineServices {
         let old = await store.row("routine", id);
         while (old && !old.deleted) {
           const { value, change } = old;
-          if (await removed(id, change)) {
-            // Without a newer one in its place
-            const back: Change = { kind: "routine", id, value, ifChange: change + 1 };
-            return { undo: () => inTurn(async () => void (await store.write([back]))) };
+          const plan = await planWithout(store, id);
+          const gone: Change = { kind: "routine", id, value: null, ifChange: change };
+          if (await written(store, [gone, ...plan.changes])) {
+            const undo = async () => {
+              // Without a newer one in its place
+              while ((await store.row("routine", id))?.change === change + 1) {
+                const back: Change = { kind: "routine", id, value, ifChange: change + 1 };
+                if (await written(store, [back, ...(await plan.back())])) return;
+              }
+            };
+            return { undo: () => inTurn(undo) };
           }
           old = await store.row("routine", id);
         }

@@ -1,0 +1,1990 @@
+[
+  {
+    "id": "full_body_3",
+    "name": "Full body",
+    "mode": "in-order",
+    "daysPerWeek": 3,
+    "routines": [
+      {
+        "name": "Full body A",
+        "exercises": [
+          {
+            "id": "dumbbell-goblet-squat",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-bench-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-seated-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-seated-shoulder-press",
+            "sets": 2,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 3,
+            "repsMin": 30,
+            "repsMax": 60,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Full body B",
+        "exercises": [
+          {
+            "id": "barbell-romanian-deadlift",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-incline-bench-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-forward-lunge",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "barbell-curl",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "full_body_3_home",
+    "name": "Full body at home",
+    "mode": "in-order",
+    "daysPerWeek": 3,
+    "routines": [
+      {
+        "name": "Full body A",
+        "exercises": [
+          {
+            "id": "dumbbell-goblet-squat",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-bench-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-bent-over-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-seated-shoulder-press",
+            "sets": 2,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 3,
+            "repsMin": 30,
+            "repsMax": 60,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Full body B",
+        "exercises": [
+          {
+            "id": "dumbbell-romanian-deadlift",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-incline-bench-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-single-arm-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-forward-lunge",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "dumbbell-curl",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "linear_5x5",
+    "name": "Strength 5 × 5",
+    "mode": "in-order",
+    "daysPerWeek": 3,
+    "routines": [
+      {
+        "name": "Workout A",
+        "exercises": [
+          {
+            "id": "barbell-back-squat",
+            "sets": 5,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "barbell-bench-press",
+            "sets": 5,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "barbell-bent-over-row",
+            "sets": 5,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Workout B",
+        "exercises": [
+          {
+            "id": "barbell-back-squat",
+            "sets": 5,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "barbell-overhead-press",
+            "sets": 5,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "barbell-deadlift",
+            "sets": 1,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "fierce5",
+    "name": "Fierce 5",
+    "mode": "in-order",
+    "daysPerWeek": 3,
+    "routines": [
+      {
+        "name": "Workout A",
+        "exercises": [
+          {
+            "id": "barbell-back-squat",
+            "sets": 3,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "barbell-bench-press",
+            "sets": 3,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "barbell-pendlay-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "cable-face-pull",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "machine-standing-calf-raise",
+            "sets": 2,
+            "repsMin": 15,
+            "repsMax": 20,
+            "program": null
+          },
+          {
+            "id": "cable-triceps-pushdown",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Workout B",
+        "exercises": [
+          {
+            "id": "barbell-front-squat",
+            "sets": 3,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "barbell-overhead-press",
+            "sets": 3,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "barbell-romanian-deadlift",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-kneeling-crunch",
+            "sets": 2,
+            "repsMin": 15,
+            "repsMax": 25,
+            "program": null
+          },
+          {
+            "id": "dumbbell-curl",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "gzclp",
+    "name": "GZCLP",
+    "mode": "in-order",
+    "daysPerWeek": 3,
+    "routines": [
+      {
+        "name": "Day 1",
+        "exercises": [
+          {
+            "id": "barbell-back-squat",
+            "sets": 5,
+            "repsMin": 3,
+            "repsMax": 3,
+            "program": {
+              "kind": "t1"
+            }
+          },
+          {
+            "id": "barbell-bench-press",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": {
+              "kind": "t2"
+            }
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 3,
+            "repsMin": 15,
+            "repsMax": 15,
+            "program": {
+              "kind": "t3"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Day 2",
+        "exercises": [
+          {
+            "id": "barbell-overhead-press",
+            "sets": 5,
+            "repsMin": 3,
+            "repsMax": 3,
+            "program": {
+              "kind": "t1"
+            }
+          },
+          {
+            "id": "barbell-deadlift",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": {
+              "kind": "t2"
+            }
+          },
+          {
+            "id": "barbell-bent-over-row",
+            "sets": 3,
+            "repsMin": 15,
+            "repsMax": 15,
+            "program": {
+              "kind": "t3"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Day 3",
+        "exercises": [
+          {
+            "id": "barbell-bench-press",
+            "sets": 5,
+            "repsMin": 3,
+            "repsMax": 3,
+            "program": {
+              "kind": "t1"
+            }
+          },
+          {
+            "id": "barbell-back-squat",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": {
+              "kind": "t2"
+            }
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 3,
+            "repsMin": 15,
+            "repsMax": 15,
+            "program": {
+              "kind": "t3"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Day 4",
+        "exercises": [
+          {
+            "id": "barbell-deadlift",
+            "sets": 5,
+            "repsMin": 3,
+            "repsMax": 3,
+            "program": {
+              "kind": "t1"
+            }
+          },
+          {
+            "id": "barbell-overhead-press",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": {
+              "kind": "t2"
+            }
+          },
+          {
+            "id": "barbell-bent-over-row",
+            "sets": 3,
+            "repsMin": 15,
+            "repsMax": 15,
+            "program": {
+              "kind": "t3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "w531",
+    "name": "5/3/1 for beginners",
+    "mode": "in-order",
+    "daysPerWeek": 3,
+    "routines": [
+      {
+        "name": "Squat and bench",
+        "exercises": [
+          {
+            "id": "barbell-back-squat",
+            "sets": 8,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": {
+              "kind": "w531",
+              "back": "fsl"
+            }
+          },
+          {
+            "id": "barbell-bench-press",
+            "sets": 8,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": {
+              "kind": "w531",
+              "back": "fsl"
+            }
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "cable-triceps-pushdown",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "cable-kneeling-crunch",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Deadlift and press",
+        "exercises": [
+          {
+            "id": "barbell-deadlift",
+            "sets": 8,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": {
+              "kind": "w531",
+              "back": "fsl"
+            }
+          },
+          {
+            "id": "barbell-overhead-press",
+            "sets": 8,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": {
+              "kind": "w531",
+              "back": "fsl"
+            }
+          },
+          {
+            "id": "cable-seated-row",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "dumbbell-incline-bench-press",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "leg-press",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Bench and squat",
+        "exercises": [
+          {
+            "id": "barbell-bench-press",
+            "sets": 8,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": {
+              "kind": "w531",
+              "back": "fsl"
+            }
+          },
+          {
+            "id": "barbell-back-squat",
+            "sets": 8,
+            "repsMin": 5,
+            "repsMax": 5,
+            "program": {
+              "kind": "w531",
+              "back": "fsl"
+            }
+          },
+          {
+            "id": "cable-seated-row",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "cable-triceps-pushdown",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "cable-kneeling-crunch",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bbb",
+    "name": "5/3/1 Boring But Big",
+    "mode": "in-order",
+    "daysPerWeek": 4,
+    "routines": [
+      {
+        "name": "Press",
+        "exercises": [
+          {
+            "id": "barbell-overhead-press",
+            "sets": 8,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": {
+              "kind": "w531",
+              "back": "bbb"
+            }
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "barbell-lying-triceps-extension",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Deadlift",
+        "exercises": [
+          {
+            "id": "barbell-deadlift",
+            "sets": 8,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": {
+              "kind": "w531",
+              "back": "bbb"
+            }
+          },
+          {
+            "id": "cable-kneeling-crunch",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "dumbbell-curl",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Bench",
+        "exercises": [
+          {
+            "id": "barbell-bench-press",
+            "sets": 8,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": {
+              "kind": "w531",
+              "back": "bbb"
+            }
+          },
+          {
+            "id": "dumbbell-single-arm-row",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "dumbbell-hammer-curl",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Squat",
+        "exercises": [
+          {
+            "id": "barbell-back-squat",
+            "sets": 8,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": {
+              "kind": "w531",
+              "back": "bbb"
+            }
+          },
+          {
+            "id": "lying-leg-curl",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "cable-kneeling-crunch",
+            "sets": 5,
+            "repsMin": 10,
+            "repsMax": 10,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "push_pull_legs_3",
+    "name": "Push, pull, legs",
+    "mode": "in-order",
+    "daysPerWeek": 3,
+    "routines": [
+      {
+        "name": "Push",
+        "exercises": [
+          {
+            "id": "barbell-bench-press",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "barbell-overhead-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "dumbbell-incline-bench-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-lateral-raise",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "cable-triceps-pushdown",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Pull",
+        "exercises": [
+          {
+            "id": "barbell-bent-over-row",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-seated-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-face-pull",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "barbell-curl",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Legs",
+        "exercises": [
+          {
+            "id": "barbell-back-squat",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "barbell-romanian-deadlift",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "leg-press",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "lying-leg-curl",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "machine-standing-calf-raise",
+            "sets": 4,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "push_pull_legs_3_home",
+    "name": "Push, pull, legs at home",
+    "mode": "in-order",
+    "daysPerWeek": 3,
+    "routines": [
+      {
+        "name": "Push",
+        "exercises": [
+          {
+            "id": "dumbbell-bench-press",
+            "sets": 4,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-seated-shoulder-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-incline-bench-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-lateral-raise",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-overhead-triceps-extension",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Pull",
+        "exercises": [
+          {
+            "id": "dumbbell-bent-over-row",
+            "sets": 4,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-single-arm-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-reverse-fly",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-hammer-curl",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Legs",
+        "exercises": [
+          {
+            "id": "dumbbell-goblet-squat",
+            "sets": 4,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-romanian-deadlift",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-forward-lunge",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "glute-bridge",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-standing-calf-raise",
+            "sets": 4,
+            "repsMin": 12,
+            "repsMax": 20,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "push_pull_legs_6",
+    "name": "Push, pull, legs twice",
+    "mode": "in-order",
+    "daysPerWeek": 6,
+    "routines": [
+      {
+        "name": "Push A",
+        "exercises": [
+          {
+            "id": "barbell-bench-press",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "barbell-overhead-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "dumbbell-incline-bench-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-lateral-raise",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "cable-triceps-pushdown",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Pull A",
+        "exercises": [
+          {
+            "id": "barbell-bent-over-row",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-seated-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-face-pull",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "barbell-curl",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Legs A",
+        "exercises": [
+          {
+            "id": "barbell-back-squat",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "barbell-romanian-deadlift",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "leg-press",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "lying-leg-curl",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "machine-standing-calf-raise",
+            "sets": 4,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Push B",
+        "exercises": [
+          {
+            "id": "barbell-overhead-press",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "dumbbell-bench-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-standing-chest-fly",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-lateral-raise",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "barbell-lying-triceps-extension",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 12,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Pull B",
+        "exercises": [
+          {
+            "id": "barbell-deadlift",
+            "sets": 3,
+            "repsMin": 5,
+            "repsMax": 6,
+            "program": null
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-single-arm-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-face-pull",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-hammer-curl",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 12,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Legs B",
+        "exercises": [
+          {
+            "id": "leg-press",
+            "sets": 4,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "barbell-hip-thrust",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-forward-lunge",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "leg-extension",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "machine-standing-calf-raise",
+            "sets": 4,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "upper_lower_4",
+    "name": "Upper and lower",
+    "mode": "in-order",
+    "daysPerWeek": 4,
+    "routines": [
+      {
+        "name": "Upper A",
+        "exercises": [
+          {
+            "id": "barbell-bench-press",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "barbell-bent-over-row",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "barbell-overhead-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "barbell-curl",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-triceps-pushdown",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 12,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Lower A",
+        "exercises": [
+          {
+            "id": "barbell-back-squat",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "barbell-romanian-deadlift",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "leg-press",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "lying-leg-curl",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "machine-standing-calf-raise",
+            "sets": 4,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Upper B",
+        "exercises": [
+          {
+            "id": "barbell-overhead-press",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "dumbbell-incline-bench-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-seated-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-lateral-raise",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-hammer-curl",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "barbell-lying-triceps-extension",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 12,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Lower B",
+        "exercises": [
+          {
+            "id": "barbell-deadlift",
+            "sets": 3,
+            "repsMin": 5,
+            "repsMax": 6,
+            "program": null
+          },
+          {
+            "id": "leg-press",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "barbell-hip-thrust",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "leg-extension",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "machine-standing-calf-raise",
+            "sets": 4,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "upper_lower_4_home",
+    "name": "Upper and lower at home",
+    "mode": "in-order",
+    "daysPerWeek": 4,
+    "routines": [
+      {
+        "name": "Upper A",
+        "exercises": [
+          {
+            "id": "dumbbell-bench-press",
+            "sets": 4,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-bent-over-row",
+            "sets": 4,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-seated-shoulder-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-curl",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "dumbbell-overhead-triceps-extension",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Lower A",
+        "exercises": [
+          {
+            "id": "dumbbell-goblet-squat",
+            "sets": 4,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-romanian-deadlift",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-forward-lunge",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "glute-bridge",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-standing-calf-raise",
+            "sets": 4,
+            "repsMin": 12,
+            "repsMax": 20,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Upper B",
+        "exercises": [
+          {
+            "id": "dumbbell-incline-bench-press",
+            "sets": 4,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-single-arm-row",
+            "sets": 4,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-lateral-raise",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-reverse-fly",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-hammer-curl",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "dumbbell-alternating-triceps-kickback",
+            "sets": 2,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Lower B",
+        "exercises": [
+          {
+            "id": "dumbbell-romanian-deadlift",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-goblet-squat",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-forward-lunge",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "glute-bridge",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "dumbbell-standing-calf-raise",
+            "sets": 4,
+            "repsMin": 12,
+            "repsMax": 20,
+            "program": null
+          },
+          {
+            "id": "plank",
+            "sets": 3,
+            "repsMin": 30,
+            "repsMax": 60,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "phul",
+    "name": "PHUL",
+    "mode": "in-order",
+    "daysPerWeek": 4,
+    "routines": [
+      {
+        "name": "Upper power",
+        "exercises": [
+          {
+            "id": "barbell-bench-press",
+            "sets": 3,
+            "repsMin": 3,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "dumbbell-incline-bench-press",
+            "sets": 3,
+            "repsMin": 6,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "barbell-bent-over-row",
+            "sets": 3,
+            "repsMin": 3,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 3,
+            "repsMin": 6,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "barbell-overhead-press",
+            "sets": 3,
+            "repsMin": 5,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "barbell-curl",
+            "sets": 2,
+            "repsMin": 6,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "barbell-lying-triceps-extension",
+            "sets": 2,
+            "repsMin": 6,
+            "repsMax": 10,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Lower power",
+        "exercises": [
+          {
+            "id": "barbell-back-squat",
+            "sets": 3,
+            "repsMin": 3,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "barbell-deadlift",
+            "sets": 3,
+            "repsMin": 3,
+            "repsMax": 5,
+            "program": null
+          },
+          {
+            "id": "leg-press",
+            "sets": 4,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "lying-leg-curl",
+            "sets": 3,
+            "repsMin": 6,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "machine-standing-calf-raise",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 10,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Upper size",
+        "exercises": [
+          {
+            "id": "barbell-incline-bench-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-fly",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-seated-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-single-arm-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-lateral-raise",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-incline-curl",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-overhead-triceps-extension",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Lower size",
+        "exercises": [
+          {
+            "id": "barbell-front-squat",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-forward-lunge",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "leg-extension",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "seated-leg-curl",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "seated-calf-raise",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "leg-press-calf-raise",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "body_part_5",
+    "name": "One muscle group a day",
+    "mode": "in-order",
+    "daysPerWeek": 5,
+    "routines": [
+      {
+        "name": "Chest",
+        "exercises": [
+          {
+            "id": "barbell-bench-press",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "dumbbell-incline-bench-press",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-fly",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "cable-standing-chest-fly",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Back",
+        "exercises": [
+          {
+            "id": "barbell-deadlift",
+            "sets": 3,
+            "repsMin": 5,
+            "repsMax": 6,
+            "program": null
+          },
+          {
+            "id": "barbell-bent-over-row",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "lat-pulldown",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "cable-seated-row",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Shoulders",
+        "exercises": [
+          {
+            "id": "barbell-overhead-press",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "dumbbell-lateral-raise",
+            "sets": 4,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          },
+          {
+            "id": "cable-face-pull",
+            "sets": 3,
+            "repsMin": 12,
+            "repsMax": 15,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Arms",
+        "exercises": [
+          {
+            "id": "barbell-curl",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "barbell-lying-triceps-extension",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "dumbbell-hammer-curl",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 12,
+            "program": null
+          },
+          {
+            "id": "cable-triceps-pushdown",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          }
+        ]
+      },
+      {
+        "name": "Legs",
+        "exercises": [
+          {
+            "id": "barbell-back-squat",
+            "sets": 4,
+            "repsMin": 6,
+            "repsMax": 8,
+            "program": null
+          },
+          {
+            "id": "barbell-romanian-deadlift",
+            "sets": 3,
+            "repsMin": 8,
+            "repsMax": 10,
+            "program": null
+          },
+          {
+            "id": "leg-press",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "lying-leg-curl",
+            "sets": 3,
+            "repsMin": 10,
+            "repsMax": 14,
+            "program": null
+          },
+          {
+            "id": "machine-standing-calf-raise",
+            "sets": 4,
+            "repsMin": 10,
+            "repsMax": 15,
+            "program": null
+          }
+        ]
+      }
+    ]
+  }
+]
