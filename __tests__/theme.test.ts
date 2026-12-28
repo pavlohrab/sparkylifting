@@ -38,6 +38,9 @@ const LIGHT = {
   timer: "#f5a03a",
   sel: "#12344d",
   onSel: "#fff",
+  level1: "#7dbbdd",
+  level2: "#2f7fb4",
+  level3: "#0b7a4b",
 };
 const DARK = {
   bg: "#0c1e2b",
@@ -69,6 +72,9 @@ const DARK = {
   timer: "#f5a03a",
   sel: "#eef6fa",
   onSel: "#0c1e2b",
+  level1: "#468db5",
+  level2: "#86c3e4",
+  level3: "#c2f7da",
 };
 
 test.each([

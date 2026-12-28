@@ -1,8 +1,7 @@
-/** Finished swims in Progress: what a person sees and corrects, and what the body makes of them. */
-import { useNavigation } from "@react-navigation/native";
+/** Finished swims in Workouts: what a person sees and corrects, and what the body makes of them. */
 import { fireEvent, screen } from "@testing-library/react-native";
-import { Pressable, Text } from "react-native";
 import { dayBefore, momentOf } from "../src/core/body";
+import { swimParts } from "../src/core/pastSwims";
 import { PARTS } from "../src/core/poolParts";
 import type { PoolRoutine } from "../src/core/routineTypes";
 import { setsPerMuscle } from "../src/core/volume";
@@ -59,14 +58,13 @@ const rows = (...all: WorkoutRecord[]) =>
 test("a correction changes repeats and meters, keeps every part and the pain, and Undo works", async () => {
   const store = mockStore(rows(evening));
   const history = liveHistory(store, mockExercises());
-  const [swim] = await history.pool(TODAY);
-  expect(swim).toMatchObject({ sessionId: "Evening", date: TODAY, hard: false });
-  expect(swim!.parts.map(({ part, done, meters }) => [part, done, meters])).toEqual([
+  const parts = swimParts(evening.exercises);
+  expect(parts.map(({ part, done, meters }) => [part, done, meters])).toEqual([
     ["steady", 4, 50],
     ["egg", 6, undefined],
   ]);
 
-  const [steady, egg] = swim!.parts;
+  const [steady, egg] = parts;
   const { undo } = await history.changeSwim("Evening", [
     { ...steady!, repeats: 6, done: 6, meters: 25 },
     { ...egg!, repeats: 0, done: 0 },
@@ -89,16 +87,14 @@ test("a correction leaves the sets of what is not a part as they are", async () 
   const value = record("Mixed", [other, part("pool:steady", PARTS.steady.name, sets(4, 50))]);
   const store = mockStore(rows(value));
   const history = liveHistory(store, mockExercises());
-  const [swim] = await history.pool(TODAY);
-  await history.changeSwim("Mixed", [{ ...swim!.parts[0]!, repeats: 2, done: 2 }]);
+  await history.changeSwim("Mixed", [{ ...swimParts(value.exercises)[0]!, repeats: 2, done: 2 }]);
   const changed = await store.get<WorkoutRecord>("workout", "Mixed");
   expect(changed!.exercises[0]).toEqual(other);
 });
 
 test("a correction that would leave nothing is refused", async () => {
   const history = liveHistory(mockStore(rows(evening)), mockExercises());
-  const [swim] = await history.pool(TODAY);
-  const none = swim!.parts.map((p) => ({ ...p, repeats: 0, done: 0 }));
+  const none = swimParts(evening.exercises).map((p) => ({ ...p, repeats: 0, done: 0 }));
   await expect(history.changeSwim("Evening", none)).rejects.toThrow("delete the swim");
 });
 
@@ -140,55 +136,47 @@ const press = async (name: string | RegExp) => {
   await moment();
 };
 
-test("the tab Swim shows only with swimming on", async () => {
-  await draw(false);
+const bench = part("barbell-bench-press", "Bench press", [
+  { ...sets(1, null)[0]!, kg: 60, reps: 8 },
+]);
+const lift = record("Upper", [bench], { sport: "lift" });
+const chart = (title: string) => screen.queryByLabelText(new RegExp(`^${title}: `));
+
+test("Progress has no tab of its own for swims, also with swimming on", async () => {
+  await draw(true);
+  expect(screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel)).toHaveLength(3);
   expect(screen.queryByRole("tab", { name: "Swim" })).toBeNull();
 });
 
-test("swimming switched off while the tab Swim is open takes its part away too", async () => {
-  const store = mockStore(rows(evening));
-  const body = liveBody(store, mockExercises());
-  const swims = mockSwims({ on: true }, store, body, mockWorkout(store, body));
-  const Settings = () => {
-    const { goBack } = useNavigation();
-    return (
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => void swims.set({ on: false }).then(goBack)}
-      >
-        <Text>Switch off</Text>
-      </Pressable>
-    );
-  };
-  drawScreen(
-    Progress,
-    { YourBody: Settings },
-    { history: liveHistory(store, mockExercises()), body, swims },
-  );
-  await moment();
-  await press("Swim");
-  await press("Your body");
-  await press("Switch off");
-  expect(screen.queryByRole("tab", { name: "Swim" })).toBeNull();
-  expect(screen.queryByText("Meters each week")).toBeNull();
-  expect(screen.getByRole("tab", { name: "Muscles", selected: true })).toBeTruthy();
+test("Workouts with only swims has the meters of each week and no kg", async () => {
+  await draw(true);
+  await press("Workouts");
+  expect(screen.getByLabelText(/^Meters each week: .* 200 m$/)).toBeTruthy();
+  expect(chart("Kg lifted each week")).toBeNull();
 });
 
-test("a day with a lift and a swim shows both", async () => {
-  const bench = part("barbell-bench-press", "Bench press", [{ ...sets(1, null)[0]!, reps: 8 }]);
-  const lift = record("Upper", [bench], { sport: "lift" });
+test("Workouts of a person who only lifts has no meters, also after a carry", async () => {
+  const carry = part("farmers-walk", "Farmer's walk", sets(2, 40));
+  await draw(false, mockStore(rows(record("Upper", [bench, carry], { sport: "lift" }))));
+  await press("Workouts");
+  expect(chart("Kg lifted each week")).toBeTruthy();
+  expect(chart("Meters each week")).toBeNull();
+});
+
+test("a day with a lift and a swim shows both, and both charts", async () => {
   await draw(true, mockStore(rows(evening, lift)));
   await press("Workouts");
+  expect(screen.getByLabelText(/^Kg lifted each week: .* 480 kg$/)).toBeTruthy();
+  expect(screen.getByLabelText(/^Meters each week: .* 200 m$/)).toBeTruthy();
   await press(/^Workouts of /);
   // The sheet of the day hides the list behind it
   expect(screen.getByRole("button", { name: /^Evening, / })).toBeTruthy();
   expect(screen.getByRole("button", { name: /^Upper, / })).toBeTruthy();
 });
 
-test("a swim in the tab Swim shows its parts and muscles", async () => {
+test("a swim opened in Workouts shows its parts and muscles", async () => {
   await draw(true);
-  await press("Swim");
-  expect(screen.getByLabelText(/^Meters each week: .* 200 m$/)).toBeTruthy();
+  await press("Workouts");
   await press(/^Evening, /);
   expect(screen.getByText("4 × 50 m")).toBeTruthy();
   expect(screen.getByText("6 × 30 s")).toBeTruthy();
@@ -200,18 +188,24 @@ test("repeats and meters of a swim are changed like sets, with Undo", async () =
   const store = await draw(true);
   const meters = async () =>
     (await store.get<WorkoutRecord>("workout", "Evening"))!.exercises[0]!.sets.map((s) => s.meters);
-  await press("Swim");
+  await press("Workouts");
   await press(/^Evening, /);
   await press("Change swim");
-  fireEvent.changeText(screen.getByLabelText(`${PARTS.steady.name}, repeats`), "2");
+  fireEvent.changeText(screen.getByLabelText(`${PARTS.steady.name}, repeats`), "3");
   fireEvent.changeText(screen.getByLabelText(`${PARTS.steady.name}, meters`), "100");
   await press("Save changes");
-  expect(await meters()).toEqual([100, 100]);
+  expect(await meters()).toEqual([100, 100, 100]);
+  // The sheet is still on its way out, so the chart behind it counts as hidden
+  const total = () =>
+    screen.getByLabelText(/^Meters each week: /, { includeHiddenElements: true }).props
+      .accessibilityLabel;
+  expect(total()).toMatch(/ 300 m$/);
   await press("Undo");
   expect(await meters()).toEqual([50, 50, 50, 50]);
+  expect(total()).toMatch(/ 200 m$/);
 });
 
-test("a swim that is deleted takes back its dot and what its finish changed", async () => {
+test("a deleted swim takes back its dot and finish, and Undo brings all of it back", async () => {
   const store = mockStore();
   const routine: PoolRoutine = {
     ...{ id: "s1", name: "Evening", folder: null, sport: "swim", place: "team" },
@@ -235,4 +229,10 @@ test("a swim that is deleted takes back its dot and what its finish changed", as
   expect(await marks()).toEqual([]);
   expect(await store.get("routine", "s1")).toEqual(routine);
   expect(screen.queryByRole("button", { name: /^Workouts of / })).toBeNull();
+  expect(chart("Meters each week")).toBeNull();
+
+  await press("Undo");
+  expect(screen.getByRole("button", { name: /^Workouts of / })).toBeTruthy();
+  expect(chart("Meters each week")).toBeTruthy();
+  expect(await marks()).not.toEqual([]);
 });

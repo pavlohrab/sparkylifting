@@ -25,13 +25,7 @@ export function mockHistory(
     return structuredClone(all.filter(({ date }) => date >= from && date <= today));
   };
   return {
-    past: async (pages, today, swims) => pastOf(kept, pages, today, swims),
-    pool: async (from) =>
-      kept
-        .filter(({ date, sport }) => date >= from && sport !== "lift")
-        .map(({ id, date, feel, exercises }) => ({
-          ...{ sessionId: id, date, parts: swimParts(exercises), hard: feel === "hard" },
-        })),
+    past: async (pages, today) => pastOf(kept, pages, today),
     changeSwim: async (id, parts) => correct(id, (one) => changedSwim(one, parts)),
     onDay: async (date) => entriesOf(kept.filter((one) => one.date === date)),
     strength: async (today) => ({

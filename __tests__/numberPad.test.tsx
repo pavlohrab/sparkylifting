@@ -90,7 +90,8 @@ test("a weight of set 1 fills the later open sets and leaves done sets alone", a
   await type("42.5");
   expect(sets().map(({ kg }) => kg)).toEqual([42.5, 0, 42.5]);
   expect(cell(1, "kg")).toHaveTextContent("42.5");
-  expect(cell(2, "kg")).toHaveTextContent("");
+  // The grey word of a done set without a weight
+  expect(cell(2, "kg")).toHaveTextContent("kg");
 });
 
 test("Next goes from weight to reps, and Set done ticks the set", async () => {
