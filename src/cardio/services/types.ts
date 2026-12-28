@@ -84,6 +84,10 @@ type Saved = {
   /** When the workout ended, where that isn't when it was saved. */
   endedAt?: string;
   marked?: Marked;
+  /** Of a watch or the website, so never sent and not changed here. */
+  watch?: true;
+  /** It came without a start time. */
+  untimed?: true;
 };
 export type SavedCardio = CardioEntry &
   Saved & {
@@ -93,7 +97,7 @@ export type SavedCardio = CardioEntry &
     /** The level before this workout moved it, and what it moved it to. */
     steady?: { key: "bikeS" | "stairS"; from: number | null; to: number | null };
   };
-export type SavedTimer = TimerEntry & Saved;
+export type SavedTimer = TimerEntry & Saved & { km?: number };
 export type Record_ = SavedCardio | SavedTimer;
 
 /** A step of the running workout. `same`: the rest of a part that was changed in the middle. */

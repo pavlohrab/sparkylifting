@@ -2,6 +2,7 @@ import type { Muscle } from "../catalog/types";
 import { muscles as cardioMinutes } from "../cardio/core/rules/muscles";
 import { entryOf } from "../cardio/services/record";
 import type { Record_ } from "../cardio/services/types";
+import { withoutDoubles } from "../cardio/services/watch";
 import { CARDIO } from "../cardio/switch";
 import { dayBefore } from "../core/body";
 import { changedWorkout, entriesOf, strengthOf } from "../core/pastWorkouts";
@@ -31,7 +32,7 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
   const all = () => workoutsSince("");
 
   const cardioRecords = async (): Promise<Record_[]> =>
-    CARDIO ? (await store.list<Record_>("cardio")).map(entryOf) : [];
+    CARDIO ? withoutDoubles((await store.list<Record_>("cardio")).map(entryOf)) : [];
 
   const cardioDone = (records: Record_[]) =>
     records.map(({ uid, date, name, startedAt, finishedAt = startedAt, done }) => ({

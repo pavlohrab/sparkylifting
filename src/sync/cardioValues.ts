@@ -43,5 +43,6 @@ export function kmOf(e: Record_): number | null {
 /** The keys that need an exercise on the server. None with cardio off. */
 export async function cardioKeys(store: LocalStore): Promise<string[]> {
   if (!CARDIO) return [];
-  return (await store.list<Record_>("cardio")).map((e) => keyOf(entryOf(e)));
+  const all = await store.list<Record_>("cardio");
+  return all.filter((e) => !e.watch).map((e) => keyOf(entryOf(e)));
 }

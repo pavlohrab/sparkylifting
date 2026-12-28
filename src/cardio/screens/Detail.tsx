@@ -1,4 +1,4 @@
-/** One past cardio workout: its minutes, and how to correct or delete it. */
+/** One past cardio workout: its minutes, and how to correct or delete one of ours. */
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { addLog } from "../../log";
@@ -114,12 +114,13 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
       </View>
     ),
   }[view];
+  const km = entry.watch && entry.km ? `, ${entry.km} km` : "";
   const title = { show: entry.name, delete: "Delete this workout?", change: "Change minutes" }[
     view
   ];
 
   return (
-    <Sheet title={title} open onClose={p.onClose} footer={footer}>
+    <Sheet title={title} open onClose={p.onClose} footer={entry.watch ? undefined : footer}>
       {failure && <Text style={[styles.text, { color: colors.redInk }]}>{failure}</Text>}
       {view === "change" ? (
         <SheetInput label="Minutes" value={minutes} onChangeText={setMinutes} inputMode="numeric" />
@@ -128,9 +129,11 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
           <Text style={[styles.text, { color: colors.ink2 }]}>
             {view === "delete"
               ? `${entry.name}, ${dayText(entry.date)}`
-              : `${dayText(entry.date)}, ${done} min`}
+              : `${dayText(entry.date)}, ${done} min${km}`}
           </Text>
-          {view === "show" && entry.kind !== "timer" && <Shape steps={entry.steps} />}
+          {view === "show" && !entry.watch && entry.kind !== "timer" && (
+            <Shape steps={entry.steps} />
+          )}
         </>
       )}
     </Sheet>

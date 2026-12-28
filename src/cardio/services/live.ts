@@ -136,7 +136,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
 
   const list = async () =>
     (await store.list<Record_>("cardio"))
-      .filter((e) => typeof e === "object")
+      // One of a watch gives no level, no length and no step of a plan
+      .filter((e) => typeof e === "object" && !e.watch)
       .map(entryOf)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
