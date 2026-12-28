@@ -1,7 +1,7 @@
 /** The builder of a swim or a water polo routine, and what it becomes today. */
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import type { Place } from "../core/poolPlace";
@@ -15,6 +15,7 @@ import { useServices } from "../services/types";
 import { FONT, SIZE, SPORT_COLOR, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
+import { SwitchRow } from "../ui/SwitchRow";
 import { useToast } from "../ui/Toast";
 import { AddParts } from "./AddParts";
 import { BuilderFrame, type Opened, Opening, Problem, useEditor } from "./BuilderFrame";
@@ -64,7 +65,8 @@ export function PoolRoutine(props: Props) {
 }
 
 function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
-  const editor = useEditor(navigation, opened);
+  const inPlan = useInPlan(opened.routine.id);
+  const editor = useEditor(navigation, opened, inPlan);
   const { routine, isSaved, now, change } = editor;
   const { sport, parts } = routine;
   return (
@@ -85,9 +87,39 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
             onParts={(next) => change({ parts: next(now.current.parts) })}
           />
         </LevelGate>
+        <SwitchRow label="In your plan" on={inPlan.on} onPress={inPlan.flip} />
       </View>
     </BuilderFrame>
   );
+}
+
+/** For a plan that is made here. */
+const DAYS_A_WEEK = 3;
+
+/** Whether the routine is in your plan. A change counts once the routine is saved. */
+function useInPlan(id: string) {
+  const { plan: plans } = useServices();
+  const [was, setWas] = useState(false);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  useEffect(() => {
+    plans.read().then(
+      (plan) => setWas(!!plan?.order.includes(id)),
+      (error: unknown) => addLog(`[Lifting] Could not read your plan: ${error}`, "ERROR"),
+    );
+  }, [plans, id]);
+  const on = chosen ?? was;
+  const save = async () => {
+    const plan = (await plans.read()) ?? {
+      start: momentOf(new Date()).day,
+      order: [],
+      daysPerWeek: DAYS_A_WEEK,
+      mode: "in-order" as const,
+      weekday: {},
+    };
+    const others = plan.order.filter((each) => each !== id);
+    await plans.write({ ...plan, order: on ? [...others, id] : others });
+  };
+  return { on, changed: on !== was, flip: () => setChosen(!on), save };
 }
 
 /** What the plan becomes today, read again after each change. `null` until the first answer. */

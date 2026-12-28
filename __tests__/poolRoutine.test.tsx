@@ -10,6 +10,8 @@ import { PoolRoutine } from "../src/screens/PoolRoutine";
 import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
+import { mockPlan } from "../src/services/mockPlan";
+import type { PlanServices } from "../src/services/planTypes";
 import { mockSwims } from "../src/services/mockSwims";
 import type { RoutineServices } from "../src/services/routinesTypes";
 import { mockStore } from "../src/services/store/mockStore";
@@ -37,6 +39,7 @@ const pool = (name: string, parts: PoolPart[], more: Partial<Routine> = {}): Rou
   ({ id: name, name, folder: null, sport: "swim", parts, ...more }) as Routine;
 
 let routines: RoutineServices;
+let plans: PlanServices;
 const start = async (
   saved: Routine[] = [],
   { body, ...settings }: Partial<SwimSettings> & { body?: Partial<Body> } = {},
@@ -46,7 +49,8 @@ const start = async (
   for (const each of saved) await routines.save(each);
   const bodies = mockBody(body);
   const swims = mockSwims({ on: true, level: 400, ...settings }, store, bodies);
-  drawScreen(Train, { PoolRoutine }, { routines, swims, body: bodies });
+  plans = mockPlan({}, store);
+  drawScreen(Train, { PoolRoutine }, { routines, swims, body: bodies, plan: plans });
   await moment();
 };
 const go = async (name: string | RegExp) => {
@@ -305,4 +309,50 @@ test("no ready-made routine for a public pool needs a ball or a deep corner", ()
   expect(needs).not.toHaveLength(0);
   expect(needs).not.toContain("ball");
   expect(needs).not.toContain("deep");
+});
+
+const inPlan = () => screen.getByRole("switch", { name: "In your plan" });
+const flipPlan = async () => {
+  fireEvent.press(inPlan());
+  await moment();
+};
+const makePlanned = async () => {
+  await make("Swimming");
+  await go("Add parts");
+  await go("Add Steady freestyle");
+  await go("Done");
+  typeName("Long swim");
+  await flipPlan();
+  await go("Save");
+};
+
+test("a pool routine can be put in your plan", async () => {
+  await start();
+  await makePlanned();
+  const [saved] = await routines.list();
+  expect((await plans.read())?.order).toEqual([saved!.id]);
+});
+
+test("Your plan shows the next workout when it is a pool routine, and opens it", async () => {
+  await start();
+  await makePlanned();
+  const card = screen.getByRole("button", {
+    name: /^Long swim is next, .*Steady freestyle 6 × 100 m/,
+  });
+  fireEvent.press(card);
+  await moment();
+  expect(screen.getByRole("header", { name: "Edit swim routine" })).toBeTruthy();
+  expect(inPlan().props.accessibilityState).toMatchObject({ checked: true });
+});
+
+test("a pool routine can be taken out of your plan, and leaving first asks", async () => {
+  await start();
+  await makePlanned();
+  await go(/^Long swim, /);
+  await flipPlan();
+  await go("Close");
+  expect(screen.getByRole("button", { name: "Keep editing" })).toBeTruthy();
+  await go("Keep editing");
+  await go("Save");
+  expect((await plans.read())?.order).toEqual([]);
 });
