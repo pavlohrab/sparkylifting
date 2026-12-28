@@ -184,6 +184,18 @@ function outOf(decision: Decision, body: Body): Pick<DayItem, "why" | "ask"> {
   };
 }
 
+/**
+ * What makes this exercise lighter or leaves it out today, such as "your left shoulder". `null` when
+ * no pain or injury does, neither an open one nor one that has just healed.
+ */
+export function badPlace(e: Lift, body: Body): string | null {
+  const open = decide(e, body);
+  if (open) return placeOf(open, body);
+  const back = firstTimeBack(e, body);
+  const healed = back && decide(e, onlyWith(back));
+  return back && healed ? placeOf(healed, onlyWith(back)) : null;
+}
+
 /** Why it is left out, such as "your left shoulder is injured", or `null` when it isn't. */
 export function outBecause(e: Lift, body: Body): string | null {
   const decision = decide(e, body);

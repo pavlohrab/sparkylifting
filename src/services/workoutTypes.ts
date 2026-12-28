@@ -4,7 +4,7 @@ import type { Sport } from "../core/poolTypes";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
 import type { LiveSession } from "../core/running";
 import type { Change, DayItem, TargetView } from "../core/targetTypes";
-import type { PainSaid } from "../core/workoutTypes";
+import type { FinishAnswers, PainSaid } from "../core/workoutTypes";
 
 /** A routine as it is today. */
 export type DayView = {
@@ -29,6 +29,13 @@ export type AddResult =
   | { state: "added" }
   /** The body leaves it out, and nothing has changed. `item` has the reason and the question. */
   | { state: "left-out"; item: DayItem };
+
+export type FinishResult = {
+  /** The id of the `WorkoutRecord`. */
+  sessionId: string;
+  /** By the key of the exercise, what comes next time. One that is left out has no sets. */
+  targets: Record<string, TargetView>;
+};
 
 /** The workout that is going on, as it is in its row. */
 export type Running = {
@@ -89,6 +96,13 @@ export interface WorkoutServices {
    * isn't in it. An undo keeps what was done or typed since then.
    */
   hurts(key: string, area: InjuryArea, today: string): Promise<{ undo(): Promise<void> }>;
+  /**
+   * Saves the workout, what to repeat and the marks in one write, and ends it. A second call gives
+   * the first result. Throws when it can't be saved, and the workout goes on then.
+   */
+  finish(a: FinishAnswers, today: string): Promise<FinishResult>;
+  /** The result of the last `finish`, or `null`. */
+  saved(): FinishResult | null;
   /**
    * Throws when the row can't be deleted, and the workout goes on then. What hurt stays in a row of
    * the kind `lost-pain`.
