@@ -66,11 +66,22 @@ function withDays(plan: Plan): Plan {
   return { ...plan, weekday };
 }
 
+/** Whether `whole` has all of `part`, in that order. */
+function isPartOf(part: string[], whole: string[]): boolean {
+  let next = 0;
+  return part.every((one) => (next = whole.indexOf(one, next) + 1) > 0);
+}
+
 /** `now` with a deleted routine back in the places that it had in `old`. */
-function withRoutine(now: Plan, old: Plan, id: string): Plan {
+function withRoutine(now: Plan, old: Plan, id: string, full: string[]): Plan {
   if (now.order.includes(id)) return now;
-  const order = [...now.order];
+  // Unless the plan was put in another order, the order from before all removals tells the place
+  const isKnown = isPartOf(now.order, full);
+  const order = isKnown
+    ? full.filter((one) => one === id || now.order.includes(one))
+    : [...now.order];
   old.order.forEach((one, i) => {
+    if (isKnown) return;
     if (one !== id) return;
     const isThere = (each: string) => order.includes(each);
     const before = old.order.slice(0, i).findLast(isThere);
@@ -108,7 +119,7 @@ export async function written(store: LocalStore, changes: Change[]): Promise<boo
  * One object for each plan that was put to use, so that an undo of a removal knows whether the plan
  * is still the one it took the routine out of. The plan from before the start of the app has none.
  */
-const plansInUse = new WeakMap<LocalStore, object | undefined>();
+const plansInUse = new WeakMap<LocalStore, { order?: string[] } | undefined>();
 
 /** What the removal of a routine changes in the plan. `back` is for its undo. */
 export async function planWithout(
@@ -117,17 +128,20 @@ export async function planWithout(
 ): Promise<{ changes: Change[]; back: () => Promise<Change[]> }> {
   const row = await store.row(PLAN.kind, PLAN.id);
   const old = row?.value;
-  const inUse = plansInUse.get(store);
   if (!row || !isPlan(old) || !old.order.includes(id)) {
     return { changes: [], back: async () => [] };
   }
+  const inUse = plansInUse.get(store) ?? {};
+  plansInUse.set(store, inUse);
+  const full = inUse.order && isPartOf(old.order, inUse.order) ? inUse.order : old.order;
+  inUse.order = full;
   return {
     changes: [{ ...PLAN, value: withoutRoutine(old, id), ifChange: row.change }],
     back: async () => {
       const now = await store.row(PLAN.kind, PLAN.id);
       if (!now || !isPlan(now.value) || plansInUse.get(store) !== inUse) return [];
       if (now.value.start !== old.start) return [];
-      const value = withRoutine(now.value, old, id);
+      const value = withRoutine(now.value, old, id, full);
       return value === now.value ? [] : [{ ...PLAN, value, ifChange: now.change }];
     },
   };

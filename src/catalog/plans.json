@@ -95,7 +95,7 @@
     "name": "Full body at home",
     "place": "home",
     "level": "beginner",
-    "note": "",
+    "note": "You need dumbbells and a bench.",
     "mode": "in-order",
     "daysPerWeek": 3,
     "routines": [
@@ -354,7 +354,7 @@
     "name": "GZCLP",
     "place": "gym",
     "level": "beginner",
-    "note": "When you miss reps, you do fewer reps in each set before the weight changes.",
+    "note": "When you miss reps on the first two exercises, you do fewer reps in each set before the weight changes.",
     "mode": "in-order",
     "daysPerWeek": 3,
     "routines": [
@@ -900,7 +900,7 @@
     "name": "Push, pull, legs at home",
     "place": "home",
     "level": "beginner",
-    "note": "",
+    "note": "You need dumbbells and an adjustable bench.",
     "mode": "in-order",
     "daysPerWeek": 3,
     "routines": [
@@ -1467,7 +1467,7 @@
     "name": "Upper and lower at home",
     "place": "home",
     "level": "beginner",
-    "note": "",
+    "note": "You need dumbbells and an adjustable bench.",
     "mode": "in-order",
     "daysPerWeek": 4,
     "routines": [

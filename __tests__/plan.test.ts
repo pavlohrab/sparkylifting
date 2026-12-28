@@ -174,12 +174,21 @@ describe("the ready plans", () => {
     ]);
   });
 
-  it("at home need dumbbells and a bench only", () => {
+  it("at home need dumbbells and a bench only, and say so", () => {
     const home = READY_PLANS.filter(({ place }) => place === "home");
-    const gear = home.flatMap(({ routines }) =>
-      routines.flatMap(({ exercises }) => exercises.flatMap(({ id }) => byId(id)!.equipment)),
-    );
-    expect([...new Set(gear)].sort()).toEqual(["adjustable-bench", "bench", "dumbbell"]);
+    expect(home).toHaveLength(3);
+    for (const { note, routines } of home) {
+      const gear = routines.flatMap(({ exercises }) =>
+        exercises.flatMap(({ id }) => byId(id)!.equipment),
+      );
+      const bench = gear.includes("adjustable-bench") ? "an adjustable bench" : "a bench";
+      expect(note).toBe(`You need dumbbells and ${bench}.`);
+      expect(gear).toContain("dumbbell");
+      expect(gear).toContain("bench");
+      expect(
+        gear.filter((one) => !["dumbbell", "bench", "adjustable-bench"].includes(one)),
+      ).toEqual([]);
+    }
   });
 
   it('have "at home" in the name only next to a plan at the gym with that name', () => {
@@ -435,6 +444,33 @@ describe.each(["live", "mock"])("the %s plan", (kind) => {
       expect((await plan.read())!.order).toEqual([]);
       for (const turn of turns) await undos[turn]!();
       expect(await plan.read()).toEqual(old);
+    },
+  );
+
+  const turnsOfThree = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+  ];
+
+  it.each(turnsOfThree.flatMap((gone) => turnsOfThree.map((back) => [gone, back])))(
+    "deletes three routines in the order %j, undoes in the order %j, and undoes the plan",
+    async (gone, back) => {
+      await plan.write(old);
+      const list = await routines.list();
+      const three = { ...ready, routines: [...ready.routines, ready.routines[0]!] };
+      const { undo } = await plan.use(three, today);
+      const used = (await plan.read())!;
+      const undos: (() => Promise<void>)[] = [];
+      for (const turn of gone) undos[turn] = (await routines.remove(used.order[turn]!)).undo;
+      for (const turn of back) await undos[turn]!();
+      expect(await plan.read()).toEqual(used);
+      await undo();
+      expect(await plan.read()).toEqual(old);
+      expect(await routines.list()).toEqual(list);
     },
   );
 
