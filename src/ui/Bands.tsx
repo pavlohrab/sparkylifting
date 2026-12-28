@@ -7,7 +7,6 @@ import Animated, {
   withDelay,
   withTiming,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Defs, LinearGradient, Path, Rect, Stop, Svg } from "react-native-svg";
 import { useTheme } from "../theme";
 
@@ -42,19 +41,17 @@ function Line({ color, d, length, delay }: (typeof LINES)[number] & { delay: num
   );
 }
 
-/** The status bar for which the bands are drawn. Below a higher one they move down. */
-const STATUS_BAR = 24;
-const FADE = 28;
+/** So much of the drawing is above the screen, and the next bit fades in. */
+const UP = 10;
+const FADE = 6;
 
-/** They fade behind the status bar, so that the clock and the battery stay readable. */
+/** They come out from under the status bar, so nothing is behind the clock and the battery. */
 export function Bands({ height }: { height: number }) {
   const { colors } = useTheme();
-  const { top } = useSafeAreaInsets();
-  const down = Math.max(0, top - STATUS_BAR);
-  const end = top - down + FADE;
+  const end = UP + FADE;
   return (
     <Svg
-      style={{ marginTop: down }}
+      style={{ marginTop: -UP }}
       width={(height * 210) / 120}
       height={height}
       viewBox="0 0 210 120"
@@ -68,7 +65,7 @@ export function Bands({ height }: { height: number }) {
       <Defs>
         <LinearGradient id="fade" x1={0} y1={0} x2={0} y2={1}>
           <Stop offset={0} stopColor={colors.now} stopOpacity={1} />
-          <Stop offset={1 - FADE / end} stopColor={colors.now} stopOpacity={0.75} />
+          <Stop offset={UP / end} stopColor={colors.now} stopOpacity={1} />
           <Stop offset={1} stopColor={colors.now} stopOpacity={0} />
         </LinearGradient>
       </Defs>

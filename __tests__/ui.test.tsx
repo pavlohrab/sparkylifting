@@ -8,6 +8,7 @@ import { Circle, LinearGradient, Path, Rect, Stop, Svg } from "react-native-svg"
 import { Bands } from "../src/ui/Bands";
 import { Button } from "../src/ui/Button";
 import { Icon, ICONS, type IconName } from "../src/ui/Icon";
+import { Screen } from "../src/ui/Screen";
 import { ToastProvider, useToast } from "../src/ui/Toast";
 
 /** In steps, so that what is drawn in between can start its own timers. */
@@ -169,17 +170,20 @@ test.each([false, true])("Bands draws five lines, reduced motion %s", (reduced) 
   ]);
 });
 
-describe("Bands behind the status bar", () => {
+describe("Bands under the status bar", () => {
+  const HEIGHT = 114;
   const bands = (top: number) => {
     render(
       <SafeAreaInsetsContext.Provider value={{ top, bottom: 0, left: 0, right: 0 }}>
-        <Bands height={114} />
+        <Screen top="now">
+          <Bands height={HEIGHT} />
+        </Screen>
       </SafeAreaInsetsContext.Provider>,
     );
     const svg = screen.UNSAFE_getByType(Svg);
     const fade = screen.UNSAFE_getByType(Rect);
-    const dp = 114 / 120;
-    const from = Number(styleOf(svg).marginTop ?? 0);
+    const from = top + Number(styleOf(svg).marginTop ?? 0);
+    const dp = HEIGHT / 120;
     const stops = screen
       .UNSAFE_getAllByType(Stop)
       .map(({ props }) => [from + props.offset * fade.props.height * dp, props.stopOpacity]);
@@ -202,15 +206,16 @@ describe("Bands behind the status bar", () => {
     expect(fade.props).toMatchObject({ width: 210 });
   });
 
-  test.each([0, 24, 48])("the fade follows a status bar of %i", (top) => {
+  test.each([0, 24, 36, 52, 60])("are at full color 6 below a status bar of %i", (top) => {
     const { from, stops } = bands(top);
-    // Above the drawing is only the plain color. The bands move down with a higher status bar.
-    expect(from).toBe(Math.max(0, top - 24));
-    expect(stops.map(([, opacity]) => opacity)).toEqual([1, 0.75, 0]);
+    expect(stops.map(([, opacity]) => opacity)).toEqual([1, 1, 0]);
     const [start, bar, end] = stops.map(([y]) => y);
-    expect(start).toBe(from);
+    expect(start).toBeCloseTo(from);
+    // Nothing of them is behind the clock, whatever the height of the status bar.
     expect(bar).toBeCloseTo(top);
-    expect(end).toBeCloseTo(top + 28);
+    expect(end).toBeCloseTo(top + 6);
+    // Measured in a browser: with 16 of the 114 above this line, 85% of their area is below it.
+    expect(end! - from).toBeLessThanOrEqual(16);
   });
 });
 

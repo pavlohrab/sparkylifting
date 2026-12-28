@@ -67,7 +67,8 @@ describe.each(["light", "dark"] as const)("the status bar in %s", (scheme) => {
     const cover = around(area).find((view) => styleOf(view).paddingTop === TOP);
     expect(cover && styleOf(cover).backgroundColor).toBe(color[scheme]);
     // What scrolls is the same under every status bar, so its room is there only once.
-    const tops = (view: Node) => view.findAll(() => true).map((part) => styleOf(part).paddingTop);
+    const tops = (view: Node) =>
+      view.findAll(() => true).map((part) => [styleOf(part).paddingTop, styleOf(part).marginTop]);
     const under52 = [area.props.contentContainerStyle, tops(area)];
     screen.unmount();
     show(element, 24);
