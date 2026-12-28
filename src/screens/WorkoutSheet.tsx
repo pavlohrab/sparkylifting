@@ -150,7 +150,8 @@ export function WorkoutSheet({
               <View key={exercise.entryId} style={styles.exercise}>
                 <Text style={[styles.name, { color: colors.ink }]}>{exercise.name}</Text>
                 <Text style={[styles.text, { color: colors.ink2 }]}>
-                  {exercise.sets.map((set) => setText(exercise.key, set)).join(", ") || "No sets"}
+                  {exercise.sets.map((set) => setText(exercise.key, set)).join(", ") ||
+                    (exercise.pain ? "It hurt" : "No sets")}
                 </Text>
               </View>
             ))}

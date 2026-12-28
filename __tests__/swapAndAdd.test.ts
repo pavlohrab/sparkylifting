@@ -2,7 +2,7 @@ import { byId } from "../src/catalog/types";
 import type { Injury, Mark } from "../src/core/body";
 import { routineExercise } from "../src/core/routineTypes";
 import type { Routine, RoutineExercise } from "../src/core/routineTypes";
-import { removeExercise, tick } from "../src/core/running";
+import { nextSetId, removeExercise, tick } from "../src/core/running";
 import type { LiveExercise } from "../src/core/running";
 import type { DoneSet, WorkoutRecord } from "../src/core/workoutTypes";
 import { liveBody } from "../src/services/liveBody";
@@ -151,6 +151,19 @@ describe("a swap", () => {
     await lifting.swap(BENCH, lift(DUMBBELL), TODAY, false);
     expect(keysOf(lifting)).toEqual([...(count ? [BENCH] : []), DUMBBELL, PLANK]);
     expect(exercisesOf(lifting).every((e) => e.supersetGroup === 1)).toBe(true);
+  });
+
+  it("after a round of a superset, the new exercise goes round by round with its partner", async () => {
+    const paired = { supersetGroup: 1, restSeconds: 60 };
+    const lifting = await started(lift(BENCH, paired), lift(PRESS, paired));
+    await tickFirst(lifting, BENCH);
+    await tickFirst(lifting, PRESS);
+    await lifting.swap(BENCH, lift(DUMBBELL), TODAY, false);
+    await lifting.change((r) => ({ ...r, session: { ...r.session, rest: null } }));
+    await tickFirst(lifting, DUMBBELL);
+    const { session } = runningOf(lifting);
+    expect(session.rest).toBeNull();
+    expect(nextSetId(session)).toBe(find(lifting, PRESS).sets[1]!.id);
   });
 
   it("to one that is there only takes the old one out", async () => {

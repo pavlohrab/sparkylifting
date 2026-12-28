@@ -354,6 +354,13 @@ describe("Progress", () => {
     expect(screen.getByRole("button", { name: /Workouts of/ })).toBeTruthy();
   });
 
+  it("says that an exercise without sets hurt", async () => {
+    await draw(workout("Push", ago(0), [done(BENCH, [], { pain: { after: 0, bar: [] } })]));
+    await press("Workouts");
+    await press(/^Push/);
+    expect(screen.getByText("It hurt")).toBeTruthy();
+  });
+
   it("changes a set, and Undo changes it back", async () => {
     const store = await draw(workout("Push", ago(0)));
     await press("Workouts");

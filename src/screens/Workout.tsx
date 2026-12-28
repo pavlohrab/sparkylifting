@@ -20,6 +20,7 @@ import {
   type LiveExercise,
   type LiveSession,
   type LiveSet,
+  nextSetId,
   stopRest,
   tick,
   untick,
@@ -167,9 +168,7 @@ export function Workout() {
   const planned = day.routine.sport === "lift" ? day.routine.exercises : [];
   const sets = session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup);
   const done = sets.filter((set) => set.completedAt !== null).length;
-  const nextId = session.exercises
-    .flatMap((e) => e.sets)
-    .find((set) => set.completedAt === null)?.id;
+  const nextId = nextSetId(session);
 
   const onRest = (f: (s: LiveSession) => LiveSession) =>
     void workout.change((r) => ({ ...r, session: f(r.session) }));

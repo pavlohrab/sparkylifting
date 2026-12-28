@@ -29,6 +29,13 @@ const FORTY = "Last time you did 40 kg for 12, 12, 12 reps.";
 const UNEVEN = "Last time you did 40 kg for 10, 9, 9 reps.";
 
 describe("explain", () => {
+  it("says no 0 kg for a set without a weight", () => {
+    const last = [...done(0, 8), ...done(20, 8)];
+    const { text } = why(last, [...sets(0, 8), ...sets(20, 8, 8)]);
+    expect(text).toContain("Last time you did 8 reps, 20 kg × 8.");
+    expect(text).not.toMatch(/\b0 kg/);
+  });
+
   it("names the step up when every set is at the top", () => {
     expect(why(done(40, 12, 12, 12), sets(42.5, 8, 8, 8))).toEqual({
       kind: "up",

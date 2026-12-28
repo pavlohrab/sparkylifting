@@ -171,6 +171,11 @@ export function ChangeSheets(p: Props) {
     wait();
     setWhere(null);
     await sayHurts(workout, entryId, place, show);
+    // The sheet stays closed, so the lighter sets are what is seen. From the third pain on Swap
+    // comes back with other movements
+    const now = workout.running();
+    const key = now?.session.exercises.find((e) => e.entryId === entryId)?.key;
+    if ((now?.day.targets[key ?? ""]?.pains ?? 0) < 3) return;
     // The write can take a moment, and Swap comes only now
     wait();
     onSwapping(entryId);

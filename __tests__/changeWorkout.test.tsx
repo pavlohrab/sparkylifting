@@ -265,7 +265,7 @@ describe("Add exercise", () => {
 describe("It hurts", () => {
   const SAID = "Lighter today";
 
-  it("asks where, marks it, makes the sets lighter and shows Swap", async () => {
+  it("asks where, marks it, makes the sets lighter and closes the sheet", async () => {
     await draw([BENCH], [done(BENCH, 3)]);
     const before = kg(BENCH);
     await options(BENCH);
@@ -275,7 +275,7 @@ describe("It hurts", () => {
     await press("Shoulder");
     expect(kg(BENCH)[0]).toBeLessThan(before[0]!);
     expect((await marks()).sort()).toEqual([...musclesOf("shoulder")].sort());
-    expect(screen.getByText(`Swap ${nameOf(BENCH)}`)).toBeOnTheScreen();
+    expect(screen.queryByText(`Swap ${nameOf(BENCH)}`)).toBeNull();
     expect(screen.getAllByText(SAID).length).toBeGreaterThan(0);
     expect(screen.queryByText(/target stays/)).toBeNull();
     expect(screen.queryByText(/because it hurts/i, { includeHiddenElements: true })).toBeNull();
@@ -311,16 +311,6 @@ describe("It hurts", () => {
     await press("Ankle or foot");
     expect(hurts).not.toHaveBeenCalled();
     expect(screen.getByText("Where?")).toBeOnTheScreen();
-  });
-
-  it("swaps nothing with the second tap on a place", async () => {
-    await draw([BENCH], [done(BENCH, 3)]);
-    await itHurts(BENCH);
-    const other = similar(BENCH, await liveBody(store, mockExercises()).read(today()))[0]!;
-    await press(row(other.name));
-    expect(keys()).toEqual([BENCH]);
-    await press("It hurts");
-    expect(screen.queryByText("Where?")).toBeNull();
   });
 
   it("says it again when the second try to save the pain fails", async () => {
