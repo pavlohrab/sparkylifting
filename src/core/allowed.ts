@@ -26,9 +26,16 @@ export type StageNow = {
 /**
  * `healed`: the injury is over, and the swims go up again row by row. `begun`: the injury has or
  * had a comeback, or there was a swim since it healed. `onlyThrows`: the rows are over, and only
- * the throws and the hands still wait.
+ * the throws and the hands still wait. `swum`: there were enough good swims after that, so the parts
+ * in `SWUM` don't wait for the throws any more.
  */
-export type StageRow = { at: StageNow; healed: boolean; begun: boolean; onlyThrows: boolean };
+export type StageRow = {
+  at: StageNow;
+  healed: boolean;
+  begun: boolean;
+  onlyThrows: boolean;
+  swum: boolean;
+};
 
 /** A comeback that was stopped, with its last stage. */
 export type Stopped = StageNow & { endedAt: string; soreOn: string | null };
@@ -119,6 +126,12 @@ const STRONG: PoolPartId[] = ["jump", "lunge", "scissor", "kcorner", "khands"];
 /** Fast, but not flat out in stage 4. */
 const FLAT_OUT: PoolPartId[] = ["sprint", "turn"];
 
+/**
+ * The parts in `hands` that somebody who never throws gets back too. The others in `hands` have a
+ * ball or a jump, or are for the goal, so they keep waiting for the throwing steps.
+ */
+const SWUM: PoolPartId[] = ["fly", "medley", "medley2", "strokes", "mednobr", "egghands"];
+
 const LEG_LOADS: Partial<Record<Stage, Load[]>> = {
   3: ["eggbeater", "kick"],
   4: ["flykick", "breastkick"],
@@ -150,6 +163,9 @@ const THROW_STEPS = [
 
 /** Good days in a step before the next one, and in the last step before everything is open. */
 const DAYS_PER_STEP = 2;
+
+/** Days with a good swim and no throw, after the rows are over, before `SWUM` is open. */
+const SWUM_DAYS = 2;
 
 const STAGES: Stage[] = [1, 2, 3, 4, 5];
 const LAST: Stage = 5;
@@ -220,6 +236,7 @@ function limitsOfRow(row: StageRow): Limits {
       ((!arm || row.onlyThrows) && upTo("legs", part)) ||
       ((!arm || lastStep) && upTo("throws", part)) ||
       (handsFree && upTo("hands", part)) ||
+      (row.swum && SWUM.includes(part)) ||
       (area === null && BREAK.includes(part))
     );
   }
@@ -229,7 +246,7 @@ function limitsOfRow(row: StageRow): Limits {
     const next = THROW_STEPS[throwStep - 1];
     // The rows have come this far, so it waits for the throwing steps
     if (row.healed && arm && next && !handsFree && from !== null && from <= stage) {
-      const throws = upTo("throws", part) || PARTS[part].loads.includes("throw");
+      const throws = row.swum || upTo("throws", part) || PARTS[part].loads.includes("throw");
       return throws
         ? `Throws come back in five steps. Next: ${next.repeats} × ${next.reps} ${next.name}.`
         : "Keep your hands low for now.";
@@ -250,7 +267,7 @@ function limitsOfRow(row: StageRow): Limits {
   return {
     meters: row.onlyThrows ? null : meters,
     holds: row.onlyThrows ? null : holds,
-    handsLow: !handsFree,
+    handsLow: !handsFree && !row.swum,
     cutMeters: row.onlyThrows ? "" : `Not more than ${meters} m ${when}.`,
     cutHolds: row.onlyThrows
       ? ""
@@ -302,12 +319,13 @@ export function breakStage(level: SwimLevel): Stage {
  */
 export function rowsNow(current: StageNow | null, stopped: Stopped[], body: Body): StageRow[] {
   const rows: StageRow[] = [];
-  if (current) rows.push({ at: current, healed: false, begun: true, onlyThrows: false });
+  if (current)
+    rows.push({ at: current, healed: false, begun: true, onlyThrows: false, swum: false });
   for (const injury of body.injuries) {
     if (current && covers(current, injury)) continue;
     const last = comebackOf(injury, stopped);
     const at = last ? stageNowOf(last) : firstStage(injury);
-    rows.push({ at, healed: false, begun: !!last, onlyThrows: false });
+    rows.push({ at, healed: false, begun: !!last, onlyThrows: false, swum: false });
   }
   for (const entry of body.over) {
     if (!("area" in entry) || (current && covers(current, entry))) continue;
@@ -322,15 +340,20 @@ export function rowsNow(current: StageNow | null, stopped: Stopped[], body: Body
 function healedRow(injury: Injury, stopped: Stopped[], body: Body): StageRow | null {
   const last = comebackOf(injury, stopped);
   const swims = swimsAfter(injury, body);
-  const goodDays = new Set(swims.filter(({ good }) => good).map(({ day }) => day)).size;
-  const row = Math.min(last?.stage ?? 1, FIRST_SWIM) + goodDays;
+  const good = swims.filter((swim) => swim.good);
+  const goodDays = [...new Set(good.map(({ day }) => day))];
+  const start = Math.min(last?.stage ?? 1, FIRST_SWIM);
+  const row = start + goodDays.length;
   const over = row > LAST;
   const ladder = isArm(injury.area) ? ladderAfter(last, swims) : null;
   const waiting = ladder && !isDone(ladder) ? ladder : null;
   if (over && !waiting) return null;
   // With the steps done, throws still wait until the rows are over
   const at = { ...firstStage(injury), ...waiting, stage: STAGES[row - 1] ?? LAST };
-  return { at, healed: true, begun: swims.length > 0, onlyThrows: over };
+  const rowDays = goodDays.slice(0, LAST + 1 - start);
+  const later = good.filter(({ day, throws }) => !throws && !rowDays.includes(day));
+  const swum = waiting !== null && new Set(later.map(({ day }) => day)).size >= SWUM_DAYS;
+  return { at, healed: true, begun: swims.length > 0, onlyThrows: over, swum };
 }
 
 export type Ladder = Pick<StageNow, "throwStep" | "goodThrowDays">;
