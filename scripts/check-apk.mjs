@@ -1,5 +1,5 @@
-// Stops a build with a library or permission that is not in apk-allowed.json, with too many
-// megabytes, or signed with a key that is not ours.
+// Stops a build with a library or permission that is not in apk-allowed.json, with Firebase or
+// another service of Google, with too many megabytes, or signed with a key that is not ours.
 // Run it with: node scripts/check-apk.mjs <apk>
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 const ARCHITECTURES = ["arm64-v8a", "x86_64"];
 // Fewer pictures are not the exercises' animations, so they don't get the higher size limit.
 const ALL_ANIMATIONS = 1000;
+// Also a class of another library that is made for Firebase.
+const GOOGLE = /com\.google\.|firebase|installreferrer/i;
 
 /** What is wrong with the APK, one line for each. An empty list means that it passes. */
 export function findProblems(apk, allowed) {
@@ -36,6 +38,10 @@ export function findProblems(apk, allowed) {
   }
   for (const name of apk.permissions) {
     if (!allowed.permissions.includes(name)) problems.push(`permission ${name}`);
+  }
+  if (apk.manifestNames.length === 0) problems.push("no names in the manifest");
+  for (const name of new Set(apk.manifestNames)) {
+    if (GOOGLE.test(name)) problems.push(`Google's ${name} in the manifest`);
   }
 
   // The emulator's APK is for x86_64 and never gets onto a phone.
@@ -124,6 +130,13 @@ export function readLibraries(apk) {
   return readFileNames(apk).filter((file) => file.endsWith(".so"));
 }
 
+/** The name of every part of the manifest, from what aapt2 prints of it. */
+export function readManifestNames(tree) {
+  return [...tree.matchAll(/^\s*A: \S*\/android:name\(0x[0-9a-f]+\)="([^"]+)"/gm)].map(
+    ([, name]) => name,
+  );
+}
+
 function readApk(apk) {
   const tools = findBuildTools();
   const permissions = aapt2(tools, "dump", "permissions", apk);
@@ -133,6 +146,9 @@ function readApk(apk) {
     libraries: readLibraries(apk),
     permissions: [...permissions.matchAll(/^uses-permission[^:]*: name='([^']+)'/gm)].map(
       ([, name]) => name,
+    ),
+    manifestNames: readManifestNames(
+      aapt2(tools, "dump", "xmltree", "--file", "AndroidManifest.xml", apk),
     ),
     certificates: readCertificates(tools, apk),
     // Android shortens the paths in the APK, and only its table still has the names. React Native
