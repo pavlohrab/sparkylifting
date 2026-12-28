@@ -1,0 +1,133 @@
+/** A workout of SparkyFitness as one of ours, for those that were made elsewhere. */
+import { isWarmupOrDropSetType } from "../core/history";
+import type { DoneExercise, DoneSet, Feel, WorkoutRecord } from "../core/workoutTypes";
+import type { ExerciseSessionResponse, WorkoutSessionFeedbackResponse } from "./serverTypes";
+
+const METERS_PER_KM = 1000;
+const MINUTE_MS = 60_000;
+
+type Entry = Extract<ExerciseSessionResponse, { type: "preset" }>["exercises"][number];
+type ServerSet = Entry["sets"][number];
+type Difficulty = NonNullable<WorkoutSessionFeedbackResponse["session"]>["difficulty"];
+
+const FEEL: Record<NonNullable<Difficulty>, Feel> = {
+  too_easy: "easy",
+  just_right: "ok",
+  too_hard: "hard",
+};
+
+const iso = (time: string | null | undefined): string | null =>
+  time ? new Date(time).toISOString() : null;
+
+/** `drop` sets are left as they are, only their type tells them apart. */
+const isWarmup = (type: string | null): boolean => /^warm[^a-z]*up/i.test(type ?? "");
+
+function toSet(s: ServerSet): DoneSet {
+  return {
+    kg: s.weight ?? 0,
+    reps: s.reps,
+    seconds: s.duration,
+    // Rounded, because 8.047 km isn't 8047.000000000001 m
+    meters: s.distance == null ? null : Math.round(s.distance * METERS_PER_KM * 100) / 100,
+    warmup: isWarmup(s.set_type),
+    setType: s.set_type,
+    restSeconds: s.rest_time,
+    rir: s.rir ?? null,
+    rpe: s.rpe,
+    startedAt: iso(s.started_at),
+    completedAt: iso(s.completed_at),
+  };
+}
+
+/** The session's answer. Without one, one exercise that was too hard keeps the weights from going up. */
+function feelOf(f: WorkoutSessionFeedbackResponse | null): Feel | null {
+  const said = f?.session?.difficulty;
+  if (said) return FEEL[said];
+  return f?.exercises.some((e) => e.difficulty === "too_hard") ? "hard" : null;
+}
+
+/** `later`: not finished yet. `null`: nothing to show. */
+export function fromSession(
+  s: ExerciseSessionResponse,
+  f: WorkoutSessionFeedbackResponse | null,
+  keyOf: (serverId: string) => string | null,
+  routineIdOf: (presetId: string) => string | null,
+): WorkoutRecord | "later" | null {
+  if (s.type === "preset" && (s.status === "planned" || s.status === "in_progress")) return "later";
+  const entries: Entry[] = s.type === "preset" ? s.exercises : [s];
+  const all = entries.flatMap((e) => e.sets);
+  if (!all.length) return null;
+
+  // When sets were checked off, the others weren't done. An import checks none off.
+  const checked = all.some((set) => set.completed_at);
+  const hurt = new Set(f?.exercises.filter((e) => e.pain).map((e) => e.exercise_entry_id));
+  const exercises = entries.flatMap((e): DoneExercise[] => {
+    const sets = [...e.sets]
+      .sort((a, b) => a.set_number - b.set_number)
+      .filter((set) => !checked || set.completed_at)
+      .map(toSet);
+    const pain = hurt.has(e.id)
+      ? { after: sets.filter((set) => !isWarmupOrDropSetType(set.setType)).length, bar: [] }
+      : null;
+    if (!sets.length && !pain) return [];
+    const name = e.exercise_snapshot?.name ?? (s.type === "individual" ? s.name : null) ?? "";
+    const key = e.exercise_id === null ? null : keyOf(e.exercise_id);
+    return [
+      {
+        entryId: e.id,
+        key: key ?? `gone:${name.toLowerCase()}`,
+        name,
+        supersetGroup: e.superset_group,
+        pain,
+        state: null,
+        program: false,
+        planned: sets.length,
+        asked: null,
+        full: null,
+        sets,
+      },
+    ];
+  });
+  if (!exercises.length) return null;
+
+  const times = (values: (string | null | undefined)[]) =>
+    values.flatMap((time) => (time ? [Date.parse(time)] : []));
+  const completed = times(all.map((set) => set.completed_at));
+  const began = times(all.flatMap((set) => [set.started_at, set.completed_at]));
+  const start = began.length ? Math.min(...began) : times([s.created_at])[0];
+  const minutes = s.type === "preset" ? s.total_duration_minutes : s.duration_minutes;
+  const end =
+    times([s.type === "preset" ? s.finished_at : null])[0] ??
+    (completed.length ? Math.max(...completed) : undefined) ??
+    (start === undefined ? undefined : start + minutes * MINUTE_MS);
+  const day = s.entry_date?.slice(0, 10) ?? localDay(start ?? end);
+  if (day === null) return null;
+  // Local noon, so that the time stays on that day
+  const noon = Date.parse(`${day}T12:00:00`);
+  const startedAt = new Date(start ?? end ?? noon).toISOString();
+
+  const named = exercises.filter((e) => e.pain);
+  const unplaced = [...hurt].some((id) => !named.some((e) => e.entryId === id));
+  return {
+    id: s.id,
+    date: day,
+    startedAt,
+    finishedAt: new Date(end ?? noon).toISOString(),
+    name: s.name ?? exercises[0]!.name,
+    sport: "lift",
+    routineId:
+      s.type === "preset" && s.workout_preset_id !== null
+        ? routineIdOf(String(s.workout_preset_id))
+        : null,
+    feel: feelOf(f),
+    pain: unplaced || (!named.length && !!f?.session?.pain),
+    exercises,
+  };
+}
+
+function localDay(time: number | undefined): string | null {
+  if (time === undefined) return null;
+  const d = new Date(time);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
