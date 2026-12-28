@@ -1,0 +1,125 @@
+/**
+ * The target of an exercise from the sets of last time. The rules are those of SparkyFitness, and
+ * this is the only file that asks them. We only choose the weight that you can load.
+ */
+import { isWarmupOrDropSetType } from "../sparkyfitness/dropSetCalculator";
+import { resolveLiveSetTargets } from "../sparkyfitness/setTargets";
+import type { ExerciseCoachingSignal, ExerciseRecentSessionSet } from "../sparkyfitness/types";
+import { isHelp } from "./assisted";
+import { heavierKg, lighterKg } from "./loads";
+import type { RoutineExercise } from "./routineTypes";
+import type { LoggedSet, TargetSet } from "./targetTypes";
+
+export type BaseTarget = {
+  sets: TargetSet[];
+  /** The sets of last time, without warm-ups and drop sets. */
+  last: TargetSet[];
+  why: string;
+  from: "rule" | "program" | "timed";
+};
+
+type Session = ExerciseRecentSessionSet[];
+
+/** The shared rules know an exercise by an id, and we ask about one at a time. */
+const ID = "exercise";
+/** Less help is harder, so the rules get this minus the help. Only their direction is used. */
+const HELP_FROM_KG = 1000;
+const MORE_SECONDS = 5;
+
+const times = <T>(count: number, make: (index: number) => T): T[] =>
+  Array.from({ length: count }, (_, index) => make(index));
+
+const withWeight = (past: Session[], change: (kg: number | null) => number | null): Session[] =>
+  past.map((session) => session.map((set) => ({ ...set, weight: change(set.weight) })));
+
+/** What SparkyFitness would do next, for each set of the routine. `past` starts with the last one. */
+function askRules(
+  e: RoutineExercise,
+  [previous, ...earlier]: Session[],
+  signal: ExerciseCoachingSignal | null,
+) {
+  const sets = times(e.sets, (id) => ({ id, set_type: "normal", weight: null, reps: null }));
+  const { values } = resolveLiveSetTargets(
+    { id: ID, exercise_id: ID, sets },
+    previous,
+    {
+      plannedSetValues: {},
+      weightUnit: "kg",
+      exerciseConfigs: {
+        [ID]: {
+          progression_mode: "double_progression",
+          rep_range_min: e.repsMin,
+          rep_goal: e.repsMax,
+          increment_type: "weight",
+          increment_value: e.stepKg,
+        },
+      },
+      // The rules would take 10% off for a pain. That is not decided here
+      coachingSignals: { [ID]: signal && { ...signal, last_pain: null, pain_streak: 0 } },
+    },
+    earlier,
+  );
+  return values.map(({ weight, reps }) => ({ kg: weight ?? 0, reps }));
+}
+
+/** The target of an exercise that counts reps. `past` starts with the last workout. */
+export function baseTarget(
+  e: RoutineExercise,
+  past: Session[],
+  signal: ExerciseCoachingSignal | null,
+): BaseTarget {
+  const previous = (past[0] ?? []).filter((set) => !isWarmupOrDropSetType(set.setType));
+  if (previous.length === 0) {
+    const sets = times(e.sets, () => ({ kg: 0, reps: e.repsMin, seconds: null }));
+    return { sets, last: [], why: "", from: "rule" };
+  }
+
+  const helps = isHelp(e.catalogId) && e.stepKg !== 0;
+  const forRules = (kg: number | null) => (helps ? HELP_FROM_KG - (kg ?? 0) : kg);
+  const answers = askRules(e, withWeight(past, forRules), signal);
+  const noWeight = withWeight(past, () => null);
+  const repsWithoutWeight = askRules(e, noWeight, signal).map((answer) => answer.reps);
+
+  // Without a weight of its own from last time, a set takes the one of the set before it
+  let kg = 0;
+  let isHardest = false;
+  const sets = answers.map((answer, i): TargetSet => {
+    const weight = previous[i]?.weight ?? null;
+    const asked = previous[i] ? forRules(weight) : null;
+    if (asked !== null) {
+      const before = weight ?? 0;
+      kg = before;
+      if (answer.kg > asked) kg = heavierKg(e, before);
+      if (answer.kg < asked) kg = lighterKg(e, before);
+      isHardest = answer.kg > asked && kg === before;
+    }
+    // The reps start again only with a harder weight. After the last step of help there is none
+    return { kg, reps: isHardest ? (repsWithoutWeight[i] ?? null) : answer.reps, seconds: null };
+  });
+  const last = previous.map((set) => ({
+    kg: set.weight ?? 0,
+    reps: set.reps,
+    seconds: set.duration ?? null,
+  }));
+  return { sets, last, why: "", from: "rule" };
+}
+
+/** The target of an exercise that counts seconds, which SparkyFitness has no rule for. */
+export function timedTarget(e: RoutineExercise, last: LoggedSet[]): BaseTarget {
+  const done = last.flatMap(({ kg, reps, seconds, warmup }) =>
+    warmup || !seconds ? [] : [{ kg, reps, seconds }],
+  );
+  const inRange = (seconds: number) => Math.min(e.repsMax, Math.max(e.repsMin, seconds));
+  const isComplete = done.length >= e.sets;
+  const isAtTop = isComplete && done.slice(0, e.sets).every((set) => set.seconds >= e.repsMax);
+
+  const sets = times(e.sets, (i): TargetSet => {
+    // A set that was missing last time repeats the last one
+    const before = done[i] ?? done.at(-1);
+    if (!before) return { kg: 0, reps: null, seconds: e.repsMin };
+    const kg = isAtTop ? heavierKg(e, before.kg) : before.kg;
+    if (kg !== before.kg) return { kg, reps: null, seconds: e.repsMin };
+    return { kg, reps: null, seconds: inRange(before.seconds + (isComplete ? MORE_SECONDS : 0)) };
+  });
+  return { sets, last: done, why: "", from: "timed" };
+}

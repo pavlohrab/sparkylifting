@@ -1,0 +1,190 @@
+import { byId } from "../src/catalog/types";
+import { routineExercise, type RoutineExercise } from "../src/core/routineTypes";
+import { baseTarget, timedTarget } from "../src/core/targets";
+import type { LoggedSet } from "../src/core/targetTypes";
+import type { ExerciseCoachingSignal, ExerciseRecentSessionSet } from "../src/sparkyfitness/types";
+
+/** Three sets of 8 to 12 reps, or of 30 to 60 seconds. */
+function exerciseOf(id: string): RoutineExercise {
+  const found = byId(id);
+  if (!found) throw new Error(`No exercise ${id}`);
+  return routineExercise(found);
+}
+
+const bench = exerciseOf("barbell-bench-press");
+const dumbbells = exerciseOf("dumbbell-bench-press");
+const pullUp = exerciseOf("assisted-pull-up");
+const pushUp = exerciseOf("push-up");
+const plank = exerciseOf("plank");
+const carry = exerciseOf("dumbbell-farmers-walk");
+
+const noAnswers: ExerciseCoachingSignal = {
+  exercise_id: "7",
+  last_performed_date: "2026-12-15",
+  days_since_last_performed: 3,
+  last_difficulty: null,
+  last_pain: null,
+  too_easy_streak: 0,
+  too_hard_streak: 0,
+  pain_streak: 0,
+  avg_rpe: null,
+  avg_rir: null,
+  sessions_in_variation_window: 1,
+};
+const hardOnce = { last_difficulty: "too_hard", too_hard_streak: 1 } as const;
+const hardTwice = { last_difficulty: "too_hard", too_hard_streak: 2 } as const;
+const easyTwice = { last_difficulty: "too_easy", too_easy_streak: 2 } as const;
+const pain = { last_pain: "exercise", pain_streak: 2 } as const;
+
+type Answers = Partial<ExerciseCoachingSignal>;
+type Row = [string, RoutineExercise, number, number[], Answers, number, number[]];
+
+function session(
+  kg: number | null,
+  reps: number[],
+  setType = "normal",
+): ExerciseRecentSessionSet[] {
+  return reps.map((count, i) => ({ setNumber: i + 1, setType, weight: kg, reps: count }));
+}
+
+const setsOf = (kg: number, reps: number[]) =>
+  reps.map((count) => ({ kg, reps: count, seconds: null }));
+
+describe("baseTarget", () => {
+  it("has a step of 2.5 kg for the bench press and of 5 kg for the assisted machine", () => {
+    expect([bench, dumbbells, pullUp, pushUp].map((e) => e.stepKg)).toEqual([2.5, 2, 5, 0]);
+  });
+
+  it.each<Row>([
+    ["one more rep", bench, 40, [10, 9, 9], {}, 40, [11, 10, 10]],
+    ["all at the top", bench, 40, [12, 12, 12], {}, 42.5, [8, 8, 8]],
+    ["no reps left", bench, 40, [12, 12, 12], { avg_rir: 0, avg_rpe: 10 }, 42.5, [8, 8, 8]],
+    ["two of three sets", bench, 40, [12, 12], {}, 40, [12, 12, 8]],
+    ["too hard once", bench, 40, [12, 12, 12], hardOnce, 40, [12, 12, 12]],
+    ["too hard twice", bench, 40, [10, 9, 9], hardTwice, 35, [10, 9, 9]],
+    ["pain, which is not ours to answer", bench, 40, [10, 9, 9], pain, 40, [11, 10, 10]],
+    ["too easy twice", bench, 40, [10, 9, 9], easyTwice, 42.5, [8, 8, 8]],
+    ["no weight", pushUp, 0, [12, 12, 12], {}, 0, [12, 12, 12]],
+    ["dumbbells, too hard twice", dumbbells, 20, [10, 9, 9], hardTwice, 18, [10, 9, 9]],
+    ["help, all at the top", pullUp, 30, [12, 12, 12], {}, 25, [8, 8, 8]],
+    ["help, one more rep", pullUp, 30, [10, 9, 9], {}, 30, [11, 10, 10]],
+    ["help, too hard twice", pullUp, 30, [10, 9, 9], hardTwice, 35, [10, 9, 9]],
+    ["the last step of help", pullUp, 5, [12, 12, 12], {}, 5, [12, 12, 12]],
+    // Not in the table of the plan
+    ["the last step of help, too easy twice", pullUp, 5, [10, 9, 9], easyTwice, 5, [11, 10, 10]],
+    ["the last step of help, too hard twice", pullUp, 5, [10, 9, 9], hardTwice, 10, [10, 9, 9]],
+    ["no help left", pullUp, 0, [12, 12, 12], {}, 0, [12, 12, 12]],
+    ["a weight without a step", pushUp, 10, [12, 12, 12], {}, 10, [12, 12, 12]],
+    ["the empty bar, too hard twice", bench, 20, [10, 9, 9], hardTwice, 20, [10, 9, 9]],
+    ["help, two of three sets, too easy twice", pullUp, 30, [12, 12], easyTwice, 25, [8, 8, 8]],
+    ["help, one of three sets, too hard twice", pullUp, 30, [10], hardTwice, 35, [10, 10, 10]],
+  ])("%s", (_case, e, kg, last, answers, nextKg, nextReps) => {
+    expect(baseTarget(e, [session(kg, last)], { ...noAnswers, ...answers })).toEqual({
+      sets: setsOf(nextKg, nextReps),
+      last: setsOf(kg, last),
+      why: "",
+      from: "rule",
+    });
+  });
+
+  it("leaves warm-ups and drop sets out", () => {
+    const past = [
+      [...session(20, [15], "warmup"), ...session(40, [10, 9, 9]), ...session(30, [8], "drop")],
+    ];
+    expect(baseTarget(bench, past, null)).toEqual({
+      sets: setsOf(40, [11, 10, 10]),
+      last: setsOf(40, [10, 9, 9]),
+      why: "",
+      from: "rule",
+    });
+  });
+
+  it.each([
+    ["no workout", []],
+    ["only a warm-up", [session(20, [15], "warmup")]],
+  ])("starts at the bottom of the range with %s", (_case, past) => {
+    const start = { sets: setsOf(0, [8, 8, 8]), last: [], why: "", from: "rule" };
+    expect(baseTarget(bench, past, null)).toEqual(start);
+    expect(baseTarget(pullUp, past, noAnswers)).toEqual(start);
+  });
+
+  it("moves each set from its own weight", () => {
+    const top = (kgs: number[]) => [kgs.flatMap((kg) => session(kg, [12]))];
+    const kgOf = (e: RoutineExercise, kgs: number[]) =>
+      baseTarget(e, top(kgs), null).sets.map(({ kg, reps }) => [kg, reps]);
+    expect(kgOf(bench, [40, 45, 50])).toEqual([
+      [42.5, 8],
+      [47.5, 8],
+      [52.5, 8],
+    ]);
+    // The last step of help stays, so its reps stay too
+    expect(kgOf(pullUp, [15, 10, 5])).toEqual([
+      [10, 8],
+      [5, 8],
+      [5, 12],
+    ]);
+  });
+
+  it("reads a missing weight as none", () => {
+    expect(baseTarget(pushUp, [session(null, [10, 9, 9])], null)).toMatchObject({
+      sets: setsOf(0, [11, 10, 10]),
+      last: setsOf(0, [10, 9, 9]),
+    });
+  });
+
+  it("gives a set without a weight the one of the set before it, as SparkyFitness does", () => {
+    const next = (e: RoutineExercise, kg: number) =>
+      baseTarget(e, [[...session(kg, [12]), ...session(null, [12, 12])]], null).sets;
+    expect(next(bench, 40)).toEqual(setsOf(42.5, [8, 8, 8]));
+    expect(next(pushUp, 10)).toEqual(setsOf(10, [12, 12, 12]));
+    // On an assisted machine it is a set without help, which is the hardest
+    expect(next(pullUp, 10)).toEqual([...setsOf(5, [8]), ...setsOf(0, [12, 12])]);
+  });
+
+  it("has as many sets as the routine", () => {
+    const past = [session(40, [10, 9, 9])];
+    expect(baseTarget({ ...bench, sets: 2 }, past, null).sets).toEqual(setsOf(40, [11, 10]));
+    expect(baseTarget({ ...bench, sets: 4 }, past, null).sets).toEqual(setsOf(40, [11, 10, 10, 8]));
+  });
+});
+
+describe("timedTarget", () => {
+  const held = (kg: number, seconds: (number | null)[], warmup = false): LoggedSet[] =>
+    seconds.map((count) => ({ kg, reps: null, seconds: count, warmup }));
+  const timedSets = (kg: number, seconds: number[]) =>
+    seconds.map((count) => ({ kg, reps: null, seconds: count }));
+
+  it.each<[string, RoutineExercise, number, number[], number, number[]]>([
+    ["5 seconds more", plank, 0, [30, 30, 30], 0, [35, 35, 35]],
+    ["not past the top", plank, 0, [60, 58, 55], 0, [60, 60, 60]],
+    ["the top without a weight", plank, 0, [60, 60, 60], 0, [60, 60, 60]],
+    ["two of three sets", plank, 0, [40, 40], 0, [40, 40, 40]],
+    // Not in the list of the plan
+    ["under the range", plank, 0, [20, 40, 40], 0, [30, 45, 45]],
+    ["seconds before the weight", carry, 20, [60, 60, 55], 20, [60, 60, 60]],
+    ["the weight at the top", carry, 20, [60, 60, 60], 22, [30, 30, 30]],
+    ["the top with a set missing", carry, 20, [60, 60], 20, [60, 60, 60]],
+    ["the top of a carry without a weight", carry, 0, [60, 60, 60], 0, [60, 60, 60]],
+  ])("%s", (_case, e, kg, last, nextKg, nextSeconds) => {
+    expect(timedTarget(e, held(kg, last))).toEqual({
+      sets: timedSets(nextKg, nextSeconds),
+      last: timedSets(kg, last),
+      why: "",
+      from: "timed",
+    });
+  });
+
+  it("starts at the bottom of the range", () => {
+    const start = { sets: timedSets(0, [30, 30, 30]), last: [], why: "", from: "timed" };
+    expect(timedTarget(plank, [])).toEqual(start);
+    expect(timedTarget(plank, held(0, [20], true))).toEqual(start);
+  });
+
+  it("counts a warm-up or a set without seconds as not done", () => {
+    const last = [...held(0, [20], true), ...held(0, [40, null, 40])];
+    expect(timedTarget(plank, last)).toMatchObject({
+      sets: timedSets(0, [40, 40, 40]),
+      last: timedSets(0, [40, 40]),
+    });
+  });
+});
