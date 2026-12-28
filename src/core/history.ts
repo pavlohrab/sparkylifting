@@ -12,6 +12,9 @@ import type {
 } from "../sparkyfitness/types";
 import { daysBetween } from "./body";
 import type { BodyState } from "./bodyState";
+import { wasLess } from "./painCap";
+import type { LiftDay } from "./painCap";
+import type { LoggedSet } from "./targetTypes";
 import type { DoneExercise, DoneSet, Feel, WorkoutRecord } from "./workoutTypes";
 
 // The code outside core/ may not import it from sparkyfitness/.
@@ -53,21 +56,40 @@ function newestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
 
 /**
  * The sets of the last times, the newest first. With a `routineId` only those of that routine,
- * or all when it has none yet.
+ * or all when it has none yet. A day that was made lighter is left out, because the next full target
+ * would start from it. It counts only when there is no other.
  */
 export function pastSets(
   all: WorkoutRecord[],
   key: string,
   routineId: string | null,
 ): ExerciseRecentSessionSet[][] {
-  const past = sessionsOf(all, key)
-    .map(({ workout, done }) => ({ routineId: workout.routineId, sets: setsWithValues(done.sets) }))
+  const withSets = sessionsOf(all, key)
+    .map(({ workout, done }) => ({
+      routineId: workout.routineId,
+      less: wasLess(done),
+      sets: setsWithValues(done.sets),
+    }))
     .filter(({ sets }) => sets.length > 0);
+  const atFull = withSets.filter(({ less }) => !less);
+  const past = atFull.length > 0 ? atFull : withSets;
   const ofRoutine = past.filter((session) => routineId !== null && session.routineId === routineId);
   return (ofRoutine.length > 0 ? ofRoutine : past)
     .slice(0, PROGRESSION_HISTORY_SESSIONS)
     .map(({ sets }) => sets);
 }
+
+/**
+ * The sets that `replay` counts, in the order of `history`. The weight of a program waits while the
+ * exercise hurts, while the body makes it lighter, and on the way back after a long break.
+ */
+export const programSets = (history: LiftDay[]): LoggedSet[][] =>
+  history
+    .filter((day) => day.pain === null && !wasLess(day) && !isBad(day.state))
+    .map(({ sets }) => sets);
+
+const isBad = (state: BodyState): boolean =>
+  state === "injury" || state === "hurt" || state === "back";
 
 function setsWithValues(sets: DoneSet[]): ExerciseRecentSessionSet[] {
   return sets
@@ -130,7 +152,7 @@ export function signal(
 /** One answer for all workouts of a day: the newest `feel` that counts, and pain in any of them. */
 function answerOfDay(sessions: Session[]): Answer {
   const feel = sessions
-    .map(({ workout, done }) => (explainsHardDay(done.state) ? null : workout.feel))
+    .map(({ workout, done }) => (saysNothing(done) ? null : workout.feel))
     .find((given) => given !== null);
   const hurtHere = sessions.some(({ done }) => done.pain !== null);
   const hurtSomewhere = sessions.some(({ workout }) => workout.pain);
@@ -139,6 +161,9 @@ function answerOfDay(sessions: Session[]): Answer {
     pain: hurtHere ? "exercise" : hurtSomewhere ? "session" : null,
   };
 }
+
+/** A lighter day says nothing about the full target, however it felt. */
+const saysNothing = (done: DoneExercise): boolean => explainsHardDay(done.state) || wasLess(done);
 
 /** A hard day on a muscle that is sore or hurts says nothing about the weight. */
 function explainsHardDay(state: BodyState): boolean {
