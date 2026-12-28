@@ -4,7 +4,9 @@ import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { keyOf, notToday } from "../core/dayPlan";
-import type { Routine } from "../core/routineTypes";
+import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
+import type { LiveSession } from "../core/running";
+import { EASY, swum } from "../core/swimNow";
 import type { Change, DayItem } from "../core/targetTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -14,8 +16,10 @@ import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { counted } from "./BuilderRow";
+import { placeOf, planOf } from "./poolWords";
 import { TodayList } from "./TodayList";
 import { useRunning, useSecondsSince } from "./useRunning";
+import { partsText, useSwim } from "./useSwim";
 import { clock } from "./words";
 
 type Navigation = NativeStackNavigationProp<LiftingStackParamList>;
@@ -23,15 +27,15 @@ type LeftOut = { changes: Change[]; items: DayItem[] };
 /** The one exercise of an empty workout, which the body leaves out. */
 type Refused = { routine: Routine; how: How; name: string; why: string; ask: string | null };
 /** `replaces`: the running workout is to be discarded for it. */
-type How = { asPlanned?: string[]; isFirst?: boolean; replaces?: boolean };
+type How = { asPlanned?: string[]; isFirst?: boolean; replaces?: boolean; easy?: boolean };
 type Busy = { routine: Routine; how: How; running: string };
 
 /**
- * Starts a workout of lifts. While another one runs, `busy` asks about it. When the body leaves out
+ * Starts a workout or a swim. While another one runs, `busy` asks about it. When the body leaves out
  * all of it, `leftOut` says what and why, or `refused` for the first exercise of an empty workout.
  */
 export function useStart() {
-  const { workout, body } = useServices();
+  const { workout, body, swims } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<Navigation>();
   const [leftOut, setLeftOut] = useState<LeftOut | null>(null);
@@ -54,15 +58,27 @@ export function useStart() {
     });
     setLeftOut({ changes, items });
   };
+  /** Why each part of a swim doesn't come today. */
+  const tellSwim = async (routine: PoolRoutine, how: How, today: string) => {
+    const rows = await swims.show(planOf(routine.parts, placeOf(routine)), today);
+    const changes = rows.map((row, i): Change => {
+      const why = how.easy ? "Only the easy parts today." : row.why;
+      return { key: String(i), name: row.name, kind: "out", why };
+    });
+    setLeftOut({ changes, items: [] });
+  };
   const start = async (routine: Routine, how: How = {}) => {
-    const { asPlanned = [] } = how;
-    if (starting.current || routine.sport !== "lift") return;
+    const { asPlanned = [], easy = false } = how;
+    if (starting.current) return;
     starting.current = true;
     try {
       const today = momentOf(new Date()).day;
-      const result = await workout.start(routine, today, asPlanned);
-      if (result.state === "started") navigation.navigate("Workout");
+      const result = isPool(routine)
+        ? await swims.start(routine, today, easy)
+        : await workout.start(routine, today, asPlanned);
+      if (result.state === "started") navigation.navigate(isPool(routine) ? "Swim" : "Workout");
       else if (result.state === "running") setBusy({ routine, how, running: result.name });
+      else if (isPool(routine)) await tellSwim(routine, how, today);
       else await tell(routine, how, result.items, today);
     } catch (error) {
       addLog(`[Lifting] Could not start the workout: ${error}`, "ERROR");
@@ -79,10 +95,18 @@ export function useStart() {
     try {
       // First what the body says, so the running one stays until nothing is left to ask
       const today = momentOf(new Date()).day;
-      const { items } = await workout.prepare(routine, today, how.asPlanned ?? []);
-      if (items.length && items.every((item) => item.kind === "out")) {
-        await tell(routine, { ...how, replaces: true }, items, today);
-        return;
+      if (isPool(routine)) {
+        const rows = await swims.show(planOf(routine.parts, placeOf(routine)), today);
+        if (!swum(rows).some((part) => !how.easy || EASY.includes(part.part))) {
+          await tellSwim(routine, { ...how, replaces: true }, today);
+          return;
+        }
+      } else {
+        const { items } = await workout.prepare(routine, today, how.asPlanned ?? []);
+        if (items.length && items.every((item) => item.kind === "out")) {
+          await tell(routine, { ...how, replaces: true }, items, today);
+          return;
+        }
       }
       done = "discarded";
       await workout.discard();
@@ -183,8 +207,14 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   const navigation = useNavigation<Navigation>();
   const running = useRunning();
   const { busy, close, discardAndStart } = starting;
+  const { cards } = useSwim();
   const sets = running?.session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup) ?? [];
-  const done = sets.filter((set) => set.completedAt !== null).length;
+  const parts = cards?.filter((card) => card.of > 0) ?? [];
+  const isSwim = !!running?.pool;
+  const done = isSwim
+    ? parts.filter((card) => card.ticked > 0).length
+    : sets.filter((set) => set.completedAt !== null).length;
+  const all = isSwim ? counted(parts.length, "part") : counted(sets.length, "set");
   const name = busy?.running ?? "";
   const lost = done ? ` If you discard ${name}, ${done === 1 ? "it" : "they"} won’t be saved.` : "";
   return (
@@ -205,42 +235,50 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
             label={`Back to ${name}`}
             onPress={() => {
               close();
-              navigation.navigate("Workout");
+              navigation.navigate(isSwim ? "Swim" : "Workout");
             }}
           />
         </>
       }
     >
       <Text style={[styles.text, { color: colors.ink }]}>
-        {`You ticked ${done} of ${counted(sets.length, "set")}.${lost}`}
+        {`You ticked ${done} of ${all}.${lost}`}
       </Text>
     </Sheet>
   );
 }
 
-/** The workout that is going on, and the way back to it. */
+/** The workout or the swim that is going on, and the way back to it. */
 export function RunningCard() {
+  const running = useRunning();
+  if (!running) return null;
+  const Shown = running.pool ? SwimRunning : LiftRunning;
+  return <Shown session={running.session} />;
+}
+
+function LiftRunning({ session }: { session: LiveSession }) {
+  const sets = session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup);
+  const done = sets.filter((set) => set.completedAt !== null).length;
+  return <Card session={session} screen="Workout" text={`${done} of ${sets.length} sets`} />;
+}
+
+function SwimRunning({ session }: { session: LiveSession }) {
+  const { cards } = useSwim();
+  return <Card session={session} screen="Swim" text={cards ? partsText(cards, "parts ") : ""} />;
+}
+
+function Card(p: { session: LiveSession; screen: "Workout" | "Swim"; text: string }) {
   const { colors } = useTheme();
   const navigation = useNavigation<Navigation>();
-  const running = useRunning();
-  const seconds = useSecondsSince(running?.session.startedAt);
-  if (!running) return null;
-  const { name, exercises } = running.session;
-  const sets = exercises.flatMap((e) => e.sets).filter((set) => !set.warmup);
-  const done = sets.filter((set) => set.completedAt !== null).length;
+  const seconds = useSecondsSince(p.session.startedAt);
+  const { name } = p.session;
   return (
     <View style={[styles.card, { backgroundColor: colors.soft }]}>
       <Text accessibilityRole="header" style={[styles.name, { color: colors.ink }]}>
         {name} is running
       </Text>
-      <Text style={[styles.sub, { color: colors.ink2 }]}>
-        {`${clock(seconds)}, ${done} of ${sets.length} sets`}
-      </Text>
-      <Button
-        kind="main"
-        label={`Back to ${name}`}
-        onPress={() => navigation.navigate("Workout")}
-      />
+      <Text style={[styles.sub, { color: colors.ink2 }]}>{`${clock(seconds)}, ${p.text}`}</Text>
+      <Button kind="main" label={`Back to ${name}`} onPress={() => navigation.navigate(p.screen)} />
     </View>
   );
 }

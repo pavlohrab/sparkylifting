@@ -79,8 +79,19 @@ const press = async (name: string | RegExp) => {
   fireEvent.press(screen.getByRole("button", { name }));
   await moment();
 };
+/** Only this moves the clock, so a busy computer can't make two quick taps slow. */
+let clock = 0;
+beforeEach(() => {
+  clock = Date.now();
+  jest.spyOn(Date, "now").mockImplementation(() => clock);
+});
+afterEach(() => jest.restoreAllMocks());
 /** Long enough that the next tap isn't the second of two quick ones. */
-const later = () => act(() => new Promise<void>((done) => setTimeout(done, 500)));
+const later = () => {
+  // Fake timers bring a clock of their own
+  if ("clock" in setTimeout) jest.setSystemTime(Date.now() + 500);
+  else clock += 500;
+};
 const check = async (name: string | RegExp) => {
   fireEvent.press(screen.getByRole("checkbox", { name }));
   await moment();
@@ -122,7 +133,7 @@ const options = (id: string) => press(`Options for ${nameOf(id)}`);
 const itHurts = async (id: string, place = "Shoulder") => {
   await options(id);
   await press("It hurts");
-  await later();
+  later();
   await press(place);
 };
 
@@ -158,11 +169,11 @@ describe("Swap", () => {
     await press(row(nameOf(PRESS)));
     expect(screen.getByText("Not today. It loads your left shoulder.")).toBeOnTheScreen();
     expect(keys()).toEqual([CURL]);
-    await later();
+    later();
     await press("Do as planned");
     expect(screen.getByText("This loads your left shoulder. Do it anyway?")).toBeOnTheScreen();
     expect(keys()).toEqual([CURL]);
-    await later();
+    later();
     await press("Do it anyway");
     expect(keys()).toEqual([PRESS]);
   });
@@ -192,11 +203,11 @@ describe("Add exercise", () => {
     await injure();
     await addPress();
     expect(screen.getByText("Not today. It loads your left shoulder.")).toBeOnTheScreen();
-    await later();
+    later();
     await press("Do as planned");
     expect(screen.getByText("This loads your left shoulder. Do it anyway?")).toBeOnTheScreen();
     expect(keys()).toEqual([CURL]);
-    await later();
+    later();
     await press("Do it anyway");
     expect(keys()).toEqual([CURL, PRESS]);
   });
@@ -205,7 +216,7 @@ describe("Add exercise", () => {
     await draw([CURL]);
     await injure();
     await addPress();
-    await later();
+    later();
     await press("Do as planned");
     // It stands where Do as planned was
     await press("Do it anyway");
@@ -225,9 +236,9 @@ describe("Add exercise", () => {
     await draw([CURL]);
     await injure();
     await addPress();
-    await later();
+    later();
     await press("Do as planned");
-    await later();
+    later();
     await press("Leave it out");
     expect(keys()).toEqual([CURL]);
     expect(screen.queryByText("Not today. It loads your left shoulder.")).toBeNull();
@@ -248,7 +259,7 @@ describe("Add exercise", () => {
     await check(row(nameOf(BENCH)));
     await press(/^Add 1/);
     expect(screen.getByText("Not today. It loads your chest.")).toBeOnTheScreen();
-    await later();
+    later();
     await press("Do as planned");
     expect(keys()).toEqual([CURL, BENCH]);
   });
@@ -268,7 +279,7 @@ describe("Add exercise", () => {
     await check(row(nameOf(BENCH)));
     await check(row(nameOf("barbell-incline-bench-press")));
     await press(/^Add 2/);
-    await later();
+    later();
     fireEvent.press(screen.getByRole("button", { name: "Do as planned" }));
     fireEvent.press(screen.getByRole("button", { name: "Do as planned" }));
     await moment();
@@ -285,7 +296,7 @@ describe("It hurts", () => {
     await options(BENCH);
     await press("It hurts");
     expect(screen.getByText("Where?")).toBeOnTheScreen();
-    await later();
+    later();
     await press("Shoulder");
     expect(kg(BENCH)[0]).toBeLessThan(before[0]!);
     expect((await marks()).sort()).toEqual([...musclesOf("shoulder")].sort());
@@ -308,7 +319,7 @@ describe("It hurts", () => {
     const hurts = jest.spyOn(workout, "hurts");
     await options(BENCH);
     await press("It hurts");
-    await later();
+    later();
     const place = screen.getByRole("button", { name: "Shoulder" });
     fireEvent.press(place);
     fireEvent.press(place);

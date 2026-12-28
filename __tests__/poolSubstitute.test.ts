@@ -356,23 +356,26 @@ describe("what is affected", () => {
 
   test("each injury and each area that hurts once", () => {
     const body = bodyWith([LEFT, ["knee", null]], ["front-delts", "side-delts", "lats"]);
+    const [shoulder, knee] = body.injuries.map(({ id }) => id);
     expect(affected(body, at)).toEqual([
       {
+        id: shoulder,
         area: "shoulder",
         side: "left",
         hurt: false,
         muscles: musclesOf("shoulder"),
         opened: ["arms", "front"],
       },
-      { area: "knee", side: null, hurt: false, muscles: musclesOf("knee"), opened: [] },
+      { id: knee, area: "knee", side: null, hurt: false, muscles: musclesOf("knee"), opened: [] },
       {
         area: "shoulder",
         side: null,
         hurt: true,
         muscles: ["front-delts", "side-delts"],
+        marks: ["m0", "m1"],
         opened: [],
       },
-      { area: "lats", side: null, hurt: true, muscles: ["lats"], opened: [] },
+      { area: "lats", side: null, hurt: true, muscles: ["lats"], marks: ["m2"], opened: [] },
     ]);
   });
 

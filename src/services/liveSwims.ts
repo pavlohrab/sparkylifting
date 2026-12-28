@@ -50,7 +50,7 @@ export function runningSwim(
   bodies: Pick<BodyServices, "read">,
   workout: WorkoutServices,
   store: Pick<LocalStore, "get">,
-): Pick<SwimServices, "start" | "running" | "tick" | "notHere" | "keep"> {
+): Pick<SwimServices, "start" | "running" | "tick" | "notHere" | "keep" | "takeBack"> {
   const { swimmer } = swimmerFrom(settings, bodies);
   /** One change after another, because each one starts from the rows that the one before left. */
   let last: Promise<unknown> = Promise.resolve();
@@ -156,6 +156,13 @@ export function runningSwim(
           };
         } else return nothing;
         return { undo: () => inTurn(() => change(session.id, undo)) };
+      }),
+    takeBack: (index) =>
+      withSwim(undefined, async ({ session }) => {
+        await change(session.id, (now) => {
+          const { [index]: _, ...accepted } = now.accepted;
+          return { ...now, accepted };
+        });
       }),
   };
 }
