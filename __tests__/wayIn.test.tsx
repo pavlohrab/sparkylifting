@@ -19,6 +19,9 @@ jest.mock("expo-navigation-bar", () => ({ setStyle: jest.fn() }));
 jest.mock("../src/services/store/openFile", () => ({ openFile: jest.fn() }));
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 // The screens above the tabs are empty, so this one names the stack.
+jest.mock("../src/screens/Workout", () => ({
+  Workout: jest.requireMock("../src/screens/Placeholder").Placeholder,
+}));
 jest.mock("../src/screens/Placeholder", () => ({
   Placeholder: function Stack() {
     const { Text } = jest.requireActual("react-native");

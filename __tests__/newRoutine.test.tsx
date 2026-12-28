@@ -363,13 +363,13 @@ describe("Train", () => {
     const about = "2 exercises, about 15 min";
     expect(words()).toEqual(
       ["Train", "Routines", "New routine"].concat(
-        ["Gym", "Legs", about, "Push", about],
-        ["Home", "Floor", about],
-        ["Arms", about],
+        ["Gym", "Legs", about, "Start", "Push", about, "Start"],
+        ["Home", "Floor", about, "Start"],
+        ["Arms", about, "Start"],
       ),
     );
     expect(screen.queryByText(/SparkyFitness/)).toBeNull();
-    expect(screen.queryByRole("button", { name: /Start/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Start / })).toHaveLength(4);
   });
 
   test("a saved routine opens in the builder", async () => {
@@ -511,7 +511,7 @@ describe.each([USUAL, BIG])("the buttons on a screen of $width with text $fontSc
   test("are at least 48 high", async () => {
     window(size);
     await start({ routines: [lifting("p", "Push")] });
-    expect(heights().map(([label]) => label)).toHaveLength(3);
+    expect(heights().map(([label]) => label)).toHaveLength(4);
     expect(tooSmall(/./)).toEqual([]);
     await go("More for Push");
     expect(tooSmall(/Change|Delete/)).toEqual([]);

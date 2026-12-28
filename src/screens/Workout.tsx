@@ -1,0 +1,184 @@
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useKeepAwake } from "expo-keep-awake";
+import { useState } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { momentOf } from "../core/body";
+import type { RoutineExercise } from "../core/routineTypes";
+import { addSet, changeSet, type LiveExercise, type LiveSet, tick, untick } from "../core/running";
+import { addLog } from "../log";
+import type { LiftingStackParamList } from "../navigation";
+import { newUuid } from "../newUuid";
+import { useServices } from "../services/types";
+import type { Running } from "../services/workoutTypes";
+import { FONT, SIZE, useTheme } from "../theme";
+import { BackBar } from "../ui/BackBar";
+import { Button } from "../ui/Button";
+import { Screen } from "../ui/Screen";
+import { Sheet } from "../ui/Sheet";
+import { useToast } from "../ui/Toast";
+import { TodayList } from "./TodayList";
+import { useRunning, useSecondsSince } from "./useRunning";
+import { type Why, WhySheet } from "./WhySheet";
+import { clock } from "./words";
+import { WorkoutExercise } from "./WorkoutExercise";
+
+const keyOf = (e: RoutineExercise) => e.catalogId ?? e.ownId ?? "";
+
+/** Why this exercise isn't as planned, or what to watch in it. Empty when there is nothing to say. */
+function reasonFor({ day }: Running, key: string): string {
+  const item = day.items.find((one) => one.key === key);
+  const why = day.targets[key]?.why ?? "";
+  // A warning on a planned exercise is only in its item
+  if (item?.kind !== "planned") return why;
+  return [why, item.why].filter(Boolean).join(" ");
+}
+
+/** A long break, or a lighter day that was too hard. Not the body, which one tap mustn't set aside. */
+function canDoAsPlanned({ day, asPlanned }: Running, exercise: LiveExercise): boolean {
+  const { key, sets } = exercise;
+  return (
+    day.targets[key]?.from === "light" &&
+    day.items.find((one) => one.key === key)?.kind === "planned" &&
+    !asPlanned.includes(key) &&
+    sets.some((set) => set.completedAt === null && !set.warmup)
+  );
+}
+
+export function Workout() {
+  const { colors } = useTheme();
+  const { workout } = useServices();
+  const { show } = useToast();
+  const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
+  const running = useRunning();
+  const seconds = useSecondsSince(running?.session.startedAt);
+  const [why, setWhy] = useState<Why | null>(null);
+  const [listing, setListing] = useState(false);
+  useKeepAwake();
+
+  if (!running) {
+    return (
+      <Screen>
+        <BackBar icon="chevron-down" onBack={navigation.goBack} />
+      </Screen>
+    );
+  }
+  const { session, day } = running;
+  const planned = day.routine.sport === "lift" ? day.routine.exercises : [];
+  const sets = session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup);
+  const done = sets.filter((set) => set.completedAt !== null).length;
+  const nextId = session.exercises
+    .flatMap((e) => e.sets)
+    .find((set) => set.completedAt === null)?.id;
+
+  const onTick = ({ id }: LiveSet) =>
+    void workout.change((r) => {
+      const now = r.session.exercises.flatMap((e) => e.sets).find((set) => set.id === id);
+      const isDone = now !== undefined && now.completedAt !== null;
+      const next = isDone ? untick(r.session, id) : tick(r.session, id, new Date().toISOString());
+      return { ...r, session: next };
+    });
+
+  /** The open sets get the full target. What is done stays. */
+  const doAsPlanned = async (exercise: RoutineExercise) => {
+    const key = keyOf(exercise);
+    try {
+      const today = momentOf(new Date()).day;
+      const only = { ...day.routine, sport: "lift" as const, exercises: [exercise] };
+      const full = await workout.prepare(only, today, [key]);
+      const target = full.targets[key];
+      const item = full.items[0];
+      if (!target || !item) return;
+      await workout.change((r) => {
+        const live = r.session.exercises.find((e) => e.key === key);
+        const working = live?.sets.filter((set) => !set.warmup) ?? [];
+        const next = working.reduce((s, set, place) => {
+          const to = target.sets[place] ?? target.sets.at(-1);
+          if (set.completedAt !== null || !to) return s;
+          return changeSet(s, set.id, { kg: to.kg, reps: to.reps, seconds: to.seconds });
+        }, r.session);
+        return {
+          ...r,
+          session: next,
+          asPlanned: [...r.asPlanned, key],
+          day: {
+            ...r.day,
+            items: r.day.items.map((one) => (one.key === key ? item : one)),
+            targets: { ...r.day.targets, [key]: target },
+            changes: [...r.day.changes.filter((one) => one.key !== key), ...full.changes],
+          },
+        };
+      });
+    } catch (error) {
+      addLog(`[Lifting] Could not set the planned weight: ${error}`, "ERROR");
+      show("The weight couldn’t be changed. Try again.");
+    }
+  };
+
+  return (
+    <Screen>
+      <BackBar title={session.name} icon="chevron-down" onBack={navigation.goBack} />
+      <ScrollView contentContainerStyle={styles.page}>
+        <View style={styles.stats}>
+          <Stat name="Time" value={clock(seconds)} />
+          <Stat name="Sets" value={`${done} of ${sets.length}`} />
+        </View>
+        {day.changes.length > 0 && (
+          <Button kind="soft" label="Changed for today" onPress={() => setListing(true)} />
+        )}
+        {session.exercises.map((exercise) => {
+          const asRoutine = planned.find((e) => keyOf(e) === exercise.key);
+          const reason = reasonFor(running, exercise.key);
+          return (
+            <WorkoutExercise
+              key={exercise.entryId}
+              exercise={exercise}
+              planned={asRoutine}
+              reason={reason}
+              nextId={nextId}
+              onOpen={() => navigation.navigate("Exercise", { id: exercise.key })}
+              onWhy={() => asRoutine && setWhy({ exercise: asRoutine, reason })}
+              onAsPlanned={
+                asRoutine && canDoAsPlanned(running, exercise)
+                  ? () => void doAsPlanned(asRoutine)
+                  : undefined
+              }
+              onTick={onTick}
+              onAddSet={() =>
+                void workout.change((r) => ({
+                  ...r,
+                  session: addSet(r.session, exercise.entryId, newUuid()),
+                }))
+              }
+            />
+          );
+        })}
+      </ScrollView>
+      <WhySheet why={why} onClose={() => setWhy(null)} />
+      <Sheet title="Changed for today" open={listing} onClose={() => setListing(false)}>
+        <Text style={[styles.note, { color: colors.ink2 }]}>
+          Only today. Your routine and your targets stay.
+        </Text>
+        <TodayList changes={day.changes} items={day.items} />
+      </Sheet>
+    </Screen>
+  );
+}
+
+function Stat({ name, value }: { name: string; value: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.stat}>
+      <Text style={[styles.note, { color: colors.ink2 }]}>{name}</Text>
+      <Text style={[styles.number, { color: colors.ink }]}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
+  stats: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
+  stat: { flex: 1 },
+  note: { fontFamily: FONT.medium, fontSize: SIZE.small },
+  number: { fontFamily: FONT.bold, fontSize: 24, fontVariant: ["tabular-nums"] },
+});

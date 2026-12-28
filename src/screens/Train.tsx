@@ -16,13 +16,11 @@ import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
-import { aboutMinutes } from "./Builder";
-import { counted, Still } from "./BuilderRow";
 import { NewRoutine } from "./NewRoutine";
+import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
+import { LeftOutSheet, RunningCard, useStart } from "./TrainWorkout";
+import { useRunning } from "./useRunning";
 import { YourPlan } from "./YourPlan";
-
-type LiftRoutine = Extract<Routine, { sport: "lift" }>;
-type Entry = { routine: LiftRoutine; name: string; isSaved: boolean; hasDraft: boolean };
 
 const failed = (what: string, error: unknown) =>
   addLog(`[Lifting] Could not ${what}: ${error}`, "ERROR");
@@ -60,6 +58,8 @@ export function Train() {
   const [tries, setTries] = useState(0);
   const [making, setMaking] = useState(false);
   const [menu, setMenu] = useState<Entry | null>(null);
+  const running = useRunning();
+  const { start, leftOut, close } = useStart();
 
   // The builder keeps every letter, so this reads nothing while it is in front
   useEffect(() => {
@@ -127,6 +127,7 @@ export function Train() {
         </View>
         {entries && (
           <View style={styles.inside}>
+            <RunningCard />
             <YourPlan />
             {entries === "failed" ? (
               <View style={styles.few}>
@@ -152,11 +153,16 @@ export function Train() {
                   <View key={folder ?? ""} style={styles.folder}>
                     {folder !== null && <Folder name={folder} />}
                     {inside.map((entry) => (
-                      <Row
+                      <RoutineRow
                         key={entry.routine.id}
                         entry={entry}
                         onOpen={() => open(entry)}
                         onMore={() => setMenu(entry)}
+                        onStart={
+                          !running && entry.isSaved && entry.routine.exercises.length
+                            ? () => void start(entry.routine)
+                            : undefined
+                        }
                       />
                     ))}
                   </View>
@@ -184,6 +190,7 @@ export function Train() {
           navigation.navigate("Builder", start && { start, ...(note && { note }) })
         }
       />
+      <LeftOutSheet leftOut={leftOut} onClose={close} />
       <Sheet title={menu?.name ?? ""} open={menu !== null} onClose={() => setMenu(null)}>
         <Action icon="pencil" label="Change" onPress={fromMenu(open)} />
         <Action
@@ -205,30 +212,6 @@ function Folder({ name }: { name: string }) {
       <Text accessibilityRole="header" style={[styles.sub, styles.grow, { color: colors.ink2 }]}>
         {name}
       </Text>
-    </View>
-  );
-}
-
-function Row(p: { entry: Entry; onOpen: () => void; onMore: () => void }) {
-  const { colors } = useTheme();
-  const { routine, name, hasDraft } = p.entry;
-  const { exercises } = routine;
-  const [first] = exercises;
-  const text = hasDraft
-    ? "Not saved yet."
-    : `${counted(exercises.length, "exercise")}, ${aboutMinutes(exercises)}`;
-  return (
-    <View style={[styles.row, { borderColor: colors.line }]}>
-      <Press label={`${name}, ${text}`} onPress={p.onOpen} scale={0.98} style={styles.open}>
-        {first && <Still catalogId={first.catalogId} name={first.name} />}
-        <View style={styles.grow}>
-          <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
-          <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>
-        </View>
-      </Press>
-      <Press label={`More for ${name}`} onPress={p.onMore} style={styles.more}>
-        <Icon name="ellipsis" />
-      </Press>
     </View>
   );
 }
@@ -262,23 +245,7 @@ const styles = StyleSheet.create({
   folder: { marginTop: 12 },
   folderName: { flexDirection: "row", alignItems: "center", gap: 6 },
   grow: { flex: 1 },
-  row: { flexDirection: "row", alignItems: "center", borderBottomWidth: 1 },
-  open: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 82,
-    paddingVertical: 9,
-  },
   name: { fontFamily: FONT.bold, fontSize: 18 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
-  more: {
-    width: 48,
-    minHeight: 48,
-    marginRight: -12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   action: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
 });
