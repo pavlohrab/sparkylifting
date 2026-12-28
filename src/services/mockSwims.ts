@@ -24,7 +24,7 @@ export function mockSwims(
   const settings = async () => ({ ...value });
   return {
     ...live,
-    ...swimmerFrom(settings, body),
+    ...swimmerFrom(settings, body, store),
     ...runningSwim(settings, body, workout, store),
     settings,
     set: async (next) => {

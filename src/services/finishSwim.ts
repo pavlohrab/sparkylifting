@@ -130,10 +130,14 @@ export function swimFinisher(
       medley && /medley/i.test(r.session.name)
         ? SAVED_AS[medley.part.part]!
         : swimTitle(cards, r.session.name, state).title;
-    const record = { ...base.record, name, pain, exercises };
+    // Shorter than the routine on the way back, so the way goes on from it
+    const eased = state.back && isChanged(plan, cards, state) ? { eased: true as const } : {};
+    const record = { ...base.record, name, pain, exercises, ...eased };
 
     const unchanged = { ...base, record, next: [], parts: null, why: null };
-    // 19b: a comeback swim leaves its routine as it is, and gets no line about it from here
+    // After a long break the routine stays and nothing is said about it. 19b: the same for a
+    // comeback swim.
+    if (state.back) return unchanged;
     const row = r.routineId === null ? null : await store.row("routine", r.routineId);
     const saved = row?.value as Routine | null | undefined;
     const started = r.day.routine;
