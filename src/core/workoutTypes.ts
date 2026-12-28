@@ -1,0 +1,61 @@
+/**
+ * A finished workout: what was done, how it felt and what the app asked for. What follows from it,
+ * such as the next weight, is worked out each time and is never in here.
+ */
+import type { BodyState } from "./bodyState";
+import type { Sport } from "./poolTypes";
+import type { LoggedSet, TargetSet } from "./targetTypes";
+
+export type Feel = "easy" | "ok" | "hard";
+
+/** `setType` is the `set_type` of SparkyFitness, unchanged. The times are ISO times. */
+export type DoneSet = LoggedSet & {
+  meters: number | null;
+  setType: string | null;
+  restSeconds: number | null;
+  rir: number | null;
+  rpe: number | null;
+  startedAt: string | null;
+  completedAt: string | null;
+};
+
+/**
+ * `after` is how many working sets were done when it hurt. With none done, `bar` has the sets that
+ * were asked for at that moment, and otherwise it is empty.
+ */
+export type PainSaid = { after: number; bar: TargetSet[] };
+
+export type DoneExercise = {
+  entryId: string;
+  /** The id in the catalog, or the id of an own exercise. */
+  key: string;
+  name: string;
+  supersetGroup: number | null;
+  pain: PainSaid | null;
+  /** The body at the start or at the finish, the stronger of the two. */
+  state: BodyState;
+  program: boolean;
+  /** How many sets the routine has. */
+  planned: number;
+  /** The sets that were shown at the start. `null` for a workout from outside the app. */
+  asked: TargetSet[] | null;
+  /** The sets before anything about that day changed them. `null` as for `asked`. */
+  full: TargetSet[] | null;
+  /** Only finished sets. It is empty only when the exercise hurt. */
+  sets: DoneSet[];
+};
+
+export type WorkoutRecord = {
+  id: string;
+  /** The local day it began, such as `2026-12-27`. */
+  date: string;
+  startedAt: string;
+  finishedAt: string;
+  name: string;
+  sport: Sport;
+  routineId: string | null;
+  feel: Feel | null;
+  /** Something hurt, and no exercise was named. */
+  pain: boolean;
+  exercises: DoneExercise[];
+};
