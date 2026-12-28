@@ -2,7 +2,14 @@ import { createNavigationContainerRef, NavigationContainer } from "@react-naviga
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { Image } from "expo-image";
-import { AppState, type AppStateStatus, Dimensions, StyleSheet, View } from "react-native";
+import {
+  AppState,
+  type AppStateStatus,
+  Dimensions,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import * as Reanimated from "react-native-reanimated";
 import { equipmentOf, JOINT_PLAIN } from "../src/catalog/labels";
 import { animation, still } from "../src/catalog/media";
@@ -323,15 +330,22 @@ describe("other exercises", () => {
   });
 });
 
-test("the longest name is whole, with text of 200% on a small phone", () => {
+test("the longest name is whole on the page and one line in the bar, at 200% on a small phone", () => {
   const small = { ...window, width: 320, height: 640, fontScale: 2 };
   act(() => Dimensions.set({ window: small, screen: small }));
   const longest = CATALOG.toSorted((a, b) => b.name.length - a.name.length)[0]!;
   open(longest.id);
   muscles();
-  expect(title(longest.name)).toBeTruthy();
-  for (const text of screen.getAllByText(/./)) {
-    expect(text.props.numberOfLines).toBeUndefined();
-    expect(styleOf(text).height).toBeUndefined();
-  }
+  // For a screen reader the name is said once, by the header that scrolls with the page.
+  expect(screen.getAllByText(longest.name)).toHaveLength(1);
+  expect(screen.getAllByRole("header", { name: longest.name })).toHaveLength(1);
+  const scrolled = within(screen.UNSAFE_getByType(ScrollView));
+  expect(scrolled.getByRole("header", { name: longest.name })).toBeTruthy();
+  const all = screen.getAllByText(/./, { includeHiddenElements: true });
+  const cut = all.filter((text) => text.props.numberOfLines !== undefined);
+  expect(cut.map((text) => [text.props.children, text.props.numberOfLines])).toEqual([
+    [longest.name, 1],
+  ]);
+  expect(scrolled.queryAllByText(longest.name, { includeHiddenElements: true })).toHaveLength(1);
+  for (const text of all) expect(styleOf(text).height).toBeUndefined();
 });

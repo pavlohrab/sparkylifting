@@ -30,6 +30,7 @@ const VERSIONS = 4;
 const ROWS = 8;
 
 export function Exercise({ route, navigation }: Props) {
+  const { colors } = useTheme();
   const exercise = byId(route.params.id);
   const [tab, setTab] = useState<(typeof TABS)[number]>("How to");
   // The page is drawn first, and the rows under it follow.
@@ -41,9 +42,12 @@ export function Exercise({ route, navigation }: Props) {
   );
   return (
     <Screen>
-      <BackBar title={exercise?.name ?? ""} onBack={navigation.goBack} />
+      <BackBar short title={exercise?.name ?? ""} onBack={navigation.goBack} />
       {exercise && (
         <ScrollView contentContainerStyle={styles.page}>
+          <Text accessibilityRole="header" style={[styles.name, { color: colors.ink }]}>
+            {exercise.name}
+          </Text>
           <Movement exercise={exercise} />
           <Equipment exercise={exercise} />
           <Tabs names={TABS} open={tab} onOpen={setTab} />
@@ -218,6 +222,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
+  name: { marginBottom: 12, fontFamily: FONT.bold, fontSize: SIZE.h2 },
   // The pictures are drawn on white, also in dark.
   movement: {
     width: "100%",

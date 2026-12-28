@@ -3,15 +3,28 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
 
+type Props = {
+  title: string;
+  onBack: () => void;
+  /** One line, for a page that has the whole title as its header. */
+  short?: boolean;
+};
+
 /** The top of a screen that opens above the tabs. */
-export function BackBar({ title, onBack }: { title: string; onBack: () => void }) {
+export function BackBar({ title, onBack, short }: Props) {
   const { colors } = useTheme();
   return (
     <View style={styles.bar}>
       <Press label="Back" onPress={onBack} style={styles.back}>
         <Icon name="chevron-left" />
       </Press>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+      <Text
+        accessibilityRole={short ? undefined : "header"}
+        numberOfLines={short ? 1 : undefined}
+        accessibilityElementsHidden={short}
+        importantForAccessibility={short ? "no-hide-descendants" : "auto"}
+        style={[styles.title, { color: colors.ink }]}
+      >
         {title}
       </Text>
     </View>
