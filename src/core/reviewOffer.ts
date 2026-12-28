@@ -1,17 +1,18 @@
 /**
  * The one change that the weekly review offers for an exercise, how it goes into the routine, and
- * how it is taken back. Nothing offered may load what the body doesn't allow.
+ * how it is taken back. What the body leaves out, makes lighter or holds for a sore muscle gets no
+ * offer, and nothing of that kind is offered.
  */
 import { byId } from "../catalog/types";
 import type { CatalogExercise } from "../catalog/types";
 import type { Body } from "./body";
-import { keyOf, leftOut } from "./dayPlan";
+import { keyOf, stateToday } from "./dayPlan";
 import { onlyPairs, removeExercise } from "./draft";
-import { fitsBody } from "./liftRules";
 import type { Found } from "./review";
 import { MOST_SETS, routineExercise } from "./routineTypes";
 import type { Routine, RoutineExercise } from "./routineTypes";
 import { similar } from "./similar";
+import type { Lift } from "./targetTypes";
 import { ladder } from "./variations";
 
 export type Offer =
@@ -34,17 +35,25 @@ const exercisesOf = (routine: Routine): RoutineExercise[] =>
 const find = (list: RoutineExercise[], key: string): RoutineExercise | undefined =>
   list.find((each) => keyOf(each) === key && !each.program);
 
+/** A muscle that may only not be rested yet is gone in a few days, so it doesn't count. */
+function isHeldBack(e: Lift, body: Body, today: string): boolean {
+  const state = stateToday(e, body, today);
+  return state !== null && state !== "tired";
+}
+
 /** `underGoal` says whether a main muscle of the exercise is under the weekly goal in the plan. */
 export function offerFor(
   f: Found,
   routines: Routine[],
   body: Body,
+  today: string,
   underGoal: (key: string) => boolean,
 ): Offer | null {
   const routine = routines.find(({ id }) => id === f.routineId);
   const e = routine && find(exercisesOf(routine), f.key);
-  if (!routine || !e || leftOut(e, body)) return null;
-  if (f.kind === "easy") return harderStep(f.key, exercisesOf(routine), body);
+  if (!routine || !e || isHeldBack(e, body, today)) return null;
+  const allowed = (next: CatalogExercise) => !isHeldBack(routineExercise(next), body, today);
+  if (f.kind === "easy") return harderStep(f.key, exercisesOf(routine), allowed);
 
   const known = e.catalogId ? byId(e.catalogId) : undefined;
   const rest = known?.mechanic === "compound" ? REST.compound : REST.other;
@@ -52,13 +61,15 @@ export function offerFor(
     return { kind: "rest", seconds: rest.to };
   if (e.sets < REVIEW_SETS && !f.hard && underGoal(f.key))
     return { kind: "sets", sets: e.sets + 1 };
-  return known ? swapFor(known, routines, body) : null;
+  return known ? swapFor(known, routines, body, allowed) : null;
 }
 
-function harderStep(key: string, list: RoutineExercise[], body: Body): Offer | null {
+type Allowed = (next: CatalogExercise) => boolean;
+
+function harderStep(key: string, list: RoutineExercise[], allowed: Allowed): Offer | null {
   const to = ladder(key).harder;
   const next = to ? byId(to) : undefined;
-  if (!next || !fitsBody(next, body)) return null;
+  if (!next || !allowed(next)) return null;
   const had = list.find((each) => keyOf(each) === next.id);
   if (had && (had.program || had.sets >= MOST_SETS)) return null;
   return { kind: "harder", to: next.id };
@@ -71,11 +82,19 @@ function kindOf(exercise: CatalogExercise): string {
   return stepKg > 0 ? "weight" : "reps";
 }
 
-function swapFor(exercise: CatalogExercise, routines: Routine[], body: Body): Offer | null {
+function swapFor(
+  exercise: CatalogExercise,
+  routines: Routine[],
+  body: Body,
+  allowed: Allowed,
+): Offer | null {
   const used = new Set(routines.flatMap(exercisesOf).map(keyOf));
   const other = similar(exercise.id, body).find(
     (each) =>
-      each.pattern === exercise.pattern && kindOf(each) === kindOf(exercise) && !used.has(each.id),
+      each.pattern === exercise.pattern &&
+      kindOf(each) === kindOf(exercise) &&
+      !used.has(each.id) &&
+      allowed(each),
   );
   return other ? { kind: "swap", to: other.id } : null;
 }
@@ -141,7 +160,7 @@ function editField(
 /** The new exercise keeps the sets, range, rest, superset and place. Its weight step is its own. */
 function swap(list: RoutineExercise[], e: RoutineExercise, to: string): Edit | null {
   const next = byId(to);
-  if (!next) return null;
+  if (!next || list.some((each) => keyOf(each) === to)) return null;
   const kept = ({ sets, repsMin, repsMax, restSeconds, supersetGroup }: RoutineExercise) => ({
     ...{ sets, repsMin, repsMax, restSeconds, supersetGroup },
   });
@@ -160,7 +179,7 @@ function swap(list: RoutineExercise[], e: RoutineExercise, to: string): Edit | n
 /** One set goes to the harder step, which starts before the exercise or before its superset. */
 function moveSet(list: RoutineExercise[], e: RoutineExercise, to: string): Edit | null {
   const next = byId(to);
-  if (!next) return null;
+  if (!next || list.some((each) => keyOf(each) === to && each.program)) return null;
   const had = find(list, to);
   const harder = had ? { ...had, sets: had.sets + 1 } : { ...routineExercise(next), sets: 1 };
   const less = { ...e, sets: e.sets - 1 };

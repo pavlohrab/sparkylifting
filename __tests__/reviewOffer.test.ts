@@ -1,6 +1,8 @@
 import type { Body, Injury } from "../src/core/body";
 import { NO_BODY } from "../src/core/body";
 import { byId, CATALOG } from "../src/catalog/types";
+import type { Muscle } from "../src/catalog/types";
+import { stateToday } from "../src/core/dayPlan";
 import type { Found } from "../src/core/review";
 import { change, offerFor } from "../src/core/reviewOffer";
 import type { Offer } from "../src/core/reviewOffer";
@@ -14,6 +16,9 @@ const PUSH_UP = "push-up";
 const DECLINE = "decline-push-up";
 const ARCHER = "archer-push-up";
 const CURL = "dumbbell-curl";
+const SQUAT = "bodyweight-squat";
+const GOBLET = "dumbbell-goblet-squat";
+const TODAY = "2026-12-02";
 
 const planned = (id: string, parts: Partial<RoutineExercise> = {}): RoutineExercise => ({
   ...routineExercise(byId(id)!),
@@ -48,13 +53,18 @@ const leftShoulder: Injury = {
   from: { day: "2026-12-01", at: "2026-12-01T10:00:00.000Z" },
 };
 const HURT: Body = { ...NO_BODY, injuries: [leftShoulder] };
+const BAD_BACK: Body = { ...NO_BODY, injuries: [{ ...leftShoulder, area: "back", side: null }] };
+const marked = (muscle: Muscle, kind: "sore" | "hurt"): Body => ({
+  ...NO_BODY,
+  marks: [{ id: "m", muscle, kind, from: leftShoulder.from, to: null }],
+});
 
 const under = () => true;
 const over = () => false;
 const offer = (
   e: RoutineExercise,
   { hard = false, body = NO_BODY, goal = under, others = [] as Routine[] } = {},
-) => offerFor(still(e.catalogId ?? e.ownId!, hard), [routine([e]), ...others], body, goal);
+) => offerFor(still(e.catalogId ?? e.ownId!, hard), [routine([e]), ...others], body, TODAY, goal);
 const swapOf = (o: Offer | null) => (o?.kind === "swap" ? o.to : null);
 
 describe("the offer for an exercise that stands still", () => {
@@ -92,26 +102,38 @@ describe("the offer for an exercise that stands still", () => {
     expect(second).not.toBe(first);
   });
 
-  it("never swaps to what the left shoulder doesn't allow", () => {
-    const shoulderMuscle = ["front-delts", "side-delts", "rear-delts", "rotator-cuff"];
-    // Every row that a left shoulder allows is in a routine
-    const allowed = CATALOG.filter(
-      (each) =>
-        each.pattern === "horizontal-pull" &&
-        !each.primary.some((muscle) => shoulderMuscle.includes(muscle)),
-    ).map((each) => planned(each.id));
-    const others = [routine(allowed, "other")];
-    const e = planned(ROW, { sets: 5 });
-    const rest = CATALOG.filter(
-      (each) =>
-        each.pattern === "horizontal-pull" &&
-        each.primary.some((muscle) => shoulderMuscle.includes(muscle)) &&
-        each.primary.some((muscle) => ["lats", "upper-back"].includes(muscle)),
-    );
-    expect(rest.length).toBeGreaterThan(0);
+  it("never swaps to what the left shoulder leaves out or makes lighter", () => {
+    const e = planned(CURL, { sets: 5 });
+    const isFree = (id: string) => stateToday(routineExercise(byId(id)!), HURT, TODAY) === null;
+    const free = CATALOG.filter((each) => each.pattern === null && isFree(each.id));
+    const others = [
+      routine(
+        free.map((each) => planned(each.id)),
+        "other",
+      ),
+    ];
+    // The incline curl is in no routine, but it is lighter with this shoulder
+    expect(isFree("dumbbell-incline-curl")).toBe(false);
     expect(offer(e, { body: HURT, others })).toBeNull();
-    const free = swapOf(offer(e, { body: HURT }));
-    expect(byId(free!)!.primary.filter((muscle) => shoulderMuscle.includes(muscle))).toEqual([]);
+    expect(isFree(swapOf(offer(e, { body: HURT }))!)).toBe(true);
+  });
+
+  it("swaps for the same kind, reps for reps", () => {
+    const to = swapOf(offer(planned(SQUAT, { sets: 5 })));
+    expect(routineExercise(byId(to!)!)).toMatchObject({ stepKg: 0, timed: false });
+  });
+
+  it("still offers a squat with an injured left shoulder", () => {
+    expect(offer(planned(SQUAT), { body: HURT })).toEqual({ kind: "sets", sets: 4 });
+  });
+
+  it.each([
+    ["a sore muscle", marked("chest", "sore")],
+    ["a pain", marked("triceps", "hurt")],
+    ["an injury", HURT],
+  ])("offers nothing for an exercise that is held back by %s", (_, body) => {
+    expect(offer(planned(PUSH_UP, { restSeconds: 60 }), { body })).toBeNull();
+    expect(offer(planned(PUSH_UP), { body })).toBeNull();
   });
 
   it("offers nothing for an exercise that the body leaves out", () => {
@@ -143,15 +165,21 @@ describe("the offer for an exercise that stands still", () => {
 
 describe("the offer for an exercise that got easy", () => {
   const harder = (e: RoutineExercise, body = NO_BODY, more: RoutineExercise[] = []) =>
-    offerFor(easy(e.catalogId!), [routine([e, ...more])], body, under);
+    offerFor(easy(e.catalogId!), [routine([e, ...more])], body, TODAY, under);
 
   it("is the harder step", () => {
     expect(harder(planned(PUSH_UP))).toEqual({ kind: "harder", to: DECLINE });
     expect(harder(planned(DECLINE))).toEqual({ kind: "harder", to: ARCHER });
   });
 
-  it("is nothing when the left shoulder doesn't allow the harder step", () => {
-    expect(harder(planned(DECLINE), HURT)).toBeNull();
+  it("is nothing for push-ups with an injured left shoulder, and a squat keeps its step", () => {
+    expect(harder(planned(PUSH_UP), HURT)).toBeNull();
+    expect(harder(planned(SQUAT), HURT)).toEqual({ kind: "harder", to: GOBLET });
+  });
+
+  it("is nothing when the body makes only the harder step lighter", () => {
+    expect(harder(planned(GOBLET))).toEqual({ kind: "harder", to: "barbell-back-squat" });
+    expect(harder(planned(GOBLET), BAD_BACK)).toBeNull();
   });
 
   it("is nothing when the harder step is a lift of a program", () => {
@@ -233,6 +261,14 @@ describe("the change", () => {
       [PUSH_UP, 3],
       [CURL, 3],
     ]);
+  });
+
+  it("never puts an exercise into the routine twice", () => {
+    const to = "dumbbell-bent-over-row";
+    const both = routine([planned(ROW), planned(to)]);
+    expect(change(both, ROW, { kind: "swap", to }).routine).toEqual(both);
+    const program = routine([planned(PUSH_UP), planned(DECLINE, { program: { kind: "t2" } })]);
+    expect(change(program, PUSH_UP, up).routine).toEqual(program);
   });
 
   it("brings no deleted exercise back", () => {
