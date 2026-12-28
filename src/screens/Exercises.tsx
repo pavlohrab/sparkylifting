@@ -151,7 +151,10 @@ export function ExerciseFinder({
   const filters = useMemo(() => ({ ...picked, q: typed }), [picked, typed]);
   const [sheet, setSheet] = useState<"muscle" | "filters" | null>(null);
   // A letter or a chip is drawn first, and the search follows.
-  const wanted = useDeferredValue<Filters | null>(filters, null);
+  const late = useDeferredValue<Filters | null>(filters, null);
+  // Without a word the search is quick, and old results would stand under the empty field. In one
+  // step it also runs once, where a change of the focus would start a search that follows again.
+  const wanted = late?.q && !typed ? filters : late;
   const found = useMemo(() => wanted && own && find(wanted, own), [own, wanted]);
 
   useEffect(() => measured("Index", prepareSearch), []);

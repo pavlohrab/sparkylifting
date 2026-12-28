@@ -37,6 +37,8 @@ jest.mock("../src/core/search", () => {
 });
 
 const ALL = `${CATALOG.length} exercises`;
+/** The first of the whole list. */
+const FIRST = "Barbell Bench Press";
 const window = Dimensions.get("window");
 let db: ReturnType<typeof createRawTestDb> | undefined;
 
@@ -193,6 +195,55 @@ describe("typing", () => {
     expect(field().props.value).toBe("");
     expect(screen.getByText(ALL)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+  });
+
+  test("the old results are gone in the same moment as the text", () => {
+    type("db bench");
+    const real = jest.requireActual("../src/core/search").search;
+    const shown: string[] = [];
+    jest.mocked(Search.search).mockImplementation((filters) => {
+      shown.push(field().props.value);
+      return real(filters);
+    });
+    press("Clear search");
+    // An empty field on the screen here would stand over the results of "db bench"
+    expect(shown).toEqual(["db bench"]);
+    expect(names()[0]).toBe(FIRST);
+  });
+
+  test("clearing searches once, also when the field loses the focus meanwhile", async () => {
+    screen.unmount();
+    const create = jest.spyOn(jest.requireActual("react-test-renderer"), "create");
+    start();
+    // An event of the phone comes with the priority of `flushSync`.
+    const { unstable_flushSync: event } = create.mock.results[0]!.value as {
+      unstable_flushSync: (run: () => void) => void;
+    };
+    type("db bench");
+    const real = jest.requireActual("../src/core/search").search;
+    const { onChangeText, onFocus, onBlur } = screen.UNSAFE_getByType(TextInput).props;
+    act(() => onFocus());
+    const searched = jest.mocked(Search.search);
+    searched.mockClear();
+    searched.mockImplementation((filters) => {
+      // As slow as on a phone, so that React lets the blur come between.
+      const end = performance.now() + 30;
+      while (performance.now() < end);
+      if (searched.mock.calls.length === 1) queueMicrotask(() => event(onBlur));
+      return real(filters);
+    });
+    // `act` would draw everything in one go.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const before = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      onChangeText("");
+      await new Promise((done) => setTimeout(done, 300));
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = before;
+    }
+    expect(searched.mock.calls.map(([{ q }]) => q)).toEqual([""]);
+    expect(screen.getByText(ALL)).toBeTruthy();
   });
 
   test("scrolling puts the keyboard away, and a tap with it open counts", () => {

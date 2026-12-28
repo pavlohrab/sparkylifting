@@ -47,6 +47,25 @@ test.each([
   expect(names(q)[0]).toBe(first);
 });
 
+test("without a word the common ones come first, and equal ones by name", () => {
+  const sorted = [...CATALOG].sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name));
+  expect(names("")).toEqual(sorted.map(({ name }) => name));
+});
+
+// On Android each call takes about 0.15 ms, and the whole list took 3,252 of them.
+test("names are never compared by the rules of a language", () => {
+  jest.isolateModules(() => {
+    const fresh: typeof import("../src/core/search") = require("../src/core/search");
+    const compare = jest.spyOn(String.prototype, "localeCompare");
+    fresh.prepareSearch();
+    for (const q of ["", "b", "bench", "lat pulldwon"]) fresh.search({ ...NONE, q });
+    fresh.search({ ...NONE, plane: "frontal" });
+    const calls = compare.mock.calls.length;
+    compare.mockRestore();
+    expect(calls).toBe(0);
+  });
+});
+
 test("every exercise is first when its full name is typed", () => {
   const others = CATALOG.filter(({ name }) => names(name)[0] !== name);
   expect(others.map(({ name }) => name)).toEqual([]);

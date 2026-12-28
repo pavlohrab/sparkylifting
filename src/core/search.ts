@@ -192,6 +192,8 @@ type Entry = {
   aliases: string[];
   muscles: string[];
   equipment: string[];
+  /** Where the name stands among all names. */
+  place: number;
 };
 
 function entryOf(exercise: CatalogExercise): Entry {
@@ -209,18 +211,31 @@ function entryOf(exercise: CatalogExercise): Entry {
     aliases: words(exercise.aliases.join(" ")),
     muscles: words(muscles.join(" ")),
     equipment: words(equipment.length ? equipment.join(" ") : "bodyweight"),
+    place: 0,
   };
+}
+
+/**
+ * Sorts names as `localeCompare` does, which on Android is far too slow for the whole catalog.
+ * A hyphen comes before the other signs there.
+ */
+const sortKey = (name: string): string => name.toLowerCase().replaceAll("-", "!");
+
+function makeIndex(): Entry[] {
+  const keyed = CATALOG.map((exercise) => ({ key: sortKey(exercise.name), exercise }));
+  keyed.sort((a, b) => (a.key < b.key ? -1 : Number(a.key > b.key)));
+  return keyed
+    .map(({ exercise }, place) => ({ ...entryOf(exercise), place }))
+    .sort((a, b) => b.exercise.rank - a.exercise.rank || a.place - b.place);
 }
 
 let madeIndex: Entry[] | null = null;
 
-/** Made once, at the first search or before it by `prepareSearch`, not when the app starts. */
-const index = (): Entry[] => (madeIndex ??= CATALOG.map(entryOf));
-
-let madeById: Map<string, Entry> | null = null;
-
-const entryFor = ({ id }: CatalogExercise): Entry =>
-  (madeById ??= new Map(index().map((entry) => [entry.exercise.id, entry]))).get(id)!;
+/**
+ * Made once, at the first search or before it by `prepareSearch`. It stands in the order of the
+ * whole list, the most common first, so a search without a word has nothing to sort.
+ */
+const index = (): Entry[] => (madeIndex ??= makeIndex());
 
 const bodyOf = (entry: Entry): Biomech => (entry.body ??= biomech(entry.exercise.id));
 
@@ -379,7 +394,6 @@ function wordScore(word: string, entry: Entry, allowMistake: boolean): number {
 /** `null` when a word is not found, so every word must fit. */
 function scoreOf(entry: Entry, query: Query, allowMistake: boolean): number | null {
   const { rank } = entry.exercise;
-  if (!query.words.length) return rank;
   const extraCost = Math.max(0, entry.name.length - query.words.length) * EXTRA_WORD_COST;
   const base = rank - extraCost;
   const isFullName = query.joined === entry.joinedName || query.joined === entry.flatName;
@@ -400,31 +414,34 @@ function scoreOf(entry: Entry, query: Query, allowMistake: boolean): number | nu
   return sum;
 }
 
-function ranked(entries: Entry[], query: Query, allowMistake: boolean): CatalogExercise[] {
-  const hits: { exercise: CatalogExercise; score: number }[] = [];
+function ranked(entries: Entry[], query: Query, allowMistake = false): CatalogExercise[] {
+  const hits: { entry: Entry; score: number }[] = [];
   for (const entry of entries) {
     const score = scoreOf(entry, query, allowMistake);
-    if (score !== null) hits.push({ exercise: entry.exercise, score });
+    if (score !== null) hits.push({ entry, score });
   }
   return hits
-    .sort((a, b) => b.score - a.score || a.exercise.name.localeCompare(b.exercise.name))
-    .map((hit) => hit.exercise);
+    .sort((a, b) => b.score - a.score || a.entry.place - b.entry.place)
+    .map(({ entry }) => entry.exercise);
+}
+
+/** Without a word they keep the order of the index, those that lead with the movement first. */
+function inOrder(entries: Entry[], f: Filters): CatalogExercise[] {
+  const first = entries.filter((entry) => !onlyFollows(entry, f));
+  const last = entries.filter((entry) => onlyFollows(entry, f));
+  return [...first, ...last].map(({ exercise }) => exercise);
 }
 
 /** The exercises that pass the filters and have every word of `q`, best first. */
 export function search(f: Filters): CatalogExercise[] {
   const query = readQuery(f.q);
   const entries = index().filter((entry) => passes(entry, f));
-  const exact = ranked(entries, query, false);
   // Typed words say more about what is wanted than the order of the movements does
-  if (!query.words.length) {
-    return exact.sort(
-      (a, b) => Number(onlyFollows(entryFor(a), f)) - Number(onlyFollows(entryFor(b), f)),
-    );
-  }
+  if (!query.words.length) return inOrder(entries, f);
+  const exact = ranked(entries, query);
   if (exact.length) return exact;
   const finished = finishShortForm(f.q);
-  const short = finished ? ranked(entries, readQuery(finished), false) : [];
+  const short = finished ? ranked(entries, readQuery(finished)) : [];
   return short.length ? short : ranked(entries, query, true);
 }
 
