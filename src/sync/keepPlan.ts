@@ -1,6 +1,6 @@
 /**
- * An edit replaces the plan on the server. One that this app didn't make has things there that the
- * phone never got, such as its name, its end and sessions of one exercise. They go back.
+ * An edit replaces the plan on the server. It has things there that the phone never got, such as
+ * another name, its end and sessions of one exercise, also a plan of this app. They go back.
  */
 import type { Plan } from "../core/week";
 import { presetSetFields } from "./serverTypes";
@@ -96,9 +96,7 @@ function merged(
   const matched = body.assignments.map((mine) => {
     const same = free.filter((a) => String(a.workout_preset_id) === String(mine.workout_preset_id));
     const theirs =
-      same.find((a) => carried(a) && a.day_of_week === mine.day_of_week) ??
-      same.find(carried) ??
-      same[0];
+      same.find((a) => carried(a) && a.day_of_week === mine.day_of_week) ?? same.find(carried);
     if (!theirs) return { from: undefined, sent: mine };
     free.splice(free.indexOf(theirs), 1);
     return {
@@ -142,8 +140,8 @@ function describe(description: string, days: number, weekInOrder: boolean, sessi
 }
 
 /**
- * The body to send for a plan from the web: `body` is ours, `there` the plan as it is now. What the
- * person changed on the phone wins. `lacks` are the sessions that went back.
+ * The body to send: `body` is ours, `there` the plan as it is now. What the person changed on the
+ * phone wins. `lacks` are the sessions that went back.
  */
 export function keepTheirs(
   body: SaveWorkoutPlanPayload,
@@ -161,7 +159,6 @@ export function keepTheirs(
   const keepsWeek =
     plan.mode === "in-order" &&
     there.schedule_type === "weekly" &&
-    known.schedule_type === "weekly" &&
     onTwoDays(had) &&
     presetsOf(had) === presetsOf(body.assignments);
   const { assignments, lacks } = keepsWeek

@@ -2,7 +2,7 @@
 import type { Plan } from "../core/week";
 import type { Link, LocalStore, Waiting } from "../services/store/storeTypes";
 import { ApiError } from "./http";
-import { asRequest, isOurs, keepTheirs, type Known, OUR_NAME } from "./keepPlan";
+import { asRequest, keepTheirs, type Known, OUR_NAME } from "./keepPlan";
 import type { SaveWorkoutPlanPayload, WorkoutPlanTemplate } from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
 
@@ -201,10 +201,8 @@ export async function pushPlan(
     // The person changed to another plan there, or ended theirs. It would be a second active one.
     const isReplaced = there && !isActive(there, today) && plans.some((p) => isActive(p, today));
     const known = link.original as Known;
-    const theirs =
-      there && !(isOurs(known) && isOurs(there))
-        ? keepTheirs(body, plan, there, known, routineOf)
-        : null;
+    // Also ours, because a person can add to it on the web
+    const theirs = there ? keepTheirs(body, plan, there, known, routineOf) : null;
     const sent = { ...(theirs?.body ?? body), is_active: !isReplaced };
     // A new session has an id only in the answer. Should that be lost, this says that we have it.
     if (there && theirs?.body.assignments.some((a) => a.id === undefined)) {

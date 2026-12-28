@@ -390,6 +390,31 @@ describe("pushPlan", () => {
     expect(await planLink()).toMatchObject({ serverId: "1", sentChange: 2 });
   });
 
+  const added = { ...onServer(9, [14]).assignments![0]!, session_index: 4, sort_order: 3 };
+
+  it.each<[string, Partial<WorkoutPlanTemplate>]>([
+    ["another name", { plan_name: "My summer" }],
+    ["an end date", { end_date: "2027-03-01" }],
+    ["prefill", { entry_mode: "prefill" }],
+    ["a session", {}],
+  ])("keeps %s that a person gave our plan on the web", async (what, part) => {
+    const server = await sent();
+    const ours = server.data.plans[0]!;
+    const ids = ours.assignments!.map((a) => a.id);
+    const more = what === "a session" ? [added] : [];
+    Object.assign(ours, part);
+    ours.assignments!.push(...more);
+    await writePlan(plan({ order: ["pull", "push", "legs"] }));
+    await run(server);
+    // And after the next edit, which knows the answer to this one
+    await writePlan(plan({ order: ["pull", "push"], daysPerWeek: 2 }));
+    await run(server);
+    const [now] = server.data.plans;
+    expect(now).toMatchObject(part);
+    // Ours keep their ids, so that the workouts logged on them stay with them
+    expect(now!.assignments!.map((a) => a.id)).toEqual([ids[1], ids[0], ...more.map((a) => a.id)]);
+  });
+
   it("doesn't switch ours on again when the person changed to another on the web", async () => {
     const server = await sent();
     server.data.plans[0]!.is_active = false;
@@ -681,6 +706,22 @@ describe("pushPlan", () => {
       expect(rows(server).map(([id]) => id)).toContain(600);
     });
 
+    it("leaves a session added on the web alone when the phone adds the same routine", async () => {
+      const server = await pulled(onServer(5, [11]), plan({ order: ["push"] }));
+      server.data.plans[0]!.assignments!.push({ ...alone(600, 2), workout_preset_id: 13 });
+      await edit(server, { order: ["push", "legs"] });
+      await edit(server, { order: ["push"] });
+      expect(rows(server).map(([id]) => id)).toEqual([500, 600]);
+    });
+
+    it("keeps two that are one session as one", async () => {
+      const theirs = onServer(5, [11, 14, 12]);
+      theirs.assignments![1] = alone(501, 1);
+      const server = await pulled(theirs, plan({ order: ["push", "pull"] }));
+      await edit(server, { order: ["pull", "push"] });
+      expect(server.data.plans[0]!.assignments!.map((a) => a.session_index)).toEqual([1, 2, 2]);
+    });
+
     it("doesn't put a removed routine back, and adds a new one", async () => {
       const server = await pulled(web(), plan({ order: ["push", "pull"] }));
       // The phone had Legs from the plan and removes it
@@ -698,8 +739,10 @@ describe("pushPlan", () => {
 
     it("gives what it keeps a day when the phone changes to fixed days", async () => {
       const server = await pulled(web());
-      await edit(server, { mode: "fixed", weekday: { push: 1, pull: 3, legs: 5 } });
+      await edit(server, { mode: "fixed", weekday: { push: 1, pull: 3, legs: 5 }, daysPerWeek: 5 });
       expect(server.data.plans[0]!.schedule_type).toBe("weekly");
+      // The days a week don't count on fixed days, so their text stays
+      expect(fields(server).description).toBe("Mine");
       expect(rows(server).map(([, what, on]) => [what, on])).toEqual([
         [11, 1],
         ["exercise-1", 1],
