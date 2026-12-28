@@ -5,7 +5,8 @@ import type { PoolRoutine, Routine, RoutineExercise } from "./core/routineTypes"
 export type LiftingStackParamList = {
   Tabs: undefined;
   Welcome: undefined;
-  Workout: undefined;
+  /** `added`: what ChooseExercise brings back, used once. */
+  Workout: { added?: RoutineExercise[] } | undefined;
   Finish: undefined;
   Saved: undefined;
   Exercise: { id: string };

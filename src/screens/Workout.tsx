@@ -1,10 +1,11 @@
-import { StackActions, useNavigation } from "@react-navigation/native";
+import { type RouteProp, StackActions, useNavigation, useRoute } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useKeepAwake } from "expo-keep-awake";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { momentOf } from "../core/body";
+import { seeWhy } from "../core/capped";
 import type { OwnExercise, RoutineExercise } from "../core/routineTypes";
 import {
   addSet,
@@ -30,6 +31,7 @@ import { RestBar } from "../ui/RestBar";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
+import { ChangeSheets } from "./ChangeSheets";
 import { DiscardMenu } from "./DiscardMenu";
 import { TodayList } from "./TodayList";
 import { useMine } from "./useMine";
@@ -49,7 +51,9 @@ function withName(exercise: LiveExercise, own: OwnExercise[]): LiveExercise {
 /** Why this exercise isn't as planned, or what to watch in it. Empty when there is nothing to say. */
 function reasonFor({ day }: Running, key: string): string {
   const item = day.items.find((one) => one.key === key);
-  const why = day.targets[key]?.why ?? "";
+  const target = day.targets[key];
+  // From the third time on, this is what to say about it, also in the middle of the workout
+  const why = seeWhy(target?.pains ?? 0) ?? target?.why ?? "";
   // A warning on a planned exercise is only in its item. It comes first
   if (item?.kind !== "planned") return why;
   return [item.why, why].filter(Boolean).join(" ");
@@ -114,12 +118,15 @@ export function Workout() {
   const { colors } = useTheme();
   const { workout } = useServices();
   const { show } = useToast();
-  const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
+  const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList, "Workout">>();
+  const added = useRoute<RouteProp<LiftingStackParamList, "Workout">>().params?.added;
   const running = useRunning();
   // The workout has the names from its start, and an own exercise can get a new one since
   const { own } = useMine();
   const [why, setWhy] = useState<Why | null>(null);
   const [listing, setListing] = useState(false);
+  const [swapping, setSwapping] = useState<string | null>(null);
+  const forgetAdded = useCallback(() => navigation.setParams({ added: undefined }), [navigation]);
   const [burst, setBurst] = useState<{ id: string; x: number; y: number; big: boolean } | null>(
     null,
   );
@@ -213,6 +220,10 @@ export function Workout() {
                   nextId={exercise.sets.some((set) => set.id === nextId) ? nextId : undefined}
                   onOpen={() => navigation.navigate("Exercise", { id: exercise.key })}
                   onWhy={() => asRoutine && setWhy({ exercise: asRoutine, reason })}
+                  onOptions={() => {
+                    pad.hide();
+                    setSwapping(exercise.entryId);
+                  }}
                   onAsPlanned={
                     asRoutine && canDoAsPlanned(running, exercise)
                       ? () => void doAsPlanned(workout, day, asRoutine, show)
@@ -240,6 +251,16 @@ export function Workout() {
                 />
               );
             })}
+            <Button
+              kind="soft"
+              icon="plus"
+              label="Add exercise"
+              onPress={() => {
+                pad.hide();
+                const has = session.exercises.map((e) => e.key);
+                navigation.navigate("ChooseExercise", { returnTo: "Workout", has });
+              }}
+            />
           </View>
         </ScrollView>
         {session.rest && (
@@ -255,6 +276,14 @@ export function Workout() {
       </View>
       {burst && <Burst key={burst.id} {...burst} onDone={() => setBurst(null)} />}
       <WhySheet why={why} onClose={() => setWhy(null)} />
+      <ChangeSheets
+        running={running}
+        own={own}
+        swapping={swapping}
+        onSwapping={setSwapping}
+        added={added}
+        onAddedUsed={forgetAdded}
+      />
       <Sheet title="Changed for today" open={listing} onClose={() => setListing(false)}>
         <Text style={[styles.note, { color: colors.ink2 }]}>
           Only today. Your routine and your targets stay.

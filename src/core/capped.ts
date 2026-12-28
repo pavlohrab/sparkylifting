@@ -25,6 +25,13 @@ const ONE_STEP_PART = 0.9;
 /** What today can make a set lighter: the cap after a pain, and a lighter day. */
 type Limits = { cap: Cap | null; light: LightAgain | null };
 
+/** From the third time in a row that an exercise hurt, or `null` before that. */
+export function seeWhy(pains: number): string | null {
+  if (pains < 3) return null;
+  const often = pains > 3 ? "It keeps hurting." : "It hurt three times.";
+  return `${often} See a physiotherapist.`;
+}
+
 /**
  * `asPlanned` is for an exercise that the person chose to do as planned. It sets aside a long break
  * and never the cap after a pain.
@@ -57,8 +64,8 @@ export function capped(
   const sets = cap || light || pains > 0 ? lowered.map(closed) : lowered;
 
   function why(): string {
-    if (pains > 3) return "It keeps hurting. See a physiotherapist.";
-    if (pains === 3) return "It hurt three times. See a physiotherapist.";
+    const see = seeWhy(pains);
+    if (see) return see;
     if (item?.kind === "light" && item.because !== null) return lightWhy(item.because, e, sets);
     if (isLower && !isFromPain && light) {
       const weeks = pains > 0 ? weeksSincePain(history, today) : 0;

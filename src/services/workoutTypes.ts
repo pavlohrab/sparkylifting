@@ -85,10 +85,14 @@ export interface WorkoutServices {
    * It hurts, in the middle of the workout. The open sets get lighter, the muscles are marked, and the
    * pain stays when the exercise goes or the workout is thrown away. A second one in the same exercise
    * takes the place of the first. `key` can also be an `entryId`. The reason for the sets is in
-   * `day.targets`. Saving is as for `change`. Throws without a running workout, and when the exercise
-   * isn't in it. An undo keeps what was done or typed since then.
+   * `day.targets`. Saving is as for `change`, and `saved` is false when the write failed. Throws
+   * without a running workout, and when the exercise isn't in it. An undo keeps what was done or typed since then.
    */
-  hurts(key: string, area: InjuryArea, today: string): Promise<{ undo(): Promise<void> }>;
+  hurts(
+    key: string,
+    area: InjuryArea,
+    today: string,
+  ): Promise<{ saved: boolean; undo(): Promise<void> }>;
   /**
    * Throws when the row can't be deleted, and the workout goes on then. What hurt stays in a row of
    * the kind `lost-pain`.

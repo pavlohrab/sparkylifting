@@ -202,7 +202,8 @@ export function liveWorkout(
       next,
       rows.map((mark) => [mark.id, mark]),
     );
-    return { undo: () => inBothTurns(() => unsay(before, next, said.now, marks)) };
+    const saved = inRow?.value.hurt.some(({ id }) => id === said.now.id) ?? false;
+    return { saved, undo: () => inBothTurns(() => unsay(before, next, said.now, marks)) };
   }
 
   /** `next` is what `said` made of `before`. What was changed since then stays. */

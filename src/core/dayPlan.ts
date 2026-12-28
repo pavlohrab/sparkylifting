@@ -184,6 +184,12 @@ function outOf(decision: Decision, body: Body): Pick<DayItem, "why" | "ask"> {
   };
 }
 
+/** What it loads when it is left out, such as "your left shoulder", or `null` when it isn't. */
+export function outPlace(e: Lift, body: Body): string | null {
+  const decision = decide(e, body);
+  return decision?.kind === "out" ? placeOf(decision, body) : null;
+}
+
 /** Why it is left out, such as "your left shoulder is injured", or `null` when it isn't. */
 export function outBecause(e: Lift, body: Body): string | null {
   const decision = decide(e, body);
