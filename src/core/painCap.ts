@@ -61,12 +61,13 @@ export function liftDays(all: WorkoutRecord[], key: string): LiftDay[] {
     const hard = workout.feel === "hard";
     return workout.exercises
       .filter((done) => done.key === key)
-      .map(({ pain, program, planned, asked, full, state, left, sets }) => ({
+      .map(({ pain, program, planned, asked, full, state, left, otherSkipped, sets }) => ({
         ...{ key, pain, program, asked, full, state, left },
         planned: planned - (left ?? 0),
         date: workout.date,
         at: workout.startedAt,
-        good: !hurt && !hard,
+        // With one of the two left out, fewer sets were done than the routine has
+        good: !hurt && !hard && !otherSkipped,
         hard,
         hurtAway: hurt && asked === null,
         sets: sets.filter(({ warmup }) => !warmup),

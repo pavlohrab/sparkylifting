@@ -487,6 +487,8 @@ export function liveWorkout(
         supersetGroup: from?.supersetGroup ?? null,
       };
       const routine: Routine = { ...liftOf(before.day.routine), exercises: [e] };
+      // Sets that the person took out of the old one are still planned in its place
+      const taken = from && open ? takenFrom(before, from) : 0;
       const bodyBefore = await body.read(today);
       const one = await services.prepare(routine, today, isAsPlanned ? [key] : []);
       const all = await known();
@@ -511,7 +513,7 @@ export function liveWorkout(
           day: withOne(r.day, one, key),
           states: { ...r.states, [key]: state },
           // One that was left out at the start keeps the number of its routine
-          planned: { [key]: e.sets, ...r.planned },
+          planned: { [key]: e.sets + taken, ...r.planned },
         };
       });
       return { state: "added" };
@@ -1054,6 +1056,14 @@ function withOne(day: DayView, one: DayView, key: string): DayView {
     changes: [...day.changes.filter((change) => change.key !== key), ...one.changes],
     targets: { ...day.targets, ...one.targets },
   };
+}
+
+/** How many sets the person took out of `from`. A program has its own number of sets. */
+function takenFrom({ day, planned }: Running, from: LiveExercise): number {
+  const target = day.targets[from.key];
+  const isProgram = liftOf(day.routine).exercises.some((e) => keyOf(e) === from.key && e.program);
+  const had = isProgram ? target?.sets.length : (planned[from.key] ?? 0) - (target?.left ?? 0);
+  return Math.max(0, (had ?? 0) - from.sets.filter((set) => !set.warmup).length);
 }
 
 /** What was really done the last time, also on a lighter day. Without warm-ups. */
