@@ -60,14 +60,15 @@ const OWN: OwnExercise[] = [
 
 /** What the stand-in for the builder or the workout got, each time that it changed. */
 const got = jest.fn();
-let navigate: (to: LiftingStackParamList["ChooseExercise"]) => void;
-let say: ReturnType<typeof useToast>["show"];
+/** The last render of the stand-in gives the toast and the way to choose. */
+const kept = jest.fn<void, [ReturnType<typeof useToast>["show"], Choose]>();
+type Choose = (to: LiftingStackParamList["ChooseExercise"]) => void;
 
 function Before({ route, navigation }: NativeStackScreenProps<LiftingStackParamList, "Builder">) {
   const { name, params } = route;
-  say = useToast().show;
+  const { show } = useToast();
   if (params) got(name, params);
-  navigate = (to) => navigation.navigate("ChooseExercise", to);
+  kept(show, (to) => navigation.navigate("ChooseExercise", to));
   const choose = (one: boolean) => () =>
     navigation.navigate("ChooseExercise", { returnTo: name as "Builder", one });
   return (
@@ -139,7 +140,7 @@ async function start({
     </GestureHandlerRootView>,
   );
   if (has) {
-    act(() => navigate({ returnTo: "Builder", one, has }));
+    act(() => kept.mock.lastCall![1]({ returnTo: "Builder", one, has }));
   } else press(one ? "One" : "Many");
   await wait();
   got.mockClear();
@@ -489,7 +490,7 @@ test("what is in the routine can be marked and added again", async () => {
 test("a toast stands above the button", async () => {
   await start();
   fireEvent(screen.getByTestId("foot"), "layout", { nativeEvent: { layout: { height: 90 } } });
-  act(() => say("Saved"));
+  act(() => kept.mock.lastCall![0]("Saved"));
   expect(styleOf(screen.getByTestId("toast")).bottom).toBe(90 + 12);
 });
 

@@ -8,8 +8,8 @@ import { createRawTestDb } from "./helpers/testDb";
 
 jest.mock("../src/services/store/openFile", () => ({ openFile: jest.fn() }));
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
-jest.mock("../src/screens/Train", () => ({ Train: mockTrain }));
-function mockTrain() {
+jest.mock("../src/screens/Train", () => ({ Train: MockTrain }));
+function MockTrain() {
   const navigation = useNavigation<any>();
   const open = () => navigation.navigate("ChooseExercise", { returnTo: "Builder" });
   return <Text onPress={open}>Open</Text>;
