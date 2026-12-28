@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -45,7 +46,7 @@ import { Sheet } from "../ui/Sheet";
 import { SheetInput } from "../ui/SheetInput";
 import { useToast } from "../ui/Toast";
 import { useKeyboard } from "../ui/useKeyboard";
-import { BuilderRow, Still } from "./BuilderRow";
+import { BuilderRow, counted, Still } from "./BuilderRow";
 
 type Props = NativeStackScreenProps<LiftingStackParamList, "Builder">;
 type LiftRoutine = Extract<Routine, { sport: "lift" }>;
@@ -54,6 +55,8 @@ type Opened = {
   /** The saved one, or an empty one. What differs from it can get lost. */
   before: LiftRoutine;
   isSaved: boolean;
+  /** The app made it, and the store has nothing of it yet. */
+  isStart: boolean;
   folders: string[];
 };
 
@@ -84,6 +87,9 @@ const same = (a: LiftRoutine, b: LiftRoutine) => JSON.stringify(a) === JSON.stri
 const failed = (what: string, error: unknown) =>
   addLog(`[Lifting] Could not ${what}: ${error}`, "ERROR");
 
+const keep = (routines: RoutineServices, routine: LiftRoutine) =>
+  void routines.keepDraft(routine).catch((error: unknown) => failed("keep the draft", error));
+
 async function read(
   routines: RoutineServices,
   { routineId, start }: NonNullable<Props["route"]["params"]>,
@@ -93,7 +99,8 @@ async function read(
   const id = routineId ?? start?.id;
   const draft = drafts.filter(isLift).find((each) => each.id === id);
   const saved = all.find((each) => each.id === id);
-  if (isLift(saved)) return { routine: draft ?? saved, before: saved, isSaved: true, folders };
+  if (isLift(saved))
+    return { routine: draft ?? saved, before: saved, isSaved: true, isStart: false, folders };
   const before: LiftRoutine = {
     id: draft?.id ?? start?.id ?? newUuid(),
     name: "",
@@ -101,8 +108,9 @@ async function read(
     sport: "lift",
     exercises: [],
   };
+  const isStart = !draft && isLift(start);
   const routine = draft ?? (isLift(start) ? start : before);
-  return { routine, before, isSaved: false, folders };
+  return { routine, before, isSaved: false, isStart, folders };
 }
 
 export function Builder(props: Props) {
@@ -115,7 +123,11 @@ export function Builder(props: Props) {
   useEffect(() => {
     let gone = false;
     read(routines, first).then(
-      (now) => !gone && setOpened(now),
+      (now) => {
+        if (gone) return;
+        setOpened(now);
+        if (now.isStart) keep(routines, now.routine);
+      },
       (error: unknown) => {
         failed("open the routine", error);
         if (!gone) setOpened("failed");
@@ -167,14 +179,31 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const listTop = useRef(0);
   const showRow = useRef<number | null>(null);
+  /** Of the rows, by their key. */
+  const heights = useRef(new Map<string, number>());
+  const scrolled = useRef(0);
+  /** Where the list goes with a row that just moved. */
+  const follow = useRef<number | null>(null);
+  /** Room for that at the ends of the list, until a row is opened, closed or removed. */
+  const [room, setRoom] = useState({ paddingTop: 0, minHeight: 0 });
+  const screen = useWindowDimensions().height;
   const { exercises } = routine;
+  const keys = keysOf(exercises);
+
+  // The list scrolls along, so the button stays under the finger for the next tap
+  useLayoutEffect(() => {
+    if (follow.current === null) return;
+    scrolled.current = follow.current;
+    follow.current = null;
+    scroll.current?.scrollTo({ y: scrolled.current, animated: false });
+  }, [exercises]);
 
   const change = useCallback(
     (part: Partial<LiftRoutine>) => {
       if (busy.current) return;
       now.current = { ...now.current, ...part };
       setRoutine(now.current);
-      routines.keepDraft(now.current).catch((error: unknown) => failed("keep the draft", error));
+      keep(routines, now.current);
     },
     [routines],
   );
@@ -269,36 +298,61 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
     });
   };
 
+  const openOnly = (index: number | null) => {
+    setOpenRow(index);
+    setRoom({ paddingTop: 0, minHeight: 0 });
+  };
   const removeAt = (index: number) => {
     const old = now.current.exercises;
     const removed = old[index];
     if (!removed) return;
     const left = removeExercise(old, index);
-    setOpenRow(null);
+    const group = removed.supersetGroup;
+    const isFirst = group !== null && old[index + 1]?.supersetGroup === group;
+    const hasPartner = isFirst || (group !== null && old[index - 1]?.supersetGroup === group);
+    const partner = hasPartner ? keysOf(left)[isFirst ? index : index - 1] : undefined;
+    openOnly(null);
     setExercises(left);
     show(`${removed.name} removed.`, {
       undo: () => {
         const list = now.current.exercises;
-        setOpenRow(null);
+        openOnly(null);
         if (list === left) return setExercises(old);
         const alone = { ...removed, supersetGroup: null };
-        // `addExercises` with nothing takes a pair apart that it now stands between
-        setExercises(addExercises(list.toSpliced(index, 0, alone), []));
+        const at = partner === undefined ? -1 : keysOf(list).indexOf(partner);
+        if (list[at]?.supersetGroup === null) {
+          const pair = list.toSpliced(isFirst ? at : at + 1, 0, alone);
+          return setExercises(toggleSuperset(pair, at));
+        }
+        // Never between the two of a pair
+        const next = list[index]?.supersetGroup ?? null;
+        const splits = next !== null && list[index - 1]?.supersetGroup === next;
+        setExercises(list.toSpliced(splits ? index + 1 : index, 0, alone));
       },
     });
   };
+  // Without broken groups, so that a move keeps each object
+  const whole = addExercises(exercises, []);
+  const heightOf = (exercise: RoutineExercise) =>
+    heights.current.get(keys[whole.indexOf(exercise)]!) ?? 0;
+  const topOf = (list: RoutineExercise[], index: number) =>
+    list.slice(0, index).reduce((sum, exercise) => sum + heightOf(exercise), 0);
   const move = (index: number, by: -1 | 1) => {
-    const exercise = exercises[index];
-    const list = moveExercise(exercises, index, by);
-    const at = list.findIndex((each) => each === exercise);
+    const exercise = whole[index];
+    if (!exercise) return;
+    const list = moveExercise(whole, index, by);
+    const at = list.indexOf(exercise);
+    const moved = topOf(list, at) - topOf(whole, index);
+    const y = scrolled.current - room.paddingTop + moved;
+    follow.current = Math.max(0, y);
+    setRoom({ paddingTop: Math.max(0, -y), minHeight: screen + follow.current });
     setExercises(list);
-    setOpenRow(at < 0 ? null : at);
-    if (exercise && at >= 0)
-      AccessibilityInfo.announceForAccessibility(`${exercise.name}, ${at + 1} of ${list.length}`);
+    setOpenRow(at);
+    AccessibilityInfo.announceForAccessibility(`${exercise.name}, ${at + 1} of ${list.length}`);
   };
   /** Nothing when it changes nothing. */
   const ifMoves = (index: number, by: -1 | 1) =>
-    moveExercise(exercises, index, by).some((each, at) => each.name !== exercises[at]?.name)
+    moveExercise(whole, index, by).some((each, at) => each !== whole[at])
       ? () => move(index, by)
       : null;
   const pair = (index: number) => {
@@ -309,19 +363,20 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
   const addSuggested = (exercise: CatalogExercise) => {
     const old = now.current.exercises;
     const list = addExercises(old, [routineExercise(exercise)]);
-    const item = list.at(-1);
+    const key = keysOf(list).at(-1)!;
     setExercises(list);
     show(`${exercise.name} added.`, {
       undo: () => {
         const current = now.current.exercises;
-        const at = current.findIndex((each) => each === item);
-        if (at >= 0) setExercises(removeExercise(current, at));
+        const at = keysOf(current).indexOf(key);
+        if (at < 0) return;
+        openOnly(null);
+        setExercises(removeExercise(current, at));
       },
     });
   };
 
   const letters = lettersOf(exercises);
-  const keys = keysOf(exercises);
   const canSave = exercises.length > 0;
   return (
     <Screen>
@@ -337,9 +392,15 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
       </Bar>
       <ScrollView
         ref={scroll}
+        scrollEventThrottle={16}
+        onScroll={(e) => (scrolled.current = e.nativeEvent.contentOffset.y)}
         keyboardShouldPersistTaps="handled"
         style={{ marginBottom: keyboard }}
-        contentContainerStyle={[styles.inside, { paddingBottom: 24 + (keyboard ? 0 : bottom) }]}
+        contentContainerStyle={[
+          styles.inside,
+          { paddingBottom: 24 + (keyboard ? 0 : bottom) },
+          room,
+        ]}
       >
         <NameField
           ref={field}
@@ -360,7 +421,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
               open={openRow === index}
               onToggle={() => {
                 Keyboard.dismiss();
-                setOpenRow(openRow === index ? null : index);
+                openOnly(openRow === index ? null : index);
               }}
               onChange={(next) => setExercises(exercises.with(index, next))}
               onRemove={() => removeAt(index)}
@@ -372,7 +433,8 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
                   ? null
                   : () => navigation.navigate("Exercise", { id: exercise.catalogId! })
               }
-              onPlace={(y) => {
+              onPlace={({ y, height }) => {
+                heights.current.set(keys[index]!, height);
                 if (showRow.current !== index) return;
                 showRow.current = null;
                 scroll.current?.scrollTo({ y: listTop.current + y - 12 });
@@ -387,7 +449,10 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
             label="Add exercises"
             onPress={() => {
               Keyboard.dismiss();
-              navigation.navigate("ChooseExercise", { returnTo: "Builder" });
+              navigation.navigate("ChooseExercise", {
+                returnTo: "Builder",
+                has: exercises.flatMap(({ catalogId, ownId }) => catalogId ?? ownId ?? []),
+              });
             }}
           />
         </View>
@@ -547,7 +612,7 @@ function Volume({ exercises }: { exercises: RoutineExercise[] }) {
         {sets.map(([muscle, count]) => (
           <Text
             key={muscle}
-            accessibilityLabel={`${MUSCLE_NAME[muscle]}, ${count} sets`}
+            accessibilityLabel={`${MUSCLE_NAME[muscle]}, ${counted(count, "set")}`}
             style={[styles.sub, { color: colors.ink2 }]}
           >
             {`${MUSCLE_NAME[muscle]} `}
@@ -628,6 +693,7 @@ function FolderField(p: { folder: string | null; onChange: (folder: string | nul
   return (
     <SheetInput
       label="Folder name"
+      autoFocus
       value={typed}
       onChangeText={(text) => {
         setTyped(text);

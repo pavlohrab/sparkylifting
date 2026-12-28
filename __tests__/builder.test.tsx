@@ -1,9 +1,19 @@
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
-import { AccessibilityInfo, StyleSheet, Text, TextInput } from "react-native";
+import {
+  AccessibilityInfo,
+  DeviceEventEmitter,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+} from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { byId } from "../src/catalog/types";
 import { toggleSuperset } from "../src/core/draft";
 import {
@@ -25,7 +35,7 @@ import { openStore } from "../src/services/store/openStore";
 import { type LiftingServices, ServicesContext } from "../src/services/types";
 import { BehindSheet, SheetHost } from "../src/ui/Sheet";
 import { ToastProvider } from "../src/ui/Toast";
-import { createRawTestDb } from "./helpers/testDb";
+import { createFileTestDb } from "./helpers/testDb";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
@@ -57,6 +67,8 @@ const PUSH = routine([lift(PRESS), lift(RAISE), lift(CURL)]);
 
 /** What the stand-in for ChooseExercise brings back. */
 let brings: RoutineExercise[] = [];
+/** What ChooseExercise was opened with. */
+let chosen: LiftingStackParamList["ChooseExercise"] | null = null;
 let params: LiftingStackParamList["Builder"];
 let services: LiftingServices;
 
@@ -65,11 +77,15 @@ function Home({ navigation }: any) {
   return <Text onPress={() => navigation.navigate("Builder", params)}>Home</Text>;
 }
 function Choose({ navigation, route }: any) {
-  const back = () =>
+  const back = () => {
+    chosen = route.params;
     navigation.popTo(route.params.returnTo, { added: structuredClone(brings) }, { merge: true });
+  };
   return <Text onPress={back}>Bring</Text>;
 }
-const Page = ({ route }: any) => <Text>{`Page of ${route.params.id}`}</Text>;
+const Page = ({ navigation, route }: any) => (
+  <Text onPress={navigation.goBack}>{`Page of ${route.params.id}`}</Text>
+);
 
 const settle = () => act(() => new Promise((done) => setTimeout(done, 50)));
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -86,6 +102,27 @@ const names = () =>
     .queryAllByTestId("name")
     .map(({ props }) => props.children);
 const list = () => services.routines.list();
+const drafts = () => services.routines.drafts();
+const bring = async (...what: RoutineExercise[]) => {
+  brings = what;
+  await go("Add exercises");
+  fireEvent.press(screen.getByText("Bring"));
+  await settle();
+};
+const area = () => screen.UNSAFE_getByType(ScrollView);
+const place = (what: Parameters<typeof fireEvent>[0], y: number, height: number) =>
+  fireEvent(what, "layout", { nativeEvent: { layout: { x: 0, y, width: 380, height } } });
+const watchScroll = () => jest.spyOn(ScrollView.prototype as any, "scrollTo").mockClear();
+/** Android tells where each row is. A closed one is 74 high, and the open one 300. */
+const placeRows = (openAt: number | null = null) => {
+  let y = 0;
+  const rows = within(screen.getByTestId("exercises")).getAllByTestId("name");
+  rows.forEach((one, index) => {
+    const height = index === openAt ? 300 : 74;
+    place(one, y, height);
+    y += height;
+  });
+};
 
 function app() {
   return render(
@@ -115,7 +152,7 @@ async function open(
   given: {
     params?: typeof params;
     routines?: Routine[];
-    draft?: Routine;
+    drafts?: Routine[];
     own?: OwnExercise[];
   } = {},
 ) {
@@ -161,7 +198,7 @@ describe("a new routine", () => {
     expect(await list()).toEqual([
       { id: "new-1", name: "Legs", folder: null, sport: "lift", exercises: brings },
     ]);
-    expect(await services.routines.draft()).toBeNull();
+    expect(await drafts()).toEqual([]);
   });
 
   test("what comes back is added once, also when the same comes again", async () => {
@@ -198,6 +235,54 @@ describe("a new routine", () => {
     expect(screen.getByRole("header", { name: "Discard this routine?" })).toBeTruthy();
   });
 
+  test("a routine to start from is kept at once, before anything is changed", async () => {
+    await open({ params: { start: PUSH } });
+    expect(await drafts()).toEqual([PUSH]);
+    await go("Close");
+    await go("Discard routine");
+    expect(await drafts()).toEqual([]);
+  });
+
+  test("an empty one leaves nothing behind", async () => {
+    await open();
+    expect(await drafts()).toEqual([]);
+    await go("Close");
+    expect(await drafts()).toEqual([]);
+  });
+
+  test("ChooseExercise knows what is in it, also an own one", async () => {
+    await open({ params: { start: routine([lift(PRESS), routineExercise(BOARD)]) } });
+    await bring(lift(CURL));
+    expect(chosen).toEqual({ returnTo: "Builder", has: [PRESS, "own-1"] });
+  });
+
+  test("the list scrolls to the first one that was added", async () => {
+    const scroll = watchScroll();
+    await open({ params: { start: PUSH } });
+    place(screen.getByTestId("exercises"), 100, 222);
+    placeRows();
+    expect(scroll).not.toHaveBeenCalled();
+    await bring(lift("plank"), lift(PRESS));
+    placeRows();
+    expect(scroll.mock.calls).toEqual([[{ y: 100 + 3 * 74 - 12 }]]);
+  });
+
+  test("the list ends above the keyboard", async () => {
+    const under = () => StyleSheet.flatten(area().props.style).marginBottom;
+    const keyboard = (height: number) =>
+      act(() => {
+        DeviceEventEmitter.emit(height ? "keyboardDidShow" : "keyboardDidHide", {
+          endCoordinates: { height },
+        });
+      });
+    await open();
+    expect(under()).toBe(0);
+    keyboard(312);
+    expect(under()).toBe(312);
+    keyboard(0);
+    expect(under()).toBe(0);
+  });
+
   test("an own exercise is added and saved", async () => {
     await open({ own: [BOARD] });
     type("Boards");
@@ -219,7 +304,7 @@ describe("the exercises", () => {
     expect(names()).toEqual([nameOf(PRESS), nameOf(CURL)]);
     await go("Undo");
     expect(names()).toEqual([nameOf(PRESS), nameOf(RAISE), nameOf(CURL)]);
-    expect((await services.routines.draft()) as Lifting).toEqual(PUSH);
+    expect(await drafts()).toEqual([PUSH]);
   });
 
   test("Undo keeps what changed after the removal", async () => {
@@ -232,9 +317,50 @@ describe("the exercises", () => {
     await go("Undo");
     expect(nameField().props.value).toBe("Push day");
     expect(names()).toEqual([nameOf(PRESS), nameOf(RAISE), nameOf(CURL)]);
-    expect((await services.routines.draft()) as Lifting).toMatchObject({
-      exercises: [{ sets: 3 }, { sets: 3 }, { sets: 4 }],
-    });
+    expect(await drafts()).toMatchObject([{ exercises: [{ sets: 3 }, { sets: 3 }, { sets: 4 }] }]);
+  });
+
+  test("Undo after another edit makes the superset again, for either one of the pair", async () => {
+    for (const id of [PRESS, RAISE]) {
+      await edit(routine(toggleSuperset(PUSH.exercises, 0)));
+      await go(row(id));
+      await go("Remove");
+      expect(screen.queryByText("Superset A")).toBeNull();
+      type("Push day");
+      await go(row(CURL));
+      await go("More sets");
+      await go("Undo");
+      expect(names()).toEqual(PUSH.exercises.map(({ name }) => name));
+      expect(screen.getAllByText("Superset A")).toHaveLength(2);
+      const [draft] = (await drafts()) as Lifting[];
+      const [first, second, third] = draft!.exercises;
+      expect(first!.supersetGroup).not.toBeNull();
+      expect(second!.supersetGroup).toBe(first!.supersetGroup);
+      expect(third).toMatchObject({ supersetGroup: null, sets: 4 });
+      screen.unmount();
+    }
+  });
+
+  test("Undo after the partner moved puts it next to its partner", async () => {
+    await edit(routine(toggleSuperset(PUSH.exercises, 0)));
+    await go(row(RAISE));
+    await go("Remove");
+    await go(row(PRESS));
+    await go("Move down");
+    await go("Undo");
+    expect(names()).toEqual([nameOf(CURL), nameOf(PRESS), nameOf(RAISE)]);
+    expect(screen.getAllByText("Superset A")).toHaveLength(2);
+  });
+
+  test("Undo doesn't take a new superset apart", async () => {
+    await edit();
+    await go(row(RAISE));
+    await go("Remove");
+    await go(row(PRESS));
+    await go("Superset with next");
+    await go("Undo");
+    expect(names()).toEqual([nameOf(PRESS), nameOf(CURL), nameOf(RAISE)]);
+    expect(screen.getAllByText("Superset A")).toHaveLength(2);
   });
 
   test("Undo after leaving brings no draft back", async () => {
@@ -245,7 +371,7 @@ describe("the exercises", () => {
     await go("Discard changes");
     expect(isHome()).toBe(true);
     if (screen.queryByText("Undo")) await go("Undo");
-    expect(await services.routines.draft()).toBeNull();
+    expect(await drafts()).toEqual([]);
   });
 
   test("Move up and Move down move it, say the place and stay open", async () => {
@@ -263,6 +389,75 @@ describe("the exercises", () => {
     expect(screen.getByRole("button", { expanded: true, name: row(PRESS) })).toBeTruthy();
   });
 
+  test("two entries of the same exercise swap places", async () => {
+    await edit(routine([lift(PRESS), { ...lift(PRESS), sets: 5 }]));
+    await go(/, 3 sets of/);
+    expect(button("Move up")).toBeDisabled();
+    await go("Move down");
+    expect((await drafts()) as Lifting[]).toMatchObject([
+      { exercises: [{ sets: 5 }, { sets: 3 }] },
+    ]);
+    expect(button("Move down")).toBeDisabled();
+    expect(screen.getByRole("button", { expanded: true, name: /, 3 sets of/ })).toBeTruthy();
+  });
+
+  test("an imported group that is no pair doesn't make Move work at the end", async () => {
+    const alone = { ...lift(CURL), supersetGroup: 7 };
+    await edit(routine([lift(PRESS), alone]));
+    await go(row(CURL));
+    expect(button("Move down")).toBeDisabled();
+    await go("Move up");
+    expect(names()).toEqual([nameOf(CURL), nameOf(PRESS)]);
+    expect(screen.getByRole("button", { expanded: true, name: row(CURL) })).toBeTruthy();
+  });
+
+  test("the list scrolls along with a row that moves, so its button stays under the finger", async () => {
+    await edit();
+    await go(row(PRESS));
+    placeRows(0);
+    fireEvent.scroll(area(), { nativeEvent: { contentOffset: { x: 0, y: 200 } } });
+    const scroll = watchScroll();
+    await go("Move down");
+    placeRows(1);
+    // Before Android has told where the list is now
+    await go("Move down");
+    placeRows(2);
+    await go("Move up");
+    placeRows(1);
+    await go("More sets");
+    expect(scroll.mock.calls).toEqual([274, 348, 274].map((y) => [{ y, animated: false }]));
+  });
+
+  test("at the top the list makes room instead, until the row closes", async () => {
+    const top = () => StyleSheet.flatten(area().props.contentContainerStyle).paddingTop;
+    await edit();
+    await go(row(CURL));
+    placeRows(2);
+    fireEvent.scroll(area(), { nativeEvent: { contentOffset: { x: 0, y: 50 } } });
+    const scroll = watchScroll();
+    await go("Move up");
+    placeRows(1);
+    expect(top()).toBe(24);
+    await go("Move up");
+    placeRows(0);
+    expect(top()).toBe(98);
+    await go("Move down");
+    expect(top()).toBe(24);
+    expect(scroll.mock.calls).toEqual([0, 0, 0].map((y) => [{ y, animated: false }]));
+    await go(row(CURL));
+    expect(top()).toBe(0);
+  });
+
+  test("the list scrolls by a whole superset when a row passes one", async () => {
+    await edit(routine(toggleSuperset(PUSH.exercises, 1)));
+    await go(row(PRESS));
+    placeRows(0);
+    const scroll = watchScroll();
+    await go("Move down");
+    expect(names()).toEqual([nameOf(RAISE), nameOf(CURL), nameOf(PRESS)]);
+    expect(scroll.mock.calls).toEqual([[{ y: 148, animated: false }]]);
+  });
+
   test("the steppers change sets, rest and reps, and the fewest never passes the most", async () => {
     await edit(routine([{ ...lift(CURL), repsMin: 8, repsMax: 8, restSeconds: 75 }]));
     await go(row(CURL));
@@ -278,13 +473,22 @@ describe("the exercises", () => {
 
   test("a plank shows seconds and no weight", async () => {
     await open({ params: { start: routine([lift("plank")]) } });
-    const plank = button(/^Plank, 3 sets of 30 to 60 seconds, rest 1:00/);
+    const plank = button("Plank, 3 sets of 30 to 60 seconds, rest 1 minute");
     expect(within(plank).getByText("3 × 30–60 s, rest 1:00")).toBeTruthy();
     await go(/^Plank, /);
     expect(screen.getByText("Fewest seconds")).toBeTruthy();
     await go("More fewest seconds");
     expect(screen.getByText("3 × 35–60 s, rest 1:00")).toBeTruthy();
-    expect(screen.queryByText(/kg/)).toBeNull();
+    // All that can be changed, so there is no weight among it
+    const steppers = within(screen.getByTestId("exercises")).getAllByRole("button", {
+      name: /^More /,
+    });
+    expect(steppers.map(({ props }) => props.accessibilityLabel)).toEqual([
+      "More sets",
+      "More rest",
+      "More fewest seconds",
+      "More most seconds",
+    ]);
   });
 
   test("a superset is made with the next one and taken apart", async () => {
@@ -323,6 +527,30 @@ describe("the exercises", () => {
     type("Push day");
     await go(`How to do ${nameOf(PRESS)}`);
     expect(screen.getByText(`Page of ${PRESS}`)).toBeTruthy();
+    fireEvent.press(screen.getByText(`Page of ${PRESS}`));
+    await settle();
+    expect(screen.queryByText(`Page of ${PRESS}`)).toBeNull();
+    expect(nameField().props.value).toBe("Push day");
+    expect(names()).toEqual(PUSH.exercises.map(({ name }) => name));
+    await go("Save");
+    expect(await list()).toEqual([{ ...PUSH, name: "Push day" }]);
+  });
+
+  test.each([
+    [{ sets: 1, restSeconds: 60 }, "1 set of 8 to 12 reps, rest 1 minute"],
+    [{ sets: 3, restSeconds: 120 }, "3 sets of 8 to 12 reps, rest 2 minutes"],
+    [{ sets: 3, restSeconds: 75 }, "3 sets of 8 to 12 reps, rest 1 minute 15 seconds"],
+    [{ sets: 3, restSeconds: 45 }, "3 sets of 8 to 12 reps, rest 45 seconds"],
+    [{ sets: 3, restSeconds: 0 }, "3 sets of 8 to 12 reps, no rest"],
+    [{ repsMin: 1, repsMax: 1, restSeconds: 60 }, "3 sets of 1 rep, rest 1 minute"],
+  ])("%j is said in words", async (more, said) => {
+    await edit(routine([{ ...lift(CURL), ...more }]));
+    expect(button(`${nameOf(CURL)}, ${said}`)).toBeTruthy();
+  });
+
+  test("one set of a muscle is said as one", async () => {
+    await edit(routine([{ ...lift(PRESS), sets: 1 }]));
+    expect(screen.getByLabelText("Chest, 1 set")).toBeTruthy();
   });
 
   test("shows the sets for each muscle and the time", async () => {
@@ -342,9 +570,27 @@ describe("the exercises", () => {
     await go("Undo");
     expect(names()).toHaveLength(3);
   });
+
+  test("Undo takes a suggested one away also after its sets were changed", async () => {
+    await edit();
+    fireEvent.press(
+      within(screen.getByTestId("suggested")).getAllByRole("button", { name: /^Add / })[0]!,
+    );
+    await settle();
+    await go(new RegExp(`^${names().at(-1)}, `));
+    await go("More sets");
+    await go("Undo");
+    expect(names()).toEqual(PUSH.exercises.map(({ name }) => name));
+  });
 });
 
 describe("the folder", () => {
+  test("a new one has the cursor in its field", async () => {
+    await edit();
+    await go("New folder");
+    expect(screen.getByLabelText("Folder name").props.autoFocus).toBe(true);
+  });
+
   test("one that is typed is saved with the routine", async () => {
     await edit();
     await go("New folder");
@@ -378,10 +624,10 @@ describe("the folder", () => {
 describe("leaving", () => {
   test("nothing changed: it goes at once and touches no draft of another routine", async () => {
     const other = routine([lift(CURL)], { id: "other", name: "Other" });
-    await open({ params: { routineId: "push" }, routines: [PUSH], draft: other });
+    await open({ params: { routineId: "push" }, routines: [PUSH], drafts: [other] });
     await go("Close");
     expect(isHome()).toBe(true);
-    expect(await services.routines.draft()).toEqual(other);
+    expect(await drafts()).toEqual([other]);
   });
 
   test("with changes it asks first, and Keep editing loses nothing", async () => {
@@ -395,7 +641,7 @@ describe("leaving", () => {
     await go("Discard changes");
     expect(isHome()).toBe(true);
     expect(await list()).toEqual([PUSH]);
-    expect(await services.routines.draft()).toBeNull();
+    expect(await drafts()).toEqual([]);
   });
 
   test("a change that was taken back leaves no draft, and a late Undo makes none", async () => {
@@ -408,9 +654,9 @@ describe("leaving", () => {
     await go("Remove");
     await go("Close");
     expect(isHome()).toBe(true);
-    expect(await services.routines.draft()).toBeNull();
+    expect(await drafts()).toEqual([]);
     await go("Undo");
-    expect(await services.routines.draft()).toBeNull();
+    expect(await drafts()).toEqual([]);
   });
 
   test("two taps on Discard go back one screen", async () => {
@@ -470,6 +716,19 @@ describe("deleting", () => {
     expect(await list()).toEqual([PUSH]);
   });
 
+  test("Undo brings the unsaved changes back too", async () => {
+    await edit();
+    type("Push day");
+    await go("Delete routine");
+    await go("Delete");
+    expect(await drafts()).toEqual([]);
+    await go("Undo");
+    expect(await list()).toEqual([PUSH]);
+    expect(await drafts()).toEqual([{ ...PUSH, name: "Push day" }]);
+    await enter();
+    expect(nameField().props.value).toBe("Push day");
+  });
+
   test("a new routine has nothing to delete", async () => {
     await open({ params: { start: PUSH } });
     expect(screen.queryByRole("button", { name: "Delete routine" })).toBeNull();
@@ -477,44 +736,58 @@ describe("deleting", () => {
 });
 
 describe("the draft", () => {
-  test("comes back after a restart, for a new routine and for a saved one", async () => {
-    const db = createRawTestDb();
-    const start = async () => {
+  test("of each routine comes back after a restart, and saving one keeps the other", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "builder-"));
+    let stop = () => {};
+    /** The app from its start, on the same file. */
+    const start = async (given: typeof params) => {
+      stop();
+      const db = await createFileTestDb(join(folder, "store.db"));
       const store = await openStore(db);
       services = mockServices({ routines: liveRoutines(store), exercises: liveExercises(store) });
+      params = given;
       const drawn = app();
+      stop = () => {
+        drawn.unmount();
+        db.close();
+      };
       await enter();
-      return drawn;
     };
-    params = undefined;
-    const first = await start();
+    await start(undefined);
     type("Half done");
-    brings = [lift(PRESS)];
-    await go("Add exercises");
-    fireEvent.press(screen.getByText("Bring"));
+    await bring(lift(PRESS));
+    await start({ start: PUSH });
+    await start(undefined);
+    // Each new routine starts empty
+    expect(nameField().props.value).toBe("");
+    expect((await drafts()).map(({ name }) => name)).toEqual(["Push", "Half done"]);
+
+    await start({ routineId: "push" });
+    expect(screen.getByRole("header", { name: "New routine" })).toBeTruthy();
+    expect(names()).toHaveLength(3);
+    await go("Save");
+    expect((await drafts()).map(({ name }) => name)).toEqual(["Half done"]);
+
+    await start({ routineId: "push" });
+    type("Push day");
     await settle();
-    first.unmount();
-    const second = await start();
+    await start({ routineId: "new-1" });
     expect(nameField().props.value).toBe("Half done");
     expect(names()).toEqual([nameOf(PRESS)]);
-    await go("Save");
-    second.unmount();
 
-    params = { routineId: (await list())[0]!.id };
-    const third = await start();
-    type("Half done again");
-    await settle();
-    third.unmount();
-    await start();
-    expect(nameField().props.value).toBe("Half done again");
+    await start({ routineId: "push" });
+    expect(nameField().props.value).toBe("Push day");
     expect(screen.getByRole("header", { name: "Edit routine" })).toBeTruthy();
     await go("Close");
-    expect(screen.getByRole("header", { name: "Discard changes?" })).toBeTruthy();
-    db.close();
+    await go("Discard changes");
+    expect((await drafts()).map(({ name }) => name)).toEqual(["Half done"]);
+    expect(await list()).toEqual([PUSH]);
+    stop();
+    rmSync(folder, { recursive: true });
   });
 
   test("of a saved routine is not a new one", async () => {
-    await open({ routines: [PUSH], draft: { ...PUSH, name: "Changed" } });
+    await open({ routines: [PUSH], drafts: [{ ...PUSH, name: "Changed" }] });
     expect(nameField().props.value).toBe("");
   });
 

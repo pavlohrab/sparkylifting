@@ -18,18 +18,29 @@ const SECONDS = { least: 5, most: 3600, step: 5 };
 const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
+/** "1 set", "2 sets" */
+export const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+function restSaid(seconds: number): string {
+  const [minutes, left] = [Math.floor(seconds / 60), Math.floor(seconds % 60)];
+  const parts = [minutes && counted(minutes, "minute"), left && counted(left, "second")];
+  return minutes || left ? `rest ${parts.filter(Boolean).join(" ")}` : "no rest";
+}
+
 const range = ({ repsMin, repsMax }: RoutineExercise, to: string) =>
   repsMin === repsMax ? `${repsMin}` : `${repsMin}${to}${repsMax}`;
 
 /** The sets and rest, once to see and once to hear. */
 function schemeOf(exercise: RoutineExercise): { seen: string; said: string } {
-  const { sets, timed, program, restSeconds } = exercise;
+  const { sets, timed, program, restSeconds, repsMin, repsMax } = exercise;
   const rest = `rest ${clock(restSeconds)}`;
-  const count = `${sets} ${sets === 1 ? "set" : "sets"}`;
-  if (program) return { seen: `${count}, ${rest}`, said: `${count}, ${rest}` };
+  const restWords = restSaid(restSeconds);
+  const count = counted(sets, "set");
+  if (program) return { seen: `${count}, ${rest}`, said: `${count}, ${restWords}` };
+  const unit = `${timed ? "second" : "rep"}${repsMin === 1 && repsMax === 1 ? "" : "s"}`;
   return {
     seen: `${sets} × ${range(exercise, "–")}${timed ? " s" : ""}, ${rest}`,
-    said: `${count} of ${range(exercise, " to ")} ${timed ? "seconds" : "reps"}, ${rest}`,
+    said: `${count} of ${range(exercise, " to ")} ${unit}, ${restWords}`,
   };
 }
 
@@ -47,7 +58,7 @@ export type BuilderRowProps = {
   onSuperset: (() => void) | null;
   /** `null` for an own exercise, which has no page. */
   onShow: (() => void) | null;
-  onPlace: (y: number) => void;
+  onPlace: (place: { y: number; height: number }) => void;
 };
 
 export function BuilderRow(p: BuilderRowProps) {
@@ -58,8 +69,9 @@ export function BuilderRow(p: BuilderRowProps) {
   const superset = letter && `Superset ${letter}`;
   return (
     <Animated.View
-      layout={LinearTransition.duration(180)}
-      onLayout={(e) => p.onPlace(e.nativeEvent.layout.y)}
+      // The open one stands still when it moves, because the list scrolls along
+      layout={open ? undefined : LinearTransition.duration(180)}
+      onLayout={(e) => p.onPlace(e.nativeEvent.layout)}
       style={[styles.row, { borderColor: colors.line, backgroundColor: colors.bg }]}
     >
       <View style={styles.head}>
