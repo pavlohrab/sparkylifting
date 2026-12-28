@@ -62,8 +62,8 @@ export function liveExercises(store: LocalStore): ExerciseServices {
     own: async () => {
       const all = await store.list<OwnExercise>("own-exercise");
       const named = all.filter((one) => {
-        if (typeof one.name === "string") return true;
-        addLog(`[Lifting] Left out own exercise ${one.id}, which has no name`, "ERROR");
+        if (typeof one?.name === "string") return true;
+        addLog(`[Lifting] Left out own exercise ${one?.id}, which has no name`, "ERROR");
         return false;
       });
       return named.sort((a, b) => a.name.localeCompare(b.name));

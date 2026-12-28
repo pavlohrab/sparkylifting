@@ -351,6 +351,25 @@ describe("a broken row", () => {
     expect(await store.get("routine", "b")).not.toBeNull();
   });
 
+  it("with the text null hides only itself", async () => {
+    await liveRoutines(store).save(pushDay);
+    await liveRoutines(store).save({ ...pushDay, id: "b" });
+    await damage("routine", "b", "null");
+    expect(await liveRoutines(store).list()).toEqual([pushDay]);
+  });
+
+  it.each([
+    ["no exercises", { ...pushDay, exercises: undefined }],
+    ["an exercise that is null", { ...pushDay, exercises: [null] }],
+    ["no name", { ...pushDay, name: undefined }],
+  ])("kept as the draft with %s is no draft, until a new one", async (_what, value) => {
+    await store.write([{ kind: "setting", id: "draft", value }]);
+    expect(await liveRoutines(store).draft()).toBeNull();
+    expect(addLog).toHaveBeenCalledWith("[Lifting] Could not read routine a", "ERROR");
+    await liveRoutines(store).keepDraft(pushDay);
+    expect(await liveRoutines(store).draft()).toEqual(pushDay);
+  });
+
   it("of an own exercise keeps the saved muscles", async () => {
     const withOwn = lift("a", "Raise", [routineExercise(own)]);
     await liveRoutines(store).save(withOwn);
