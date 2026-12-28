@@ -238,3 +238,45 @@ test("nothing changed and nothing due shows no card and no Lighter today", async
   expect(button("Lighter today")).toBe(false);
   expect(button(/first$/)).toBe(false);
 });
+
+test("a routine that is done today isn't offered again", async () => {
+  const curls = lift("Curls", "barbell-curl");
+  await draw({ routines: [PUSH, curls], workouts: [...chestTired, record(TODAY, curls)] });
+  expect(button("Do Curls first")).toBe(false);
+});
+
+test("on a rest day of a plan with fixed days nothing is offered first", async () => {
+  await draw({ workouts: chestTired });
+  // Today is Sunday, and Push is on Tuesday
+  await act(async () => {
+    await services.plan.write({
+      ...{ start: "2026-12-01", order: ["Push", "Pull"], daysPerWeek: 2 },
+      ...{ mode: "fixed", weekday: { Push: 2, Pull: 4 } },
+    });
+  });
+  await moment();
+  expect(screen.getByRole("header", { name: "Push is on Tuesday" })).toBeTruthy();
+  expect(button("Do Pull first")).toBe(false);
+});
+
+test("with a workout that can't be read nothing is offered", async () => {
+  const broken = { id: "broken", date: TODAY, sport: "lift" } as unknown as WorkoutRecord;
+  await draw({ workouts: [...chestTired, broken] });
+  expect(button("Do Pull first")).toBe(false);
+});
+
+test("a change that stays also as planned has no Do as planned", async () => {
+  const hurt = record(dayBefore(TODAY, 5), PUSH);
+  hurt.pain = true;
+  hurt.exercises[0]!.pain = { after: 4, bar: [] };
+  await draw({ routines: [PUSH], workouts: [hurt] });
+  await press("Lighter today");
+  expect(has("It hurt last time, so it is lighter today.")).toBe(true);
+  expect(button("Do as planned")).toBe(false);
+});
+
+test("a workout whose text can't be read counts as lost", async () => {
+  const row = { kind: "workout" as const, id: "x", change: 1, text: "", link: null, shape: 1 };
+  const broken = { ...mockStore(), unreadable: async () => [row] };
+  expect(await liveBody(broken, mockExercises()).lostWorkouts(TODAY)).toBe(true);
+});

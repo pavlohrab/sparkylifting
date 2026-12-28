@@ -37,7 +37,7 @@ type Row = { name: string; text: string };
 type Lift = Extract<Routine, { sport: "lift" }>;
 /** `planned` is today before Do as planned, and `view` with it. */
 type Next = { title: string } & (
-  | { routine: Lift; planned: DayView; view: DayView; stamp: string }
+  | { routine: Lift; planned: DayView; view: DayView; stamp: string; canKeep: string[] }
   | { routine: PoolRoutine; size: string; rows: Row[]; changes: Change[] }
 );
 type Read = { line: string; next: Next | null };
@@ -87,7 +87,13 @@ export function YourPlan(p: { onDay: () => void; asPlanned: ReturnType<typeof us
       const stamp = stampOf(now);
       const keys = keptKeys(kept[routine.id], planned.changes, stamp);
       const view = keys.length ? await workout.prepare(routine, today, keys) : planned;
-      return { planned, view, stamp };
+      // A pain from the last workout stays also as planned, so it gets no button
+      const all = planned.changes.map(({ key }) => key);
+      const full = all.length ? await workout.prepare(routine, today, all) : planned;
+      const canKeep = planned.changes
+        .filter(({ key, why }) => !full.changes.some((c) => c.key === key && c.why === why))
+        .map(({ key }) => key);
+      return { planned, view, stamp, canKeep };
     };
     const swim = async (routine: PoolRoutine) => {
       const [{ pace, body, comeback }, shown] = await Promise.all([
@@ -180,13 +186,14 @@ export function YourPlan(p: { onDay: () => void; asPlanned: ReturnType<typeof us
             const still = lift.view.changes.find(({ key }) => key === change.key);
             return still?.why ?? "As planned today.";
           },
-          under: (change: Change) => (
-            <KeptButtons
-              isKept={isKept(change)}
-              ask={lift.planned.items.find(({ key }) => key === change.key)?.ask ?? null}
-              onKeep={(on) => keep(lift.routine.id, change, lift.stamp, on)}
-            />
-          ),
+          under: (change: Change) =>
+            lift.canKeep.includes(change.key) && (
+              <KeptButtons
+                isKept={isKept(change)}
+                ask={lift.planned.items.find(({ key }) => key === change.key)?.ask ?? null}
+                onKeep={(on) => keep(lift.routine.id, change, lift.stamp, on)}
+              />
+            ),
         })}
       />
       <Press

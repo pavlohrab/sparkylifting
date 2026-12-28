@@ -25,15 +25,21 @@ type Offer = { routine: Routine; line: string };
 
 async function offerFor(services: LiftingServices, today: string): Promise<Offer | null> {
   const found = await upNext(services, today);
-  if (!found?.next) return null;
+  // On a rest day of a plan with fixed days there is nothing to do first
+  if (!found?.next?.isToday) return null;
   const { plan, saved, next } = found;
-  const [swimmer, unreadable] = await Promise.all([
+  const [swimmer, unreadable, lost, done] = await Promise.all([
     services.swims.swimmer(today),
     services.body.unreadable(),
+    services.body.lostWorkouts(today),
+    services.plan.done(today),
   ]);
-  const inOrder = fromNext(plan, next.routine.id).flatMap(
-    (id) => saved.find((each) => each.id === id) ?? [],
-  );
+  if (lost) return null;
+  const isDone = (id: string) => done.some((w) => w.routineId === id && w.date === today);
+  // A choice of one that is done today would do nothing
+  const inOrder = fromNext(plan, next.routine.id)
+    .filter((id) => !isDone(id))
+    .flatMap((id) => saved.find((each) => each.id === id) ?? []);
   const routine = betterToday(next.routine, inOrder, swimmer, today, unreadable);
   if (!routine) return null;
   const parts = [...new Set(clashes(next.routine, swimmer, today).map(partOf))];

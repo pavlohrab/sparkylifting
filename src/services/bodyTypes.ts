@@ -13,6 +13,8 @@ export interface BodyServices {
    * pain or injury that is over.
    */
   read(today: string): Promise<Body>;
+  /** Whether a workout can't be read. Muscles can look rested then. */
+  lostWorkouts(today: string): Promise<boolean>;
   /** Changes nothing for a muscle that has this mark already. Another kind takes its place. */
   mark(muscles: Muscle[], kind: Mark["kind"], now: Moment): Promise<Done>;
   /** Closes the marks. An undo leaves out a muscle that was changed later. */

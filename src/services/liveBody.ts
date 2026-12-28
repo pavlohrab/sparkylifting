@@ -295,6 +295,13 @@ export function liveBody(
 
   return {
     on: (other) => liveBody(other, exercises, newId),
+    lostWorkouts: async (today) => {
+      // Without its text nobody knows the day of a workout, so an old one counts too
+      const lost = await store.unreadable(["workout"]);
+      if (lost.some(({ link }) => link === null)) return true;
+      const recent = await store.workoutsSince(firstOf(today, TIRED_DAYS));
+      return recent.some((value) => !isWorkout(value));
+    },
     read: async (today) => {
       const marks = (await all("mark")).sort(oldestFirst);
       const injuries = (await all("injury")).sort(oldestFirst);
