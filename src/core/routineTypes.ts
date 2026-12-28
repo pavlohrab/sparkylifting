@@ -78,7 +78,8 @@ function detailsOf(exercise: CatalogExercise | OwnExercise) {
     catalogId: id,
     ownId: null,
     muscles: { main: [...primary], helping: [...secondary] },
-    timed: metrics.includes("duration") && !metrics.includes("reps"),
+    // A loaded carry has a weight and a distance, and we count it in seconds
+    timed: !metrics.includes("reps"),
     hasWeight: metrics.includes("weight"),
     isCompound: mechanic === "compound",
   };

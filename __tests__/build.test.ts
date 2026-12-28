@@ -73,6 +73,19 @@ describe("routineExercise", () => {
     });
   });
 
+  test.each(["dumbbell-farmers-walk", "kettlebell-overhead-carry", "sandbag-bear-hug-carry"])(
+    "counts %s in seconds",
+    (id) => {
+      expect(start(id)).toMatchObject({
+        timed: true,
+        repsMin: 30,
+        repsMax: 60,
+        restSeconds: 60,
+        stepKg: 0,
+      });
+    },
+  );
+
   test("rests 75 seconds after an exercise of one joint", () => {
     expect(start("leg-extension").restSeconds).toBe(75);
   });
