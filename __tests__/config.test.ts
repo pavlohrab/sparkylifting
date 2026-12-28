@@ -1,6 +1,7 @@
 import { getConfig } from "expo/config";
 import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
+import withExactAlarm from "../plugins/withExactAlarm";
 import withReleaseSigning from "../plugins/withReleaseSigning";
 
 const root = dirname(__dirname);
@@ -47,6 +48,18 @@ test("the permissions that we don't need are blocked, and no others", () => {
     "com.oppo.launcher.permission.WRITE_SETTINGS",
     "me.everything.badger.permission.BADGE_COUNT_READ",
     "me.everything.badger.permission.BADGE_COUNT_WRITE",
+    "com.google.android.c2dm.permission.RECEIVE",
+  ]);
+});
+
+test("the rest notification may come on the second, and only when the person allows it", () => {
+  expect(exp.android?.permissions).toEqual(["android.permission.SCHEDULE_EXACT_ALARM"]);
+});
+
+test("the notification has a picture of its own", () => {
+  expect(exp.plugins).toContainEqual([
+    "expo-notifications",
+    { icon: "./assets/icon/monochrome.png" },
   ]);
 });
 
@@ -141,6 +154,35 @@ test("a release build without them is not signed, so never with the debug key", 
   expect(await releaseKey(false)).toBe("null");
 });
 
+// The part of the MainApplication.kt that Expo writes.
+const APPLICATION = `package app.sparkylifting
+
+import android.app.Application
+import com.facebook.react.PackageList
+
+class MainApplication : Application() {
+    PackageList(this).packages.apply {
+      // add(MyReactNativePackage())
+    }
+}
+`;
+
+test("the app has our native code for exact alarms, once", async () => {
+  const mod = withExactAlarm({ name: "a", slug: "a" }) as any;
+  const run = async (contents: string): Promise<string> => {
+    const modResults = { language: "kt", contents };
+    const result = await mod.mods.android.mainApplication({ ...mod, modRequest: {}, modResults });
+    return result.modResults.contents;
+  };
+  const once = await run(APPLICATION);
+  expect(once).toContain(
+    "import com.facebook.react.PackageList\nimport app.sparkylifting.exactalarm.ExactAlarmPackage\n",
+  );
+  expect(once).toMatch(/packages\.apply \{\n\s+add\(ExactAlarmPackage\(\)\)\n/);
+  expect(await run(once)).toBe(once);
+  await expect(run("class MainApplication")).rejects.toThrow("MainApplication");
+});
+
 test("every library is one that we chose", () => {
   expect(Object.keys(pkg.dependencies ?? {})).toEqual([
     "@react-navigation/bottom-tabs",
@@ -156,6 +198,7 @@ test("every library is one that we chose", () => {
     "expo-image",
     "expo-keep-awake",
     "expo-navigation-bar",
+    "expo-notifications",
     "expo-splash-screen",
     "expo-sqlite",
     "react",

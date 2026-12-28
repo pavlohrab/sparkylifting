@@ -22,3 +22,16 @@ jest.mock(
   "react-native-safe-area-context",
   () => require("react-native-safe-area-context/jest/mock").default,
 );
+// Its real code needs native code. Nobody has been asked for the permission yet.
+jest.mock("expo-notifications", () => {
+  const answer = { granted: false, canAskAgain: true };
+  return {
+    AndroidImportance: { HIGH: 4 },
+    SchedulableTriggerInputTypes: { DATE: "date" },
+    setNotificationChannelAsync: jest.fn(async () => null),
+    getPermissionsAsync: jest.fn(async () => answer),
+    requestPermissionsAsync: jest.fn(async () => answer),
+    scheduleNotificationAsync: jest.fn(async ({ identifier }) => identifier),
+    cancelScheduledNotificationAsync: jest.fn(async () => {}),
+  };
+});
