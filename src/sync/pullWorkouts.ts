@@ -166,7 +166,8 @@ export async function pullWorkouts(
               state: canEditGroupedWorkout(source) ? "linked" : "kept",
               sentChange: 1,
               revision: s.type === "preset" ? (s.revision ?? null) : null,
-              original: s.type === "preset" ? { source } : { entry: true },
+              original:
+                s.type === "preset" ? { source, base: record, pulled: true } : { entry: true },
             },
           },
         ],

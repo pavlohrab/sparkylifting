@@ -332,7 +332,7 @@ describe("edits", () => {
       state: "linked",
       sentChange: 2,
       revision: 2,
-      original: { source: "manual" },
+      original: expect.objectContaining({ source: "manual" }),
     });
     await quiet(server);
   });
@@ -379,6 +379,8 @@ describe("edits", () => {
   test("a 409 for the revision reads the workout and sends our sets once", async () => {
     const server = await sentOnce();
     stored(server)[0]!.revision = 5;
+    // A link from before it kept what both sides had
+    await setLink({ original: { source: "manual" } });
     await save(reps(12));
     await push(server);
     expect(server.requests).toEqual(["updateWorkout", "getWorkout", "updateWorkout", "feedback"]);
