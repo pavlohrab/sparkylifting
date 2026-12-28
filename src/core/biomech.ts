@@ -290,8 +290,17 @@ const RULES: Rule[] = [
     does: [["Shoulder abduction", "Elbow extension"], "frontal", "push"],
   },
   {
+    for: "Cuban press, which turns the upper arms out before the press",
+    name: /cuban/,
+    does: [
+      ["Shoulder abduction", "Shoulder external rotation", "Elbow extension"],
+      "frontal",
+      "push",
+    ],
+  },
+  {
     for: "overhead press, with the elbows a little in front",
-    name: /overhead press|shoulder press|military|arnold|bradford press|cuban|push press|z press|bottoms up press/,
+    name: /overhead press|shoulder press|military|arnold|bradford press|push press|z press|bottoms up press/,
     does: [["Shoulder abduction", "Shoulder flexion", "Elbow extension"], "frontal", "push"],
   },
 

@@ -87,6 +87,12 @@ describe("joint actions, plane and force", () => {
       "push",
     ],
     ["frog-pump", ["Hip extension"], "sagittal", "push"],
+    [
+      "dumbbell-cuban-press",
+      ["Shoulder abduction", "Shoulder external rotation", "Elbow extension"],
+      "frontal",
+      "push",
+    ],
     ["leg-resisted-concentration-curl", ["Elbow flexion"], "sagittal", "pull"],
     ["wall-seated-side-crunch", ["Spine side bending"], "frontal", "pull"],
     ["machine-seated-leg-raise-crunch", ["Hip flexion", "Spine flexion"], "sagittal", "pull"],
