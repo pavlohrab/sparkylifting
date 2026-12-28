@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 import { MUSCLE_NAME } from "../src/catalog/labels";
 import type { Body } from "../src/core/body";
 import { EGG_HANDS_LOW, fitToLevel, PARTS } from "../src/core/poolParts";
@@ -369,4 +369,25 @@ test("the builder shows the muscles of a pool routine", async () => {
   // 6 times 30 seconds, and hard seconds count three times
   const [first] = PARTS.egg.main;
   expect(screen.getByLabelText(`${MUSCLE_NAME[first!]}, 9 min`)).toBeTruthy();
+});
+
+test("after Move down the list scrolls along, so the button stays under the finger", async () => {
+  const scroll = jest.spyOn(ScrollView.prototype as any, "scrollTo").mockClear();
+  await start();
+  await make("Swimming");
+  await go("Add parts");
+  await go("Add Easy freestyle");
+  await go("Add Backstroke");
+  await go("Done");
+  fireEvent.press(row("Easy freestyle"));
+  let y = 0;
+  screen.getAllByTestId("name").forEach((one, index) => {
+    const height = index === 0 ? 300 : 74;
+    fireEvent(one, "layout", { nativeEvent: { layout: { x: 0, y, width: 380, height } } });
+    y += height;
+  });
+  await go("Move down");
+  // Backstroke is above it now, and 74 high
+  expect(scroll.mock.calls).toEqual([[{ y: 74, animated: false }]]);
+  scroll.mockRestore();
 });

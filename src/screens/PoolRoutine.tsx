@@ -1,7 +1,7 @@
 /** The builder of a swim or a water polo routine, and what it becomes today. */
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import type { Place } from "../core/poolPlace";
@@ -33,6 +33,7 @@ import {
   sizeText,
   SPORT_NAME,
 } from "./poolWords";
+import { useFollow } from "./useFollow";
 
 type Props = NativeStackScreenProps<LiftingStackParamList, "PoolRoutine">;
 type Read = { swimmer: Swimmer; rows: SwimRow[] };
@@ -70,12 +71,15 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
   const editor = useEditor(navigation, opened, inPlan);
   const { routine, isSaved, now, change } = editor;
   const { sport, parts } = routine;
+  const follow = useFollow(editor.scroll, parts);
   return (
     <BuilderFrame
       editor={editor}
       title={`${isSaved ? "Edit" : "New"} ${TITLE[sport]}`}
       canSave={parts.length > 0}
       folders={Object.values(SPORT_NAME)}
+      onScroll={follow.onScroll}
+      room={follow.room}
       line={<View testID="sport" style={[styles.sport, { backgroundColor: SPORT_COLOR[sport] }]} />}
     >
       <View style={styles.inside}>
@@ -83,6 +87,7 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
           <Parts
             sport={sport}
             parts={parts}
+            follow={follow}
             place={placeOf(routine)}
             onPlace={(place) => change({ place })}
             onParts={(next) => change({ parts: next(now.current.parts) })}
@@ -157,6 +162,7 @@ function useToday(parts: PoolPart[], place: Place) {
 function Parts(p: {
   sport: Pool["sport"];
   parts: PoolPart[];
+  follow: ReturnType<typeof useFollow>;
   place: Place;
   onPlace: (place: Place) => void;
   /** Gets the parts as they are by then. */
@@ -168,6 +174,8 @@ function Parts(p: {
   const { read, retry } = useToday(parts, place);
   const [openRow, setOpenRow] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
+  /** Of the rows, by their key. */
+  const heights = useRef(new Map<string, number>());
   if (!read) {
     return (
       retry && (
@@ -184,8 +192,14 @@ function Parts(p: {
   const lowHands = hasLowHands(swimmer);
   const formed = (part: PoolPart) => formOf(part, place, poolMeters, level);
 
+  const openOnly = (index: number | null) => {
+    setOpenRow(index);
+    p.follow.reset();
+  };
   const move = (index: number, by: -1 | 1) => {
     const part = parts[index]!;
+    // It goes past its neighbor
+    p.follow.move(by * (heights.current.get(keys[index + by]!) ?? 0));
     onParts((old) => old.toSpliced(index, 1).toSpliced(index + by, 0, old[index]!));
     setOpenRow(index + by);
     AccessibilityInfo.announceForAccessibility(
@@ -195,10 +209,10 @@ function Parts(p: {
   const remove = (index: number) => {
     const part = parts[index]!;
     onParts((old) => old.toSpliced(index, 1));
-    setOpenRow(null);
+    openOnly(null);
     show(`${formed(part).name} removed.`, {
       undo: () => {
-        setOpenRow(null);
+        openOnly(null);
         onParts((old) => old.toSpliced(index, 0, part));
       },
     });
@@ -232,12 +246,13 @@ function Parts(p: {
             open={openRow === index}
             onToggle={() => {
               Keyboard.dismiss();
-              setOpenRow(openRow === index ? null : index);
+              openOnly(openRow === index ? null : index);
             }}
             onChange={(next) => onParts((old) => old.with(index, next(old[index]!)))}
             onUp={index > 0 ? () => move(index, -1) : null}
             onDown={index < parts.length - 1 ? () => move(index, 1) : null}
             onRemove={() => remove(index)}
+            onPlace={({ height }) => heights.current.set(keys[index]!, height)}
           />
         ))}
       </View>
@@ -248,7 +263,7 @@ function Parts(p: {
         onPress={() => {
           Keyboard.dismiss();
           // Its drawing would go on under the sheet
-          setOpenRow(null);
+          openOnly(null);
           setAdding(true);
         }}
       />
