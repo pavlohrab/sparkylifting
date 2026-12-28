@@ -1,6 +1,9 @@
 /** A pain that reaches the server after the workout did still reaches a second phone. */
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import type { LocalStore } from "../src/services/store/storeTypes";
+import { liveBody } from "../src/services/liveBody";
+import { liveWorkout } from "../src/services/liveWorkout";
+import { mockExercises } from "../src/services/mockExercises";
 import { ApiError } from "../src/sync/http";
 import { pullWorkouts } from "../src/sync/pullWorkouts";
 import { fakeServer } from "./helpers/fakeServer";
@@ -259,4 +262,65 @@ test("a pull that is cut off after the workout still asks for it later", async (
     ),
   ).rejects.toThrow(ApiError);
   expect(await openIds(c)).toEqual(["w0"]);
+});
+
+test.each(["in time", "late"])(
+  "a pain before the first set holds the weight down on the second phone (%s)",
+  async (when) => {
+    const a = await newPhone();
+    await setUp(a);
+    await train(a, 2, UPPER, {}, () => ({ kg: 40, reps: 10 }));
+    const server = fakeServer();
+    await sync(a, server, 2);
+    const b = await newPhone();
+    await sync(b, server, 2);
+
+    const workouts = liveWorkout(a, liveBody(a, mockExercises()), {
+      set: async () => {},
+      exact: async () => true,
+      openExactSettings: async () => {},
+    });
+    const hurtBeforeAny = async (n: number) => {
+      jest.setSystemTime(new Date(`${day(n)}T10:00:00.000Z`));
+      await workouts.start(UPPER, day(n), []);
+      await workouts.hurts(BENCH, "shoulder", day(n));
+      await workouts.finish({ feel: "ok", hurt: "no", repeat: [] }, day(n));
+    };
+    await hurtBeforeAny(4);
+    await sync(a, server, 4);
+    await sync(b, server, 4);
+    await hurtBeforeAny(5);
+    if (when === "late") {
+      server.loseNext("createWorkout");
+      await expect(sync(a, server, 5)).rejects.toThrow("No answer");
+      await sync(b, server, 5);
+    }
+    await sync(a, server, 5);
+    await sync(b, server, 6);
+
+    expect(Math.max(...(await benchKg(a, 8)))).toBeLessThan(40);
+    expect(await benchKg(b, 8)).toEqual(await benchKg(a, 8));
+  },
+);
+
+test("what both have gets the feel and the pain too, also what may have arrived", async () => {
+  const { a, b, server, id } = await between();
+  type Seen = { feel: string | null; exercises: WorkoutRecord["exercises"] };
+  type Original = { base: Seen; sent?: Seen[] };
+  const link = async () => (await b.findLink("user", "workout", id))!.link!;
+  const before = await link();
+  const original = before.original as Original;
+  const seeded = { ...original, sent: [original.base] };
+  await b.write(
+    [],
+    [{ account: "user", kind: "workout", id, link: { ...before, original: seeded } }],
+  );
+  await sync(a, server, 5);
+  await sync(b, server, 6);
+
+  const after = (await link()).original as Original;
+  for (const one of [after.base, ...after.sent!]) {
+    expect(one.feel).toBe("ok");
+    expect(one.exercises.find((e) => e.key === BENCH)!.pain).not.toBeNull();
+  }
 });
