@@ -87,6 +87,26 @@ test("Undo brings the old plan back", async () => {
   expect(screen.getByRole("header", { name: "Full body A is next" })).toBeTruthy();
   await go("Undo");
   expect(screen.getByRole("header", { name: "Workout A is next" })).toBeTruthy();
+  expect(screen.queryByRole("header", { name: "Full body" })).toBeNull();
+});
+
+test("Undo while Your plan is open shows the old plan there, and keeps it", async () => {
+  await draw(undefined, "linear_5x5");
+  await go(/^Your plan/);
+  await go(FULL_BODY);
+  await go("Use this plan");
+  await go(/^Your plan/);
+  await go("Undo");
+  await go("More days a week");
+  await go("Back");
+  expect(screen.getByRole("header", { name: "Workout A is next" })).toBeTruthy();
+});
+
+test("Use a ready-made plan shows the ready-made plans, also when you have one", async () => {
+  await draw(undefined, "linear_5x5");
+  await openPlans();
+  expect(screen.getByRole("header", { name: "Ready-made plans" })).toBeTruthy();
+  expect(screen.queryByText("Days a week")).toBeNull();
 });
 
 test("the days a week of your plan change the counted sets", async () => {

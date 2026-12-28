@@ -48,10 +48,10 @@ const failed = (what: string, error: unknown) =>
 export function Plans() {
   const { params } = useRoute<RouteProp<LiftingStackParamList, "Plans">>();
   const ready = PLANS.find(({ id }) => id === params?.id);
-  return ready ? <OnePlan ready={ready} /> : <AllPlans />;
+  return ready ? <OnePlan ready={ready} /> : <AllPlans readyOnly={params?.readyOnly} />;
 }
 
-function AllPlans() {
+function AllPlans({ readyOnly }: { readyOnly: boolean | undefined }) {
   const { colors } = useTheme();
   const { plan: plans, routines } = useServices();
   const { show } = useToast();
@@ -60,15 +60,28 @@ function AllPlans() {
   const [place, setPlace] = useState<keyof typeof PLACES>("Gym");
   const [yours, setYours] = useState<{ plan: Plan; routines: Routine[] } | null>(null);
 
+  // An Undo in a toast can change the plan while this screen is open
   useEffect(() => {
-    Promise.all([plans.read(), routines.list()]).then(
-      ([plan, saved]) => {
-        const isUsed = plan?.order.some((id) => saved.some((each) => each.id === id));
-        setYours(plan && isUsed ? { plan, routines: saved } : null);
-      },
-      (error: unknown) => failed("read your plan", error),
-    );
-  }, [plans, routines]);
+    if (readyOnly) return;
+    let last = 0;
+    const update = () => {
+      const now = ++last;
+      Promise.all([plans.read(), routines.list()]).then(
+        ([plan, saved]) => {
+          if (now !== last) return;
+          const isUsed = plan?.order.some((id) => saved.some((each) => each.id === id));
+          setYours(plan && isUsed ? { plan, routines: saved } : null);
+        },
+        (error: unknown) => failed("read your plan", error),
+      );
+    };
+    update();
+    const stops = [plans.onChange(update), routines.onChange(update)];
+    return () => {
+      last = -1;
+      stops.forEach((stop) => stop());
+    };
+  }, [plans, routines, readyOnly]);
 
   const setDays = (daysPerWeek: number) => {
     if (!yours) return;

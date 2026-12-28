@@ -52,7 +52,7 @@ function byFolder(entries: Entry[]): [folder: string | null, entries: Entry[]][]
 
 export function Train() {
   const { colors } = useTheme();
-  const { routines } = useServices();
+  const { routines, plan: plans } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const focused = useIsFocused();
@@ -78,12 +78,13 @@ export function Train() {
       );
     };
     update();
-    const stop = routines.onChange(update);
+    // The routines of a plan and their Undo only tell the plan
+    const stops = [routines.onChange(update), plans.onChange(update)];
     return () => {
       last = -1;
-      stop();
+      stops.forEach((stop) => stop());
     };
-  }, [focused, routines, tries]);
+  }, [focused, routines, plans, tries]);
 
   const open = ({ routine }: Entry) => navigation.navigate("Builder", { routineId: routine.id });
   const remove = async ({ routine, isSaved }: Entry) => {
@@ -178,7 +179,7 @@ export function Train() {
       <NewRoutine
         open={making}
         onClose={() => setMaking(false)}
-        onPlans={() => navigation.navigate("Plans")}
+        onPlans={() => navigation.navigate("Plans", { readyOnly: true })}
         onStart={(start, note) =>
           navigation.navigate("Builder", start && { start, ...(note && { note }) })
         }
