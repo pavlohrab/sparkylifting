@@ -18,6 +18,8 @@ export type LiftingStackParamList = {
   /** `one`: a tap chooses, for a swap. `has`: catalog and own ids that are in the routine. */
   ChooseExercise: { returnTo: "Builder" | "Workout"; one?: boolean; has?: string[] };
   License: { title: string; text: string };
+  /** `id`: one ready plan. `readyOnly`: without your plan. */
+  Plans: { id?: string; readyOnly?: boolean } | undefined;
 };
 
 export type LiftingTabParamList = {

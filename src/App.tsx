@@ -15,6 +15,7 @@ import { Exercises } from "./screens/Exercises";
 import { License } from "./screens/License";
 import { Placeholder } from "./screens/Placeholder";
 import { Progress } from "./screens/Progress";
+import { Plans } from "./screens/Plans";
 import { Settings } from "./screens/Settings";
 import { Train } from "./screens/Train";
 import { Welcome } from "./screens/Welcome";
@@ -105,6 +106,7 @@ function Screens({ store }: { store: LocalStore }) {
             <Stack.Screen name="ChooseExercise" component={ChooseExercise} />
             <Stack.Screen name="License" component={License} />
             <Stack.Screen name="Builder" component={Builder} />
+            <Stack.Screen name="Plans" component={Plans} />
           </Stack.Navigator>
         </BehindSheet>
       </SheetHost>
