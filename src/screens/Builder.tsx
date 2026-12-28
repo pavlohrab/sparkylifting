@@ -46,6 +46,7 @@ import { useToast } from "../ui/Toast";
 import { takeTyped } from "../ui/typing";
 import { useKeyboard } from "../ui/useKeyboard";
 import { BuilderRow, Still } from "./BuilderRow";
+import { useBody } from "./useBody";
 import { Volume } from "./BuilderVolume";
 
 export { aboutMinutes } from "./BuilderVolume";
@@ -624,7 +625,11 @@ function Suggested(p: {
   const { colors } = useTheme();
   // A name or a number of sets changes no suggestion
   const ids = p.exercises.flatMap(({ catalogId }) => catalogId ?? []).join(" ");
-  const found = useMemo(() => suggest(ids ? ids.split(" ") : [], WATCHED, SUGGESTIONS), [ids]);
+  const body = useBody();
+  const found = useMemo(
+    () => (body ? suggest(ids ? ids.split(" ") : [], WATCHED, SUGGESTIONS, body) : []),
+    [ids, body],
+  );
   if (!found.length) return null;
   return (
     <View testID="suggested" style={styles.section}>

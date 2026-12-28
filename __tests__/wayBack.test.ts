@@ -133,6 +133,13 @@ describe("a day at the full target", () => {
     expect(partAt(history, BACK + 14)).toBeCloseTo(afterWeeks(2));
   });
 
+  it("isn't called too hard because of the day before it", () => {
+    const planned = on(BACK + 14, { asked: FULL, sets: on(0, { asked: FULL }).sets.slice(1) });
+    const history = [before, back, on(BACK + 7, { hard: true }), planned];
+    expect(at(history, BACK + 16)).toMatchObject({ tooHard: false });
+    expect(partAt(history, BACK + 16)).toBeCloseTo(afterWeeks(1));
+  });
+
   it("leaves the first part when it was the first day and too hard", () => {
     const history = [before, on(BACK, { asked: FULL, hard: true })];
     expect(at(history, BACK + 14)).toEqual({ part: 0.6, weeksAway: null, tooHard: false });
@@ -156,6 +163,11 @@ describe("a second break", () => {
     history.push(...weekly(again, 7));
     expect(partAt(history, again + 48)).toBeLessThan(1);
     expect(at(history, again + 49)).toBeNull();
+  });
+
+  it("counts from the last time with a set, and not from a pain before the first one", () => {
+    const pain = on(BACK + 35, { ...hurt, sets: [] });
+    expect(at([...history, pain], BACK + 42)).toMatchObject({ weeksAway: 3 });
   });
 
   it("is never under half, and takes 12 weeks at most", () => {
@@ -297,6 +309,33 @@ describe("the weights", () => {
       ...Array.from({ length: 13 }, () => "On the way back after your break."),
       "The plan.",
     ]);
+  });
+
+  it("gives more help until the last week of an assisted machine", () => {
+    const full = three(30);
+    const history = [dayOf(assisted, full, 0)];
+    const help = weekly(BACK, 8).map((_, week) => {
+      const { sets } = next(assisted, full, history, BACK + 7 * week);
+      history.push(dayOf(assisted, full, BACK + 7 * week, sets));
+      return sets[0]?.kg;
+    });
+    expect(help).toEqual([50, 50, 45, 45, 40, 40, 35, 30]);
+  });
+
+  it("isn't heavier after a day that an injury made lighter and that was too hard", () => {
+    const full = three(100);
+    const history = [dayOf(squat, full, 0)];
+    for (let week = 0; week < 6; week++) {
+      const day = BACK + 7 * week;
+      history.push(dayOf(squat, full, day, next(squat, full, history, day).sets));
+    }
+    const injured = { state: "injury", hard: true } as const;
+    history.push(dayOf(squat, full, BACK + 42, three(90), injured));
+    // The way back alone would give 92.5 kg
+    expect(next(squat, full, history, BACK + 45)).toMatchObject({
+      sets: three(90),
+      why: "It was too hard last time, so it is lighter today.",
+    });
   });
 
   it("stays the same after a hard day", () => {

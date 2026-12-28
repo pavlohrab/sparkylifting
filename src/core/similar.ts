@@ -3,8 +3,11 @@
  */
 import { byId, CATALOG } from "../catalog/types";
 import type { CatalogExercise } from "../catalog/types";
+import { musclesOf } from "./body";
+import type { Body, InjuryArea } from "./body";
 import { biomech } from "./biomech";
 import type { Level } from "./biomech";
+import { fitsBody } from "./liftRules";
 import { BENCHES } from "./search";
 import { familyOf } from "./variations";
 
@@ -64,14 +67,15 @@ const canReplace = (exercise: CatalogExercise, other: CatalogExercise): boolean 
  * The first one has the same movement on other equipment, if there is one. After it the common
  * lifts come first, and among them the other versions of the exercise and then the most alike.
  */
-export function similar(id: string, limit = DEFAULT_LIMIT): CatalogExercise[] {
+export function similar(id: string, body: Body, limit = DEFAULT_LIMIT): CatalogExercise[] {
   const exercise = byId(id);
   if (!exercise) return [];
   const all = CATALOG.filter(
     (other) =>
       other.id !== id &&
       other.category === exercise.category &&
-      other.primary.some((muscle) => exercise.primary.includes(muscle)),
+      other.primary.some((muscle) => exercise.primary.includes(muscle)) &&
+      fitsBody(other, body),
   )
     .map((other) => ({ other, score: likeness(exercise, other) }))
     .sort((a, b) => b.score - a.score)
@@ -89,4 +93,23 @@ export function similar(id: string, limit = DEFAULT_LIMIT): CatalogExercise[] {
     .sort((a, b) => Number(b.rank > 0) - Number(a.rank > 0));
   const first = [...list, ...candidates].find((other) => canReplace(exercise, other)) ?? list[0];
   return first ? [first, ...list.filter((other) => other !== first)].slice(0, limit) : [];
+}
+
+/**
+ * For an exercise that keeps hurting: other movements that load nothing of the area, or without one
+ * nothing of the exercise. The most common ones come first.
+ */
+export function otherMovement(id: string, area: InjuryArea | null, body: Body): CatalogExercise[] {
+  const exercise = byId(id);
+  if (!exercise) return [];
+  const spared = area ? musclesOf(area) : [...exercise.primary, ...exercise.secondary];
+  return CATALOG.filter(
+    (other) =>
+      other.pattern !== null &&
+      other.pattern !== exercise.pattern &&
+      other.category === exercise.category &&
+      other.mechanic === exercise.mechanic &&
+      ![...other.primary, ...other.secondary].some((muscle) => spared.includes(muscle)) &&
+      fitsBody(other, body),
+  ).sort((a, b) => b.rank - a.rank);
 }

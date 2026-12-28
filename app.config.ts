@@ -42,6 +42,11 @@ const config: ExpoConfig = {
       "me.everything.badger.permission.BADGE_COUNT_WRITE",
       // And this one for messages from a server. Our notification comes from the phone.
       "com.google.android.c2dm.permission.RECEIVE",
+      // expo-network has this one for the IP address, which we don't ask for.
+      "android.permission.ACCESS_WIFI_STATE",
+      // And expo-secure-store these for a fingerprint. We don't lock the key behind one.
+      "android.permission.USE_BIOMETRIC",
+      "android.permission.USE_FINGERPRINT",
     ],
   },
   plugins: [
