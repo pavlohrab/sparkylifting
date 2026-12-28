@@ -165,6 +165,14 @@ describe("own exercises", () => {
     ]);
   });
 
+  it("leaves out a row with the text null", async () => {
+    const id = await exercises.createOwn(press());
+    const broken = await exercises.createOwn(press());
+    await db.run("UPDATE store_rows SET value = 'null' WHERE id = ?", [broken]);
+
+    expect((await exercises.own()).map((one) => one.id)).toEqual([id]);
+  });
+
   it("leaves out a row without a name and logs it", async () => {
     const id = await exercises.createOwn(press());
     await store.write([{ kind: "own-exercise", id: "nameless", value: { id: "nameless" } }]);
