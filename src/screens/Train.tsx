@@ -18,13 +18,14 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { counted } from "./BuilderRow";
-import { DueCard } from "./DueCard";
 import { NewRoutine } from "./NewRoutine";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { StillHurts } from "./StillHurts";
+import { TodayCard } from "./TodayCard";
 import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
 import { ShortSheet, TodayStarts } from "./TrainToday";
 import { RunningCard, StartSheets, useStart } from "./TrainWorkout";
+import { useKept } from "./useKept";
 import { useRunning } from "./useRunning";
 import { WeekReviewRow } from "./WeekReview";
 import { YourPlan } from "./YourPlan";
@@ -92,7 +93,11 @@ export function Train() {
   const [menu, setMenu] = useState<Entry | null>(null);
   const running = useRunning();
   const starting = useStart();
-  const { start } = starting;
+  const asPlanned = useKept();
+  const start: typeof starting.start = async (routine, how) => {
+    const keys = await asPlanned.keysFor(routine);
+    await starting.start(routine, { ...(keys.length > 0 && { asPlanned: keys }), ...how });
+  };
   const [other, setOther] = useState(false);
   const [short, setShort] = useState<LiftRoutine | null>(null);
   const page = useRef<ScrollViewInstance>(null);
@@ -183,8 +188,12 @@ export function Train() {
           <View style={styles.inside}>
             <RunningCard />
             <StillHurts onChange={() => setTries((n) => n + 1)} />
-            <YourPlan key={`plan-${tries}`} onDay={() => setDay((n) => n + 1)} />
-            <DueCard key={`due-${tries}`} />
+            <YourPlan
+              key={`plan-${tries}`}
+              asPlanned={asPlanned}
+              onDay={() => setDay((n) => n + 1)}
+            />
+            <TodayCard key={`card-${tries}`} />
             <WeekReviewRow key={`review-${tries}`} today={momentOf(new Date()).day} />
             {entries === "failed" ? (
               <View style={styles.few}>
