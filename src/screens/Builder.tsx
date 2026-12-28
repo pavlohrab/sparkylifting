@@ -157,7 +157,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
     });
     const key = keysOf(next)[index]!;
     setExercises(next);
-    show(`${old.name} swapped.`, {
+    show(old.program ? `${old.name} swapped and its program removed.` : `${old.name} swapped.`, {
       undo: () => {
         const current = now.current.exercises;
         const at = keysOf(current).indexOf(key);
@@ -246,7 +246,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
             key={keys[index]}
             exercise={exercise}
             start={
-              editor.isSaved && exercise.program && exercise.catalogId ? (
+              editor.isSaved && exercise.program ? (
                 <StartProgram routineId={routine.id} exercise={exercise} />
               ) : null
             }
