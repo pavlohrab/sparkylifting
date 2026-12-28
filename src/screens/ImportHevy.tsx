@@ -1,0 +1,177 @@
+/** A file of Hevy: what it has is shown first, then saved with one button. */
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { addLog } from "../log";
+import type { LiftingStackParamList } from "../navigation";
+import type { HevyPreview } from "../services/hevyTypes";
+import { useServices } from "../services/types";
+import { FONT, SIZE, useTheme } from "../theme";
+import { BackBar } from "../ui/BackBar";
+import { Button } from "../ui/Button";
+import { Screen } from "../ui/Screen";
+import { SwitchRow } from "../ui/SwitchRow";
+import { useToast } from "../ui/Toast";
+import { dayText } from "./pastWords";
+import { counted } from "./words";
+
+const HOW = "In Hevy, open Settings, Export & Import Data, Export Workouts.";
+
+export function ImportHevy() {
+  const { hevy } = useServices();
+  const { show } = useToast();
+  const { colors } = useTheme();
+  const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
+  const insets = useSafeAreaInsets();
+  const [preview, setPreview] = useState<HevyPreview | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  /** The routines whose switch isn't as it came. */
+  const [flipped, setFlipped] = useState<string[]>([]);
+  const busy = useRef(false);
+
+  const failed = useCallback(
+    (said: string, error: unknown) => {
+      addLog(`[Lifting] ${said} ${error}`, "ERROR");
+      show(said);
+    },
+    [show],
+  );
+
+  const pick = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const picked = await hevy.pick();
+      if (!picked) return;
+      const next = "workouts" in picked ? await hevy.look(picked.workouts) : null;
+      setProblem("problem" in picked ? picked.problem : null);
+      setPreview(next);
+      setFlipped([]);
+    } catch (error) {
+      failed("The file couldn't be opened. Try again.", error);
+    } finally {
+      busy.current = false;
+    }
+  }, [hevy, failed]);
+
+  // The list of files opens with the page
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    void pick();
+  }, [pick]);
+
+  const isOn = ({ name, on }: HevyPreview["routines"][number]) => on !== flipped.includes(name);
+  const flip = (name: string) =>
+    setFlipped((now) =>
+      now.includes(name) ? now.filter((each) => each !== name) : [...now, name],
+    );
+
+  const bring = async () => {
+    if (busy.current || !preview) return;
+    busy.current = true;
+    try {
+      const chosen = preview.routines.filter(isOn).map(({ name }) => name);
+      const { undo } = await hevy.bring(preview, chosen);
+      navigation.goBack();
+      show(`${counted(preview.workouts.length, "workout")} imported.`, {
+        undo: () =>
+          void undo().catch((error: unknown) =>
+            failed("The import couldn't be taken back.", error),
+          ),
+      });
+    } catch (error) {
+      busy.current = false;
+      failed("The workouts couldn't be saved. Try again.", error);
+    }
+  };
+
+  const words = (text: string, color: "ink" | "ink2" | "redInk" = "ink") => (
+    <Text style={[styles.text, { color: colors[color] }]}>{text}</Text>
+  );
+  const heading = (text: string) => (
+    <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+      {text}
+    </Text>
+  );
+  const count = preview?.workouts.length ?? 0;
+
+  return (
+    <Screen>
+      <BackBar title="Import from Hevy" onBack={navigation.goBack} />
+      <ScrollView contentContainerStyle={[styles.inside, { paddingBottom: 24 + insets.bottom }]}>
+        {preview ? (
+          <>
+            {words(
+              `${counted(preview.count, "workout")}, ${dayText(preview.from)} to ${dayText(preview.to)}`,
+            )}
+            {preview.here > 0 &&
+              words(`${preview.here} ${preview.here === 1 ? "is" : "are"} already here.`, "ink2")}
+            {preview.unknown.length > 0 && (
+              <>
+                {heading("New exercises")}
+                {preview.unknown.map(({ name, sets }) => (
+                  <View key={name} style={[styles.row, { borderColor: colors.line }]}>
+                    <Text style={[styles.text, styles.grow, { color: colors.ink }]}>{name}</Text>
+                    {words(counted(sets, "set"), "ink2")}
+                  </View>
+                ))}
+              </>
+            )}
+            {preview.routines.length > 0 && (
+              <>
+                {heading("Make routines")}
+                {preview.routines.map((each) => (
+                  <SwitchRow
+                    key={each.name}
+                    label={`${each.name}, ${counted(each.exercises, "exercise")}`}
+                    on={isOn(each)}
+                    onPress={() => flip(each.name)}
+                  />
+                ))}
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            {problem && words(problem, "redInk")}
+            {words(HOW)}
+            <Button kind="main" label="Choose the file" onPress={() => void pick()} />
+          </>
+        )}
+      </ScrollView>
+      {preview && (
+        <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
+          {count > 0 ? (
+            <Button
+              kind="main"
+              label={`Import ${counted(count, "workout")}`}
+              onPress={() => void bring()}
+            />
+          ) : (
+            words("All of them are already here.")
+          )}
+        </View>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  inside: { paddingHorizontal: SIZE.gutter, gap: 10 },
+  grow: { flex: 1 },
+  heading: { marginTop: 12, fontFamily: FONT.bold, fontSize: SIZE.h2 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 48,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+  },
+  text: { fontFamily: FONT.medium, fontSize: SIZE.text },
+  foot: { paddingHorizontal: SIZE.gutter, paddingTop: 12 },
+});

@@ -68,6 +68,8 @@ export type WorkoutRecord = {
   /** Something hurt, and no exercise was named. */
   pain: boolean;
   exercises: DoneExercise[];
+  /** Brought in from a file of Hevy. */
+  from?: "hevy";
 };
 
 /** What the person says at Finish. `null` is for a question without an answer. */

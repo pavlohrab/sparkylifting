@@ -499,6 +499,9 @@ export async function pushWorkouts(
   const due: { row: Row; w: WorkoutRecord; link: Link | null }[] = [];
   const edits: { row: Row; w: WorkoutRecord; link: Link }[] = [];
   const deletes: { id: string; link: Link }[] = [];
+  // One from a file of Hevy waits until the server's history is here, so that one that the server
+  // already has isn't made there twice
+  const pull = await store.get<{ complete?: boolean }>("setting", `pull:${account}`);
   for (const { id, deleted, link } of await store.waiting(account, "workout")) {
     if (deleted) {
       if (link && link.serverId !== null) deletes.push({ id, link });
@@ -508,6 +511,7 @@ export async function pushWorkouts(
     const row = await store.row("workout", id);
     if (!row || row.deleted) continue;
     const w = withPainPlaced(row.value as WorkoutRecord);
+    if (!link && w.from === "hevy" && !pull?.complete) continue;
     if (link?.state === "linked") edits.push({ row, w, link });
     else due.push({ row, w, link });
   }
