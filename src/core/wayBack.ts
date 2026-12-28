@@ -25,7 +25,7 @@ type Way = {
   weeks: number;
   /** The weekly steps up to the last workout. */
   weeksDone: number;
-  /** The day that `weeksDone` counts on from. `null`: from the next workout. */
+  /** The day that `weeksDone` counts on from. `null`: from the next good workout. */
   from: string | null;
   tooHard: boolean;
 };
