@@ -32,7 +32,8 @@ type Session = { workout: WorkoutRecord; done: DoneExercise };
 
 /** Every time the exercise was in a workout, the newest first. */
 function sessionsOf(all: WorkoutRecord[], key: string): Session[] {
-  return [...all].sort(newestFirst).flatMap((workout) =>
+  const withIt = all.filter((w) => w.exercises.some((d) => d.key === key));
+  return withIt.sort(newestFirst).flatMap((workout) =>
     workout.exercises
       .filter((done) => done.key === key)
       .map((done) => ({ workout, done }))
@@ -92,9 +93,13 @@ export function signal(
   key: string,
   today: string,
 ): ExerciseCoachingSignal | null {
-  const recent = sessionsOf(all, key).filter(
-    ({ workout }) => daysBetween(workout.date, today) <= VARIATION_WINDOW_DAYS,
-  );
+  // A date after today comes from a phone that went back over a time zone. It counts as today.
+  const recent = sessionsOf(all, key)
+    .map(({ workout, done }) => ({
+      workout: workout.date > today ? { ...workout, date: today } : workout,
+      done,
+    }))
+    .filter(({ workout }) => daysBetween(workout.date, today) <= VARIATION_WINDOW_DAYS);
   const days = [...new Set(recent.map(({ workout }) => workout.date))];
   const [lastDate] = days;
   if (lastDate === undefined) return null;
@@ -107,8 +112,7 @@ export function signal(
   return {
     exercise_id: key,
     last_performed_date: lastDate,
-    // A date after today comes from a phone that went back over a time zone. It counts as today.
-    days_since_last_performed: Math.max(0, daysBetween(lastDate, today)),
+    days_since_last_performed: daysBetween(lastDate, today),
     last_difficulty: answers[0]?.difficulty ?? null,
     last_pain: answers[0]?.pain ?? null,
     too_easy_streak: streak(answers, ({ difficulty }) => difficulty === "too_easy"),
@@ -116,7 +120,10 @@ export function signal(
     pain_streak: streak(answers, ({ pain }) => pain === "exercise"),
     avg_rpe: average(lastSets.map(({ rpe }) => rpe)),
     avg_rir: average(lastSets.map(({ rir }) => rir)),
-    sessions_in_variation_window: days.length,
+    // The server counts one day less than it looks back
+    sessions_in_variation_window: days.filter(
+      (date) => daysBetween(date, today) < VARIATION_WINDOW_DAYS,
+    ).length,
   };
 }
 

@@ -271,6 +271,10 @@ describe("signal", () => {
     expect(signal([workout("2026-11-28")], BENCH, TODAY)).toBeNull();
     expect(signal([workout("2026-11-29")], BENCH, TODAY)).toMatchObject({
       days_since_last_performed: 28,
+      sessions_in_variation_window: 0,
+    });
+    expect(signal([workout("2026-11-30")], BENCH, TODAY)).toMatchObject({
+      days_since_last_performed: 27,
       sessions_in_variation_window: 1,
     });
   });
@@ -280,6 +284,14 @@ describe("signal", () => {
     expect(signal(all, BENCH, TODAY)).toMatchObject({
       days_since_last_performed: 0,
       last_pain: "exercise",
+    });
+  });
+
+  it("counts a workout dated tomorrow and one of today as one day", () => {
+    const all = [workout("2026-12-28"), workout(TODAY)];
+    expect(signal(all, BENCH, TODAY)).toMatchObject({
+      last_performed_date: TODAY,
+      sessions_in_variation_window: 1,
     });
   });
 
