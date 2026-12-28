@@ -30,9 +30,10 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import type { CatalogExercise, Muscle } from "../catalog/types";
+import { CATALOG, type CatalogExercise, type Muscle } from "../catalog/types";
 import { asCatalog, type Filters, prepareSearch, search, searchOwn } from "../core/search";
 import { addLog } from "../log";
+import { isEmptyName } from "../services/exercisesTypes";
 import type { LiftingStackParamList, LiftingTabParamList } from "../navigation";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -44,7 +45,7 @@ import { Screen } from "../ui/Screen";
 import { useKeyboard } from "../ui/useKeyboard";
 import { counted, FilterSheet, MuscleSheet } from "./ExerciseFilters";
 import { chosen, NO_FILTERS, QUICK } from "./filterOptions";
-import { type Made, NewExerciseSheet } from "./NewExerciseSheet";
+import { comparable, type Made, NewExerciseSheet } from "./NewExerciseSheet";
 import { type Mine, useMine } from "./useMine";
 
 type Navigation = CompositeNavigationProp<
@@ -227,6 +228,13 @@ export function ExerciseFinder({
     Keyboard.dismiss();
     setMaking(name.trim());
   }, []);
+  const names = useMemo(
+    () => new Set([...CATALOG, ...mine.own].map(({ name }) => comparable(name))),
+    [mine.own],
+  );
+  /** What was typed, when no exercise has exactly that name. */
+  const fresh =
+    wanted && !isEmptyName(wanted.q) && !names.has(comparable(wanted.q)) ? wanted.q.trim() : null;
   async function made(exercise: Made) {
     await mine.reload();
     setMaking(null);
@@ -297,6 +305,7 @@ export function ExerciseFinder({
           found={sorted}
           searched={found}
           favorites={favorites}
+          fresh={fresh}
           onCreate={create}
           typed={wanted.q}
           filtered={chosen(wanted).length > 0}
@@ -399,6 +408,8 @@ type ResultsProps = RowActions & {
   onClear: () => void;
   /** `found` before the favorites came first. A new one scrolls to the top. */
   searched: CatalogExercise[];
+  /** A name that can be made. */
+  fresh: string | null;
   onCreate: (name: string) => void;
   /** What scrolls away with the list. */
   top: ReactNode;
@@ -453,18 +464,19 @@ const Results = memo(function Results(p: ResultsProps) {
       ListEmptyComponent={
         <View style={styles.nothing}>
           <Text style={[styles.nothingText, { color: colors.ink }]}>{NOTHING}</Text>
-          {p.filtered ? (
-            <Button kind="soft" label="Clear filters" onPress={p.onClear} />
-          ) : (
-            typed.trim() !== "" && (
-              <Button
-                kind="soft"
-                label={`Create “${typed.trim()}”`}
-                onPress={() => p.onCreate(typed)}
-              />
-            )
-          )}
+          {p.filtered && <Button kind="soft" label="Clear filters" onPress={p.onClear} />}
         </View>
+      }
+      ListFooterComponent={
+        p.fresh === null ? undefined : (
+          <View style={styles.nothing}>
+            <Button
+              kind="soft"
+              label={`Create “${p.fresh}”`}
+              onPress={() => p.onCreate(p.fresh!)}
+            />
+          </View>
+        )
       }
     />
   );

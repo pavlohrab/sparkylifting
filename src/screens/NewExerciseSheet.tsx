@@ -33,7 +33,7 @@ const COUNTS: { metric: Metric; label: string }[] = [
   { metric: "duration", label: "Seconds" },
 ];
 
-const comparable = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+export const comparable = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** An exercise of the person's own, or the one that has the name already. */
 export type Made = CatalogExercise | OwnExercise;

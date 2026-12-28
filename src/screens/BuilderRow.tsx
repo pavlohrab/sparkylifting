@@ -59,8 +59,7 @@ export type BuilderRowProps = {
   onUp: (() => void) | null;
   onDown: (() => void) | null;
   onSuperset: (() => void) | null;
-  /** `null` for an own exercise, which has no page. */
-  onShow: (() => void) | null;
+  onShow: () => void;
   onPlace: (place: { y: number; height: number }) => void;
 };
 
@@ -78,13 +77,9 @@ export function BuilderRow(p: BuilderRowProps) {
       style={[styles.row, { borderColor: colors.line, backgroundColor: colors.bg }]}
     >
       <View style={styles.head}>
-        {p.onShow ? (
-          <Press label={`How to do ${name}`} onPress={p.onShow} style={styles.picture}>
-            <Still catalogId={exercise.catalogId} name={name} />
-          </Press>
-        ) : (
+        <Press label={`How to do ${name}`} onPress={p.onShow} style={styles.picture}>
           <Still catalogId={exercise.catalogId} name={name} />
-        )}
+        </Press>
         <Press
           label={[name, said, superset].filter(Boolean).join(", ")}
           state={{ expanded: open }}

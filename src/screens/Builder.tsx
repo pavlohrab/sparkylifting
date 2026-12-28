@@ -449,14 +449,10 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
               onUp={ifMoves(index, -1)}
               onDown={ifMoves(index, 1)}
               onSuperset={pair(index)}
-              onShow={
-                exercise.catalogId === null
-                  ? null
-                  : () => {
-                      Keyboard.dismiss();
-                      navigation.navigate("Exercise", { id: exercise.catalogId! });
-                    }
-              }
+              onShow={() => {
+                Keyboard.dismiss();
+                navigation.navigate("Exercise", { id: (exercise.catalogId ?? exercise.ownId)! });
+              }}
               onPlace={({ y, height }) => {
                 heights.current.set(keys[index]!, height);
                 if (showRow.current !== index) return;

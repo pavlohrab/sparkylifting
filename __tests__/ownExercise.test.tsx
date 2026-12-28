@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { fireEvent, screen, within } from "@testing-library/react-native";
 import { FlatList, Text } from "react-native";
 import { ChooseExercise } from "../src/screens/ChooseExercise";
 import { Exercise } from "../src/screens/Exercise";
@@ -30,7 +30,7 @@ async function create() {
   await moment();
 }
 
-test("the heart on a page puts the exercise first, and a second tap takes it back", async () => {
+test("the star on a page puts the exercise first, and a second tap takes it back", async () => {
   drawScreen(Exercises, { Exercise }, { exercises: mockExercises() });
   await moment();
   const [first, , third] = listed();
@@ -82,6 +82,35 @@ test("a name that is there already opens that exercise", async () => {
   await moment();
   expect(await exercises.own()).toEqual([]);
   expect(screen.getByRole("header", { name: "Barbell Bench Press" })).toBeTruthy();
+});
+
+const lastInList = () =>
+  within(screen.UNSAFE_getByType(FlatList)).getAllByRole("button").at(-1)!.props.accessibilityLabel;
+const offered = () => screen.queryByRole("button", { name: /^Create “/ });
+
+test("Create is the last row whenever no exercise has exactly the typed name", async () => {
+  const own = {
+    id: "own-9",
+    name: NAME,
+    muscles: { main: ["chest" as const], helping: [] },
+    equipment: [],
+    metric: "reps" as const,
+  };
+  drawScreen(Exercises, { Exercise }, { exercises: mockExercises({ own: [own] }) });
+  await moment();
+  expect(offered()).toBeNull();
+  await type("sled");
+  expect(listed().length).toBeGreaterThan(0);
+  expect(lastInList()).toBe("Create “sled”");
+  for (const name of [" SLED  pull ", "qzvx wobbler"]) {
+    await type(name);
+    expect(offered()).toBeNull();
+  }
+  await type("");
+  await press("Barbell");
+  await type("sled pull x");
+  expect(screen.getByRole("button", { name: "Clear filters" })).toBeTruthy();
+  expect(offered()).toBeTruthy();
 });
 
 const got = jest.fn();
