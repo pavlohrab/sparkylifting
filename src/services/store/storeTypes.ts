@@ -13,7 +13,11 @@ export type Kind =
   | "hold"
   | "snapshot"
   | "program"
-  | "comeback";
+  | "comeback"
+  /** A finished cardio workout, the running one, and what cardio keeps about the person. */
+  | "cardio"
+  | "cardio-running"
+  | "cardio-you";
 
 export type Row = {
   kind: Kind;

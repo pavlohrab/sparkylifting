@@ -2,18 +2,22 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import type { RunView } from "../cardio/services/types";
 import type { LiveSession } from "../core/running";
 import type { LiftingStackParamList } from "../navigation";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { restClock, useRestLeft } from "../ui/RestBar";
+import { useCardioRun } from "./useCardioRun";
 import { useRunning } from "./useRunning";
 import { partsText, useSwim } from "./useSwim";
 
 /** The running workout above the tabs. `onHeight` gets 0 when there is none. */
 export function WorkoutBar({ onHeight }: { onHeight: (height: number) => void }) {
   const running = useRunning();
+  const cardio = useCardioRun();
+  if (cardio) return <CardioBar view={cardio} onHeight={onHeight} />;
   if (!running) return null;
   const Shown = running.pool ? SwimBar : LiftBar;
   return <Shown session={running.session} onHeight={onHeight} />;
@@ -37,7 +41,29 @@ function SwimBar(p: Props) {
   return <Bar {...p} screen="Swim" text={cards ? partsText(cards) : ""} />;
 }
 
-function Bar(p: Props & { screen: "Workout" | "Swim"; text: string; children?: string }) {
+function CardioBar({ view, onHeight }: { view: RunView; onHeight: (height: number) => void }) {
+  const total = view.running.steps.reduce((sum, step) => sum + step.sec, 0);
+  return (
+    <Bar
+      session={view.running.session}
+      onHeight={onHeight}
+      screen="CardioRun"
+      text={`part ${view.part} of ${view.parts}`}
+    >
+      {`${restClock(Math.ceil(total - view.position))} left`}
+    </Bar>
+  );
+}
+
+type Shown = {
+  session: { name: string };
+  onHeight: (height: number) => void;
+  screen: "Workout" | "Swim" | "CardioRun";
+  text: string;
+  children?: string;
+};
+
+function Bar(p: Shown) {
   const { colors, dark } = useTheme();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const { onHeight } = p;

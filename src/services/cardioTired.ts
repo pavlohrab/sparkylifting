@@ -1,0 +1,31 @@
+/** Hard cardio leaves the legs not rested. It only holds a weight, and lowers none. */
+import { byId, type Muscle } from "../catalog/types";
+// Each file by its name, because a test copies these files one by one and finds no folder
+import { isHard } from "../cardio/core/rules/effort";
+import { notRested } from "../cardio/core/rules/muscles";
+import type { ExerciseLookup } from "../cardio/core/types";
+import type { Record_ } from "../cardio/services/types";
+import type { Body } from "../core/body";
+
+const LEGS: Muscle[] = ["quads", "hamstrings", "glutes", "calves", "adductors"];
+
+export const cardioMuscles: ExerciseLookup = (id) => byId(id);
+
+const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
+
+export function withCardio(tired: Body["tired"], stored: unknown[], today: string): Body["tired"] {
+  const all = { ...tired };
+  // A record of another version may lack the steps
+  const log = (stored as Record_[]).map((one) => ({ ...{ steps: [] }, ...one }));
+  for (const entry of log.filter(isHard)) {
+    const ago = Math.max(0, dayNumber(today) - entry.day);
+    const need = notRested(entry, log, cardioMuscles);
+    for (const muscle of LEGS) {
+      const left = Math.min(3, (need[muscle as keyof typeof need] ?? 0) - ago);
+      if (left > (all[muscle]?.daysLeft ?? 0)) {
+        all[muscle] = { daysLeft: left as 1 | 2 | 3, from: entry.name };
+      }
+    }
+  }
+  return all;
+}

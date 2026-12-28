@@ -20,7 +20,7 @@ export type Backup = {
  * was written there, and any setting that looks like an address or a key. No copy has it, and no copy replaces it.
  */
 function isOfPhone(kind: Kind, id: string, text: string): boolean {
-  if (kind === "running") return true;
+  if (kind === "running" || kind === "cardio-running") return true;
   if (kind !== "setting") return false;
   if (id === "health" || id.startsWith("health:")) return true;
   return /\b(account|address|server|key|token)\b/i.test(id) || /https?:\/\//i.test(text);
@@ -257,7 +257,12 @@ export async function replaceAll(db: Db, backup: Backup): Promise<void> {
         }
         const remove = (where: string, params?: SqlParam[]) =>
           tx.run(`DELETE FROM store_rows WHERE ${where}`, params);
-        await remove("kind NOT IN ('running', 'setting')");
+        // A copy without cardio is from before it, or has none: the workouts on the phone stay
+        const hasCardio = backup.rows.some(
+          ({ kind }) => kind === "cardio" || kind === "cardio-you",
+        );
+        const kept = hasCardio ? "" : ", 'cardio', 'cardio-you'";
+        await remove(`kind NOT IN ('running', 'cardio-running', 'setting'${kept})`);
         const settings = await tx.all<{ id: string; value: string | null }>(
           "SELECT id, value FROM store_rows WHERE kind = 'setting'",
         );

@@ -35,8 +35,21 @@ export type CardioDeps = {
   other?: OtherWorkout;
   facts?: (day: string) => Promise<DayFacts>;
   exercises?: ExerciseLookup;
+  /** Gives the marks of a deleted workout back, where nothing else has said the same. */
+  marksBack?: (entry: Record_) => Promise<MarkBack[]>;
   now?: () => number;
   newId?: () => string;
+};
+
+/** The marks that the pains of one workout opened and closed, and when they were told. */
+export type Marked = { at: string[]; opened: string[]; closed: string[] };
+
+export type MarkBack = {
+  kind: "mark";
+  id: string;
+  value: unknown | null;
+  ifChange: number;
+  before: unknown;
 };
 
 export type CardioSettings = { coach: CoachLevel; pausePodcast: boolean };
@@ -67,6 +80,8 @@ type Saved = {
   /** YYYY-MM-DD of the start, also when it ended after midnight. */
   date: string;
   startedAt: string;
+  finishedAt?: string;
+  marked?: Marked;
 };
 export type SavedCardio = CardioEntry &
   Saved & {
@@ -99,6 +114,7 @@ export type Running = {
   eased: boolean;
   hurt: string | null;
   over: boolean;
+  marked?: Marked;
 };
 
 export type RunView = {

@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { BackupServices } from "./backupTypes";
 import type { BodyServices } from "./bodyTypes";
+import type { AppCardio } from "./cardioApp";
 import type { ConnectionServices } from "./connectionTypes";
 import type { ExerciseServices } from "./exercisesTypes";
 import type { HealthServices } from "./healthTypes";
@@ -19,6 +20,7 @@ import type { WorkoutServices } from "./workoutTypes";
 export interface LiftingServices {
   backup: BackupServices;
   body: BodyServices;
+  cardio: AppCardio;
   connection: ConnectionServices;
   exercises: ExerciseServices;
   health: HealthServices;

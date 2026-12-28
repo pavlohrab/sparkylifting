@@ -1,0 +1,80 @@
+/** Cardio as the app has it: with the body, the week and the other workouts. */
+import type { Muscle } from "../catalog/types";
+import { liveCardio } from "../cardio/services/live";
+import { cardioStore } from "../cardio/services/store";
+import type { CardioServices, DayFacts, MarkBack, Record_ } from "../cardio/services/types";
+import { dayBefore } from "../core/body";
+import { stateOf } from "../core/bodyState";
+import type { BodyServices } from "./bodyTypes";
+import { cardioMuscles } from "./cardioTired";
+import type { LocalStore } from "./store/storeTypes";
+import { marksBack } from "./takeBack";
+import type { WorkoutServices } from "./workoutTypes";
+
+/** `onChange` tells of every write of cardio. The answer stops it. */
+export type AppCardio = CardioServices & { onChange(f: () => void): () => void };
+
+const LEGS: Muscle[] = ["quads", "hamstrings", "glutes", "calves", "adductors"];
+/** An exercise with one of these first is a leg day. */
+const LEG_DAY: Muscle[] = ["quads", "hamstrings", "glutes", "adductors"];
+
+export function liveAppCardio(
+  store: LocalStore,
+  app: { body: BodyServices; workout: WorkoutServices },
+): AppCardio {
+  const listeners = new Set<() => void>();
+  const own = cardioStore(store);
+
+  async function facts(day: string): Promise<DayFacts> {
+    const [body, days] = await Promise.all([app.body.read(day), app.body.trainingDays(day, 2)]);
+    const injured = body.injuries.map(({ area }) => area);
+    const legsOn = (date: string) =>
+      days.some((one) => one.date === date && LEG_DAY.some((m) => (one.sets[m] ?? 0) >= 1));
+    return {
+      hurt: injured,
+      injured,
+      legs: legsOn(day),
+      legsPrev: legsOn(dayBefore(day, 1)),
+      sore: LEGS.some((m) => stateOf(m, body, day) === "sore"),
+      notRested: LEGS.some((m) => body.tired[m]),
+    };
+  }
+
+  /** As for a deleted lift. */
+  async function back(entry: Record_): Promise<MarkBack[]> {
+    const { uid: sessionId, finishedAt, marked } = entry;
+    if (!finishedAt || !marked) return [];
+    const snapshot = { sessionId, finishedAt, marks: marked };
+    const steps = await marksBack(store, snapshot, app.workout.running(), marked.at);
+    return steps.filter((step) => step !== null) as MarkBack[];
+  }
+
+  const cardio = liveCardio(
+    {
+      ...own,
+      write: async (changes) => {
+        const isWritten = await own.write(changes);
+        if (isWritten) listeners.forEach((f) => f());
+        return isWritten;
+      },
+    },
+    {
+      facts,
+      exercises: cardioMuscles,
+      marksBack: back,
+      other: {
+        runningName: async () => {
+          await app.workout.resume();
+          return app.workout.running()?.session.name ?? null;
+        },
+      },
+    },
+  );
+  return {
+    ...cardio,
+    onChange: (f) => {
+      listeners.add(f);
+      return () => void listeners.delete(f);
+    },
+  };
+}

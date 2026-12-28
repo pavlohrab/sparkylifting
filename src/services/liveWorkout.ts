@@ -519,10 +519,16 @@ export function liveWorkout(
   }
 
   /** Only in a turn. Writes the row, or says what runs. */
+  /** The name of the cardio workout that goes on, which stops a lift and a swim. */
+  const runningCardio = async () =>
+    (await store.get<{ session: { name: string } }>("cardio-running", "running"))?.session.name;
+
   async function put(running: Running): Promise<StartResult> {
     // The one in the row is from before the app was stopped
     if (!current) await takeSaved();
     if (current) return { state: "running", name: current.session.name };
+    const cardio = await runningCardio();
+    if (cardio) return { state: "running", name: cardio };
     inRow = { value: running, change: await writeRunning(running) };
     current = running;
     again = null;
@@ -598,6 +604,8 @@ export function liveWorkout(
         // The one in the row is from before the app was stopped
         if (!current) await takeSaved();
         if (current) return { state: "running", name: current.session.name };
+        const cardio = await runningCardio();
+        if (cardio) return { state: "running", name: cardio };
 
         const day = await lighterDay(store, await services.prepare(routine, today, asPlanned));
         // `prepare` has thrown for a swim

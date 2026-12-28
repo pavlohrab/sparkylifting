@@ -1,0 +1,87 @@
+/** Cardio on Train, in the bar and in Something else today. */
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { fireEvent, screen } from "@testing-library/react-native";
+import type { Routine } from "../src/core/routineTypes";
+import { CardioMachine } from "../src/screens/CardioMachine";
+import { CardioRun } from "../src/screens/CardioRun";
+import { Train } from "../src/screens/Train";
+import { Workout } from "../src/screens/Workout";
+import { WorkoutBar } from "../src/screens/WorkoutBar";
+import { liveAppCardio } from "../src/services/cardioApp";
+import { mockBody } from "../src/services/mockBody";
+import { mockRoutines } from "../src/services/mockRoutines";
+import { mockWorkout } from "../src/services/mockWorkout";
+import { mockStore } from "../src/services/store/mockStore";
+import { drawScreen } from "./helpers/drawScreen";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
+jest.mock("../src/cardio/switch", () => ({ CARDIO: true }));
+
+const Tab = createBottomTabNavigator();
+const Tabs = () => (
+  <Tab.Navigator tabBar={() => <WorkoutBar onHeight={() => {}} />}>
+    <Tab.Screen name="Train" component={Train} />
+  </Tab.Navigator>
+);
+
+const push: Routine = {
+  ...{ id: "r1", name: "Push", folder: null, sport: "lift" },
+  exercises: [
+    {
+      ...{ catalogId: "barbell-bench-press", name: "Bench press", sets: 3 },
+      ...{ repsMin: 8, repsMax: 12, restSeconds: 90, stepKg: 2.5 },
+    } as never,
+  ],
+};
+
+async function draw(isRunning = false) {
+  const store = mockStore();
+  const body = mockBody();
+  const workout = mockWorkout(store, body);
+  const cardio = liveAppCardio(store, { body, workout });
+  // The treadmill is the machine that is offered, after it was used once
+  await store.write([
+    {
+      kind: "cardio",
+      id: "old",
+      value: { uid: "old", id: "tread-walk-10m", machine: "tread", date: "2026-01-05", steps: [] },
+    },
+  ]);
+  if (isRunning)
+    expect(await cardio.start({ machine: "tread" }, "2026-12-28")).toMatchObject({
+      state: "started",
+    });
+  const services = { body, workout, cardio, routines: mockRoutines({ routines: [push] }) };
+  await drawScreen(Tabs, { Workout, Cardio: CardioMachine, CardioRun }, services);
+  return { cardio, workout };
+}
+const press = async (name: string | RegExp) =>
+  fireEvent.press(await screen.findByRole("button", { name }));
+
+test("Start on Train starts cardio, and the bar shows it", async () => {
+  const { cardio } = await draw();
+  await press(/^Start .*[Ww]alk/);
+  expect(await screen.findByTestId("workout bar", { includeHiddenElements: true })).toBeTruthy();
+  expect(await cardio.running()).not.toBeNull();
+});
+
+test("a lift asks about the running cardio, and can take its place", async () => {
+  const { cardio, workout } = await draw(true);
+  expect(await screen.findByTestId("workout bar", { includeHiddenElements: true })).toBeTruthy();
+  await press("Something else today");
+  await press("Start");
+  expect(await screen.findByText(/is still running/)).toBeTruthy();
+  await press(/^Discard .* and start /);
+  await screen.findByTestId("workout bar", { includeHiddenElements: true });
+  expect(await cardio.running()).toBeNull();
+  expect(workout.running()).not.toBeNull();
+});
+
+test("Something else today has a tab Cardio with the machines", async () => {
+  const { cardio } = await draw();
+  await press("Something else today");
+  await press("Cardio");
+  await press("Rower");
+  expect(await cardio.running()).toBeNull();
+});

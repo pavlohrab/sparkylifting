@@ -10,6 +10,7 @@ import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
+import { withCardio } from "./cardioTired";
 import type { ExerciseServices } from "./exercisesTypes";
 import type { Change, LocalStore } from "./store/storeTypes";
 import { isWorkout } from "./workoutRow";
@@ -322,7 +323,7 @@ export function liveBody(
         marks: marks.filter((mark) => lasts(mark, today)),
         injuries: injuries.filter(({ to }) => to === null),
         over,
-        tired: notRested(days.reverse(), today),
+        tired: withCardio(notRested(days.reverse(), today), await store.list("cardio"), today),
         ...trainedIn(workouts, muscles),
       };
     },

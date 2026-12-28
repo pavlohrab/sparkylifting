@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { liveBackup } from "./liveBackup";
+import { liveAppCardio } from "./cardioApp";
 import { liveBody } from "./liveBody";
 import { liveConnection } from "./liveConnection";
 import { liveExercises } from "./liveExercises";
@@ -48,6 +49,7 @@ export function LiveServices(p: {
     return {
       backup: liveBackup(store, openAgain),
       body,
+      cardio: liveAppCardio(store, { body, workout }),
       connection: sync.connection,
       exercises,
       health,

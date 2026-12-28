@@ -37,6 +37,7 @@ import type {
   CardioServices,
   DayFacts,
   Finished,
+  Marked,
   Record_,
   Running,
   SavedCardio,
@@ -104,16 +105,27 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
   /** A pain goes on the body as after a lift. Head and "other" have no muscle to mark. */
-  async function marking(where: string | null): Promise<CardioChange[]> {
-    if (!where || !isArea(where)) return [];
+  async function marking(where: string | null, before?: Marked) {
+    if (!where || !isArea(where) || !musclesOf(where).length) {
+      return { changes: [] as CardioChange[], marked: before };
+    }
     const marks = await store.list<Mark>("mark");
-    const marked = withMark(marks, musclesOf(where), "hurt", momentOf(new Date(now())), newId);
-    return markChanges(marked).map(({ id, value, ifChange }) => ({
+    const at = momentOf(new Date(now()));
+    const made = withMark(marks, musclesOf(where), "hurt", at, newId);
+    const changes: CardioChange[] = markChanges(made).map(({ id, value, ifChange }) => ({
       kind: "mark" as const,
       id,
       value,
       ifChange,
     }));
+    // So a delete of an earlier workout keeps its mark, also when this one isn't saved
+    changes.push({ kind: "cardio-you", id: "pain", value: { at: now() } });
+    const marked: Marked = {
+      at: [...(before?.at ?? []), at.at],
+      opened: [...(before?.opened ?? []), ...made.opened.map((m) => m.id)],
+      closed: [...(before?.closed ?? []), ...made.closed.map((m) => m.id)],
+    };
+    return { changes, marked };
   }
 
   /** The track of a machine: the plan that is followed, else free workouts. */
@@ -381,15 +393,16 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       onBody<"eased" | "stop">(async () => {
         const { value: r, change } = await readRunning();
         // A pain is never lost, also when the workout is gone
-        if (!r) return { changes: await marking(where), result: "stop" };
+        if (!r) return { changes: (await marking(where)).changes, result: "stop" };
         const easy = how === "little" ? clock.eased(r, where, now()) : null;
         const value = easy ?? {
           ...clock.paused(r, now()),
           hurt: where,
           over: how === "worse" || r.over,
         };
+        const { changes, marked } = await marking(where, r.marked);
         return {
-          changes: [{ ...RUN, value, ifChange: change }, ...(await marking(where))],
+          changes: [{ ...RUN, value: { ...value, marked }, ifChange: change }, ...changes],
           result: easy ? "eased" : "stop",
         };
       }),
@@ -417,7 +430,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         const { steps, all } = clock.record(r, now());
         const done = steps.reduce((a, s) => a + s.sec, 0);
         if (done < 60)
-          return { changes: await marking(said.hurt ?? null), result: { state: "short" } };
+          return {
+            changes: (await marking(said.hurt ?? null)).changes,
+            result: { state: "short" },
+          };
         const date = momentOf(new Date(r.startedAt)).day;
         // Chest pain is never written over by what hurt
         const hurt = r.hurt === "chest-pain" ? r.hurt : (said.hurt ?? r.hurt);
@@ -431,7 +447,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           hurt,
           better: null,
           eased: r.eased,
+          finishedAt: new Date(now()).toISOString(),
         };
+        const pain = await marking(said.hurt ?? null, r.marked);
         const changes: CardioChange[] = [{ ...RUN, value: null, ifChange: running.change }];
         let entry: Record_;
         const { machine } = r.session;
@@ -439,10 +457,11 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           const each = clock.doneSteps(r, now());
           const sec = r.steps.reduce((a, s, i) => a + (s.kind === "work" ? each[i]! : 0), 0);
           const { ex, effort } = r.session;
-          entry = { ...common, kind: "timer", ex, effort, sec, done };
+          entry = { ...common, kind: "timer", ex, effort, sec, done, marked: pain.marked };
         } else {
           const value: SavedCardio = {
             ...common,
+            marked: pain.marked,
             id: r.session.id,
             machine,
             hill: !!r.session.hill,
@@ -466,7 +485,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           }
           entry = value;
         }
-        changes.push(...(await marking(said.hurt ?? null)));
+        changes.push(...pain.changes);
         changes.push({ kind: "cardio", id: uid, value: entry, ifChange: saved.change });
         return { changes, result: { state: "saved", entry } };
       }),
@@ -512,7 +531,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     },
     setFeel: (uid, feel: Feel | null) => edit(uid, (e) => ({ ...e, feel })),
     remove: async (uid) => {
-      const taken = await atomically(async () => {
+      const taken = await onBody(async () => {
         const row = await store.read<Record_>("cardio", uid);
         if (!row.value) return { changes: [], result: null };
         const entry = entryOf(row.value);
@@ -535,13 +554,15 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
             );
           }
         }
-        return { changes, result: { entry, restored } };
+        const marks = (await deps.marksBack?.(entry)) ?? [];
+        changes.push(...marks.map(({ before: _, ...change }) => change));
+        return { changes, result: { entry, restored, marks } };
       });
       return {
         undo: async () => {
           if (!taken) return;
-          const { entry, restored } = taken;
-          await atomically(async () => {
+          const { entry, restored, marks } = taken;
+          await onBody(async () => {
             const row = await store.read<Record_>("cardio", uid);
             if (row.value) return { changes: [], result: undefined };
             const changes: CardioChange[] = [
@@ -554,6 +575,12 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
                 changes.push(
                   youChange({ ...you, me: { ...you.me, [key]: to ?? undefined } }, change),
                 );
+            }
+            for (const { kind, id, before, ifChange } of marks) {
+              const now = await store.read(kind, id);
+              if (now.change === ifChange + 1) {
+                changes.push({ kind, id, value: before, ifChange: now.change });
+              }
             }
             return { changes, result: undefined };
           });
