@@ -9,75 +9,12 @@ import { musclesOf, partOf } from "./body";
 import type { Body, InjuryArea } from "./body";
 import { sidesOf } from "./bodyState";
 import type { BodyState } from "./bodyState";
+import { BACK_OUT, BAR_ON_BACK, CARE, SHOULDER_LIGHT, SHOULDER_OUT } from "./dayPlanLists";
 import { EMPTY_BAR_KG, lighterKg, nearEmptyBar } from "./loads";
 import type { Routine, RoutineExercise } from "./routineTypes";
 import type { Change, DayItem, Lift, TargetSet } from "./targetTypes";
 
-/**
- * The light shoulder exercises that a physiotherapist gives. They stay with an injured shoulder,
- * and are left out when it hurts.
- */
-export const CARE: readonly string[] = [
-  "band-external-rotation",
-  "band-internal-rotation",
-  "cable-standing-shoulder-external-rotation",
-  "cable-seated-shoulder-internal-rotation",
-  "dumbbell-side-lying-external-rotation",
-  "dumbbell-standing-external-rotation",
-  "prone-y-t-w-raise",
-  "scapular-push-up",
-  "incline-scapular-push-up",
-  "wall-slide",
-];
-
-/**
- * These load the back although the data doesn't say so: cleans, snatches, high pulls, windmills,
- * everything that throws a weight up with the legs, slams, throws, and jumps with a barbell.
- */
-export const BACK_OUT: readonly string[] = [
-  "barbell-clean-and-press",
-  "barbell-hang-high-pull",
-  "barbell-sumo-deadlift-high-pull",
-  "kettlebell-hang-clean",
-  "kettlebell-alternating-hang-clean",
-  "kettlebell-bottoms-up-hang-clean",
-  "kettlebell-single-arm-snatch",
-  "kettlebell-double-snatch",
-  "kettlebell-single-arm-clean-and-jerk",
-  "kettlebell-single-arm-clean-and-press",
-  "kettlebell-double-clean-and-jerk",
-  "dumbbell-clean-and-press",
-  "dumbbell-devil-press",
-  "kettlebell-windmill",
-  "kettlebell-double-windmill",
-  "kettlebell-bent-press",
-  "kettlebell-turkish-get-up",
-  "barbell-push-jerk",
-  "barbell-split-jerk",
-  "barbell-squat-jerk",
-  "kettlebell-double-jerk",
-  "kettlebell-single-arm-jerk",
-  "barbell-snatch-balance",
-  "barbell-push-press",
-  "dumbbell-push-press",
-  "kettlebell-double-push-press",
-  "kettlebell-single-arm-push-press",
-  "barbell-thruster",
-  "dumbbell-thruster",
-  "kettlebell-thruster",
-  "barbell-jefferson-squat",
-  "trap-bar-jump",
-  "medicine-ball-overhead-backward-throw",
-  "medicine-ball-slam",
-  "medicine-ball-single-arm-slam",
-  "medicine-ball-rotational-slam",
-  "sledgehammer-tire-slam",
-  "barbell-jump-squat",
-  "barbell-kneeling-jump-squat",
-  "medicine-ball-squat-throw-to-wall",
-  "medicine-ball-rotational-throw",
-  "battle-rope-slam",
-];
+export { BACK_OUT, BAR_ON_BACK, CARE, SHOULDER_LIGHT, SHOULDER_OUT } from "./dayPlanLists";
 
 const SHOULDER = musclesOf("shoulder");
 /** Traps that hurt count as the back too. An injured back is only the other two. */
@@ -128,8 +65,10 @@ function decide({ catalogId, muscles }: Lift, body: Body): Decision | null {
   const mainBad = badOf(main, body);
   if (mainBad) return { kind: "out", ...mainBad };
 
-  // 2. Pressing over your head, and dips, with a bad shoulder
-  if (shoulder && known?.pattern === "vertical-push") return { kind: "out", ...shoulder };
+  // 2. Pressing over your head, dips, hanging and the rest of the list, with a bad shoulder
+  const strainsShoulder =
+    !!known && (SHOULDER_OUT.includes(known.id) || known.pattern === "vertical-push");
+  if (shoulder && strainsShoulder) return { kind: "out", ...shoulder };
 
   // 3. Bending or throwing with a bad back
   const usesLowerBack = [...main, ...helping].includes("lower-back");
@@ -137,11 +76,19 @@ function decide({ catalogId, muscles }: Lift, body: Body): Decision | null {
     !!known && (BACK_OUT.includes(known.id) || (known.pattern === "hinge" && usesLowerBack));
   if (lowerBack && bendsBack) return { kind: "out", ...lowerBack };
 
-  // 4. A helping muscle, or a back that holds up the weight. An injury comes before a pain.
+  // 4. A helping muscle, a shoulder that the data leaves out, or a back that holds up the weight.
+  // An injury comes before a pain.
   const holdsWeight =
     known?.pattern === "carry" ||
     (known?.pattern === "squat" && known.equipment.includes("barbell"));
-  const helpers = [badOf(helping, body), holdsWeight ? lowerBack : null];
+  const usesShoulder =
+    main.some((muscle) => SHOULDER.includes(muscle)) ||
+    (!!known && SHOULDER_LIGHT.includes(known.id));
+  const helpers = [
+    badOf(helping, body),
+    usesShoulder ? shoulder : null,
+    holdsWeight ? lowerBack : null,
+  ];
   const helper = helpers.find((bad) => bad?.state === "injury") ?? helpers.find((bad) => bad);
   return helper ? { kind: "light", ...helper } : null;
 }
@@ -219,13 +166,24 @@ function outOf(decision: Decision, body: Body): Pick<DayItem, "why" | "ask"> {
   };
 }
 
-/** For an exercise as planned. It only says something when we can't check it. */
-function plannedWhy({ muscles }: RoutineExercise, body: Body): string {
+/**
+ * For an exercise as planned. It only says something when we can't check it, or when a bar on the
+ * back turns the arm of a bad shoulder. Less weight wouldn't change that.
+ */
+function plannedWhy({ catalogId, muscles }: RoutineExercise, body: Body): string {
+  if (catalogId && BAR_ON_BACK.includes(catalogId) && badOf(SHOULDER, body))
+    return "The bar turns your arm back. If that hurts, take a goblet squat or the leg press.";
   if (muscles || body.injuries.length === 0) return "";
   const areas = [...new Set(body.injuries.map(({ area }) => area))];
   const places = listOf(areas.map((area) => injuredPlace(area, body)));
   return `We don't know which muscles this uses. Check if it loads ${places}.`;
 }
+
+/** A lighter day never asks for as many reps as you can. */
+const lighterSet = (e: RoutineExercise, { orMore: _, ...set }: TargetSet): TargetSet => ({
+  ...set,
+  kg: lighterKg(e, set.kg),
+});
 
 function itemOf(e: RoutineExercise, key: string, body: Body, target: TargetSet[]): DayItem {
   const decision = decide(e, body);
@@ -241,7 +199,7 @@ function itemOf(e: RoutineExercise, key: string, body: Body, target: TargetSet[]
   if (!decision) return { ...item, why: plannedWhy(e, body) };
   if (decision.kind === "out") return { ...item, ...outOf(decision, body) };
   const because = decision.care ? KEEP_LIGHT : `${ALSO_WORKS} ${placeOf(decision, body)}`;
-  const sets = e.stepKg === 0 ? null : target.map((set) => ({ ...set, kg: lighterKg(e, set.kg) }));
+  const sets = e.stepKg === 0 ? null : target.map((set) => lighterSet(e, set));
   return { ...item, because, sets, why: lightWhy(because, e, sets) };
 }
 

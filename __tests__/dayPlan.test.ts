@@ -3,7 +3,17 @@ import type { Muscle } from "../src/catalog/types";
 import { isHelp } from "../src/core/assisted";
 import { musclesOf, NO_BODY } from "../src/core/body";
 import type { Body, Injury, InjuryArea, Mark, Side } from "../src/core/body";
-import { BACK_OUT, CARE, dayPlan, leftOut, lightWhy, stateToday } from "../src/core/dayPlan";
+import {
+  BACK_OUT,
+  BAR_ON_BACK,
+  CARE,
+  dayPlan,
+  leftOut,
+  lightWhy,
+  SHOULDER_LIGHT,
+  SHOULDER_OUT,
+  stateToday,
+} from "../src/core/dayPlan";
 import { routineExercise } from "../src/core/routineTypes";
 import type { ExerciseMuscles, Routine, RoutineExercise } from "../src/core/routineTypes";
 import type { DayItem, TargetSet } from "../src/core/targetTypes";
@@ -443,9 +453,150 @@ describe("lightWhy", () => {
   });
 });
 
-describe("CARE and BACK_OUT", () => {
-  it.each([...CARE, ...BACK_OUT])("%s is in the catalog", (id) => {
-    expect(byId(id)).toBeDefined();
+describe("the lists", () => {
+  const lists = { CARE, BACK_OUT, SHOULDER_OUT, SHOULDER_LIGHT, BAR_ON_BACK };
+  it.each(Object.entries(lists))("%s has ids of the catalog, each one once", (_name, ids) => {
+    expect(ids.filter((id) => !byId(id))).toEqual([]);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("has a shoulder exercise in one list only", () => {
+    const ids = [...CARE, ...SHOULDER_OUT, ...SHOULDER_LIGHT, ...BAR_ON_BACK];
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("a bad shoulder and the exercises where the data doesn't name it", () => {
+  const SHOULDER_BODIES: [string, Body][] = [
+    ["left shoulder injury", LEFT],
+    ["both shoulders injured", BOTH],
+    ...musclesOf("shoulder").map((muscle): [string, Body] => [`${muscle} hurts`, hurts(muscle)]),
+  ];
+  const kinds = (ids: readonly string[], on: Body, wanted: DayItem["kind"][]) =>
+    ids.filter((id) => {
+      const { kind } = planOf(lift(id), on).item;
+      return !wanted.includes(kind) || leftOut(lift(id), on) !== (kind === "out");
+    });
+
+  it.each(SHOULDER_BODIES)("%s: both lists count", (_name, on) => {
+    expect(kinds(SHOULDER_OUT, on, ["out"])).toEqual([]);
+    expect(kinds(SHOULDER_LIGHT, on, ["light"])).toEqual([]);
+  });
+
+  // By name, so that an id that goes from the list is noticed
+  it.each([
+    ...["pull-up", "chin-up", "ring-muscle-up", "dead-hang", "hanging-leg-raise", "back-lever"],
+    ...["behind-the-neck-lat-pulldown", "barbell-behind-the-neck-press", "kettlebell-halo"],
+    ...["dumbbell-overhead-triceps-extension", "barbell-snatch", "barbell-clean-and-jerk"],
+    ...["barbell-overhead-squat", "kettlebell-overhead-carry", "kettlebell-turkish-get-up"],
+    ...["barbell-upright-row", "barbell-hang-high-pull", "ring-support-hold", "handstand"],
+    ...["triceps-dip", "assisted-chest-dip", "ab-wheel-rollout", "medicine-ball-slam"],
+    ...["clap-push-up", "kipping-pull-up", "pec-deck-fly", "dumbbell-fly", "ring-chest-fly"],
+    ...["cable-standing-chest-fly", "suspension-chest-fly", "dumbbell-floor-fly"],
+  ])("leaves out %s with an injury and with any shoulder muscle that hurts", (id) => {
+    for (const [, on] of SHOULDER_BODIES) expect(leftOut(lift(id), on)).toBe(true);
+    expect(planOf(lift(id), LEFT).item.ask).toBe(ASK_LEFT);
+    expect(planOf(lift(id), hurts("rotator-cuff")).item.ask).toBeNull();
+    expect(leftOut(lift(id), hurts("calves"))).toBe(false);
+  });
+
+  it.each([
+    ...["lat-pulldown", "dumbbell-pullover", "cable-straight-arm-pulldown", "barbell-shrug"],
+    ...["dumbbell-farmers-walk", "barbell-power-clean", "barbell-front-squat"],
+    ...["dumbbell-renegade-row", "dumbbell-incline-curl", "side-plank", "superman"],
+    ...["ring-triceps-extension", "cable-low-to-high-woodchop", "childs-pose"],
+    ...["barbell-incline-scapular-press", "barbell-frankenstein-squat"],
+  ])("makes %s lighter", (id) => {
+    for (const [, on] of SHOULDER_BODIES) expect(planOf(lift(id), on).item.kind).toBe("light");
+    expect(planOf(lift(id), LEFT).item.because).toBe("This also works your left shoulder");
+  });
+
+  it("gives a lighter weight on a pulldown, and more help on an assisted pull-up", () => {
+    expect(planOf(lift("lat-pulldown", { stepKg: 2.5 }), LEFT, three(60)).item).toMatchObject({
+      sets: setsOf(52.5, 52.5, 52.5),
+      why: "This also works your left shoulder, so do 52.5 kg today. Stop if it hurts.",
+    });
+    expect(planOf(lift("assisted-pull-up", { stepKg: 5 }), LEFT, three(30)).item.why).toBe(
+      "This also works your left shoulder, so take 35 kg of help today. Stop if it hurts.",
+    );
+  });
+
+  it.each([
+    ...["barbell-curl", "cable-triceps-pushdown", "leg-press", "barbell-deadlift", "crunch"],
+    ...["dumbbell-goblet-squat", "barbell-zercher-squat", "bird-dog", "running"],
+  ])("leaves %s as planned", (id) => {
+    expect(planOf(lift(id), LEFT).item).toMatchObject({ kind: "planned", why: "" });
+  });
+
+  it("leaves out every chest fly of the catalog", () => {
+    const flies = CATALOG.filter(
+      ({ id, primary }) => /fly|pec-deck/.test(id) && primary.includes("chest"),
+    );
+    expect(flies).toHaveLength(21);
+    expect(flies.filter((fly) => !leftOut(routineExercise(fly), LEFT))).toEqual([]);
+  });
+
+  const TURNS_BACK =
+    "The bar turns your arm back. If that hurts, take a goblet squat or the leg press.";
+  it.each([
+    ...["barbell-back-squat", "barbell-low-bar-back-squat", "barbell-hack-squat"],
+    ...["barbell-good-morning", "smith-machine-squat", "barbell-reverse-lunge"],
+  ])("leaves %s as planned and says what to take instead", (id) => {
+    for (const [, on] of SHOULDER_BODIES) {
+      const { item, changes } = planOf(lift(id), on, three(60));
+      expect(item).toMatchObject({ kind: "planned", why: TURNS_BACK, sets: null, muscle: null });
+      expect(changes).toEqual([]);
+    }
+    expect(planOf(lift(id), hurts("calves")).item.why).toBe("");
+  });
+
+  it("says it for every squat, lunge and good morning with the bar on the back", () => {
+    const barOnBack = CATALOG.filter(
+      ({ id, steps }) =>
+        /squat|lunge|good-morning|step-up/.test(id) &&
+        /(barbell|smith-machine)/.test(id) &&
+        /across your (upper back|upper traps|rear delts)/.test(steps.join(" ")),
+    ).map(({ id }) => id);
+    expect(barOnBack.length).toBeGreaterThan(20);
+    expect(barOnBack.filter((id) => !BAR_ON_BACK.includes(id))).toEqual([]);
+  });
+
+  it.each(["dumbbell-lateral-raise", "cable-lateral-raise", "machine-lateral-raise"])(
+    "makes %s lighter when only the rotator cuff hurts",
+    (id) => {
+      const { item } = planOf(lift(id, { stepKg: 2 }), hurts("rotator-cuff"), three(10));
+      expect(item).toMatchObject({
+        kind: "light",
+        sets: setsOf(8, 8, 8),
+        why: "This also works your shoulders, so do 8 kg today. Stop if it hurts.",
+      });
+    },
+  );
+
+  it("makes an own shoulder press lighter when only the rotator cuff hurts", () => {
+    expect(planOf(ownPress, hurts("rotator-cuff"), three(20)).item.kind).toBe("light");
+    expect(planOf(ownPress, hurts("calves"), three(20)).item.kind).toBe("planned");
+  });
+});
+
+describe("as many reps as you can", () => {
+  const last: TargetSet = { kg: 85, reps: 5, seconds: null, orMore: true };
+  const target = [...setsOf(65, 75), last];
+
+  it.each([
+    ["an injury", LEFT, bench],
+    ["a pain", hurts("triceps"), bench],
+    ["the shoulder list", LEFT, lift("lat-pulldown")],
+    ["a bad back", BACK, lift("barbell-back-squat")],
+  ])("is never asked on a lighter day: %s", (_name, on, exercise) => {
+    const given = { [keyOf(exercise)]: target };
+    const [item] = dayPlan(routine(exercise), on, TODAY, given, []).items;
+    expect(item?.kind).toBe("light");
+    expect(item?.sets).toHaveLength(3);
+    expect(item?.sets?.some((set) => "orMore" in set)).toBe(false);
+    expect(item?.sets?.at(-1)).toMatchObject({ reps: 5, seconds: null });
+    // The target itself keeps it
+    expect(target.at(-1)?.orMore).toBe(true);
   });
 });
 
@@ -463,6 +614,7 @@ describe("every exercise with every single injury and pain", () => {
     ...(["shoulder", "arm", "back", "hip", "knee", "ankle"] as const),
     ...(["head", "other", "chest", "abs", "lats"] as const),
   ];
+  const SHOULDER = musclesOf("shoulder");
   const bodies = [
     ...AREAS.map((area) => ({
       on: body({ injuries: [injury(area, "right")] }),
@@ -488,6 +640,10 @@ describe("every exercise with every single injury and pain", () => {
           leftOut(exercise, on) !== (item.kind === "out") && "leftOut differs",
           loadsIt && item.kind !== (isCare ? "light" : "out") && "a main muscle stays",
           helps && item.kind === "planned" && "a helping muscle stays",
+          item.kind === "planned" &&
+            exercise.muscles?.main.some((muscle) => SHOULDER.includes(muscle)) &&
+            bad.some((muscle) => SHOULDER.includes(muscle)) &&
+            "a shoulder exercise stays as planned",
           item.sets?.some((set, i) => set.kg * sign > (weights[i] ?? 0) * sign) && "harder",
           item.sets?.some(({ kg }) => kg <= 0) && "no weight left",
           item.kind === "light" && !item.sets !== (exercise.stepKg === 0) && "sets",
