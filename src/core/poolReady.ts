@@ -2,43 +2,36 @@
  * The ready-made pool routines, ported from our prototype. In the form that a public pool gives its
  * parts, one for a public pool needs no ball, partner or goal. It can use the deep corner.
  */
+import plans from "../catalog/poolRoutines.json";
+import { isArm } from "./allowed";
+import type { Body } from "./body";
 import { fitToLevel, PARTS, type SwimLevel } from "./poolParts";
 import type { Place } from "./poolPlace";
+import { affected, loadedBy } from "./poolSubstitute";
 import type { PoolPartId } from "./poolTypes";
 import type { PoolRoutine } from "./routineTypes";
+import { placesOf, type Swimmer } from "./swimNow";
 
-export type Ready = {
-  name: string;
+export type PoolPlan = {
+  id: string;
   sport: PoolRoutine["sport"];
   place: Place;
+  name: string;
+  text: string;
+  /** What has to be there, or an empty text. */
+  needs: string;
+  /** A part that has to be free of an injury before the plan opens. */
+  waits: PoolPartId | null;
   parts: PoolPartId[];
+  /** The study behind it. */
+  source: string | null;
 };
 
-/** Every one starts and ends with easy swimming. */
-const ready = (
-  sport: Ready["sport"],
-  place: Place,
-  name: string,
-  ...main: PoolPartId[]
-): Ready => ({ name, sport, place, parts: ["easy", ...main, "easy"] });
-
-export const READY: Ready[] = [
-  ready("swim", "team", "Endurance", "catchup", "steady"),
-  ready("swim", "team", "Hard 4 minutes", "catchup", "four"),
-  ready("swim", "team", "Technique", "catchup", "single", "scull", "side"),
-  ready("swim", "team", "All strokes", "back", "breast", "fly", "steady"),
-  ready("swim", "team", "Medley", "fly", "back", "breast", "strokes", "medley"),
-  ready("polo", "alone", "Water polo fitness", "sprint", "turn", "break"),
-  ready("polo", "alone", "Water polo legs", "egg", "egghands", "eggmove", "backpolo"),
-  ready("polo", "alone", "Speed and power", "jump", "lunge", "sprint"),
-  ready("polo", "team", "Ball skills", "dribble", "pickup", "pass", "fake", "shoot"),
-  ready("polo", "team", "With a partner", "press", "post", "longpass", "oneone"),
-  ready("polo", "team", "Goalkeeper", "egg", "kside", "khands", "kcorner"),
-];
+export const READY = plans as PoolPlan[];
 
 /** As a routine that isn't saved yet, with every part as long as the level allows. */
 export const readyRoutine = (
-  { name, sport, place, parts }: Ready,
+  { name, sport, place, parts, waits, source }: PoolPlan,
   level: SwimLevel,
   id: string,
   folder: string,
@@ -48,5 +41,21 @@ export const readyRoutine = (
   folder,
   sport,
   place,
+  ...(waits && { waits }),
+  ...(source && { source }),
   parts: parts.map((part) => fitToLevel(PARTS[part].usual, level)),
 });
+
+/**
+ * Why the routine can't be started yet, or an empty text. It waits while the part that it names is
+ * in it and loads a shoulder or an arm that is injured or hurts.
+ */
+export function waitText(
+  { waits, parts }: PoolRoutine,
+  body: Body,
+  comeback: Swimmer["comeback"],
+): string {
+  if (!waits || !parts.some(({ part }) => part === waits)) return "";
+  const loads = loadedBy(waits, affected(body, comeback)).filter(({ area }) => isArm(area));
+  return loads.length ? `Not yet. It loads ${placesOf(loads)}.` : "";
+}

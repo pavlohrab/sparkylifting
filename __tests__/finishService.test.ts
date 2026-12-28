@@ -292,6 +292,19 @@ describe("the target that comes", () => {
     );
   });
 
+  it("asks for no more reps after a pain than the sets that were repeated", async () => {
+    await history(routine, { [BENCH]: sets(40, 8, 8, 8) });
+    await train(3, routine, { edit: () => ({ reps: 8 }), repeat: [BENCH] });
+    const { result } = await train(6, routine, hurtIn("shoulder"));
+    expect(result.targets[BENCH]!.sets.map(({ kg, reps }) => [kg, reps])).toEqual([
+      ...[
+        [35, 8],
+        [35, 8],
+        [35, 8],
+      ],
+    ]);
+  });
+
   it("has more help after a pain on an assisted machine", async () => {
     const key = "assisted-pull-up";
     const assisted = routineOf(lift(key, { stepKg: 5 }));

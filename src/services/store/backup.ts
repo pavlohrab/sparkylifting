@@ -25,6 +25,12 @@ function isOfPhone(kind: Kind, id: string, text: string): boolean {
   return /\b(account|address|server|key|token)\b/i.test(id) || /https?:\/\//i.test(text);
 }
 
+/**
+ * How far the history was read. It isn't brought back, so that the next sync reads all of it and
+ * finds the workouts that the server got since the copy.
+ */
+const isReadSoFar = (kind: Kind, id: string) => kind === "setting" && id.startsWith("pull:");
+
 /** The start of an address, up to a picture that SparkyFitness keeps itself. */
 const OWN_PICTURE =
   /https?:\/\/(?:(?!https?:)[^\s"\\])+?(?=(?:\/api)?\/uploads\/(?:exercise|gym_machine))/gi;
@@ -226,11 +232,21 @@ const textLinks = ({ links, unreadable }: Backup) => [
   ),
 ];
 
+let replacing = 0;
+
+/**
+ * One more as a copy begins to replace the file and one more as it ends, so odd in between. Who
+ * read the file at another number, or at an odd one, must not write what it knows.
+ */
+export const replacements = () => replacing;
+
 /**
  * All or nothing, with every `change` as it is in the copy. `db` is the one of the open store, so
  * its writes wait. One that throws may still be saved, as in `LocalStore.write`.
  */
 export async function replaceAll(db: Db, backup: Backup): Promise<void> {
+  // Before the turn comes, so that a write that is asked for from now on is refused
+  replacing += 1;
   try {
     await inTurn(db, () =>
       db.transaction(async (tx) => {
@@ -251,7 +267,7 @@ export async function replaceAll(db: Db, backup: Backup): Promise<void> {
         }
         await tx.run("DELETE FROM store_links");
         for (const { kind, id, text, shape, change } of textRows(backup)) {
-          if (isOfPhone(kind, id, text ?? "")) continue;
+          if (isOfPhone(kind, id, text ?? "") || isReadSoFar(kind, id)) continue;
           await tx.run(
             "INSERT INTO store_rows (kind, id, value, shape, change) VALUES (?, ?, ?, ?, ?)",
             [kind, id, text, shape, change],
@@ -277,6 +293,7 @@ export async function replaceAll(db: Db, backup: Backup): Promise<void> {
       }),
     );
   } finally {
+    replacing += 1;
     // Also after an error, because the write may still be saved.
     countWorkoutWrite(db);
   }

@@ -281,6 +281,26 @@ describe("writePlanFile", () => {
     expect(read.plan?.sessions.map((s) => s.weekday)).toEqual([1, 0]);
   });
 
+  it("keeps what a ready-made swim waits for, and its study", () => {
+    const swim = {
+      ...{ id: "b", name: "Speed", folder: null, sport: "polo" as const },
+      parts: [{ part: "sprint" as const, repeats: 10, meters: 15, restSeconds: 40 }],
+      ...{ waits: "sprint" as const, source: "A study." },
+    };
+    const written = writePlanFile([swim], PLAN);
+    expect(workoutProgramFileSchema.parse(written)).toEqual(written);
+    const [read] = readPlanFile(JSON.stringify(written)).routines;
+    expect(read).toMatchObject({ waits: "sprint", source: "A study." });
+  });
+
+  it("leaves out a part to wait for that it doesn’t know", () => {
+    const presets = [{ ...preset("A", "a"), waits: "toString" }];
+    const read = readPlanFile(file([ex("a", "pool:sprint")], presets));
+    expect(read.problems).toEqual([]);
+    expect(read.routines).toHaveLength(1);
+    expect(read.routines[0]).not.toHaveProperty("waits");
+  });
+
   it("reads back a hold of 20 minutes", () => {
     const hold = { ...lift("side-plank"), repsMin: 1200, repsMax: 1200 };
     const routine: Routine = { id: "a", name: "A", folder: null, sport: "lift", exercises: [hold] };

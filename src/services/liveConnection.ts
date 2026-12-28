@@ -1,23 +1,23 @@
 import { getNetworkStateAsync, NetworkStateType } from "expo-network";
 import { addLog } from "../log";
-import { ApiError, request, savedServer, saveServer } from "../sync/http";
+import { ApiError, NoAnswerError, request, savedServer, saveServer } from "../sync/http";
 import type { Server } from "../sync/http";
+import { OLDEST_VERSION } from "./connectionTypes";
 import type { ConnectionServices, ConnectResult } from "./connectionTypes";
 import type { LocalStore } from "./store/storeTypes";
 
 // The copy of the data leaves this server out
 export { savedServer };
 
-/** The oldest SparkyFitness that we work with. */
-const OLDEST = [1, 14, 1] as const;
+const OLDEST = OLDEST_VERSION.split(".").map(Number);
 
 /** `body` is undefined when it isn't JSON. */
 export type Answer = { status: number; body: unknown };
 
 /** What a connection needs from the phone. */
 export interface Phone {
-  /** With a body it's a POST. Null when no answer came. */
-  ask(server: Server, path: string, body?: unknown): Promise<Answer | null>;
+  /** With a body it's a POST. Null when no answer came, `late` when the time limit is over. */
+  ask(server: Server, path: string, body?: unknown): Promise<Answer | "late" | null>;
   isOffline(): Promise<boolean>;
   savedServer(): Promise<Server | null>;
   saveServer(server: Server | null): Promise<void>;
@@ -50,6 +50,7 @@ const phone: Phone = {
       return { status: 200, body: await request<unknown>(path, { method, body, server }) };
     } catch (error) {
       if (error instanceof ApiError) return { status: error.statusCode, body: parsed(error.body) };
+      if (error instanceof NoAnswerError && error.isLate) return "late";
       return error instanceof SyntaxError ? { status: 200, body: undefined } : null;
     }
   },
@@ -97,7 +98,9 @@ type Checked = { ok: true; version: string; server: Server; account: string };
 /** Asks the server and saves nothing. */
 async function check(on: Phone, typed: string, apiKey: string): Promise<Checked | Failure> {
   const failed = (reason: Failure["reason"]): Failure => ({ ok: false, reason });
-  const noAnswer = async () => failed((await on.isOffline()) ? "offline" : "address");
+  // Too late, and we can't know if the server is slow or the address is wrong.
+  const noAnswer = async (late: "late" | null) =>
+    failed((await on.isOffline()) ? "offline" : late ? "silent" : "address");
   const refused = ({ status, body }: Answer) => {
     if (status === 429 || status >= 500) return failed("busy");
     if (status === 401) return failed("key");
@@ -106,6 +109,7 @@ async function check(on: Phone, typed: string, apiKey: string): Promise<Checked 
     return failed(field(body, "error") === "This API key is read-only." ? "readOnly" : "key");
   };
 
+  if (/^\s*http:\/\//i.test(typed)) return failed("https");
   let address = cleanAddress(typed);
   if (!address) return failed("address");
   if (await on.isOffline()) return failed("offline");
@@ -120,7 +124,7 @@ async function check(on: Phone, typed: string, apiKey: string): Promise<Checked 
   let numbers: RegExpExecArray | null = null;
   while (!numbers) {
     const answer = await on.ask({ address, key: "" }, "/api/version/current");
-    if (!answer) return noAnswer();
+    if (!answer || answer === "late") return noAnswer(answer);
     if (answer.status === 429 || answer.status >= 500) return refused(answer);
     version = answer.status === 200 ? field(answer.body, "version") : null;
     numbers = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version ?? "");
@@ -133,11 +137,11 @@ async function check(on: Phone, typed: string, apiKey: string): Promise<Checked 
   const server = { address, key };
   // Creates nothing: a key that can write gets a 400 for the empty preset.
   const write = await on.ask(server, "/api/workout-presets", {});
-  if (!write) return noAnswer();
+  if (!write || write === "late") return noAnswer(write);
   if (write.status !== 400) return refused(write);
 
   const user = await on.ask(server, "/api/identity/user");
-  if (!user) return noAnswer();
+  if (!user || user === "late") return noAnswer(user);
   const account = user.status === 200 ? field(user.body, "authenticatedUserId") : null;
   return account ? { ok: true, version: version!, server, account } : refused(user);
 }
@@ -223,6 +227,7 @@ export function liveConnection(
       turns.newest += 1;
       await inTurn(() => save(null, null));
     },
+    address: () => inTurn(async () => (await on.savedServer())?.address ?? null),
     account: () =>
       inTurn(async () =>
         (await on.savedServer()) ? await store.get<string>("setting", "account") : null,

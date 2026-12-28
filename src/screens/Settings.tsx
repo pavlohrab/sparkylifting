@@ -9,6 +9,7 @@ import { Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 import { CopyButtons } from "./CopyButtons";
 import { ReminderSwitch } from "./ReminderSwitch";
+import { SparkyRows } from "./SparkyRows";
 import { SwimRows } from "./SwimRows";
 
 /** The height of a line in our font, for a size of 1. */
@@ -33,6 +34,7 @@ export function Settings() {
         <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
           Settings
         </Text>
+        <SparkyRows />
         <ReminderSwitch />
         <SwimRows />
         <CopyButtons />

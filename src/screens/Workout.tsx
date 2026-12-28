@@ -1,7 +1,13 @@
-import { type RouteProp, StackActions, useNavigation, useRoute } from "@react-navigation/native";
+import {
+  type RouteProp,
+  StackActions,
+  useFocusEffect,
+  useNavigation,
+  useRoute,
+} from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useKeepAwake } from "expo-keep-awake";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { momentOf } from "../core/body";
@@ -135,14 +141,14 @@ export function Workout() {
   const { top } = useSafeAreaInsets();
   const pad = useSetPad(running, (set) => onTick(set));
   useKeepAwake();
-  // A notification can be tapped after its workout was discarded
-  const [cameEmpty] = useState(!running);
-  const leave = useEffectEvent(() =>
-    navigation.dispatch(StackActions.popTo("Tabs", { screen: "Train" })),
+  // A notification can be tapped after its workout was discarded, and Back comes here from Saved
+  useFocusEffect(
+    useCallback(() => {
+      if (!workout.running()) {
+        navigation.dispatch(StackActions.popTo("Tabs", { screen: "Train" }));
+      }
+    }, [navigation, workout]),
   );
-  useEffect(() => {
-    if (cameEmpty) leave();
-  }, [cameEmpty]);
   // The notification link opens this screen, and a swim has its own
   const isSwim = !!running?.pool;
   useEffect(() => {
@@ -194,7 +200,19 @@ export function Workout() {
         title={session.name}
         icon="chevron-down"
         onBack={navigation.goBack}
-        right={<DiscardMenu session={session} onGone={navigation.goBack} />}
+        right={
+          <View style={styles.right}>
+            <Button
+              kind="main"
+              label="Finish"
+              onPress={() => {
+                pad.hide();
+                navigation.navigate("Finish");
+              }}
+            />
+            <DiscardMenu session={session} onGone={navigation.goBack} />
+          </View>
+        }
       />
       {/* Also the touches of the number pad, for the burst of Set done */}
       <View
@@ -316,6 +334,7 @@ function Stat({ name, value }: { name: string; value: string }) {
 
 const styles = StyleSheet.create({
   body: { flex: 1 },
+  right: { flexDirection: "row", alignItems: "center", gap: 4 },
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
   stats: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
   stat: { flex: 1 },

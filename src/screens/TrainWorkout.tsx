@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { keyOf, notToday } from "../core/dayPlan";
+import { waitText } from "../core/poolReady";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
 import type { LiveSession } from "../core/running";
 import { EASY, swum } from "../core/swimNow";
@@ -58,11 +59,18 @@ export function useStart() {
     });
     setLeftOut({ changes, items });
   };
+  /** Why a ready-made swim can't be started yet. The easy parts alone are free for everybody. */
+  const waiting = async (routine: PoolRoutine, how: How, today: string) => {
+    if (how.easy) return "";
+    const { body: now, comeback } = await swims.swimmer(today);
+    return waitText(routine, now, comeback);
+  };
   /** Why each part of a swim doesn't come today. */
   const tellSwim = async (routine: PoolRoutine, how: How, today: string) => {
     const rows = await swims.show(planOf(routine.parts, placeOf(routine)), today);
+    const wait = await waiting(routine, how, today);
     const changes = rows.map((row, i): Change => {
-      const why = how.easy ? "Only the easy parts today." : row.why;
+      const why = how.easy ? "Only the easy parts today." : wait || row.why;
       return { key: String(i), name: row.name, kind: "out", why };
     });
     setLeftOut({ changes, items: [] });
@@ -97,7 +105,8 @@ export function useStart() {
       const today = momentOf(new Date()).day;
       if (isPool(routine)) {
         const rows = await swims.show(planOf(routine.parts, placeOf(routine)), today);
-        if (!swum(rows).some((part) => !how.easy || EASY.includes(part.part))) {
+        const isLeft = swum(rows).some((part) => !how.easy || EASY.includes(part.part));
+        if (!isLeft || (await waiting(routine, how, today))) {
           await tellSwim(routine, { ...how, replaces: true }, today);
           return;
         }

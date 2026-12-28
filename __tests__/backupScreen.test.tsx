@@ -104,6 +104,9 @@ describe("in Settings", () => {
     expect(
       screen.getByText("This replaces your workouts and routines on this phone."),
     ).toBeTruthy();
+    expect(
+      screen.getByText("Injuries and pains that you added after the copy are removed too."),
+    ).toBeTruthy();
     expect(screen.getByText("The copy has 3 workouts.")).toBeTruthy();
     expect(backup.done.broughtBack).toEqual([]);
     await press("Cancel");

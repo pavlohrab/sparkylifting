@@ -33,11 +33,14 @@ import type { FinishAnswers, WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
+import { previewOf } from "./finishPreview";
 import { finishWorkout, painRecord, recordNow, toTarget } from "./finishRecord";
 import type { Finished } from "./finishRecord";
 import { inBodyTurn, markChanges, saidHurts, withMark } from "./liveBody";
 import { written } from "./livePlan";
+import { livePrograms } from "./livePrograms";
 import { nextDay, nextTime } from "./nextTime";
+import type { ProgramServices } from "./programsTypes";
 import { restAlarm } from "./restAlarm";
 import type { RestAlarm } from "./restAlarm";
 import { snapshotRow, takeBack } from "./takeBack";
@@ -63,6 +66,13 @@ const RETRY_AFTER = 5000;
 
 const RUNNING = { kind: "running", id: "current" } as const;
 
+/** For the finish of a preview, which must not touch the alarm of the rest. */
+const NO_ALARM: RestAlarm = {
+  set: async () => {},
+  exact: async () => true,
+  openExactSettings: async () => {},
+};
+
 /** The value of the row and its `change`, as this service last read or wrote them. */
 type Saved = { value: Running; change: number };
 
@@ -73,6 +83,7 @@ export function liveWorkout(
   store: LocalStore,
   body: BodyServices,
   alarm: RestAlarm = restAlarm(),
+  programs: ProgramServices = livePrograms(store),
 ): WorkoutServices {
   let current: Running | null = null;
   let inRow: Saved | null = null;
@@ -465,11 +476,16 @@ export function liveWorkout(
       ]);
 
       const full: Record<string, TargetSet[]> = {};
-      const starts = routine.exercises.map((e, index) => {
-        const start = startOf(e, all, routine.id, today, repeats[index] ?? null);
-        full[keyOf(e)] = fullTarget(start.base, start.hold);
-        return start;
-      });
+      const starts = await Promise.all(
+        routine.exercises.map(async (e, index): Promise<Start> => {
+          // A program sets its own weights, so nothing is held for it
+          const start = e.program
+            ? { base: await programs.target(routine.id, e, all), hold: null }
+            : startOf(e, all, routine.id, today, repeats[index] ?? null);
+          full[keyOf(e)] = fullTarget(start.base, start.hold);
+          return start;
+        }),
+      );
       const mayGoUp = routine.exercises
         .filter((e) => mayGoUpTired(liftDays(all, keyOf(e)), e, today))
         .map(keyOf);
@@ -546,6 +562,12 @@ export function liveWorkout(
     finish: (answers, today) => {
       const a = structuredClone(answers);
       return inBothTurns(() => finishNow(a, today));
+    },
+    preview: (answers, today) => {
+      const open = (on: LocalStore, its: BodyServices) => liveWorkout(on, its, NO_ALARM);
+      const now: RowChange[] = current ? [{ ...RUNNING, value: current }] : [];
+      const first = [...now, ...markRows()];
+      return previewOf(open, store, body, first, answers, today);
     },
     saved: () => last,
     remove: (id) =>
@@ -984,8 +1006,23 @@ function startOf(
   const again = heldAgain(history, e);
   if (again) return { base, hold: { ...again, sets: sameSets(again.sets, e.sets) } };
   if (!wait) return { base, hold: null };
-  const sets = wait.sets ? sameSets(wait.sets, e.sets) : base.sets;
+  const sets = wait.sets ? sameSets(wait.sets, e.sets) : noMoreThanHurt(base.sets, wait.days);
   return { base, hold: { sets, reason: wait.reason } };
+}
+
+/**
+ * The base counts from the day that hurt, and after a repeat it would ask for more reps than that
+ * day did.
+ */
+function noMoreThanHurt(sets: TargetSet[], days: LiftDay[]): TargetSet[] {
+  const full = days.find((day) => day.pain !== null && day.full?.length)?.full;
+  if (!full) return sets;
+  const least = (a: number | null, b: number | null) =>
+    a === null || b === null ? a : Math.min(a, b);
+  return sets.map((set, index) => {
+    const most = (full[index] ?? full.at(-1))!;
+    return { ...set, reps: least(set.reps, most.reps), seconds: least(set.seconds, most.seconds) };
+  });
 }
 
 /** The last time with a working set, as `timedTarget` wants it. */
@@ -1008,7 +1045,8 @@ export function targetOf(
   const { base, hold } = from;
   const isPlanned = asPlanned || item.kind === "planned";
   const target = nextTarget(base, hold, isPlanned ? null : item);
-  const why = target.from === "day" ? target.why : whyOf(e, target, from, history, today);
+  const hasWhy = target.from === "day" || target.from === "program";
+  const why = hasWhy ? target.why : whyOf(e, target, from, history, today);
   return capped({ ...target, why }, e, history, item, today, asPlanned);
 }
 

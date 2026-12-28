@@ -8,7 +8,7 @@ import type { ExerciseServices } from "./exercisesTypes";
 import type { HistoryServices } from "./historyTypes";
 import { written } from "./livePlan";
 import type { Change, LocalStore } from "./store/storeTypes";
-import { repeatFollows } from "./takeBack";
+import { repeatFollows } from "./takeBackHolds";
 import { isWorkout } from "./workoutRow";
 
 export function liveHistory(store: LocalStore, exercises: ExerciseServices): HistoryServices {
