@@ -757,15 +757,18 @@ const NO_JOINT: Partial<Record<InjuryArea, Muscle[]>> = {
  * Whether a part is not for an injured or hurting area. Chest, abs and lats have no joint, so for
  * them the main muscles of the part count too: those that hurt, or all of the area.
  * `hurt`: the area hurts now, and then a shoulder or an arm takes no arm stroke at all.
+ * `opened`: what the stage of the comeback allows again.
  */
 export function loadsArea(
   part: PoolPartId,
   area: InjuryArea,
   muscles?: Muscle[],
   hurt = false,
+  opened: Load[] = [],
 ): boolean {
   const { loads, main } = PARTS[part];
-  if (AREA_LOADS[area].some((load) => loads.includes(load))) return true;
+  const closed = AREA_LOADS[area].filter((load) => !opened.includes(load));
+  if (closed.some((load) => loads.includes(load))) return true;
   if (hurt && (area === "shoulder" || area === "arm") && loads.includes("stroke")) return true;
   const own = NO_JOINT[area];
   return !!own && (muscles ?? own).some((muscle) => main.includes(muscle));

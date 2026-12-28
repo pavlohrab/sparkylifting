@@ -400,7 +400,7 @@ function stageNowOf(last: Stopped): StageNow {
 }
 
 /** Whether the comeback is for this injury. Without a side it is for both. */
-const covers = (at: StageNow, { area, side }: Injury): boolean =>
+export const covers = (at: StageNow, { area, side }: Injury): boolean =>
   at.area === area && (!at.side || !side || at.side === side);
 
 /** The last comeback for the injury that was stopped, and not one from before it began. */
