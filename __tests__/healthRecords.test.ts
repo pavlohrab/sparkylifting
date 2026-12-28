@@ -123,6 +123,18 @@ test("a set without both times gives no segment", () => {
   expect(times(w)).toEqual([[at("17:03:00"), at("17:04:00")]]);
 });
 
+test("a time that can't be read gives no segment and doesn't stop the workout", () => {
+  const w = workout([
+    exercise("Squat", [
+      set({ startedAt: "", completedAt: "soon" }),
+      set({ startedAt: at("17:01:00"), completedAt: "soon" }),
+      set({ startedAt: "soon", completedAt: at("17:02:00") }),
+      timed("17:03:00", "17:04:00"),
+    ]),
+  ]);
+  expect(times(w)).toEqual([[at("17:03:00"), at("17:04:00")]]);
+});
+
 test("the notes list the sets", () => {
   const w = workout([
     exercise("Barbell Bench Press", [set({ kg: 40, warmup: true }), set(), set(), set()]),

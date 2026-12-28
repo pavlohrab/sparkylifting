@@ -108,7 +108,8 @@ const segmentsFor = (sets: DoneSet[], start: Date, end: Date, segmentType: numbe
   for (const set of timed) {
     const s = Math.max(set.from, lastEnd);
     const e = Math.min(set.to, end.getTime());
-    if (e <= s) continue;
+    // also without a time that can be read, which would throw below
+    if (!(e > s)) continue;
     segments.push({
       startTime: new Date(s).toISOString(),
       endTime: new Date(e).toISOString(),
