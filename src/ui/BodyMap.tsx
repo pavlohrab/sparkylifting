@@ -7,20 +7,43 @@ import { SIZE, useTheme } from "../theme";
 import { BODY } from "./bodyPaths";
 
 type Side = "front" | "back";
-/** `low` and `ok` are for the sets of a week, and `main` is then the goal. */
-type Level = "main" | "helping" | "low" | "ok";
+/** A half of the person's own body. */
+type Half = "left" | "right";
+const HALVES: Half[] = ["left", "right"];
+/**
+ * `low` and `ok` are for the sets of a week, and `main` is then the goal. The others say what the
+ * body is like today, and never stand next to the sets.
+ */
+type Level = "injury" | "hurt" | "back" | "sore" | "tired" | "main" | "helping" | "low" | "ok";
 export type BodyLevels = Partial<Record<Muscle, Level>>;
+/** The levels of the left and of the right half. */
+export type SidedLevels = Record<Half, BodyLevels>;
 
 /** From strong to weak. The stronger one wins in a region that muscles share. */
-const LEVELS = ["main", "helping", "ok", "low"] as const;
+const LEVELS = ["injury", "hurt", "back", "sore", "tired", "main", "helping", "ok", "low"] as const;
 const LEVEL_NAME: Record<Level, string> = {
+  injury: "Injured",
+  hurt: "Hurts",
+  back: "Just healed",
+  sore: "Sore",
+  tired: "May not be rested",
   main: "Main",
   helping: "Helping",
   ok: "OK",
   low: "Low",
 };
 /** They differ in brightness too, for eyes that don't tell red from orange. */
-const PAINT = { main: "redInk", helping: "bodyHelping", ok: "red", low: "bodyLow" } as const;
+const PAINT = {
+  injury: "red",
+  hurt: "red",
+  back: "actionSoft",
+  sore: "actionSoft",
+  tired: "timer",
+  main: "redInk",
+  helping: "bodyHelping",
+  ok: "red",
+  low: "bodyLow",
+} as const;
 
 /** Muscles without a region of their own color the region they lie in. */
 const SHARES: Partial<Record<Muscle, `${Side} ${Muscle}`[]>> = {
@@ -109,6 +132,33 @@ function regionAt(point: Point, reach: number): Region | undefined {
   return best;
 }
 
+/** The middle of each figure, from left to right. */
+let middles: Record<Side, number> | undefined;
+function middleOf(view: Side): number {
+  const middle = (side: Side) => {
+    const xs = outlinesOf(BODY[side].outline)
+      .flat()
+      .map(([x]) => x);
+    return (Math.min(...xs) + Math.max(...xs)) / 2;
+  };
+  middles ??= { front: middle("front"), back: middle("back") };
+  return middles[view];
+}
+
+/** The parts of a region that lie on one half. Seen from the front, the right half is on the left. */
+function halfOf({ side: view, d }: Region, half: Half): string {
+  const onTheLeft = (view === "front") === (half === "right");
+  return d
+    .split(/(?=M)/)
+    .filter((part) => {
+      const xs = outlinesOf(part)
+        .flat()
+        .map(([x]) => x);
+      return (Math.min(...xs) + Math.max(...xs)) / 2 < middleOf(view) === onTheLeft;
+    })
+    .join("");
+}
+
 function levelOf({ side, muscle }: Region, levels: BodyLevels): Level | undefined {
   const here = MUSCLES.filter(
     (each) => each === muscle || SHARES[each]?.includes(`${side} ${muscle}`),
@@ -116,11 +166,14 @@ function levelOf({ side, muscle }: Region, levels: BodyLevels): Level | undefine
   return LEVELS.find((level) => here.some((each) => levels[each] === level));
 }
 
-function sentence(levels: BodyLevels): string {
+function sentence({ left, right }: SidedLevels): string {
   const parts = LEVELS.flatMap((level) => {
-    const names = (Object.keys(levels) as Muscle[])
-      .filter((muscle) => levels[muscle] === level)
-      .map((muscle) => MUSCLE_NAME[muscle].toLowerCase());
+    const names = MUSCLES.flatMap((muscle) => {
+      const name = MUSCLE_NAME[muscle].toLowerCase();
+      const on = [left, right].map((levels) => levels[muscle] === level);
+      if (on[0] && on[1]) return [name];
+      return HALVES.flatMap((half, i) => (on[i] ? [`${half} ${name}`] : []));
+    });
     return names.length ? [`${LEVEL_NAME[level]}: ${names.join(", ")}.`] : [];
   });
   return parts.join(" ") || "Front and back of the body";
@@ -128,13 +181,20 @@ function sentence(levels: BodyLevels): string {
 
 type OnPress = (muscle: Muscle, side: Side) => void;
 
+/** What a screen reader says of a muscle. A level on one half only names the half. */
+function valueOf(muscle: Muscle, { left, right }: SidedLevels): string | undefined {
+  const [a, b] = [left[muscle], right[muscle]];
+  if (a === b) return a && LEVEL_NAME[a];
+  return [a && `Left: ${LEVEL_NAME[a]}`, b && `Right: ${LEVEL_NAME[b]}`].filter(Boolean).join(", ");
+}
+
 /** The whole figure can be tapped. A tap goes to the nearest region, whichever button it hits. */
 function Buttons({
   levels,
   width,
   onPress,
 }: {
-  levels: BodyLevels;
+  levels: SidedLevels;
   width: number;
   onPress: OnPress;
 }) {
@@ -159,7 +219,7 @@ function Buttons({
       />
       {shapes().map((shape) => {
         const { side, muscle, box } = shape;
-        const level = levels[muscle];
+        const value = valueOf(muscle, levels);
         const twice = BODY.front.muscles[muscle] && BODY.back.muscles[muscle];
         const size = {
           width: Math.max(SIZE.touch, box.width * scale),
@@ -173,7 +233,7 @@ function Buttons({
             style={[styles.button, { left, top, ...size }]}
             accessibilityRole="button"
             accessibilityLabel={MUSCLE_NAME[muscle] + (twice ? `, ${side}` : "")}
-            accessibilityValue={level && { text: LEVEL_NAME[level] }}
+            accessibilityValue={value ? { text: value } : undefined}
             onPress={tap(left, top, shape)}
           />
         );
@@ -182,44 +242,54 @@ function Buttons({
   );
 }
 
-/** The front and the back of a body, as wide as its place. */
+/**
+ * The front and the back of a body, as wide as its place. `levels` colors both halves alike, and
+ * `sides` each half by itself.
+ */
 export const BodyMap = memo(function BodyMap({
-  levels,
   onPress,
-}: {
-  levels: BodyLevels;
+  ...given
+}: ({ levels: BodyLevels; sides?: never } | { sides: SidedLevels; levels?: never }) & {
   onPress?: OnPress;
 }) {
   const { colors } = useTheme();
   const [width, setWidth] = useState(0);
   const line = { stroke: colors.bodyLine, strokeWidth: 0.8 };
+  const sided = given.sides ?? { left: given.levels, right: given.levels };
+  const paint = (region: Region, levels: BodyLevels) => {
+    const level = levelOf(region, levels);
+    return colors[level ? PAINT[level] : "body"];
+  };
   return (
     <View
       testID="body"
       style={styles.body}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
-      <View accessible accessibilityRole="image" accessibilityLabel={sentence(levels)}>
+      <View accessible accessibilityRole="image" accessibilityLabel={sentence(sided)}>
         <Svg width="100%" height="100%" viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
           {[BODY.front.outline, BODY.front.rest, BODY.back.outline, BODY.back.rest].map((d) => (
             <Path key={d} d={d} fill={colors.body} {...line} />
           ))}
-          {REGIONS.map((region) => {
-            const level = levelOf(region, levels);
+          {REGIONS.flatMap((region) => {
             const name = `${region.side} ${region.muscle}`;
-            return (
+            if (!given.sides) {
+              const fill = paint(region, given.levels);
+              return <Path key={name} testID={name} d={region.d} fill={fill} {...line} />;
+            }
+            return HALVES.map((half) => (
               <Path
-                key={name}
-                testID={name}
-                d={region.d}
-                fill={colors[level ? PAINT[level] : "body"]}
+                key={`${name} ${half}`}
+                testID={`${name} ${half}`}
+                d={halfOf(region, half)}
+                fill={paint(region, sided[half])}
                 {...line}
               />
-            );
+            ));
           })}
         </Svg>
       </View>
-      {onPress && width > 0 && <Buttons levels={levels} width={width} onPress={onPress} />}
+      {onPress && width > 0 && <Buttons levels={sided} width={width} onPress={onPress} />}
     </View>
   );
 });

@@ -5,7 +5,7 @@
 import { isHelp } from "../core/assisted";
 import { dayBefore } from "../core/body";
 import type { Body } from "../core/body";
-import { lightAgain } from "../core/capped";
+import { isAgainTooHard } from "../core/capped";
 import { badPlace, keyOf } from "../core/dayPlan";
 import { easier } from "../core/loads";
 import { hardest, liftDays } from "../core/painCap";
@@ -64,8 +64,7 @@ function whyNext(
   if (pains > 0) return hurtWhy(e, target, history);
   const place = item.kind === "light" ? badPlace(e, body) : null;
   if (place) return becauseOf(e, target, place);
-  const light = from === "light" ? lightAgain(history, day) : null;
-  if (light?.kind === "again" && light.hard)
+  if (from === "light" && isAgainTooHard(history, day))
     return "Next time it is light again, because it felt too hard.";
   return null;
 }
