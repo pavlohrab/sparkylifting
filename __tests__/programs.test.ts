@@ -1,6 +1,6 @@
-import { advance, replay, setsFor, startState } from "../src/core/programs";
+import { advance, replay, setsFor, startState, timesPerWeek } from "../src/core/programs";
 import type { ProgramState } from "../src/core/programs";
-import type { ProgramLift } from "../src/core/routineTypes";
+import type { ProgramLift, Routine } from "../src/core/routineTypes";
 import type { LoggedSet } from "../src/core/targetTypes";
 
 const HEAVY: ProgramLift = { kind: "t1" };
@@ -16,6 +16,8 @@ const at = (kg: number, change: Partial<ProgramState> = {}): ProgramState => ({
   kg,
   stage: 0,
   week: 0,
+  times: 0,
+  weekMissed: false,
   firstKg: null,
   missedRounds: 0,
   ...change,
@@ -434,6 +436,263 @@ describe("5/3/1", () => {
   test("an extra light set before the main ones doesn't make it a lighter day", () => {
     const done = [set(40, 5), ...asPlanned(FSL, at(100))];
     expect(next(FSL, at(100), done, LOWER).week).toBe(1);
+  });
+});
+
+describe("5/3/1 when a lift comes more than once a week", () => {
+  const lift = FSL;
+  const twice = 2;
+  /** The workout with one rep too few in the heaviest set. */
+  const topMissed = (l: ProgramLift, state: ProgramState): LoggedSet[] =>
+    asPlanned(l, state).map((each, i) =>
+      i === 2 ? { ...each, reps: (each.reps ?? 0) - 1 } : each,
+    );
+  const planned = (state: ProgramState) =>
+    advance(lift, state, asPlanned(lift, state), LOWER, twice);
+  const missed = (state: ProgramState) =>
+    advance(lift, state, topMissed(lift, state), LOWER, twice);
+
+  test("three weeks of 5/3/1 for beginners", () => {
+    const lifts = {
+      squat: { lower: LOWER, perWeek: 2, state: at(100) },
+      bench: { lower: UPPER, perWeek: 2, state: at(80) },
+      deadlift: { lower: LOWER, perWeek: 1, state: at(120) },
+      press: { lower: UPPER, perWeek: 1, state: at(50) },
+    };
+    type Name = keyof typeof lifts;
+    const week: Name[][] = [
+      ["squat", "bench"],
+      ["deadlift", "press"],
+      ["bench", "squat"],
+    ];
+    const lines = [...week, ...week, ...week].map((workout) =>
+      workout.map((name) => {
+        const each = lifts[name];
+        const sets = setsFor(FSL, each.state);
+        const main = sets.slice(0, 3).map((s) => `${s.kg}x${s.reps}${s.orMore ? "+" : ""}`);
+        const back = sets.slice(3).map((s) => s.kg);
+        expect(back).toEqual(Array.from({ length: 5 }, () => sets[0]?.kg));
+        const done = asPlanned(FSL, each.state);
+        each.state = advance(FSL, each.state, done, each.lower, each.perWeek).state;
+        const { kg, week: after, times: count } = each.state;
+        return `${name} ${main.join(" ")}, then ${kg} kg, week ${after + 1}, ${count} done`;
+      }),
+    );
+    expect(lines).toEqual([
+      [
+        "squat 65x5 75x5 85x5+, then 100 kg, week 1, 1 done",
+        "bench 52.5x5 60x5 67.5x5+, then 80 kg, week 1, 1 done",
+      ],
+      [
+        "deadlift 77.5x5 90x5 102.5x5+, then 120 kg, week 2, 0 done",
+        "press 32.5x5 37.5x5 42.5x5+, then 50 kg, week 2, 0 done",
+      ],
+      [
+        "bench 52.5x5 60x5 67.5x5+, then 80 kg, week 2, 0 done",
+        "squat 65x5 75x5 85x5+, then 100 kg, week 2, 0 done",
+      ],
+      [
+        "squat 70x3 80x3 90x3+, then 100 kg, week 2, 1 done",
+        "bench 55x3 65x3 72.5x3+, then 80 kg, week 2, 1 done",
+      ],
+      [
+        "deadlift 85x3 95x3 107.5x3+, then 120 kg, week 3, 0 done",
+        "press 35x3 40x3 45x3+, then 50 kg, week 3, 0 done",
+      ],
+      [
+        "bench 55x3 65x3 72.5x3+, then 80 kg, week 3, 0 done",
+        "squat 70x3 80x3 90x3+, then 100 kg, week 3, 0 done",
+      ],
+      [
+        "squat 75x5 85x3 95x1+, then 100 kg, week 3, 1 done",
+        "bench 60x5 67.5x3 75x1+, then 80 kg, week 3, 1 done",
+      ],
+      [
+        "deadlift 90x5 102.5x3 115x1+, then 125 kg, week 1, 0 done",
+        "press 37.5x5 42.5x3 47.5x1+, then 52.5 kg, week 1, 0 done",
+      ],
+      [
+        "bench 60x5 67.5x3 75x1+, then 82.5 kg, week 1, 0 done",
+        "squat 75x5 85x3 95x1+, then 105 kg, week 1, 0 done",
+      ],
+    ]);
+  });
+
+  test("says what comes after each workout", () => {
+    const why = (week: number, count: number, perWeek: number, l = FSL) => {
+      const state = at(100, { week, times: count });
+      return advance(l, state, asPlanned(l, state), LOWER, perWeek).why;
+    };
+    expect(why(0, 0, 2)).toBe("Same week once more, then week 2.");
+    expect(why(0, 1, 2)).toBe("Next is week 2.");
+    expect(why(2, 0, 2)).toBe("Same week once more, then a new round.");
+    expect(why(2, 0, 2, BBB)).toBe("Same week once more, then week 4.");
+    expect(why(3, 0, 2, BBB)).toBe("Same week once more, then a new round.");
+    expect(why(0, 0, 3)).toBe("Same week 2 more times, then week 2.");
+    expect(why(0, 1, 3)).toBe("Same week once more, then week 2.");
+  });
+
+  test.each([
+    ["first", missed, planned],
+    ["second", planned, missed],
+    ["first and second", missed, missed],
+  ])("a missed rep in the %s workout makes one missed week", (_, one, two) => {
+    const week = (state: ProgramState) => two(one(state).state);
+    const first = week(at(100)).state;
+    expect(first).toEqual(at(100, { week: 1, stage: 1 }));
+    const second = week(first).state;
+    expect(second).toEqual(at(100, { week: 2, stage: 2 }));
+    // Two of three weeks keep the training weight, and all three take three steps off
+    expect(planned(planned(second).state)).toEqual({
+      state: at(100, { missedRounds: 1 }),
+      why: "You missed a rep this round, so your training weight stays at 100 kg.",
+    });
+    expect(week(second).state).toEqual(at(85));
+  });
+
+  test("a missed rep in the lighter fourth week doesn't count", () => {
+    const fourth = at(100, { week: 3 });
+    const once = next(BBB, fourth, topMissed(BBB, fourth), LOWER);
+    expect(once).toEqual(at(105));
+    const first = advance(BBB, fourth, topMissed(BBB, fourth), LOWER, twice).state;
+    expect(first).toEqual(at(100, { week: 3, times: 1 }));
+    expect(advance(BBB, first, topMissed(BBB, first), LOWER, twice).state).toEqual(at(105));
+  });
+
+  test.each([[at(100, { times: 1 })], [at(100, { times: 1, stage: 1, weekMissed: true })]])(
+    "an unfinished or lighter second workout changes nothing",
+    (state) => {
+      const short = asPlanned(lift, state).slice(0, 2);
+      const light = asPlanned(lift, state).map((each) => ({ ...each, kg: each.kg * 0.9 }));
+      expect(advance(lift, state, short, LOWER, twice)).toEqual({
+        state,
+        why: "You did 2 of the 3 main sets, so this stays the same.",
+      });
+      expect(advance(lift, state, light, LOWER, twice)).toEqual({
+        state,
+        why: "You used less than planned today, so this stays the same.",
+      });
+    },
+  );
+
+  test("a plan that goes from two to one moves the week on with the next workout", () => {
+    const { state } = planned(at(100));
+    expect(state).toEqual(at(100, { times: 1 }));
+    expect(advance(lift, state, asPlanned(lift, state), LOWER, 1)).toEqual({
+      state: at(100, { week: 1 }),
+      why: "Next is week 2.",
+    });
+    const afterMiss = missed(at(100)).state;
+    expect(next(lift, afterMiss, topMissed(lift, afterMiss), LOWER)).toEqual(
+      at(100, { week: 1, stage: 1 }),
+    );
+  });
+
+  test("GZCLP doesn't change", () => {
+    for (const l of [HEAVY, MEDIUM, SMALL]) {
+      for (const done of [asPlanned(l, at(60)), oneMissed(l, at(60))]) {
+        expect(advance(l, at(60), done, LOWER, 3)).toEqual(advance(l, at(60), done, LOWER));
+      }
+    }
+  });
+
+  test.each([1, 2, 3])(
+    "replay is the same as one by one, 5,000 histories, %i a week",
+    (perWeek) => {
+      let seed = perWeek;
+      /** A whole number from 0 to `below` - 1, the same in every run. */
+      const random = (below: number): number => {
+        seed = (seed * 48271) % 2147483647;
+        return seed % below;
+      };
+      for (let run = 0; run < 5000; run += 1) {
+        const l = random(2) === 0 ? FSL : BBB;
+        const lower = random(2) === 0;
+        const start = at(20 + 2.5 * random(60));
+        const weeks = l === BBB ? 4 : 3;
+        const history: LoggedSet[][] = [];
+        const counted: number[][] = [];
+        const expected: number[][] = [];
+        let state = start;
+        let complete = 0;
+        for (let length = random(30); length > 0; length -= 1) {
+          const sets = asPlanned(l, state);
+          const kind = random(5);
+          const isShort = kind === 0;
+          const done = isShort ? sets.slice(0, 2) : kind === 1 ? topMissed(l, state) : sets;
+          if (!isShort) complete += 1;
+          history.push(done);
+          state = advance(l, state, done, lower, perWeek).state;
+          // Only complete workouts move the week on, and a miss doesn't hold it back
+          counted.push([state.week, state.times]);
+          expected.push([Math.floor(complete / perWeek) % weeks, complete % perWeek]);
+        }
+        expect(counted).toEqual(expected);
+        expect(replay(l, start, history, lower, perWeek)).toEqual(state);
+        if (perWeek === 1) expect(replay(l, start, history, lower)).toEqual(state);
+      }
+    },
+  );
+});
+
+describe("timesPerWeek", () => {
+  const routine = (id: string, lifts: [key: string, program: ProgramLift | null][]): Routine => ({
+    id,
+    name: id,
+    folder: null,
+    sport: "lift",
+    exercises: lifts.map(([key, program]) => ({
+      catalogId: key.startsWith("own") ? null : key,
+      ownId: key.startsWith("own") ? key : null,
+      name: key,
+      muscles: null,
+      sets: 3,
+      restSeconds: 120,
+      timed: false,
+      repsMin: 5,
+      repsMax: 5,
+      stepKg: 2.5,
+      supersetGroup: null,
+      program,
+    })),
+  });
+  const swim: Routine = { id: "swim", name: "Swim", folder: null, sport: "swim", parts: [] };
+  const plan = [
+    routine("a", [
+      ["squat", FSL],
+      ["bench", FSL],
+    ]),
+    routine("b", [
+      ["deadlift", FSL],
+      ["press", FSL],
+      ["own-1", FSL],
+    ]),
+    swim,
+    routine("c", [
+      ["bench", FSL],
+      ["squat", BBB],
+      ["deadlift", null],
+      ["press", HEAVY],
+      ["own-1", FSL],
+    ]),
+  ];
+
+  test("counts the workouts with this lift as 5/3/1", () => {
+    const keys = ["squat", "bench", "deadlift", "press", "own-1"];
+    expect(keys.map((key) => timesPerWeek(key, plan))).toEqual([2, 2, 1, 1, 2]);
+  });
+
+  test("is one for a lift that stands twice in the same workout", () => {
+    const twiceInOne = routine("a", [
+      ["squat", FSL],
+      ["squat", FSL],
+    ]);
+    expect(timesPerWeek("squat", [twiceInOne])).toBe(1);
+  });
+
+  test("is at least one", () => {
+    expect(timesPerWeek("row", plan)).toBe(1);
+    expect(timesPerWeek("squat", [])).toBe(1);
   });
 });
 
