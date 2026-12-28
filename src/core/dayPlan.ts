@@ -160,7 +160,7 @@ export function lightWhy(
   if (weights.length === 0) return ending("Start light");
   const heaviest = Math.max(...weights);
   // What has just healed doesn't need the warning
-  const stop = because.startsWith(ALSO_WORKS) || /hurts?$/.test(because) ? ` ${STOP}` : "";
+  const stop = because.startsWith(ALSO_WORKS) || /^Your .* hurts?$/.test(because) ? ` ${STOP}` : "";
   if (heaviest <= EMPTY_BAR_KG && nearEmptyBar(e, heaviest))
     return `${because}, so use an empty bar, or a lighter one.${stop}`;
   const kg = `${listOf(weights)} kg`;
@@ -172,6 +172,20 @@ export function lightWhy(
 function hurtsNow(decision: Decision, body: Body): string {
   const place = placeOf(decision, body);
   return `${place.replace("your", "Your")} ${isMany(place) ? "hurt" : "hurts"}`;
+}
+
+/**
+ * When what makes this exercise lighter began to hurt: the open pain, also next to an injury, or
+ * the one that is over on the first time back.
+ */
+function hurtSinceOf(e: Lift, body: Body, back: Mark | Injury | null): string | undefined {
+  const pain = decide(e, { ...body, injuries: [] });
+  const mark = pain
+    ? body.marks.find(({ kind, muscle }) => kind === "hurt" && muscle === pain.muscle)
+    : back && "muscle" in back
+      ? back
+      : null;
+  return mark?.from.at;
 }
 
 /** Only an injury leaves an exercise out. */
@@ -294,7 +308,9 @@ function itemOf(
   } else if (decision.eased) because = hurtsNow(decision, body);
   else if (decision.care) because = KEEP_LIGHT;
   const sets = e.stepKg === 0 ? null : target.map((set) => lighterSet(e, set));
-  return { ...planned, kind: "light", muscle, because, sets, why: lightWhy(because, e, sets) };
+  const hurtSince = e.stepKg === 0 ? hurtSinceOf(e, body, back) : undefined;
+  const why = lightWhy(because, e, sets);
+  return { ...planned, kind: "light", muscle, because, sets, why, ...(hurtSince && { hurtSince }) };
 }
 
 /**

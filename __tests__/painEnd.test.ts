@@ -64,6 +64,18 @@ describe("endedMarks", () => {
     expect(ends([chest], [], "2026-12-22")).toEqual([["c", "2026-12-22"]]);
   });
 
+  it("waits with a day after today, as after a change of time zone", () => {
+    const two = [work("2026-12-03"), work("2026-12-05")];
+    expect(ends([chest], two, "2026-12-04")).toEqual([]);
+  });
+
+  it("is open again when a good workout is deleted, or gets a pain later", () => {
+    const first = work("2026-12-03");
+    expect(ends([chest], [first, work("2026-12-05")], "2026-12-06")).toHaveLength(1);
+    expect(ends([chest], [first], "2026-12-06")).toEqual([]);
+    expect(ends([chest], [first, work("2026-12-05", {}, true)], "2026-12-06")).toEqual([]);
+  });
+
   it("ends the older of two marks of one muscle, and never a soreness", () => {
     const newer = hurt("chest", "2026-12-10", "n");
     expect(ends([chest, newer], [], "2026-12-11")).toEqual([["c", "2026-12-10"]]);
