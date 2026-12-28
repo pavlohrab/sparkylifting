@@ -15,6 +15,7 @@ import type {
   TimerEntry,
   TimerOptions,
   TimerPattern,
+  Today,
 } from "../core";
 
 /** Given by the main app, so that one workout of any kind runs at a time. */
@@ -29,6 +30,7 @@ export type DayFacts = DayPlace & {
   hurt?: string[];
   /** Which of them are injuries. */
   injured?: string[];
+  healed?: Today["healed"];
 };
 
 export type CardioDeps = {

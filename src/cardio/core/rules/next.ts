@@ -233,8 +233,12 @@ export function next(
     out.fresh = true;
   }
 
-  /* row 5 */
-  const back = hurts.filter((h) => loads(machine, h.area) && today - h.day <= 56).pop();
+  /* row 5. What healed counts as a pain on the day it healed, and the later one counts */
+  const ended = (body.healed ?? []).map((h) => ({ area: area(h.area), day: h.day }));
+  const back = [...hurts, ...ended]
+    .filter((h) => loads(machine, h.area) && today >= h.day && today - h.day <= 56)
+    .sort((a, b) => a.day - b.day)
+    .pop();
   if (back) {
     const since = all.filter((e) => e.day > back.day);
     if (machine === "run") {
@@ -266,7 +270,9 @@ export function next(
     } else {
       const n = since.filter((e) => isCardio(e) && e.machine === machine && good(e)).length;
       if (n < 2) {
-        const low = Math.round(before * (n ? 0.75 : 0.5));
+        const part = Math.round(before * (n ? 0.75 : 0.5));
+        /* what healed never makes it longer than it is without */
+        const low = hurts.includes(back) ? part : Math.min(part, done().min ?? part);
         /* with a break as well, the lower of the two counts once */
         const broken = i ? (p ? sessionById(at.id ?? "").min : (out.min ?? Infinity)) : Infinity;
         if (low < broken) {
