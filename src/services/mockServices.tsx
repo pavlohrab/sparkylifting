@@ -20,6 +20,7 @@ import type { LiftingServices } from "./types";
 export function mockServices(overrides: Partial<LiftingServices> = {}): LiftingServices {
   const store = mockStore();
   const body = overrides.body ?? mockBody();
+  const workout = overrides.workout ?? mockWorkout(store, body);
   return {
     backup: mockBackup(),
     body,
@@ -30,9 +31,9 @@ export function mockServices(overrides: Partial<LiftingServices> = {}): LiftingS
     reminders: mockReminders(overrides.history, overrides.body),
     routines: liveRoutines(store),
     settings: mockSettings(),
-    swims: mockSwims({}, store, body),
+    swims: mockSwims({}, store, body, workout),
     sync: mockSync(),
-    workout: mockWorkout(store, body),
+    workout,
     ...overrides,
   };
 }

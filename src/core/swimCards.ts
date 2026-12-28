@@ -1,0 +1,115 @@
+import { limitsOf } from "./allowed";
+import { affected, loadedBy } from "./poolSubstitute";
+import type { PoolPart } from "./poolTypes";
+import { type SwimPlan, type Swimmer, type SwimRow, swimNow } from "./swimNow";
+
+/** A row of the running swim. */
+export type SwimCard = SwimRow & {
+  /** The repeats that are done. 0 while it is open. */
+  ticked: number;
+  /** As far as it can be ticked today. `now.repeats` of a ticked card are only the done ones. */
+  of: number;
+};
+
+type Done = SwimPlan["done"];
+
+const isSameForm = (a: PoolPart, b: PoolPart) =>
+  a.part === b.part &&
+  a.step === b.step &&
+  a.reps === b.reps &&
+  a.meters === b.meters &&
+  a.seconds === b.seconds;
+
+/** Without the card and the parts that went into it. */
+const without = (done: Done, index: number): Done =>
+  Object.fromEntries(
+    Object.entries(done).filter(([i, row]) => Number(i) !== index && row.joined !== index),
+  );
+
+/** Whether the stage, an injury or a pain is against this part today. */
+const isClosed = (part: PoolPart, { rows, body, comeback }: Swimmer): boolean =>
+  limitsOf(rows).late(part) !== "" || loadedBy(part.part, affected(body, comeback)).length > 0;
+
+/**
+ * The rows of a running swim. A card with some of its repeats done still counts with all that can be
+ * done of it, so that no other part gets longer and the swim stays in its limit when the rest is
+ * ticked. That is all of them while the part is the same today, and else the most that were ticked.
+ * An unticked card that today's body closes stays as it was swum, so it can be ticked again.
+ */
+export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
+  const done: Done = { ...plan.done };
+  /** How far a card that isn't finished can be ticked. */
+  const of = new Map<number, number>();
+  /** Today's row of a card with repeats that can still be done today. */
+  const open = new Map<number, SwimRow>();
+  /** Unticked, and shown as it was swum. */
+  const swum = new Set<number>();
+  const keys = Object.keys({ ...plan.done, ...plan.most }).map(Number);
+  for (const i of keys) {
+    const best = plan.most?.[i]?.[i];
+    const card = plan.done[i] ?? (best && { ...best, repeats: 0 });
+    if (!card?.now) continue;
+    const full = card.now.repeats;
+    if (card.repeats >= full) continue;
+    const before = best?.now && isSameForm(best.now, card.now) ? best.repeats : 0;
+    const today = swimNow({ ...plan, done: without(done, i) }, state)[i]!;
+    const now =
+      today.now && isSameForm(today.now, card.now) ? Math.min(full, today.now.repeats) : 0;
+    if (!plan.done[i]) {
+      // Only the body keeps it as it was. Anything else opens it as it is today.
+      const leftOut = !today.now && today.joined === null && today.lacks.length === 0;
+      const closed = now ? now < before : leftOut || isClosed(card.now, state);
+      if (!closed) continue;
+      for (const [j, row] of Object.entries(plan.most![i]!)) done[Number(j)] ??= row;
+      swum.add(i);
+    }
+    const most = Math.max(now, before);
+    if (most <= card.repeats) continue;
+    done[i] = { ...card, repeats: most };
+    of.set(i, most);
+    if (now > card.repeats) open.set(i, { ...today, now: { ...today.now!, repeats: now } });
+  }
+  return swimNow({ ...plan, done }, state).map((row, i) => {
+    const card = plan.done[i] ?? (swum.has(i) ? { ...done[i]!, repeats: 0 } : undefined);
+    if (!card) return { ...row, ticked: 0, of: row.now?.repeats ?? 0 };
+    const ticked = card.repeats;
+    // While some are open, the text is the one of today, because the body can have changed
+    const shown = open.get(i) ?? row;
+    const now = shown.now && card.now ? { ...shown.now, repeats: ticked } : null;
+    // What is shown only to be ticked again takes no choice
+    const none = swum.has(i) ? { lacks: [], ask: null } : {};
+    return { ...shown, ...none, now, ticked, of: of.get(i) ?? ticked };
+  });
+}
+
+/** The row without what only the screen needs. */
+const rowOf = ({ ticked: _, of: __, ...row }: SwimCard): SwimRow => row;
+
+/** The plan with this many repeats of the card done, which is 0 for an untick. */
+export function ticked(
+  plan: SwimPlan,
+  cards: SwimCard[],
+  index: number,
+  repeats: number,
+): SwimPlan {
+  const card = cards[index];
+  if (!card) return plan;
+  const { done } = plan;
+  const count = Math.max(0, Math.min(Math.floor(repeats), card.of));
+  if (count === 0) return { ...plan, done: without(done, index) };
+  const best = plan.most?.[index]?.[index];
+  // A ticked card keeps its full row, so that the rest of it can be ticked later
+  const isSwumAgain = card.ticked === 0 && card.now?.repeats === 0;
+  const full = done[index] ?? (isSwumAgain ? best! : rowOf(card));
+  const next: Done = { ...done, [index]: { ...full, repeats: count } };
+  cards.forEach((other, i) => {
+    if (other.joined === index && !next[i]) next[i] = { ...rowOf(other), repeats: 0 };
+  });
+  if (best?.now && full.now && isSameForm(best.now, full.now) && best.repeats >= count) {
+    return { ...plan, done: next };
+  }
+  const own = Object.entries(next).filter(
+    ([i, row]) => Number(i) === index || row.joined === index,
+  );
+  return { ...plan, done: next, most: { ...plan.most, [index]: Object.fromEntries(own) } };
+}

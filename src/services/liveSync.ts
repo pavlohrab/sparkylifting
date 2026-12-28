@@ -142,6 +142,18 @@ export function liveSync(
     return Object.fromEntries(guarded) as SyncServer;
   }
 
+  /**
+   * The store that a run writes through. Once these services are gone, the file may be another
+   * one, and an old answer must not mark a row there as sent.
+   */
+  const forRun: LocalStore = {
+    ...store,
+    write: async (changes, links) => {
+      if (isGone) throw new Error("These services are gone");
+      return store.write(changes, links);
+    },
+  };
+
   /** One run, or none. `inARow`: the runs before it that left more to do. */
   async function once(inARow: number): Promise<number> {
     const account = await connection.account();
@@ -171,7 +183,7 @@ export function liveSync(
     show({ state: "running" });
     try {
       const today = momentOf(new Date()).day;
-      const { more } = await syncOnce(store, serverFor(account, of), account, today);
+      const { more } = await syncOnce(forRun, serverFor(account, of), account, today);
       await count(account);
       if (isGone || of !== connections) return 0;
       if (!more) {

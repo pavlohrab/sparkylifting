@@ -1,19 +1,21 @@
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { type NavigationProp, useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useCallback, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Muscle } from "../catalog/types";
 import { momentOf } from "../core/body";
 import { setsPerMuscle } from "../core/volume";
 import { addLog } from "../log";
-import type { LiftingTabParamList } from "../navigation";
+import type { LiftingStackParamList, LiftingTabParamList } from "../navigation";
 import type { HistoryServices, RecentSets } from "../services/historyTypes";
 import { MAX_GOAL, MIN_GOAL, TRACKED } from "../services/remindersTypes";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
 import { MuscleTile } from "../ui/MuscleTile";
+import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Stepper } from "../ui/Stepper";
 
@@ -73,11 +75,27 @@ export function Progress() {
         >
           Progress
         </Text>
+        <ToBody />
         {week &&
           goal !== null &&
           (week.first ? <Nothing /> : <Muscles sets={week.sets} goal={goal} onGoal={change} />)}
       </ScrollView>
     </Screen>
+  );
+}
+
+function ToBody() {
+  const { colors } = useTheme();
+  const { navigate } = useNavigation<NavigationProp<LiftingStackParamList>>();
+  return (
+    <Press
+      label="Your body"
+      onPress={() => navigate("YourBody")}
+      style={{ ...styles.row, borderColor: colors.line }}
+    >
+      <Text style={[styles.rowText, { color: colors.ink }]}>Your body</Text>
+      <Icon name="chevron-right" />
+    </Press>
   );
 }
 
@@ -177,6 +195,15 @@ function Muscles({
 const styles = StyleSheet.create({
   inside: { paddingTop: 12, paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
   title: { marginBottom: 8, fontFamily: FONT.bold, fontSize: SIZE.title, letterSpacing: -1 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 64,
+    marginBottom: 12,
+    borderBottomWidth: 1,
+  },
+  rowText: { flex: 1, fontFamily: FONT.bold, fontSize: 18 },
   nothing: { gap: 14, alignItems: "flex-start" },
   ghost: { alignSelf: "stretch", opacity: 0.8 },
   stage: { padding: 16, borderRadius: 24 },

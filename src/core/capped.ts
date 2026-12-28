@@ -25,6 +25,13 @@ const ONE_STEP_PART = 0.9;
 /** What today can make a set lighter: the cap after a pain, and a lighter day. */
 type Limits = { cap: Cap | null; light: LightAgain | null };
 
+/** From the third time in a row that an exercise hurt, or `null` before that. */
+export function seeWhy(pains: number): string | null {
+  if (pains < 3) return null;
+  const often = pains > 3 ? "It keeps hurting." : "It hurt three times.";
+  return `${often} See a physiotherapist.`;
+}
+
 /**
  * `asPlanned` is for an exercise that the person chose to do as planned. It sets aside a long break
  * and never the cap after a pain.
@@ -57,8 +64,8 @@ export function capped(
   const sets = cap || light || pains > 0 ? lowered.map(closed) : lowered;
 
   function why(): string {
-    if (pains > 3) return "It keeps hurting. See a physiotherapist.";
-    if (pains === 3) return "It hurt three times. See a physiotherapist.";
+    const see = seeWhy(pains);
+    if (see) return see;
     if (item?.kind === "light" && item.because !== null) return lightWhy(item.because, e, sets);
     if (isLower && !isFromPain && light) {
       const weeks = pains > 0 ? weeksSincePain(history, today) : 0;
@@ -123,6 +130,12 @@ export function lightAgain(history: LiftDay[], today: string): LightAgain | null
   // Near the end of the way back, one step under the full target is the lighter one
   if (!way || (again && way.part > ONE_STEP_PART)) return again;
   return { kind: "way", ...way };
+}
+
+/** Whether it is light on `day` because the lighter weight of the time before felt too hard. */
+export function isAgainTooHard(history: LiftDay[], day: string): boolean {
+  const light = lightAgain(history, day);
+  return light?.kind === "again" && light.hard;
 }
 
 /** If the next one is lighter after this workout. `wasAgain`: this one was, for the same reason. */

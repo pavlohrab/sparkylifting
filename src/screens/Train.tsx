@@ -20,8 +20,9 @@ import { counted } from "./BuilderRow";
 import { DueCard } from "./DueCard";
 import { NewRoutine } from "./NewRoutine";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
-import { type Entry, RoutineRow } from "./TrainRow";
-import { LeftOutSheet, RunningCard, useStart } from "./TrainWorkout";
+import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
+import { ShortSheet, TodayStarts } from "./TrainToday";
+import { RunningCard, StartSheets, useStart } from "./TrainWorkout";
 import { useRunning } from "./useRunning";
 import { YourPlan } from "./YourPlan";
 
@@ -83,7 +84,10 @@ export function Train() {
   const [making, setMaking] = useState(false);
   const [menu, setMenu] = useState<Entry | null>(null);
   const running = useRunning();
-  const { start, leftOut, close } = useStart();
+  const starting = useStart();
+  const { start } = starting;
+  const [other, setOther] = useState(false);
+  const [short, setShort] = useState<LiftRoutine | null>(null);
   const page = useRef<ScrollViewInstance>(null);
   const runningId = running?.session.id;
 
@@ -222,6 +226,7 @@ export function Train() {
                 />
               </View>
             )}
+            <TodayStarts open={other} setOpen={setOther} start={start} />
           </View>
         )}
       </ScrollView>
@@ -240,9 +245,17 @@ export function Train() {
           navigation.navigate("Builder", start && { start, ...(note && { note }) })
         }
       />
-      <LeftOutSheet leftOut={leftOut} onClose={close} />
+      <StartSheets starting={starting} onOther={() => setOther(true)} />
+      <ShortSheet routine={short} onClose={() => setShort(null)} start={start} />
       <Sheet title={menu?.name ?? ""} open={menu !== null} onClose={() => setMenu(null)}>
         <Action icon="pencil" label="Change" onPress={fromMenu(open)} />
+        {menu && starter(menu) && (
+          <Action
+            icon="timer"
+            label="I have less time"
+            onPress={fromMenu(({ routine }) => !isPool(routine) && setShort(routine))}
+          />
+        )}
         <Action
           icon="delete"
           label="Delete"

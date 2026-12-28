@@ -1,11 +1,16 @@
 import { rowsNow } from "../core/allowed";
+import { momentOf } from "../core/body";
 import { fitToLevel, type SwimLevel } from "../core/poolParts";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
-import { swimNow } from "../core/swimNow";
+import { cardsOf, type SwimCard, ticked } from "../core/swimCards";
+import { type SwimPlan, swimNow, swum } from "../core/swimNow";
+import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
 import { type Draft, liveRoutines } from "./liveRoutines";
+import { liveWorkout } from "./liveWorkout";
 import type { Change, LocalStore } from "./store/storeTypes";
 import type { SwimServices, SwimSettings } from "./swimsTypes";
+import type { Running, WorkoutServices } from "./workoutTypes";
 
 const START: SwimSettings = {
   on: false,
@@ -39,7 +44,127 @@ export function swimmerFrom(
   };
 }
 
-export function liveSwims(store: LocalStore, bodies: Pick<BodyServices, "read">): SwimServices {
+/** The swim that is going on, which is the running workout with a `pool`. */
+export function runningSwim(
+  settings: () => Promise<SwimSettings>,
+  bodies: Pick<BodyServices, "read">,
+  workout: WorkoutServices,
+  store: Pick<LocalStore, "get">,
+): Pick<SwimServices, "start" | "running" | "tick" | "notHere" | "keep"> {
+  const { swimmer } = swimmerFrom(settings, bodies);
+  /** One change after another, because each one starts from the rows that the one before left. */
+  let last: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const run = last.then(work);
+    last = run.catch(() => {});
+    return run;
+  }
+
+  async function look(plan: SwimPlan, today: string): Promise<SwimCard[]> {
+    const [state, { noBallOn }] = await Promise.all([swimmer(today), settings()]);
+    return cardsOf({ ...plan, noBall: noBallOn === today }, state);
+  }
+
+  /** Changes the plan of the swim with this id, and nothing when it has ended. */
+  const change = (id: string, f: (plan: SwimPlan) => SwimPlan) =>
+    workout.change((r) => (r.session.id === id && r.pool ? { ...r, pool: f(r.pool) } : r));
+
+  const nothing = { undo: async () => {} };
+
+  /** Runs `work` with the running swim, or does nothing without one. */
+  const withSwim = <T>(none: T, work: (r: Running, plan: SwimPlan) => Promise<T>): Promise<T> =>
+    inTurn(async () => {
+      const r = workout.running();
+      return r?.pool ? work(r, r.pool) : none;
+    });
+
+  return {
+    start: async (given, today, easy) => {
+      // As it is now, because the caller may go on changing it
+      const routine = structuredClone(given);
+      if (!isPool(routine)) throw new Error("A swim needs a routine for swimming or water polo");
+      await workout.resume();
+      const other = workout.running();
+      if (other) return { state: "running", name: other.session.name };
+      const plan: SwimPlan = {
+        ...{ parts: routine.parts, place: routine.place ?? "team", noBall: false, easy },
+        ...{ noCornerFrom: null, asPlanned: [], accepted: {}, done: {} },
+      };
+      if (swum(await look(plan, today)).length === 0) return { state: "left-out", items: [] };
+      const saved = await store.get("routine", routine.id);
+      return workout.begin({
+        session: {
+          ...{ id: newUuid(), name: routine.name, startedAt: new Date().toISOString() },
+          ...{ exercises: [], rest: null },
+        },
+        routineId: saved ? routine.id : null,
+        sport: routine.sport,
+        asPlanned: [],
+        day: { routine, items: [], changes: [], targets: {} },
+        states: {},
+        planned: {},
+        hurt: [],
+        pool: plan,
+      });
+    },
+    running: async (today) => {
+      const plan = workout.running()?.pool;
+      return plan ? look(plan, today) : null;
+    },
+    tick: (index, repeats, today) =>
+      withSwim(undefined, async ({ session }, plan) => {
+        const cards = await look(plan, today);
+        await change(session.id, (now) => ticked(now, cards, index, repeats));
+      }),
+    notHere: (index) =>
+      withSwim(nothing, async ({ session }, plan) => {
+        const before = plan.noCornerFrom;
+        const from = before === null ? index : Math.min(before, index);
+        // What was kept in the corner from here on can't be done either
+        const dropped = plan.asPlanned.filter((i) => i >= index);
+        await change(session.id, (now) => ({
+          ...now,
+          noCornerFrom: from,
+          asPlanned: now.asPlanned.filter((i) => i < index),
+        }));
+        const undo = () =>
+          change(session.id, (now) =>
+            now.noCornerFrom === from
+              ? { ...now, noCornerFrom: before, asPlanned: [...now.asPlanned, ...dropped] }
+              : now,
+          );
+        return { undo: () => inTurn(undo) };
+      }),
+    keep: (index) =>
+      withSwim(nothing, async ({ session }, plan) => {
+        const card = (await look(plan, momentOf(new Date()).day))[index];
+        // A finished card takes no choice
+        if (!card || card.ticked > 0) return nothing;
+        let undo: (now: SwimPlan) => SwimPlan;
+        if (card.lacks.length > 0 && !plan.asPlanned.includes(index)) {
+          await change(session.id, (now) => ({ ...now, asPlanned: [...now.asPlanned, index] }));
+          undo = (now) => ({ ...now, asPlanned: now.asPlanned.filter((i) => i !== index) });
+        } else if (card.ask) {
+          const before = plan.accepted[index];
+          await change(session.id, (now) => ({
+            ...now,
+            accepted: { ...now.accepted, [index]: card.loads },
+          }));
+          undo = (now) => {
+            const { [index]: _, ...others } = now.accepted;
+            return { ...now, accepted: before ? { ...others, [index]: before } : others };
+          };
+        } else return nothing;
+        return { undo: () => inTurn(() => change(session.id, undo)) };
+      }),
+  };
+}
+
+export function liveSwims(
+  store: LocalStore,
+  bodies: BodyServices,
+  workout: WorkoutServices = liveWorkout(store, bodies),
+): SwimServices {
   const routines = liveRoutines(store);
   /** One write after another, so that two changes don't undo each other. */
   let last: Promise<unknown> = Promise.resolve();
@@ -59,6 +184,7 @@ export function liveSwims(store: LocalStore, bodies: Pick<BodyServices, "read">)
   return {
     settings,
     ...swimmerFrom(settings, bodies),
+    ...runningSwim(settings, bodies, workout, store),
     set: (next) =>
       inTurn(async () => {
         const value = { ...(await settings()), ...next };

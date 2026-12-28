@@ -8,7 +8,7 @@ import { mockSync } from "../src/services/mockSync";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import type { SyncStatus } from "../src/services/syncTypes";
-import { ApiError } from "../src/sync/http";
+import { ApiError, NoAnswerError } from "../src/sync/http";
 import { syncOnce } from "../src/sync/syncOnce";
 import type { SyncServer } from "../src/sync/syncTypes";
 import { fakeServer } from "./helpers/fakeServer";
@@ -345,7 +345,8 @@ test("a 403 gives readonly, and now tries again", async () => {
 test.each([
   ["a 429", () => new ApiError(429, "")],
   ["a 500", () => new ApiError(500, "")],
-  ["no answer", () => new Error("Network request failed")],
+  ["no answer", () => new NoAnswerError()],
+  ["any other error", () => new Error("A row did not fit")],
 ])("%s gives paused, with tries after 1, 2, 4, 8 and 15 minutes", async (_, error) => {
   const { sync, start } = await setup();
   jest.mocked(syncOnce).mockImplementation(async () => {
@@ -468,6 +469,19 @@ test("the services of a store opened anew wait for the run of the old ones", asy
   await settle();
   expect(runs()).toBe(2);
   expect(old.server.requests).toEqual(["exercises"]);
+});
+
+test("a run of services that are gone writes nothing to the phone any more", async () => {
+  const { sync, hold, gate, store } = await setup();
+  await put(store, 1);
+  hold();
+  const stop = sync.listen();
+  await settle();
+  stop();
+  const write = jest.spyOn(store, "write");
+  gate.open();
+  await settle(20 * MINUTE);
+  expect(write).not.toHaveBeenCalled();
 });
 
 test("the log has the status of an error, and no address or key", async () => {

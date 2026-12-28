@@ -2,7 +2,7 @@
 import { addLog } from "../log";
 import type { LocalStore } from "../services/store/storeTypes";
 import { pushExercises } from "./exercises";
-import { ApiError } from "./http";
+import { ApiError, NoAnswerError } from "./http";
 import { pushPlan } from "./plan";
 import { pullPlan } from "./pullPlan";
 import { pullWorkouts } from "./pullWorkouts";
@@ -12,11 +12,12 @@ import { pushWorkouts } from "./workouts";
 
 /** A bad key, a key that may only read, too many requests, and no answer. */
 const stops = (error: unknown) =>
-  !(error instanceof ApiError) || [401, 403, 429].includes(error.statusCode);
+  error instanceof NoAnswerError ||
+  (error instanceof ApiError && [401, 403, 429].includes(error.statusCode));
 
 /**
- * `more`: the history isn't complete yet, run again. A part that the server refuses doesn't stop
- * the others, and its error is thrown at the end.
+ * `more`: the history isn't complete yet, run again. A part that fails doesn't stop the others,
+ * and the first such error is thrown at the end.
  */
 export async function syncOnce(
   store: LocalStore,
@@ -24,7 +25,7 @@ export async function syncOnce(
   account: string,
   today: string,
 ): Promise<{ more: boolean }> {
-  let failed: ApiError | undefined;
+  let failed: unknown;
   /** False when it failed. */
   async function part(name: string, work: () => Promise<unknown>): Promise<boolean> {
     try {
@@ -32,9 +33,11 @@ export async function syncOnce(
       return true;
     } catch (error) {
       if (stops(error)) throw error;
-      const refusal = error as ApiError;
-      addLog(`[Lifting] The server answered ${refusal.statusCode} for the ${name}`, "ERROR");
-      failed ??= refusal;
+      // Without the message of another error, which can quote what the person logged
+      const why =
+        error instanceof ApiError ? `The server answered ${error.statusCode}` : "Could not sync";
+      addLog(`[Lifting] ${why} for the ${name}`, "ERROR");
+      failed ??= error;
       return false;
     }
   }
