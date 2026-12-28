@@ -17,6 +17,7 @@ export function Press(p: {
   label: string;
   onPress: () => void;
   disabled?: boolean | undefined;
+  role?: "button" | "link";
   style: ViewStyle;
   scale?: number;
   children: ReactNode;
@@ -27,7 +28,7 @@ export function Press(p: {
   const to = p.scale ?? 0.95;
   return (
     <AnimatedPressable
-      accessibilityRole="button"
+      accessibilityRole={p.role ?? "button"}
       accessibilityLabel={p.label}
       disabled={p.disabled}
       onPress={p.onPress}
