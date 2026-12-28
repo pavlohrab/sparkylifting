@@ -290,8 +290,16 @@ describe("the swim of a stage", () => {
         to: null,
       },
     ];
-    const plan = { place, noBall: false, easy: false, noCornerFrom: null, asPlanned: [], done: {} };
-    const rows = [{ at: c, healed: false, begun: true, onlyThrows: false }];
+    const plan = {
+      place,
+      noBall: false,
+      easy: false,
+      noCornerFrom: null,
+      asPlanned: [],
+      accepted: {},
+      done: {},
+    };
+    const rows = [{ at: c, healed: false, begun: true, onlyThrows: false, swum: false }];
     return swum(
       swimNow(
         { ...plan, parts: comebackParts(c, canSwim) },
@@ -338,7 +346,9 @@ describe("the swim of a stage", () => {
   it("is written with nothing that its stage doesn't allow", () => {
     for (const stage of STAGES) {
       const knee: StageNow = { ...at(stage), area: "knee" satisfies InjuryArea };
-      const limits = limitsOf([{ at: knee, healed: false, begun: true, onlyThrows: false }]);
+      const limits = limitsOf([
+        { at: knee, healed: false, begun: true, onlyThrows: false, swum: false },
+      ]);
       const parts = comebackParts(at(stage), 400);
       expect(parts.map(limits.late).filter(Boolean)).toEqual([]);
       const held = parts.filter(({ part }) => part === "egg");
