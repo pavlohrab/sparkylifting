@@ -51,13 +51,22 @@ export function liveRoutines(store: LocalStore): RoutineServices {
     ];
   }
 
-  async function musclesNow(exercise: RoutineExercise): Promise<RoutineExercise> {
+  async function asNow(exercise: RoutineExercise): Promise<RoutineExercise> {
     const { catalogId, ownId } = exercise;
     try {
       const found =
         (catalogId !== null && byId(catalogId)) ||
         (ownId !== null && (await store.get<OwnExercise>("own-exercise", ownId)));
-      return found ? { ...exercise, muscles: routineExercise(found).muscles } : exercise;
+      if (!found) return exercise;
+      const now = routineExercise(found);
+      const { muscles, timed, stepKg } = now;
+      if (!("metric" in found)) return { ...exercise, muscles };
+      // An own exercise can be changed after it was put here
+      const same = { ...exercise, name: found.name ?? exercise.name, muscles };
+      const newCount = timed !== exercise.timed;
+      if (!newCount && !stepKg === !exercise.stepKg) return same;
+      const range = newCount ? { repsMin: now.repsMin, repsMax: now.repsMax } : {};
+      return { ...same, ...range, timed, stepKg };
     } catch {
       addLog(`[Lifting] Could not read own-exercise ${ownId}`, "ERROR");
       return exercise;
@@ -66,7 +75,7 @@ export function liveRoutines(store: LocalStore): RoutineServices {
 
   async function withMuscles(routine: Routine): Promise<Routine> {
     if (routine.sport !== "lift") return routine;
-    return { ...routine, exercises: await Promise.all(routine.exercises.map(musclesNow)) };
+    return { ...routine, exercises: await Promise.all(routine.exercises.map(asNow)) };
   }
 
   /** Empty for a broken routine, so that it doesn't hide the others. */

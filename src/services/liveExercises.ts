@@ -35,6 +35,9 @@ export function liveExercises(store: LocalStore): ExerciseServices {
     return store.write(changes);
   }
 
+  const listeners = new Set<() => void>();
+  const changed = () => listeners.forEach((listener) => listener());
+
   const ownRow = async (id: string) => {
     const row = await store.row("own-exercise", id);
     return row && !row.deleted ? { value: row.value as OwnExercise, change: row.change } : null;
@@ -67,6 +70,7 @@ export function liveExercises(store: LocalStore): ExerciseServices {
     createOwn: async (exercise) => {
       const own = toOwn(newUuid(), exercise);
       await store.write([{ kind: "own-exercise", id: own.id, value: own }]);
+      changed();
       return own.id;
     },
     updateOwn: async (id, exercise) => {
@@ -76,6 +80,7 @@ export function liveExercises(store: LocalStore): ExerciseServices {
       if (ifChange === undefined || !(await store.write([change]))) {
         throw new Error(`Own exercise ${id} can't be changed`);
       }
+      changed();
     },
     removeOwn: async (id) => {
       const old = await ownRow(id);
@@ -84,13 +89,19 @@ export function liveExercises(store: LocalStore): ExerciseServices {
       if (!(await store.write([{ kind: "own-exercise", id, value, ifChange: old.change }]))) {
         throw new Error(`Own exercise ${id} can't be deleted`);
       }
+      changed();
       return {
         // Not over a newer change
         undo: async () => {
           const back = { value: old.value, ifChange: old.change + 1 };
           await store.write([{ kind: "own-exercise", id, ...back }]);
+          changed();
         },
       };
+    },
+    onOwnChange: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
     },
     find: (id) => store.get<OwnExercise>("own-exercise", id),
     own: async () => {

@@ -2,9 +2,11 @@ import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { byId } from "../src/catalog/types";
+import { routineExercise } from "../src/core/routineTypes";
 import { addLog } from "../src/log";
 import type { ExerciseServices } from "../src/services/exercisesTypes";
 import { liveExercises } from "../src/services/liveExercises";
+import { liveRoutines } from "../src/services/liveRoutines";
 import { mockExercises } from "../src/services/mockExercises";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
@@ -69,6 +71,19 @@ it("keeps a change, and the muscles of a deleted own exercise for old workouts",
       metric: "weight",
     },
   ]);
+});
+
+it("shows a new name and a new way to count in a routine that has the exercise", async () => {
+  const id = await exercises.createOwn(press());
+  const routines = liveRoutines(store);
+  const made = routineExercise((await exercises.find(id))!);
+  const routine = { id: "r1", name: "Upper", folder: null, sport: "lift" as const };
+  await routines.save({ ...routine, exercises: [{ ...made, sets: 5 }] });
+  await exercises.updateOwn(id, { ...press(), name: "Cable hold", metric: "duration" });
+
+  expect((await routines.list())[0]).toMatchObject({
+    exercises: [{ name: "Cable hold", sets: 5, timed: true, repsMin: 30, repsMax: 60, stepKg: 0 }],
+  });
 });
 
 describe("favorites", () => {

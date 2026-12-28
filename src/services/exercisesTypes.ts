@@ -19,6 +19,8 @@ export interface ExerciseServices {
   removeOwn(id: string): Promise<{ undo: () => Promise<void> }>;
   /** Also a deleted one, which old routines and workouts still name. */
   find(id: string): Promise<OwnExercise | null>;
+  /** Also an Undo, which comes when the list is in front already. */
+  onOwnChange(listener: () => void): () => void;
   /** By name, without the deleted ones. */
   own(): Promise<OwnExercise[]>;
   /** Null when we don't know them. */

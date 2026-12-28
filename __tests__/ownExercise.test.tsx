@@ -3,6 +3,9 @@ import { FlatList, Text } from "react-native";
 import { ChooseExercise } from "../src/screens/ChooseExercise";
 import { Exercise } from "../src/screens/Exercise";
 import { Exercises } from "../src/screens/Exercises";
+import { Workout } from "../src/screens/Workout";
+import { routineExercise } from "../src/core/routineTypes";
+import { mockWorkout } from "../src/services/mockWorkout";
 import { mockExercises } from "../src/services/mockExercises";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
@@ -103,6 +106,34 @@ test("Delete takes an own exercise off the list, and Undo brings it back", async
   await press("Undo");
   await moment();
   expect((await exercises.own()).map(({ name }) => name)).toEqual([NAME]);
+  expect(listed().map(({ name }) => name)).toContain(NAME);
+});
+
+test("a new name shows in the running workout", async () => {
+  const own = {
+    id: "own-9",
+    name: NAME,
+    muscles: { main: ["chest" as const], helping: [] },
+    equipment: [],
+    metric: "reps" as const,
+  };
+  const exercises = mockExercises({ own: [own] });
+  const workout = mockWorkout();
+  const routine = { id: "r1", name: "Upper", folder: null, sport: "lift" as const };
+  await workout.start({ ...routine, exercises: [routineExercise(own)] }, "2026-12-28", []);
+  drawScreen(Workout, { Exercise }, { exercises, workout });
+  await moment();
+  fireEvent.press(screen.getByText(NAME));
+  await moment();
+  await press(`More for ${NAME}`);
+  await press("Edit");
+  await moment();
+  fireEvent.changeText(screen.getByLabelText("Name"), "Qzvx Press");
+  await press("Save");
+  await moment();
+  await press("Back");
+  await moment();
+  expect(screen.getByText("Qzvx Press")).toBeTruthy();
 });
 
 test("a name that is there already opens that exercise", async () => {
