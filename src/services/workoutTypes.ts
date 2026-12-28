@@ -5,7 +5,7 @@ import type { Routine, RoutineExercise } from "../core/routineTypes";
 import type { LiveSession } from "../core/running";
 import type { SwimPlan } from "../core/swimNow";
 import type { Change, DayItem, TargetView } from "../core/targetTypes";
-import type { FinishAnswers, PainSaid } from "../core/workoutTypes";
+import type { Feel, FinishAnswers, PainSaid } from "../core/workoutTypes";
 
 /** A routine as it is today. */
 export type DayView = {
@@ -63,6 +63,19 @@ export type Running = {
    * before swims has none. What is swum is never in the row: `SwimServices.running` works it out.
    */
   pool?: SwimPlan | null;
+  /** Kept here so a stop of the app loses no pain. It is in no record, and an old row has none. */
+  atFinish?: SaidAtFinish;
+};
+
+/** What was tapped on the Finish screen and isn't saved yet. */
+export type SaidAtFinish = {
+  feel: Feel | null;
+  answer: {
+    no: boolean;
+    /** What hurt, by the key of the exercise, with its place once it is chosen. */
+    chosen: Record<string, InjuryArea | null>;
+  };
+  repeat: string[];
 };
 
 /**

@@ -280,7 +280,9 @@ test("a ready-made swim shows what is left today, and opens with all its parts",
   const label = labelOf("All strokes");
   expect(label).not.toBe(full);
   await go(/^All strokes, /);
-  expect(screen.getByText(label.replace("All strokes, ", ""))).toBeTruthy();
+  expect(
+    screen.getByText(label.split(", so your shoulders move in different ways., ")[1]!),
+  ).toBeTruthy();
   await go("Save");
   const ids = ["easy", "back", "breast", "fly", "steady", "easy"] as const;
   expect(await routines.list()).toMatchObject([

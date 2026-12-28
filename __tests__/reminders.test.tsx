@@ -8,6 +8,7 @@ import { Progress } from "../src/screens/Progress";
 import { Settings } from "../src/screens/Settings";
 import { Train } from "../src/screens/Train";
 import type { HistoryServices, RecentSets } from "../src/services/historyTypes";
+import { liveReminders } from "../src/services/liveReminders";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
 import { mockHistory } from "../src/services/mockHistory";
@@ -133,6 +134,17 @@ const at = (day: number, hour: number) => new Date(2026, 11, day, hour);
 /** When the newest notification was planned to come. */
 const comes = () =>
   (plan.mock.lastCall![0].trigger as Notifications.DateTriggerInput).date as number;
+
+test("the switch is off on a phone that doesn't allow notifications, also after a copy", async () => {
+  const store = mockStore();
+  await liveReminders(store, mockHistory([]), mockBody()).setNotification(true);
+  // A new phone has the row of the copy and not the permission
+  permission.mockResolvedValue(answer(false));
+  const reminders = liveReminders(store, mockHistory([]), mockBody());
+  expect((await reminders.read()).notification).toBe(false);
+  permission.mockResolvedValue(answer(true));
+  expect((await reminders.read()).notification).toBe(true);
+});
 
 test("the notification comes at most once a week", async () => {
   jest.useFakeTimers({ now: at(1, 18) });

@@ -4,8 +4,10 @@ import type { Link, LocalStore } from "../src/services/store/storeTypes";
 import { pushPlan, toPlanBody } from "../src/sync/plan";
 import { saveWorkoutPlanPayloadSchema, type WorkoutPlanTemplate } from "../src/sync/serverTypes";
 import type { SyncServer } from "../src/sync/syncTypes";
-import { fakeServer } from "./helpers/fakeServer";
+import { allowMadeUpIds, fakeServer } from "./helpers/fakeServer";
 import { createRawTestDb } from "./helpers/testDb";
+
+allowMadeUpIds();
 
 const ACCOUNT = "ann";
 const TODAY = "2026-12-28";

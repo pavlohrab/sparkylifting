@@ -5,6 +5,7 @@ import { mockConnection } from "./mockConnection";
 import { mockExercises } from "./mockExercises";
 import { mockHistory } from "./mockHistory";
 import { mockPlan } from "./mockPlan";
+import { mockPrograms } from "./mockPrograms";
 import { mockReminders } from "./mockReminders";
 import { mockReview } from "./mockReview";
 import { mockSettings } from "./mockSettings";
@@ -29,6 +30,7 @@ export function mockServices(overrides: Partial<LiftingServices> = {}): LiftingS
     exercises: mockExercises(),
     history: mockHistory(),
     plan: mockPlan({}, store),
+    programs: mockPrograms(),
     reminders: mockReminders(overrides.history, overrides.body),
     review: mockReview(),
     routines: liveRoutines(store),

@@ -13,7 +13,8 @@ import type { DayItem, TargetSet, TargetView } from "./targetTypes";
 import { LONG_BREAK_DAYS, wayBack } from "./wayBack";
 import type { WayBack } from "./wayBack";
 
-export { LONG_BREAK_DAYS } from "./wayBack";
+// A program waits for these workouts, also when they were done as planned
+export { daysOnWayBack, LONG_BREAK_DAYS } from "./wayBack";
 
 /** `way`: on the way back after a long break. `again`: a lighter day was too hard. */
 export type LightAgain = ({ kind: "way" } & WayBack) | Again;

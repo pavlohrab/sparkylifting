@@ -39,7 +39,15 @@ export interface PlanServices {
    * routine that was edited later, and a newer plan with its routines. It is `false` when the old
    * plan didn't come back, so that the screen can say so.
    */
-  use(ready: ReadyPlan, today: string): Promise<{ undo(): Promise<boolean> }>;
+  use(
+    ready: ReadyPlan,
+    today: string,
+    /**
+     * By catalog id, for each program lift that asks for it. They start in the same write as the
+     * plan, and it throws when one is missing. Without this argument no program starts.
+     */
+    bestFiveKg?: Record<string, number>,
+  ): Promise<{ undo(): Promise<boolean> }>;
   /**
    * The same with the routines and the plan of a file, in a folder with the name of the plan.
    * Without a plan, the one from before stays. A second call with the same routines adds no more.

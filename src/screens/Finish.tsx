@@ -4,18 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { keyOf } from "../core/dayPlan";
-import type { Feel, FinishAnswers } from "../core/workoutTypes";
+import type { FinishAnswers } from "../core/workoutTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
-import { needsPainAnswer } from "../services/finishRecord";
+import { needsPainAnswer, saidAtFinish } from "../services/finishRecord";
 import { useServices } from "../services/types";
-import type { Running, WorkoutServices } from "../services/workoutTypes";
+import type { Running, SaidAtFinish, WorkoutServices } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { DiscardMenu } from "./DiscardMenu";
-import { type Answer, hurtOf, isWhole, NO_ANSWER, OTHER } from "./finishHurt";
+import { hurtOf, isWhole, OTHER } from "./finishHurt";
 import { canRepeat, doneSets, FinishNext } from "./FinishNext";
 import { FinishMuscles } from "./FinishMuscles";
 import { FinishTop } from "./FinishTop";
@@ -23,11 +23,6 @@ import { FinishQuestions } from "./FinishQuestions";
 import { useBody } from "./useBody";
 import { useNextTime } from "./useNextTime";
 import { useRunning } from "./useRunning";
-
-type Said = { feel: Feel | null; answer: Answer; repeat: string[] };
-/** What was said for a workout that isn't saved yet, so a look back at it loses no pain. */
-const unsaved = new Map<string, Said>();
-const NOTHING: Said = { feel: null, answer: NO_ANSWER, repeat: [] };
 
 /** It is outside the component, because the React compiler can't compile a `try` in it. */
 async function save(workout: WorkoutServices, answers: FinishAnswers): Promise<boolean> {
@@ -66,13 +61,10 @@ export function Finish() {
   const [running, setRunning] = useState(now);
   if (now && now !== running) setRunning(now);
   const body = useBody();
-  const id = running?.session.id ?? "";
-  const [{ feel, answer, repeat }, setSaid] = useState(() => unsaved.get(id) ?? NOTHING);
-  const say = (part: Partial<Said>) => {
-    const next = { feel, answer, repeat, ...part };
-    unsaved.set(id, next);
-    setSaid(next);
-  };
+  const { feel, answer, repeat } = saidAtFinish(running ?? {});
+  // Not awaited, because a tap shows at once
+  const say = (part: Partial<SaidAtFinish>) =>
+    void workout.change((r) => ({ ...r, atFinish: { ...saidAtFinish(r), ...part } }));
   const [state, setState] = useState<"asking" | "saving" | "saved" | "failed">("asking");
   const saving = useRef(false);
 
@@ -121,7 +113,6 @@ export function Finish() {
     setState("saving");
     const ok = await save(workout, answers);
     saving.current = ok;
-    if (ok) unsaved.delete(id);
     setState(ok ? "saved" : "failed");
   };
 

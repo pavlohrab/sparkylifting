@@ -2,7 +2,7 @@
  * The rules of GZCLP and 5/3/1: the first weight of a lift, its sets today, and what a finished
  * workout changes. Both programs load a barbell, so weights are in steps of 2.5 kg.
  */
-import type { ProgramLift, Routine } from "./routineTypes";
+import type { ProgramLift, Routine, RoutineExercise } from "./routineTypes";
 import type { LoggedSet } from "./targetTypes";
 
 /** With `orMore` you do as many reps as you can, and `reps` is the least. */
@@ -36,6 +36,12 @@ export type ProgramStart = { start: ProgramState; from: string };
 /** Which steps count: legs and deadlifts, or the upper body. */
 type Body = "lower" | "upper";
 type Advance = { state: ProgramState; why: string };
+
+const LEGS = ["glutes", "quads", "hamstrings", "adductors", "abductors", "calves"];
+
+/** Legs and deadlifts go up by the bigger step. */
+export const isLowerBody = ({ catalogId, muscles }: RoutineExercise): boolean =>
+  !!catalogId?.includes("deadlift") || !!muscles?.main.some((muscle) => LEGS.includes(muscle));
 type Week = { main: [percent: number, reps: number][]; lighter?: true };
 
 const LIGHTER_WEEK: Week = {
@@ -240,9 +246,9 @@ function advanceStages(kind: "t1" | "t2", s: ProgramState, done: LoggedSet[], bo
   const heavyEnough = done.filter(({ kg }) => kg >= s.kg).slice(0, sets);
   // First, because people often take a lighter weight after a missed rep
   if (heavyEnough.some((set) => (set.reps ?? 0) < reps)) return afterMissed(kind, s);
-  if (heavyEnough.length < sets) return same(s, `You used less than ${s.kg} kg today`);
+  if (heavyEnough.length < sets) return same(s, `You used less than ${s.kg} kg`);
   const kg = s.kg + RULES.stepKg[body];
-  return { state: { ...s, kg }, why: `You got every rep, so next time it is ${kg} kg.` };
+  return { state: { ...s, kg }, why: `You got every rep, so the weight goes up to ${kg} kg.` };
 }
 
 /** This lift has no lighter stage, so it follows the weight that the person used. */
@@ -251,7 +257,7 @@ function advanceSmall(s: ProgramState, done: ProgramDone[]): Advance {
   if (done.some(({ missing }) => missing)) {
     // Never more, also under the empty bar
     const kg = Math.min(s.kg, part(s.kg, restartPercent));
-    return { state: { ...s, kg }, why: `It was too hard twice, so next time it is ${kg} kg.` };
+    return { state: { ...s, kg }, why: `It was too hard twice, so the weight is ${kg} kg.` };
   }
   // Extra light sets don't count, unless the whole day was lighter
   const heavyEnough = done.filter(({ kg }) => kg >= s.kg);
@@ -268,7 +274,7 @@ function advanceSmall(s: ProgramState, done: ProgramDone[]): Advance {
     const kg = usedKg + stepKg;
     return {
       state: { ...s, kg },
-      why: `You did ${reps} on the last set, so next time it is ${kg} kg.`,
+      why: `You did ${reps} on the last set, so the weight goes up to ${kg} kg.`,
     };
   }
   return {
@@ -305,7 +311,7 @@ function advanceWeek(
     return set !== undefined && set.kg >= m.kg && (set.reps ?? 0) < m.reps;
   });
   if (!hasMissedAtWeight && planned.some((kg, i) => (used[i] ?? 0) < kg)) {
-    return same(s, "You used less than planned today");
+    return same(s, "You used less than planned");
   }
   const top = rowOf(main, main.length - 1);
   const isMissed = !done.some(({ kg, reps }) => kg >= top.kg && (reps ?? 0) >= top.reps);
@@ -340,7 +346,10 @@ function advanceWeek(
     const kg = toBar(s.kg - RULES.w531.stepsDown * step);
     // With the empty bar there is nothing to take off
     const lighter = kg < s.kg ? " a little lighter," : "";
-    return { state: newRound(kg), why: `Start again${lighter} at ${kg} kg.` };
+    return {
+      state: newRound(kg),
+      why: `Start again${lighter} with a training weight of ${kg} kg.`,
+    };
   }
   if (stage > 0) {
     return {

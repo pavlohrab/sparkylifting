@@ -239,6 +239,12 @@ export function Workout() {
                   key={exercise.entryId}
                   exercise={withName(exercise, own)}
                   planned={asRoutine}
+                  // Never after a pain
+                  orMore={
+                    running.hurt.some((one) => one.key === exercise.key)
+                      ? undefined
+                      : day.targets[exercise.key]?.sets.map((set) => !!set.orMore)
+                  }
                   reason={reason}
                   // Only the card that has it, so a tick doesn't redraw the rows of the others
                   nextId={exercise.sets.some((set) => set.id === nextId) ? nextId : undefined}

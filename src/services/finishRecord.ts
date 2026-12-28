@@ -2,7 +2,7 @@
  * What a finish saves: the workout, the pain in it, and the sets that the person chose to repeat.
  * Nothing here reads or writes the store. The next weight follows from the record by itself.
  */
-import { momentOf, musclesOf, NO_BODY } from "../core/body";
+import { isArea, momentOf, musclesOf, NO_BODY } from "../core/body";
 import type { Body, Mark, Moment } from "../core/body";
 import { areasOf } from "../core/bodyState";
 import type { BodyState } from "../core/bodyState";
@@ -22,7 +22,7 @@ import type {
 } from "../core/workoutTypes";
 import { newUuid } from "../newUuid";
 import { withMark } from "./liveBody";
-import type { Running } from "./workoutTypes";
+import type { Running, SaidAtFinish } from "./workoutTypes";
 
 export type Finished = {
   record: WorkoutRecord;
@@ -39,6 +39,31 @@ const STATES: BodyState[] = ["injury", "hurt", "back", "sore", "tired"];
 
 const stronger = (a: BodyState, b: BodyState): BodyState =>
   STATES.find((state) => state === a || state === b) ?? null;
+
+/** The key of what hurt and is no exercise. */
+export const OTHER = "";
+
+/** The pains chosen at Finish. One without its place isn't said yet. */
+export function chosenHurt(chosen: SaidAtFinish["answer"]["chosen"]) {
+  return Object.entries(chosen).flatMap(([key, area]) =>
+    area ? [{ key: key === OTHER ? null : key, area }] : [],
+  );
+}
+
+/** What the row has of the Finish screen. A part that can't be read isn't said. */
+export function saidAtFinish({ atFinish }: Partial<Running>): SaidAtFinish {
+  const { feel, answer, repeat } = (atFinish ?? {}) as Partial<SaidAtFinish>;
+  const chosen = typeof answer?.chosen === "object" ? Object.entries(answer.chosen ?? {}) : [];
+  return {
+    feel: feel === "easy" || feel === "ok" || feel === "hard" ? feel : null,
+    answer: {
+      no: answer?.no === true,
+      // A place that can't be read is asked for again
+      chosen: Object.fromEntries(chosen.map(([key, area]) => [key, isArea(area) ? area : null])),
+    },
+    repeat: Array.isArray(repeat) ? repeat.filter((key) => typeof key === "string") : [],
+  };
+}
 
 /** `comeback`: the person is on the way back to a sport. */
 export function needsPainAnswer(body: Body, comeback: boolean): boolean {
@@ -135,12 +160,18 @@ export function recordNow(r: Running): WorkoutRecord {
 
 /**
  * Only what hurt in a workout that isn't finished, without its sets, or `null`. A pain is in the log
- * as soon as it is said, and the sets are when the workout is finished.
+ * as soon as it is said, and the sets are when the workout is finished. `atFinish` is for a workout
+ * that is thrown away, with what was chosen on the Finish screen.
  */
-export function painRecord(r: Running): WorkoutRecord | null {
-  if (r.hurt.length === 0) return null;
-  const record = recordNow(r);
-  const exercises = r.hurt.flatMap(({ key }) => {
+export function painRecord(
+  r: Running,
+  atFinish: ReturnType<typeof chosenHurt> = [],
+): WorkoutRecord | null {
+  if (r.hurt.length === 0 && atFinish.length === 0) return null;
+  const nothingElse = { feel: null, hurt: atFinish, repeat: [] };
+  const { record } = finishWorkout(r, nothingElse, NO_BODY, momentOf(new Date()));
+  const keys = new Set([...r.hurt, ...atFinish].map(({ key }) => key));
+  const exercises = [...keys].flatMap((key) => {
     const done = record.exercises.find((one) => one.key === key);
     if (!done?.pain) return [];
     const { after, bar } = done.pain;
@@ -175,7 +206,8 @@ function doneExercise(
     ...{ entryId, key, name, supersetGroup, pain, sets },
     state: stronger(r.states[key] ?? null, e ? stateToday(e, body, now.day) : null),
     program: !!e?.program,
-    planned: r.planned[key] ?? e?.sets ?? all.length,
+    // A program has its own number of sets, whatever the routine says
+    planned: (e?.program && target?.sets.length) || (r.planned[key] ?? e?.sets ?? all.length),
     asked: target?.sets ?? null,
     ...(target?.left && { left: target.left }),
     full: target?.full ?? null,

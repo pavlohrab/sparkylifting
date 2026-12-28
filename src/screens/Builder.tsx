@@ -23,6 +23,7 @@ import { BuilderRow, Still } from "./BuilderRow";
 import { useBody } from "./useBody";
 import { aboutMinutes, Volume } from "./BuilderVolume";
 import { useFollow } from "./useFollow";
+import { StartProgram } from "./StartWeights";
 import { SwapSheet } from "./SwapSheet";
 
 export { aboutMinutes } from "./BuilderVolume";
@@ -244,6 +245,11 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
           <BuilderRow
             key={keys[index]}
             exercise={exercise}
+            start={
+              editor.isSaved && exercise.program && exercise.catalogId ? (
+                <StartProgram routineId={routine.id} exercise={exercise} />
+              ) : null
+            }
             letter={letters[index] ?? null}
             open={openRow === index}
             onToggle={() => {

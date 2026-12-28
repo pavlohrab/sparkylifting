@@ -8,7 +8,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { LevelAnswers, LEVEL_QUESTION } from "../ui/LevelQuestion";
 import { useToast } from "../ui/Toast";
 
-export function LevelGate({ children }: { children: ReactNode }) {
+export function LevelGate({ children, onChoose }: { children: ReactNode; onChoose?: () => void }) {
   const { colors } = useTheme();
   const { swims } = useServices();
   const { show } = useToast();
@@ -29,6 +29,7 @@ export function LevelGate({ children }: { children: ReactNode }) {
     try {
       await swims.set({ level: next });
       setLevel(next);
+      onChoose?.();
     } catch (error) {
       addLog(`[Lifting] Could not save your level: ${error}`, "ERROR");
       show("Your level couldn’t be saved. Try again.");

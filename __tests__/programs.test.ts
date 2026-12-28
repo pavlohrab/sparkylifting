@@ -65,7 +65,7 @@ describe("the heavy lift of GZCLP", () => {
   test("goes up when every rep is done, 5 kg for the legs and 2.5 kg for the upper body", () => {
     expect(advance(HEAVY, at(85), times(5, 85, 3), LOWER)).toEqual({
       state: at(90),
-      why: "You got every rep, so next time it is 90 kg.",
+      why: "You got every rep, so the weight goes up to 90 kg.",
     });
     expect(next(HEAVY, at(85), times(5, 85, 3), UPPER)).toEqual(at(87.5));
   });
@@ -101,7 +101,7 @@ describe("the heavy lift of GZCLP", () => {
   test("a lighter day changes nothing, also when only one set was lighter", () => {
     expect(advance(HEAVY, at(85), times(5, 75, 3), LOWER)).toEqual({
       state: at(85),
-      why: "You used less than 85 kg today, so this stays the same.",
+      why: "You used less than 85 kg, so this stays the same.",
     });
     expect(next(HEAVY, at(85), [...times(4, 85, 3), set(75, 3)], LOWER)).toEqual(at(85));
     expect(next(HEAVY, at(85), times(5, 75, 1), LOWER)).toEqual(at(85));
@@ -211,7 +211,7 @@ describe("the small lift of GZCLP", () => {
     const upTo = (reps: number) => [set(30, 15), set(30, 15), set(30, reps)];
     expect(advance(SMALL, at(30), upTo(25), LOWER)).toEqual({
       state: at(32.5),
-      why: "You did 25 on the last set, so next time it is 32.5 kg.",
+      why: "You did 25 on the last set, so the weight goes up to 32.5 kg.",
     });
     expect(advance(SMALL, at(30), upTo(24), LOWER)).toEqual({
       state: at(30),
@@ -343,7 +343,7 @@ describe("5/3/1", () => {
     test("takes three steps off when all three weeks were missed", () => {
       expect(end(FSL, 95, [0, 1, 2], UPPER)).toEqual({
         state: at(87.5),
-        why: "Start again a little lighter, at 87.5 kg.",
+        why: "Start again a little lighter, with a training weight of 87.5 kg.",
       });
       expect(end(FSL, 100, [0, 1, 2], LOWER).state).toEqual(at(85));
       expect(end(BBB, 100, [0, 1, 2], LOWER).state).toEqual(at(85));
@@ -355,7 +355,7 @@ describe("5/3/1", () => {
       const before = replay(FSL, at(20), weeks.slice(0, 2), LOWER);
       expect(advance(FSL, before, weeks[2] ?? [], LOWER)).toEqual({
         state: at(20),
-        why: "Start again at 20 kg.",
+        why: "Start again with a training weight of 20 kg.",
       });
     });
 
@@ -417,7 +417,7 @@ describe("5/3/1", () => {
     const lighter = [set(57.5, 5), set(67.5, 5), set(75, 5)];
     expect(advance(FSL, at(100), lighter, LOWER)).toEqual({
       state: at(100),
-      why: "You used less than planned today, so this stays the same.",
+      why: "You used less than planned, so this stays the same.",
     });
     expect(next(FSL, at(100), [set(65, 5), set(75, 5), set(80, 5)], LOWER)).toEqual(at(100));
     expect(next(FSL, at(100), [...lighter, ...times(5, 65, 5)], LOWER)).toEqual(at(100));
@@ -578,7 +578,7 @@ describe("5/3/1 when a lift comes more than once a week", () => {
       });
       expect(advance(lift, state, light, LOWER, twice)).toEqual({
         state,
-        why: "You used less than planned today, so this stays the same.",
+        why: "You used less than planned, so this stays the same.",
       });
     },
   );
