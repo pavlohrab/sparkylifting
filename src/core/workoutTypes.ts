@@ -49,7 +49,7 @@ export type DoneExercise = {
    * without this field counts for nothing.
    */
   step?: 1 | 2 | 3 | 4 | 5 | null;
-  /** Only finished sets. It is empty only when the exercise hurt. */
+  /** Only finished sets. It is empty when the exercise hurt, or a part in the pool was skipped. */
   sets: DoneSet[];
 };
 

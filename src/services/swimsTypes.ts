@@ -2,7 +2,8 @@ import type { SwimLevel } from "../core/poolParts";
 import type { Routine } from "../core/routineTypes";
 import type { SwimCard } from "../core/swimCards";
 import type { Swimmer, SwimPlan, SwimRow } from "../core/swimNow";
-import type { StartResult } from "./workoutTypes";
+import type { FinishAnswers } from "../core/workoutTypes";
+import type { FinishResult, StartResult } from "./workoutTypes";
 
 export type { SwimCard };
 
@@ -55,4 +56,12 @@ export interface SwimServices {
   keep(index: number): Promise<{ undo(): Promise<void> }>;
   /** Takes the yes to `ask` of this card back, also long after the tap. */
   takeBack(index: number): Promise<void>;
+  /**
+   * Saves the swim, the marks and the routine for next time in one write, and ends it. A second
+   * call gives the first result, and `WorkoutServices.saved` gives it too. Throws for a lift, and
+   * when it can't be saved, and the swim goes on then.
+   */
+  finish(a: FinishAnswers, today: string): Promise<FinishResult>;
+  /** The line on the next swim that `finish` would give, or `null`. Writes nothing. */
+  preview(a: FinishAnswers, today: string): Promise<string | null>;
 }

@@ -167,10 +167,13 @@ export function painRecord(
   r: Running,
   atFinish: ReturnType<typeof chosenHurt> = [],
 ): WorkoutRecord | null {
-  if (r.hurt.length === 0 && atFinish.length === 0) return null;
-  const nothingElse = { feel: null, hurt: atFinish, repeat: [] };
+  // What was said in the water names no exercise
+  const water = (r.pool?.hurt ?? []).map(({ area }) => ({ key: null, area }));
+  const said = [...atFinish, ...water];
+  if (r.hurt.length === 0 && said.length === 0) return null;
+  const nothingElse = { feel: null, hurt: said, repeat: [] };
   const { record } = finishWorkout(r, nothingElse, NO_BODY, momentOf(new Date()));
-  const keys = new Set([...r.hurt, ...atFinish].map(({ key }) => key));
+  const keys = new Set([...r.hurt, ...said].map(({ key }) => key));
   const exercises = [...keys].flatMap((key) => {
     const done = record.exercises.find((one) => one.key === key);
     if (!done?.pain) return [];

@@ -133,8 +133,6 @@ test("a swim starts from Train with the parts and meters of its row", async () =
   expect(has("400 m")).toBe(true);
   expect(has("4 planned")).toBe(true);
   expect(has("4 of 4")).toBe(false);
-  // There is no way to finish a swim yet
-  expect(button(/Finish/)).toBe(false);
 });
 
 test("a part is ticked, lowered and unticked", async () => {

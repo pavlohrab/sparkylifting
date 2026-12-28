@@ -55,12 +55,13 @@ function painOf(done: DoneSet[], all: ServerSet[]): PainSaid {
   return { after, bar: open.map(({ kg, reps, seconds }) => ({ kg, reps, seconds })) };
 }
 
-/** `later`: not finished yet. `null`: nothing to show. */
+/** `later`: not finished yet. `null`: nothing to show. `allDone`: also the sets not checked off. */
 export function fromSession(
   s: ExerciseSessionResponse,
   f: WorkoutSessionFeedbackResponse | null,
   keyOf: (serverId: string) => string | null,
   routineIdOf: (presetId: string) => string | null,
+  allDone = false,
 ): WorkoutRecord | "later" | null {
   if (s.type === "preset" && (s.status === "planned" || s.status === "in_progress")) return "later";
   const entries: Entry[] = s.type === "preset" ? s.exercises : [s];
@@ -70,7 +71,7 @@ export function fromSession(
   if (!all.length && !hurt.size) return null;
 
   // When sets were checked off, the others weren't done. An import checks none off.
-  const checked = all.some((set) => set.completed_at);
+  const checked = !allDone && all.some((set) => set.completed_at);
   const exercises = entries.flatMap((e): DoneExercise[] => {
     const ordered = [...e.sets].sort((a, b) => a.set_number - b.set_number);
     const sets = ordered.filter((set) => !checked || set.completed_at).map(toSet);

@@ -6,16 +6,19 @@ import { exerciseIds, type ExerciseIds } from "./exercises";
 import { ApiError } from "./http";
 import { madeElsewhere, sameInstant, sameNumber, theirFeedback, withTheirs } from "./keepTheirs";
 import type { SentExercise } from "./keepTheirs";
+import { snapshotOf } from "./mergeWorkout";
+import { originalOf, reconcile, setLink, type Original } from "./reconcile";
 import { canEditGroupedWorkout } from "./serverTypes";
 import type {
   CreatePresetSessionRequest,
   PresetSessionResponse,
   UpdateWorkoutSessionFeedbackRequest,
+  WorkoutSessionFeedbackResponse,
 } from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
 
-/** One without a set is in the record only because it hurt, and isn't sent. */
-const sentOf = (w: WorkoutRecord) => w.exercises.filter((e) => e.sets.length > 0);
+/** One without a set is in the record only because it hurt, and keeps the pain on the server. */
+const sentOf = (w: WorkoutRecord) => w.exercises.filter((e) => e.sets.length > 0 || e.pain);
 
 const lastDone = (e: DoneExercise): number | null => {
   const times = e.sets.flatMap((s) => (s.completedAt === null ? [] : [Date.parse(s.completedAt)]));
@@ -198,13 +201,6 @@ const statusOf = (error: unknown) => (error instanceof ApiError ? error.statusCo
 const isExerciseGone = (error: unknown) =>
   error instanceof ApiError && error.statusCode === 404 && /exercise not found/i.test(error.body);
 
-/** What `original` of the link says of a workout that the server has. */
-const originalOf = (link: Link) => link.original as { source?: string; entry?: true } | null;
-
-async function setLink(store: LocalStore, account: string, id: string, link: Link | null) {
-  await store.write([], [{ account, kind: "workout", id, link }]);
-}
-
 /** A single exercise of the server is deleted on another path than a workout. */
 async function deleteThere(server: SyncServer, link: Link): Promise<void> {
   try {
@@ -281,14 +277,15 @@ async function sendFeedback(
   answer: PresetSessionResponse,
   exercises: SentExercise[],
   clears: boolean,
+  read: WorkoutSessionFeedbackResponse | null = null,
 ): Promise<void> {
   // The server can have more exercises than we do, so by our ids and not by its order.
-  if (madeElsewhere(w)) {
+  if (read || madeElsewhere(w)) {
     const ours = toFeedback(
       w,
       sentOf(w).map((e) => e.entryId),
     );
-    const there = await server.readFeedback(serverId);
+    const there = read ?? (await server.readFeedback(serverId));
     return server.feedback(serverId, theirFeedback(w, ours, there, exercises));
   }
   const feedback = toFeedback(
@@ -307,11 +304,16 @@ async function send(
   store: LocalStore,
   server: SyncServer,
   account: string,
-  { id, change }: Row,
+  row: Row,
   w: WorkoutRecord,
   body: CreatePresetSessionRequest,
   ids: ExerciseIds,
+  link: Link | null,
 ): Promise<boolean> {
+  const { id, change } = row;
+  // What an earlier try sent. The server's copy may have been changed on the web since.
+  const earlier = link ? originalOf(link)?.base : undefined;
+  const base = earlier ?? snapshotOf(w);
   const save = (
     state: "sending" | "linked" | "kept",
     serverId: string | null,
@@ -319,14 +321,19 @@ async function send(
     original: unknown,
   ) => setLink(store, account, id, { serverId, state, sentChange: change, revision, original });
 
-  await save("sending", w.id, null, body);
+  const before = earlier ? originalOf(link!)! : null;
+  // Any of the tries may be the one that made the copy there
+  const sending: Original = before
+    ? { ...before, sent: [...(before.sent ?? []), snapshotOf(w)].slice(-5) }
+    : { source: "manual", base };
+  await save("sending", w.id, null, sending);
   let answer: PresetSessionResponse;
   try {
     answer = await create(server, body);
   } catch (error) {
     if (!(error instanceof ApiError) || error.statusCode !== 409) throw error;
     // The id is another person's.
-    await save("kept", null, null, body);
+    await save("kept", null, null, sending);
     return false;
   }
   // An earlier try can have left an older copy there. One from elsewhere can still be there when
@@ -335,6 +342,19 @@ async function send(
     ? withTheirs(w, answer, body.exercises!, ids.keyOf)
     : body.exercises!;
   if (!serverSessionMatchesSent(answer, exercises, body) || !sameDetails(answer, exercises)) {
+    if (earlier && canEditGroupedWorkout(answer.source)) {
+      // As an edit, which puts what was changed there into the phone's first
+      const retried: Link = {
+        serverId: w.id,
+        // Stays so until a run gets an answer
+        state: "sending",
+        sentChange: change - 1,
+        revision: answer.revision ?? null,
+        original: sending,
+      };
+      await sendEdit(store, server, account, row, w, retried, ids);
+      return true;
+    }
     try {
       answer = await server.updateWorkout(w.id, {
         name: w.name,
@@ -351,7 +371,10 @@ async function send(
     }
   }
   await sendFeedback(server, w.id, w, answer, exercises, false);
-  await save("linked", w.id, answer.revision ?? null, { source: answer.source });
+  await save("linked", w.id, answer.revision ?? null, {
+    source: answer.source,
+    base: snapshotOf(w),
+  });
   return true;
 }
 
@@ -360,52 +383,93 @@ async function sendEdit(
   store: LocalStore,
   server: SyncServer,
   account: string,
-  { id, change }: Row,
-  w: WorkoutRecord,
-  link: Link,
-  ids: ExerciseIds,
+  due: Row,
+  phone: WorkoutRecord,
+  linked: Link,
+  allIds: ExerciseIds,
 ): Promise<void> {
+  let [{ id, change }, w, link, ids] = [due, phone, linked, allIds];
   const serverId = link.serverId!;
-  const save = (state: "linked" | "kept", revision: number | null) =>
-    setLink(store, account, id, { ...link, state, sentChange: change, revision });
+  const save = (state: "linked" | "kept", revision: number | null, original = link.original) =>
+    setLink(store, account, id, {
+      ...link,
+      state,
+      sentChange: change,
+      revision,
+      original,
+    });
   const keep = () => save("kept", link.revision);
 
   if (originalOf(link)?.entry) return keep();
-  const exercises = sentOf(w);
-  // The server takes no workout without an exercise. It waits for a set.
-  if (!exercises.length) return;
-  // Without this exercise in the body, the server would delete it.
-  if (exercises.some((e) => e.key.startsWith("gone:"))) return keep();
-  if (exercises.some((e) => ids.serverIdOf(e.key) === null)) return;
-
-  const body = toSession(w, (key) => ids.serverIdOf(key)!, null);
-  let sentExercises = body.exercises!;
-  const update = (revision: number | null | undefined) =>
-    server.updateWorkout(serverId, {
-      name: w.name,
-      entry_date: w.date,
-      finished_at: w.finishedAt,
-      exercises: sentExercises,
-      ...(revision == null ? {} : { revision }),
-    });
-  /** Over the copy that is there now, keeping what a workout from elsewhere has only there. */
-  const updateThere = async () => {
-    const there = await server.getWorkout(serverId);
-    if (madeElsewhere(w)) sentExercises = withTheirs(w, there, body.exercises!, ids.keyOf);
-    return update(there.revision);
+  /** True when the workout of the phone can't be sent as it is. */
+  const holds = async () => {
+    const exercises = sentOf(w);
+    // The server takes no workout without an exercise. It waits for a set.
+    if (!exercises.length) return true;
+    // Without this exercise in the body, the server would delete it.
+    if (exercises.some((e) => e.key.startsWith("gone:"))) {
+      await keep();
+      return true;
+    }
+    return exercises.some((e) => ids.serverIdOf(e.key) === null);
   };
+  if (await holds()) return;
+
   try {
+    let there: PresetSessionResponse | null = null;
+    let feedback: WorkoutSessionFeedbackResponse | null = null;
+    if (originalOf(link)?.base) {
+      there = await server.getWorkout(serverId);
+      // One whose sets the server doesn't take
+      if (!canEditGroupedWorkout(there.source)) return await keep();
+      const done = await reconcile(store, server, account, due, w, link, there);
+      if (!done) return;
+      ({ w, link, change, feedback, ids } = done);
+      if (await holds()) return;
+    }
+
+    const body = toSession(w, (key) => ids.serverIdOf(key)!, null);
+    let sentExercises = body.exercises!;
+    const pulled = originalOf(link)?.pulled;
+    const update = (revision: number | null | undefined) =>
+      server.updateWorkout(serverId, {
+        name: w.name,
+        entry_date: w.date,
+        finished_at: w.finishedAt,
+        exercises: sentExercises,
+        ...(revision == null ? {} : { revision }),
+      });
+    /** Over the copy that is there now, keeping what it has only there. */
+    const updateOver = (copy: PresetSessionResponse) => {
+      if (there || madeElsewhere(w)) {
+        const allCameIn = !!there && !pulled;
+        sentExercises = withTheirs(w, copy, body.exercises!, ids.keyOf, allCameIn);
+      }
+      return update(copy.revision);
+    };
     let answer: PresetSessionResponse;
     try {
-      answer = madeElsewhere(w) ? await updateThere() : await update(link.revision);
+      if (there) answer = await updateOver(there);
+      else if (madeElsewhere(w)) answer = await updateOver(await server.getWorkout(serverId));
+      else answer = await update(link.revision);
     } catch (error) {
       if (statusOf(error) !== 409) throw error;
+      // Changed again since it was read: the next run reads it again.
+      if (there) return;
       // One from elsewhere, whose sets the server doesn't take, or an old revision.
-      if (!canEditGroupedWorkout(originalOf(link)?.source)) return keep();
-      answer = await updateThere();
+      if (!canEditGroupedWorkout(originalOf(link)?.source)) return await keep();
+      answer = await updateOver(await server.getWorkout(serverId));
     }
-    await sendFeedback(server, serverId, w, answer, sentExercises, true);
-    await save("linked", answer.revision ?? null);
+    await sendFeedback(server, serverId, w, answer, sentExercises, true, feedback);
+    const original = originalOf(link);
+    await save(
+      "linked",
+      answer.revision ?? null,
+      // A link from before there was a `base` gets one, when the workout is from this app
+      original?.base || !madeElsewhere(w)
+        ? { ...original, base: snapshotOf(w), sent: [] }
+        : original,
+    );
   } catch (error) {
     if (statusOf(error) !== 404 || isExerciseGone(error)) throw error;
     return keep();
@@ -483,7 +547,7 @@ export async function pushWorkouts(
     await attempt(async () => {
       // A single exercise can still be there, and the create wouldn't find it.
       if (link?.state === "deleting" && originalOf(link)?.entry) await deleteThere(server, link);
-      if (await send(store, server, account, row, w, body, ids)) sent += 1;
+      if (await send(store, server, account, row, w, body, ids, link)) sent += 1;
     }, w);
   }
   for (const { row, w, link } of edits) {

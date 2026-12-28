@@ -2,12 +2,11 @@
  * What a finish would give, before it is saved. It is `finish` itself, run on a copy of the store
  * that takes the writes into memory, so the two can't say something else.
  */
-import type { TargetView } from "../core/targetTypes";
 import type { FinishAnswers } from "../core/workoutTypes";
 import { addLog } from "../log";
 import type { BodyServices } from "./bodyTypes";
 import type { Change, Kind, LocalStore, Row } from "./store/storeTypes";
-import type { WorkoutServices } from "./workoutTypes";
+import type { FinishResult, SwimFinisher, WorkoutServices } from "./workoutTypes";
 
 /**
  * `first` is what the service has in memory and the store may not have yet. `open` makes the
@@ -20,16 +19,17 @@ export async function previewOf(
   first: Change[],
   answers: FinishAnswers,
   today: string,
-): Promise<Record<string, TargetView>> {
+  swim?: SwimFinisher,
+): Promise<FinishResult | null> {
   try {
     // As it is now, before the first wait
     const writes = structuredClone(first);
     const copy = copyOf(store);
     await copy.write(writes);
-    return (await open(copy, body.on(copy)).finish(answers, today)).targets;
+    return await open(copy, body.on(copy)).finish(answers, today, swim);
   } catch (error) {
     addLog(`[Lifting] Could not work out what comes next time: ${error}`, "ERROR");
-    return {};
+    return null;
   }
 }
 

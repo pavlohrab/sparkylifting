@@ -21,12 +21,20 @@ type Props = {
   said: string[];
   answer: Answer;
   onAnswer: (answer: Answer) => void;
+  /** A swim: the chips are places, so only "Something else" asks where. */
+  water?: boolean;
 };
 
 export function FinishQuestions(p: Props) {
   const { colors } = useTheme();
   const { answer, said } = p;
   const all = [...p.names, { key: OTHER, name: "Something else" }];
+  const tap = (key: string): Answer => {
+    if (!p.water || key === OTHER) return tapExercise(answer, key);
+    const { [key]: old, ...rest } = answer.chosen;
+    const chosen = old === undefined ? { ...answer.chosen, [key]: key as InjuryArea } : rest;
+    return { no: false, chosen };
+  };
   return (
     <>
       <Text accessibilityRole="header" style={[styles.head, { color: colors.ink }]}>
@@ -56,12 +64,12 @@ export function FinishQuestions(p: Props) {
             key={key}
             label={name}
             on={said.includes(key) || answer.chosen[key] !== undefined}
-            onPress={() => !said.includes(key) && p.onAnswer(tapExercise(answer, key))}
+            onPress={() => !said.includes(key) && p.onAnswer(tap(key))}
           />
         ))}
       </View>
       {all
-        .filter(({ key }) => answer.chosen[key] !== undefined)
+        .filter(({ key }) => answer.chosen[key] !== undefined && (!p.water || key === OTHER))
         .map(({ key, name }) => (
           <View key={key} style={styles.where}>
             <Text style={[styles.text, { color: colors.ink }]}>{`Where? ${name}`}</Text>
