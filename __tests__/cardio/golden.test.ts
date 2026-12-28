@@ -9,6 +9,7 @@ import * as adapt from "../../src/cardio/core/rules/adapt";
 import * as breaks from "../../src/cardio/core/rules/breaks";
 import * as day from "../../src/cardio/core/rules/day";
 import * as effort from "../../src/cardio/core/rules/effort";
+import * as free from "../../src/cardio/core/rules/free";
 import * as muscles from "../../src/cardio/core/rules/muscles";
 import * as next from "../../src/cardio/core/rules/next";
 import * as pain from "../../src/cardio/core/rules/pain";
@@ -35,6 +36,7 @@ const api = {
     ...breaks,
     ...day,
     ...effort,
+    ...free,
     ...muscles,
     ...next,
     ...pain,

@@ -4,6 +4,7 @@ import {
   column,
   easyId,
   judgeSession,
+  length,
   locked,
   muscles,
   notRested,
@@ -11,6 +12,7 @@ import {
   planIds,
   planOpen,
   PROGRAMS,
+  savedOn,
   suggest,
   swap,
   isHard,
@@ -220,8 +222,14 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   type Around = Awaited<ReturnType<typeof around>>;
   type Known = Pick<Around, "you" | "log" | "day" | "warned" | "hurt" | "gone">;
 
-  function upcoming(a: Known, machine: Machine, log = a.log, day = a.day): NextResult {
-    return next(trackOf(a.you, machine), log, day, {
+  function upcoming(
+    a: Known,
+    machine: Machine,
+    log = a.log,
+    day = a.day,
+    track = trackOf(a.you, machine),
+  ): NextResult {
+    return next(track, log, day, {
       hurt: a.hurt,
       gone: a.gone,
       warning: a.warned,
@@ -230,10 +238,18 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     });
   }
 
+  /** The suggested easy length. Rows 1 to 5 of free workouts are what limits a machine. */
+  function lengthOf(a: Around, m: Machine) {
+    const free = upcoming(a, m, a.log, a.day, { machine: m });
+    return length(m, a.log, a.you.len, a.day, free.row <= 5);
+  }
+
   /** A plan gives its next workout, without one it is the easy workout of the length. */
   function pick(a: Around, machine: Machine, n: NextResult): string {
     const planned = !!trackOf(a.you, machine).id;
-    return (planned ? n.id : easyId(machine, a.log, a.you.len)) ?? n.id ?? "tread-walk-10m";
+    return (
+      (planned ? n.id : easyId(machine, a.log, lengthOf(a, machine))) ?? n.id ?? "tread-walk-10m"
+    );
   }
 
   /** The timer is in no list of workouts, so it comes as it is. */
@@ -314,8 +330,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     doctorSaidYes: async () => void (await changeYou((y) => ({ ...y, doctor: stamp(y.warning) }))),
     setLevels: async (levels) =>
       void (await changeYou((y) => ({ ...y, me: { ...y.me, ...levels } }))),
-    setLength: async (machine, min) =>
-      void (await changeYou((y) => ({ ...y, len: { ...y.len, [machine]: min } }))),
+    setLength: async (machine, min) => {
+      const own = savedOn(machine, await list());
+      await changeYou((y) => ({ ...y, len: { ...y.len, [machine]: { len: min, own } } }));
+    },
     doAsPlanned: async (id, today) => {
       await changeYou((y) => ({ ...y, asDone: { ...y.asDone, [id]: today } }));
       return {
@@ -329,7 +347,12 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     suggest: async (today, machine) => {
       const a = await around(today);
       const n = upcoming(a, machine);
-      const { first, more } = suggest(machine, { ...a.you, log: a.log, next: n });
+      const { first, more } = suggest(machine, {
+        log: a.log,
+        chosen: lengthOf(a, machine),
+        plan: a.you.plan,
+        next: n,
+      });
       const open = (id: string) => ["go", "easy"].includes(judged(a, id, n).kind);
       const ids = [first, ...more].filter((id): id is string => !!id && open(id));
       const plans = Object.values(PROGRAMS).filter((p) => p.machine === machine);
@@ -517,6 +540,12 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
             return { changes, result: { state: "short" } };
           }
           you = usedUp(you, r.asked);
+          // A length tapped before there was a count is over with this save
+          const tapped = r.session.machine;
+          if (tapped !== "timer" && typeof you.len[tapped] === "number") {
+            const { [tapped]: _, ...len } = you.len;
+            you = { ...you, len };
+          }
           const date = momentOf(new Date(r.startedAt)).day;
           // Chest pain is never written over by what hurt
           const hurt = r.hurt === "chest-pain" ? r.hurt : (said.hurt ?? r.hurt);
