@@ -524,9 +524,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
             return { changes, result: { state: "short" } };
           }
           you = usedUp(you, r.asked);
-          // A length tapped before there was a count is over with this save
+          // Gone for good, so that deleting this workout doesn't bring the tapped length back
           const tapped = r.session.machine;
-          if (tapped !== "timer" && typeof you.len[tapped] === "number") {
+          if (tapped !== "timer" && you.len[tapped] !== undefined) {
             const { [tapped]: _, ...len } = you.len;
             you = { ...you, len };
           }
