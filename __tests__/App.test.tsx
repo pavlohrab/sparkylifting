@@ -4,6 +4,7 @@ import * as SplashScreen from "expo-splash-screen";
 import React from "react";
 import { Linking, StatusBar, StyleSheet, useColorScheme } from "react-native";
 import { App } from "../src/App";
+import { liveConnection } from "../src/services/liveConnection";
 import { openFile } from "../src/services/store/openFile";
 import { openStore, StoreTooNewError } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
@@ -15,6 +16,10 @@ jest.mock("expo-splash-screen", () => ({
 }));
 jest.mock("expo-navigation-bar", () => ({ setStyle: jest.fn() }));
 jest.mock("../src/services/store/openFile", () => ({ openFile: jest.fn() }));
+jest.mock("../src/services/liveConnection", () => {
+  const onStart = jest.fn(async () => {});
+  return { liveConnection: () => ({ onStart }) };
+});
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
   __esModule: true,
@@ -102,6 +107,20 @@ test("when started() fails, the app opens Welcome", async () => {
   render(<App />);
   await screen.findByText("SparkyLifting");
   expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+});
+
+test("the connection starts once, and the app doesn't wait for it", async () => {
+  const store = await openStore(createRawTestDb());
+  const { onStart } = liveConnection(store);
+  jest
+    .mocked(onStart)
+    .mockClear()
+    .mockReturnValue(new Promise(() => {}));
+  jest.mocked(openFile).mockResolvedValue(store);
+  const { rerender } = render(<App />);
+  await screen.findByText("SparkyLifting");
+  rerender(<App />);
+  expect(onStart).toHaveBeenCalledTimes(1);
 });
 
 test.each([

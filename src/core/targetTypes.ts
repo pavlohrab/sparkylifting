@@ -36,3 +36,15 @@ export type DayItem = {
 
 /** An exercise that isn't as planned today. */
 export type Change = { key: string; name: string; kind: "out" | "light" | "hold"; why: string };
+
+/** What a person sees for one exercise today, and why. */
+export type TargetView = {
+  sets: TargetSet[];
+  /** The target before anything about today. */
+  full: TargetSet[];
+  why: string;
+  /** `light`: after a long break, or after a lighter day that was too hard. */
+  from: "rule" | "hold" | "day" | "program" | "timed" | "pain" | "light";
+  /** How many times in a row this exercise hurt. */
+  pains: number;
+};

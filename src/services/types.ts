@@ -1,17 +1,23 @@
 import { createContext, useContext } from "react";
 import type { BodyServices } from "./bodyTypes";
+import type { ConnectionServices } from "./connectionTypes";
 import type { ExerciseServices } from "./exercisesTypes";
+import type { HistoryServices } from "./historyTypes";
 import type { PlanServices } from "./planTypes";
 import type { RoutineServices } from "./routinesTypes";
 import type { SettingsServices } from "./settingsTypes";
+import type { WorkoutServices } from "./workoutTypes";
 
 /** All that the screens can ask for, one key for each domain. */
 export interface LiftingServices {
   body: BodyServices;
+  connection: ConnectionServices;
   exercises: ExerciseServices;
+  history: HistoryServices;
   plan: PlanServices;
   routines: RoutineServices;
   settings: SettingsServices;
+  workout: WorkoutServices;
 }
 
 export const ServicesContext = createContext<LiftingServices | null>(null);

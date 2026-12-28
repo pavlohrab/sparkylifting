@@ -212,9 +212,9 @@ function limitsOfRow(row: StageRow): Limits {
     ALLOWED.slice(0, stage).some((allowed) => allowed[list].includes(part));
 
   function isAllowed({ part, step }: PoolPart): boolean {
-    // Only these two are throws of the ladder
-    if (step && part === "easythrow") return throwStep > 0 && upTo("hands", part);
-    if (step && part === "shoot") return lastStep;
+    // Only these two are throws of the ladder, and only a shoulder or an arm has one
+    if (arm && step && part === "easythrow") return throwStep > 0 && upTo("hands", part);
+    if (arm && step && part === "shoot") return lastStep;
     return (
       upTo("parts", part) ||
       ((!arm || row.onlyThrows) && upTo("legs", part)) ||

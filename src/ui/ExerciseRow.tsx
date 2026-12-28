@@ -21,6 +21,7 @@ type ExerciseRowProps = {
   marked?: boolean | undefined;
   /** Says that it is in the routine already. */
   inRoutine?: boolean | undefined;
+  favorite?: boolean | undefined;
   /** For a button of its own that opens the page. */
   onHowTo?: ((exercise: CatalogExercise) => void) | undefined;
 };
@@ -29,14 +30,15 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
   const { colors } = useTheme();
   const { marked, onHowTo } = p;
   const { id, name } = p.exercise;
-  // An own exercise has no picture and no page.
+  // An own exercise has no picture.
   const known = byId(id) !== undefined;
   const muscles = musclesOf(p.exercise);
   const equipment = equipmentOf(p.exercise);
   const sub = [styles.sub, { color: colors.ink2 }];
   const border = { borderColor: colors.line };
   const note = p.inRoutine ? "In your routine" : "";
-  const label = p.over ? [p.over, name, note] : [name, muscles, equipment, note];
+  const favorite = p.favorite ? "Favorite" : "";
+  const label = p.over ? [p.over, name, note] : [name, muscles, equipment, note, favorite];
   const row = (
     <Press
       label={label.filter(Boolean).join(", ")}
@@ -75,6 +77,7 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
         {!p.over && <Text style={sub}>{[muscles, equipment].filter(Boolean).join(" · ")}</Text>}
         {note !== "" && <Text style={[styles.sub, { color: colors.action }]}>{note}</Text>}
       </View>
+      {p.favorite && <Icon name="star" size={18} color={colors.action} filled />}
       {p.right}
       {marked !== undefined && (
         <View
@@ -98,18 +101,14 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
   return (
     <View style={[styles.both, border]}>
       {row}
-      {known ? (
-        <Press
-          label={`How to do ${name}`}
-          onPress={() => onHowTo(p.exercise)}
-          scale={0.88}
-          style={styles.howTo}
-        >
-          <Icon name="info" color={colors.ink2} />
-        </Press>
-      ) : (
-        <View style={styles.howTo} />
-      )}
+      <Press
+        label={`How to do ${name}`}
+        onPress={() => onHowTo(p.exercise)}
+        scale={0.88}
+        style={styles.howTo}
+      >
+        <Icon name="info" color={colors.ink2} />
+      </Press>
     </View>
   );
 });

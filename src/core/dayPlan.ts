@@ -8,7 +8,7 @@ import { byId } from "../catalog/types";
 import type { Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
 import { daysBetween, musclesOf, NO_BODY, partOf } from "./body";
-import type { Body, Injury, InjuryArea, Mark } from "./body";
+import type { Body, Injury, InjuryArea, Mark, Side } from "./body";
 import { lastOver, sidesOf, stateOf } from "./bodyState";
 import type { BodyState } from "./bodyState";
 import { BAR_ON_BACK } from "./dayPlanLists";
@@ -88,25 +88,31 @@ function placeOf({ state, muscle }: Bad, body: Body): string {
 /** Until this many days after the end, a pain or an injury "has just healed". */
 const JUST_HEALED_DAYS = 21;
 
-/** The left and the right of the area are both over, and this exercise wasn't trained since. */
-function areBothBack(e: Lift, { area }: Injury, body: Body): boolean {
+const isLongOver = ({ to }: Mark | Injury, today: string): boolean =>
+  !!to && daysBetween(to.day, today) > JUST_HEALED_DAYS;
+
+/**
+ * The left and the right of the area are both over, and this exercise wasn't trained since. Both
+ * have just healed or neither has, because one sentence can't say it of only one of them.
+ */
+function areBothBack(e: Lift, { area }: Injury, body: Body, today: string): boolean {
   const trainedAt = body.trained[keyOf(e)] ?? null;
-  const sides = ["left", "right"] as const;
-  return sides.every((side) =>
+  const overOn = (side: Side) =>
     lastOver(
       body,
       trainedAt,
       (entry) => "area" in entry && entry.area === area && entry.side === side,
-    ),
-  );
+    );
+  const [left, right] = [overOn("left"), overOn("right")];
+  return !!left && !!right && isLongOver(left, today) === isLongOver(right, today);
 }
 
 /**
  * What healed, such as "your legs", "your back" or "your left knee". While another muscle of the
  * same part still hurts, only the muscle that healed, such as "your quads".
  */
-function healedPlace(e: Lift, entry: Mark | Injury, bad: Bad, body: Body): string {
-  if ("area" in entry && areBothBack(e, entry, body)) return `your ${entry.area}s`;
+function healedPlace(e: Lift, entry: Mark | Injury, bad: Bad, body: Body, today: string): string {
+  if ("area" in entry && areBothBack(e, entry, body, today)) return `your ${entry.area}s`;
   const place = placeOf(bad, onlyWith(entry));
   const muscle = "muscle" in entry ? entry.muscle : bad.muscle;
   const part = partOf(muscle);
@@ -122,11 +128,10 @@ function healedPlace(e: Lift, entry: Mark | Injury, bad: Bad, body: Body): strin
 
 /** The start of the sentence for the first time back. */
 function backBecause(e: Lift, entry: Mark | Injury, bad: Bad, body: Body, today: string): string {
-  const place = healedPlace(e, entry, bad, body);
-  const isLongAgo = entry.to && daysBetween(entry.to.day, today) > JUST_HEALED_DAYS;
+  const place = healedPlace(e, entry, bad, body, today);
   // A pain that became a soreness hasn't healed yet
   const isSore = "muscle" in entry && body.marks.some(({ muscle }) => muscle === entry.muscle);
-  if (isLongAgo || isSore) return `It is your first time since ${place} hurt`;
+  if (isLongOver(entry, today) || isSore) return `It is your first time since ${place} hurt`;
   return `${place.replace("your", "Your")} ${isMany(place) ? "have" : "has"} just healed`;
 }
 
@@ -177,6 +182,15 @@ function outOf(decision: Decision, body: Body): Pick<DayItem, "why" | "ask"> {
     why: `${place.replace("your", "Your")} ${hurts}, so we leave it out today.`,
     ask: null,
   };
+}
+
+/** Why it is left out, such as "your left shoulder is injured", or `null` when it isn't. */
+export function outBecause(e: Lift, body: Body): string | null {
+  const decision = decide(e, body);
+  if (decision?.kind !== "out") return null;
+  const place = placeOf(decision, body);
+  if (decision.state === "injury") return `${place} ${isMany(place) ? "are" : "is"} injured`;
+  return `${place} ${isMany(place) ? "hurt" : "hurts"}`;
 }
 
 /** What replaces a bar on the back. Both work the quads and the glutes, so they go together. */

@@ -1,10 +1,13 @@
+import type { ViewStyle } from "react-native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { BackHandler, Dimensions, StyleSheet, Text } from "react-native";
 import { byId } from "../src/catalog/types";
+import type { Body } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
 import { Builder } from "../src/screens/Builder";
 import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
+import { mockBody } from "../src/services/mockBody";
 import { mockRoutines } from "../src/services/mockRoutines";
 import type { RoutineServices } from "../src/services/routinesTypes";
 import { openStore } from "../src/services/store/openStore";
@@ -16,6 +19,18 @@ let mockIds = 0;
 jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
 
 type Lifting = Extract<Routine, { sport: "lift" }>;
+const INJURED: Partial<Body> = {
+  injuries: [
+    {
+      id: "injury-1",
+      area: "shoulder",
+      side: "left",
+      cleared: null,
+      from: { day: "2026-12-01", at: "2026-12-01T10:00:00.000Z" },
+      to: null,
+    },
+  ],
+};
 const PRESS = "barbell-bench-press";
 const CURL = "barbell-curl";
 const lifting = (id: string, name: string, folder: string | null = null): Lifting => ({
@@ -30,12 +45,13 @@ const BIG = { fontScale: 2, width: 320, height: 640, scale: 2 };
 const USUAL = { fontScale: 1, width: 412, height: 915, scale: 2 };
 
 let routines: RoutineServices;
-const start = async (given: Parameters<typeof mockRoutines>[0] = {}) => {
+const start = async (given: Parameters<typeof mockRoutines>[0] = {}, body?: Partial<Body>) => {
   routines = mockRoutines(given);
-  await draw();
+  await draw(body);
 };
-const draw = async () => {
-  drawScreen(Train, { Builder, ChooseExercise: () => <Text>Choose</Text> }, { routines });
+const draw = async (body?: Partial<Body>) => {
+  const others = { Builder, ChooseExercise: () => <Text>Choose</Text> };
+  drawScreen(Train, others, { routines, body: mockBody(body) });
   await moment();
 };
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -85,16 +101,17 @@ describe("New routine", () => {
     await go(way);
   };
 
-  test("has three ways to start, and says nothing of SparkyFitness", async () => {
+  test("has four ways to start, and says nothing of SparkyFitness", async () => {
     await start();
     await go("New routine");
     const ways = within(screen.getByTestId("ways")).getAllByRole("button");
     expect(ways.map(({ props }) => props.accessibilityLabel)).toEqual([
+      "Use a ready-made plan",
       "Choose muscles and time",
       "Compound lifts, You need a gym for these.",
       "Start with an empty routine",
     ]);
-    expect(words().join("\n")).not.toMatch(/SparkyFitness|ready-made/);
+    expect(words().join("\n")).not.toMatch(/SparkyFitness/);
   });
 
   test("Choose muscles and time opens the builder with the built routine", async () => {
@@ -107,6 +124,14 @@ describe("New routine", () => {
     expect(names()).toEqual(expect.arrayContaining(["Barbell Bench Press", "Lat Pulldown"]));
     expect(screen.queryByText(/didn’t fit|found no/)).toBeNull();
     expect(await routines.list()).toEqual([]);
+  });
+
+  test("the two bodies leave room for all three questions", async () => {
+    window({ width: 412, height: 915, scale: 2.625, fontScale: 1 });
+    await open("Choose muscles and time");
+    const place = StyleSheet.flatten(screen.getByTestId("figures").props.style) as ViewStyle;
+    // The bodies are 535 wide and 462 high, and 200 is what the three questions leave them
+    expect((Number(place.maxWidth) * 462) / 535).toBeLessThanOrEqual(200);
   });
 
   test("names the muscles without time", async () => {
@@ -221,6 +246,55 @@ describe("New routine", () => {
     expect(lifts.length).toBeGreaterThan(3);
     expect(lifts.every(({ mechanic }) => mechanic === "compound")).toBe(true);
     expect(await routines.list()).toEqual([]);
+  });
+
+  test("Compound lifts has no press over the head for an injured shoulder", async () => {
+    const press = () => screen.queryByText(byId("dumbbell-shoulder-press")!.name);
+    const compound = async (body?: Partial<Body>) => {
+      await start({}, body);
+      await go("New routine");
+      await go("Compound lifts, You need a gym for these.");
+      pick("Upper body");
+    };
+    await compound();
+    expect(press()).toBeTruthy();
+    screen.unmount();
+    await compound(INJURED);
+    expect(press()).toBeNull();
+  });
+
+  test.each(["45 min", "Fewest sets"])(
+    "in %s it says which muscles an injury leaves without an exercise",
+    async (time) => {
+      await start({}, INJURED);
+      await go("New routine");
+      await go("Choose muscles and time");
+      ["Front Delts", "Side Delts"].forEach(pick);
+      pick(time);
+      await go("Make the routine");
+      const why = "Nothing for front delts and side delts while your left shoulder is injured.";
+      expect(screen.getByText(why)).toBeTruthy();
+      pick("Chest");
+      expect(screen.queryByText(why)).toBeNull();
+      await go("Make the routine");
+      expect(nameField()).toBe("Chest");
+      expect(names()).toContain("Barbell Bench Press");
+      expect(names()).not.toContain(byId("dumbbell-shoulder-press")!.name);
+      expect(screen.getByText(why)).toBeTruthy();
+    },
+  );
+
+  test("says that a muscle hurts, apart from what the equipment can't do", async () => {
+    const from = { day: "2026-12-27", at: "2026-12-27T10:00:00.000Z" };
+    await start({}, { marks: [{ id: "mark-1", muscle: "chest", kind: "hurt", from, to: null }] });
+    await go("New routine");
+    await go("Choose muscles and time");
+    ["Chest", "Biceps"].forEach(pick);
+    pick("No equipment");
+    await go("Make the routine");
+    const why =
+      "We found no exercise for biceps without equipment. Nothing for chest while your chest hurts.";
+    expect(screen.getByText(why)).toBeTruthy();
   });
 
   test("Start with an empty routine opens an empty builder and leaves nothing behind", async () => {

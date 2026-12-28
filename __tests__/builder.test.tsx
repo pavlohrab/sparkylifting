@@ -15,8 +15,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { byId } from "../src/catalog/types";
+import { byId, CATALOG } from "../src/catalog/types";
+import { type Body, NO_BODY } from "../src/core/body";
 import { toggleSuperset } from "../src/core/draft";
+import { similar } from "../src/core/similar";
 import {
   type OwnExercise,
   type Routine,
@@ -28,6 +30,7 @@ import type { LiftingStackParamList } from "../src/navigation";
 import { Builder } from "../src/screens/Builder";
 import { liveExercises } from "../src/services/liveExercises";
 import { liveRoutines } from "../src/services/liveRoutines";
+import { mockBody } from "../src/services/mockBody";
 import { mockExercises } from "../src/services/mockExercises";
 import { mockRoutines } from "../src/services/mockRoutines";
 import { mockServices } from "../src/services/mockServices";
@@ -62,6 +65,18 @@ jest.mock("expo-image", () => {
 let mockIds = 0;
 jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
 
+const INJURED: Partial<Body> = {
+  injuries: [
+    {
+      id: "injury-1",
+      area: "shoulder",
+      side: "left",
+      cleared: null,
+      from: { day: "2026-12-01", at: "2026-12-01T10:00:00.000Z" },
+      to: null,
+    },
+  ],
+};
 const PRESS = "barbell-bench-press";
 const RAISE = "dumbbell-lateral-raise";
 const CURL = "barbell-curl";
@@ -175,12 +190,14 @@ async function open(
     routines?: Routine[];
     drafts?: Routine[];
     own?: OwnExercise[];
+    body?: Partial<Body>;
   } = {},
 ) {
   params = given.params;
   services = mockServices({
     routines: mockRoutines(given),
     exercises: mockExercises({ own: given.own }),
+    body: mockBody(given.body),
   });
   app();
   await enter();
@@ -314,6 +331,14 @@ describe("a new routine", () => {
     expect(names()).toEqual(["Board Press"]);
     await go("Save");
     expect((await list())[0]).toMatchObject({ exercises: [{ ownId: "own-1", catalogId: null }] });
+  });
+});
+
+describe("an own exercise in a routine", () => {
+  test("opens its page from its picture", async () => {
+    await open({ params: { start: routine([routineExercise(BOARD)]) }, own: [BOARD] });
+    await go(`How to do ${BOARD.name}`);
+    expect(screen.getByText("Page of own-1")).toBeTruthy();
   });
 });
 
@@ -769,6 +794,113 @@ describe("the exercises", () => {
     await edit();
     expect(screen.getByLabelText("Chest, 3 sets")).toBeTruthy();
     expect(screen.getByText(/^about \d+ min$/)).toBeTruthy();
+  });
+
+  test("the time stands on its own, away from the muscles", async () => {
+    await edit();
+    const time = /^about \d+ min$/;
+    expect(screen.getByText(time)).toBeTruthy();
+    expect(within(screen.getByTestId("volume")).queryByText(time)).toBeNull();
+  });
+
+  test("says how many muscles are not in the list", async () => {
+    const before = Dimensions.get("window");
+    act(() => Dimensions.set({ window: { width: 412, height: 915, scale: 2, fontScale: 1 } }));
+    try {
+      await edit(routine([PRESS, "lat-pulldown", CURL].map(lift)));
+      const listed = within(screen.getByTestId("volume")).getAllByLabelText(/, [\d.]+ sets?$/);
+      expect(listed).toHaveLength(5);
+      // Chest, front delts, triceps, lats, biceps, forearms and upper back
+      expect(screen.getByText("and 2 more")).toBeTruthy();
+    } finally {
+      act(() => Dimensions.set({ window: before }));
+    }
+  });
+
+  test("suggests for the muscles of the name and of the routine, and no legs", async () => {
+    const ids = [PRESS, "lat-pulldown", "cable-seated-row", "dumbbell-curl"];
+    await edit(routine(ids.map(lift), { name: "Chest, lats and biceps" }));
+    const add = within(screen.getByTestId("suggested")).getAllByRole("button", { name: /^Add / });
+    expect(add).toHaveLength(2);
+    for (const each of add) {
+      const name = each.props.accessibilityLabel.replace("Add ", "");
+      const { primary } = CATALOG.find((exercise) => exercise.name === name)!;
+      expect(["chest", "lats", "biceps", "upper-back"]).toEqual(expect.arrayContaining(primary));
+    }
+  });
+
+  test("Swap puts a similar one in its place with the same sets, and Undo goes back", async () => {
+    const old = { ...lift(PRESS), sets: 5, repsMin: 4, repsMax: 6, restSeconds: 180 };
+    const saved = routine([old, lift(CURL)]);
+    await edit(saved);
+    await go(row(PRESS));
+    await go("Swap");
+    const first = similar(PRESS, NO_BODY)[0]!;
+    await go(new RegExp(`^${first.name}, `));
+    expect(names()).toEqual([first.name, nameOf(CURL)]);
+    expect(screen.getByText("5 × 4–6, rest 3:00")).toBeTruthy();
+    await go("Undo");
+    expect(names()).toEqual([nameOf(PRESS), nameOf(CURL)]);
+    expect(await drafts()).toEqual([saved]);
+  });
+
+  test("Swap finds any exercise by its name", async () => {
+    await edit();
+    await go(row(PRESS));
+    await go("Swap");
+    fireEvent.changeText(screen.getByLabelText("Search exercises"), "plank");
+    await settle();
+    await go(/^Plank, /);
+    expect(names()[0]).toBe("Plank");
+    // Seconds, so the reps of the press don't go along
+    expect(screen.getByText("3 × 30–60 s, rest 2:00")).toBeTruthy();
+  });
+
+  test("Swap leaves the program with the old lift, and Undo brings it back", async () => {
+    const program = { kind: "t2" } as const;
+    const saved = routine([{ ...lift(PRESS), repsMin: 10, repsMax: 10, program }]);
+    await edit(saved);
+    await go(row(PRESS));
+    await go("Swap");
+    await go(new RegExp(`^${similar(PRESS, NO_BODY)[0]!.name}, `));
+    expect(screen.getByText("3 × 10, rest 2:00")).toBeTruthy();
+    await go("Undo");
+    expect(screen.getByText("3 sets, rest 2:00")).toBeTruthy();
+    expect(await drafts()).toEqual([saved]);
+  });
+
+  test("Swap offers nothing that is in the routine already", async () => {
+    const first = similar(PRESS, NO_BODY)[0]!;
+    await edit(routine([lift(PRESS), lift(first.id)]));
+    await go(row(PRESS));
+    await go("Swap");
+    const offered = () => screen.queryByRole("button", { name: new RegExp(`^${first.name}, `) });
+    expect(offered()).toBeNull();
+    fireEvent.changeText(screen.getByLabelText("Search exercises"), first.name);
+    await settle();
+    expect(offered()).toBeNull();
+  });
+
+  test("suggests no press over the head for an injured shoulder", async () => {
+    const saved = routine(
+      [
+        "barbell-back-squat",
+        PRESS,
+        "lat-pulldown",
+        "cable-seated-row",
+        "barbell-romanian-deadlift",
+      ].map(lift),
+    );
+    const suggested = () =>
+      within(screen.getByTestId("suggested")).queryByRole("button", {
+        name: `Add ${nameOf("dumbbell-shoulder-press")}`,
+      });
+    await edit(saved);
+    expect(suggested()).toBeTruthy();
+    screen.unmount();
+    const params = { routineId: saved.id };
+    await open({ params, routines: [saved], body: INJURED });
+    expect(suggested()).toBeNull();
   });
 
   test("a suggested exercise is added at the end, and Undo takes it away", async () => {

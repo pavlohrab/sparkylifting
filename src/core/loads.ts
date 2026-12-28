@@ -18,6 +18,9 @@ const EPLEY_REPS = 30;
 const isBarbell = ({ catalogId }: Loaded): boolean =>
   !!catalogId && !!byId(catalogId)?.equipment.includes("barbell");
 
+/** The empty bar, or the first step of anything else. */
+const lightestKg = (e: Loaded): number => (isBarbell(e) ? EMPTY_BAR_KG : e.stepKg);
+
 /** `kg` 0 is no weight, which stays as it is. */
 const hasNoWeight = ({ stepKg }: Loaded, kg: number): boolean => stepKg === 0 || kg === 0;
 
@@ -65,8 +68,31 @@ export function kgForMoreReps(e: Loaded, kg: number, reps: number, moreReps: num
   const byFormula = (hundredths(kg) * (EPLEY_REPS + reps)) / (EPLEY_REPS + moreReps);
   const fitting = Math.floor(Math.min(byFormula, hundredths(kg) - step) / step) * step;
   // What is under the empty bar or the lightest dumbbell already stays
-  const lightestKg = isBarbell(e) ? EMPTY_BAR_KG : e.stepKg;
-  return Math.max(fitting / 100, Math.min(kg, lightestKg));
+  return Math.max(fitting / 100, Math.min(kg, lightestKg(e)));
+}
+
+/**
+ * The weight of a set in a program whose heaviest set goes from `topKg` down to `mostKg`. Every set
+ * gets lighter by the same part. This isn't for help, which has no parts.
+ */
+export function samePart(e: Loaded, kg: number, topKg: number, mostKg: number): number {
+  const step = hundredths(e.stepKg);
+  const steps = Math.floor((hundredths(kg) * hundredths(mostKg)) / (hundredths(topKg) * step));
+  return Math.min(kg, mostKg, Math.max((steps * step) / 100, lightestKg(e)));
+}
+
+/**
+ * A part of a weight, such as 0.6, rounded down. Help has no parts, so each 10% less is one step
+ * more of it.
+ */
+export function partKg(e: Loaded, kg: number, part: number): number {
+  if (hasNoWeight(e, kg)) return kg;
+  // Whole numbers, because 0.7 + 0.1 is a little under 0.8
+  if (isHelp(e.catalogId))
+    return plus(kg, Math.ceil(Math.round(1000 * (1 - part)) / 100) * e.stepKg);
+  const step = hundredths(e.stepKg);
+  const steps = Math.floor(Math.round(hundredths(kg) * part) / step);
+  return Math.min(kg, Math.max((steps * step) / 100, lightestKg(e)));
 }
 
 /** The easier one of two weights. */

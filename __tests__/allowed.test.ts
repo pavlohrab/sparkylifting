@@ -172,6 +172,16 @@ describe("a throw of the throwing ladder", () => {
       expect(throwing(5, 4, id)).not.toBe("");
     }
   });
+
+  it("isn't held back by a knee beside the shoulder", () => {
+    const shoulder = row(at("shoulder", 5, { throwStep: 5 }), { healed: true, onlyThrows: true });
+    const both = (stage: Stage, id: PoolPartId) =>
+      limitsOf([row(at("knee", stage)), shoulder]).late({ ...part(id), step: true });
+    expect(both(3, "easythrow")).toBe("Not before stage 4.");
+    expect(both(4, "easythrow")).toBe("");
+    expect(both(4, "shoot")).toBe("Not before stage 5.");
+    expect(both(5, "shoot")).toBe("");
+  });
 });
 
 describe("why a part has to wait", () => {

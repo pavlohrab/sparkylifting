@@ -3,7 +3,9 @@ import { useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { MUSCLE_NAME, musclesOf } from "../catalog/labels";
 import { byId, type Muscle } from "../catalog/types";
+import type { Body } from "../core/body";
 import { buildRoutine, fewest, type Kit, today, type TodayArea } from "../core/build";
+import { noneBecause } from "../core/liftRules";
 import { type Routine, type RoutineExercise, routineExercise } from "../core/routineTypes";
 import { newUuid } from "../newUuid";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -16,6 +18,7 @@ import { Sheet } from "../ui/Sheet";
 import { Tabs } from "../ui/Tabs";
 import { WATCHED } from "./Builder";
 import { Still } from "./BuilderRow";
+import { useBody } from "./useBody";
 
 /** Without a routine it starts with an empty one. `note` says which muscles got no exercise. */
 type OnStart = (start?: Routine, note?: string) => void;
@@ -46,6 +49,19 @@ const LOWER_BODY: Muscle[] = [
 ];
 /** They count for neither the upper nor the lower body. */
 const CORE: Muscle[] = ["abs", "obliques", "lower-back"];
+const PUSH: Muscle[] = ["chest", "front-delts", "side-delts", "triceps"];
+const IN_AREA: Record<TodayArea, (muscle: Muscle) => boolean> = {
+  whole: () => true,
+  upper: (muscle) => !LOWER_BODY.includes(muscle) && !CORE.includes(muscle),
+  lower: (muscle) => LOWER_BODY.includes(muscle),
+  push: (muscle) => PUSH.includes(muscle),
+  pull: (muscle) =>
+    !PUSH.includes(muscle) && !LOWER_BODY.includes(muscle) && !CORE.includes(muscle),
+};
+/** So much of the screen the two bodies take, and all three questions fit under them. */
+const BODY_HEIGHT = 0.21;
+/** Their width for 1 of height. */
+const BODY_SHAPE = 535 / 462;
 /** From this text size on, "Dumbbells" is wider than a third of a small screen. */
 const LARGE_TEXT = 1.15;
 
@@ -78,15 +94,33 @@ const made = (name: string, exercises: RoutineExercise[]): Routine => ({
   exercises,
 });
 
+/** A sentence for each reason why these muscles get no exercise. */
+function nothingFor(reasons: Map<string | null, Muscle[]>): string[] {
+  return [...reasons].flatMap(([because, none]) =>
+    because ? [`Nothing for ${listed(none)} while ${because}.`] : [],
+  );
+}
+
+function reasonsFor(muscles: Muscle[], kit: Kit, body: Body) {
+  const reasons = new Map<string | null, Muscle[]>();
+  for (const muscle of muscles) {
+    const because = noneBecause(muscle, kit, body);
+    reasons.set(because, [...(reasons.get(because) ?? []), muscle]);
+  }
+  return reasons;
+}
+
 /** The exercises, the muscles that they are for, and a sentence for those that got none. */
-function build(muscles: Muscle[], minutes: Minutes | null, kit: Kit) {
-  // An injury has to leave out exercises here, and in Compound lifts below.
+function build(muscles: Muscle[], minutes: Minutes | null, kit: Kit, body: Body) {
   const { exercises, noTime, noExercise } =
-    minutes === null ? fewestOf(muscles, kit) : inMinutes(muscles, minutes, kit);
+    minutes === null ? fewestOf(muscles, kit, body) : inMinutes(muscles, minutes, kit, body);
   const kitWords = kit === "none" ? "without equipment" : "with this equipment";
+  const reasons = reasonsFor(noExercise, kit, body);
+  const notInKit = reasons.get(null);
   const note = [
     noTime.length && `${capital(listed(noTime))} didn’t fit in ${minutes} minutes.`,
-    noExercise.length && `We found no exercise for ${listed(noExercise)} ${kitWords}.`,
+    notInKit && `We found no exercise for ${listed(notInKit)} ${kitWords}.`,
+    ...nothingFor(reasons),
   ];
   return {
     exercises,
@@ -94,12 +128,12 @@ function build(muscles: Muscle[], minutes: Minutes | null, kit: Kit) {
     note: note.filter(Boolean).join(" "),
   };
 }
-function inMinutes(muscles: Muscle[], minutes: Minutes, kit: Kit) {
-  const { exercises, ...none } = buildRoutine(muscles, minutes, kit);
+function inMinutes(muscles: Muscle[], minutes: Minutes, kit: Kit, body: Body) {
+  const { exercises, ...none } = buildRoutine(muscles, minutes, kit, body);
   return { exercises: exercises.map(routineExercise), ...none };
 }
-function fewestOf(muscles: Muscle[], kit: Kit) {
-  const { exercises, noExercise } = fewest(muscles, kit);
+function fewestOf(muscles: Muscle[], kit: Kit, body: Body) {
+  const { exercises, noExercise } = fewest(muscles, kit, body);
   return {
     exercises: exercises.map(({ id, sets }) => ({ ...routineExercise(byId(id)!), sets })),
     noTime: [],
@@ -107,7 +141,12 @@ function fewestOf(muscles: Muscle[], kit: Kit) {
   };
 }
 
-export function NewRoutine(p: { open: boolean; onClose: () => void; onStart: OnStart }) {
+export function NewRoutine(p: {
+  open: boolean;
+  onClose: () => void;
+  onStart: OnStart;
+  onPlans: () => void;
+}) {
   const [step, setStep] = useState<"ways" | "muscles" | "compound">("ways");
   const close = () => {
     setStep("ways");
@@ -122,6 +161,14 @@ export function NewRoutine(p: { open: boolean; onClose: () => void; onStart: OnS
     <>
       <Sheet title="New routine" open={p.open && step === "ways"} onClose={close}>
         <View testID="ways">
+          <Way
+            icon="folder"
+            title="Use a ready-made plan"
+            onPress={() => {
+              close();
+              p.onPlans();
+            }}
+          />
           <Way
             icon="person-standing"
             title="Choose muscles and time"
@@ -171,6 +218,8 @@ function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
   const [muscles, setMuscles] = useState<Muscle[]>([]);
   const [time, setTime] = useState<keyof typeof TIMES>("45 min");
   const [kit, setKit] = useState<keyof typeof KITS>("Gym");
+  const body = useBody(open);
+  const { height } = useWindowDimensions();
   /** Why there is no routine. */
   const [problem, setProblem] = useState("");
   const levels = useMemo(
@@ -184,7 +233,8 @@ function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
     );
   };
   const make = () => {
-    const { exercises, trained, note } = build(muscles, TIMES[time], KITS[kit]);
+    if (!body) return;
+    const { exercises, trained, note } = build(muscles, TIMES[time], KITS[kit], body);
     if (!exercises.length) {
       setProblem(note);
       AccessibilityInfo.announceForAccessibility(note);
@@ -204,13 +254,18 @@ function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
           <Button
             kind="main"
             label={muscles.length ? "Make the routine" : "Choose a muscle first"}
-            disabled={!muscles.length}
+            disabled={!muscles.length || !body}
             onPress={make}
           />
         </>
       }
     >
-      <BodyMap levels={levels} onPress={toggle} />
+      <View
+        testID="figures"
+        style={[styles.figures, { maxWidth: Math.round(height * BODY_HEIGHT * BODY_SHAPE) }]}
+      >
+        <BodyMap levels={levels} onPress={toggle} />
+      </View>
       <View testID="muscles" style={styles.chips}>
         {/* A tap on the body can choose a muscle that isn't one of the large ones. */}
         {[...new Set([...WATCHED, ...muscles])].map((muscle) => (
@@ -253,7 +308,15 @@ function Compound({ open, onClose, onBack, onStart }: QuestionProps) {
   const { colors } = useTheme();
   const [area, setArea] = useState<keyof typeof AREAS>("Whole body");
   const [time, setTime] = useState<keyof typeof MINUTES>("45 min");
-  const lifts = useMemo(() => today(AREAS[area], MINUTES[time], true), [area, time]);
+  const body = useBody(open);
+  const lifts = useMemo(
+    () => (body ? today(AREAS[area], MINUTES[time], true, body) : []),
+    [area, time, body],
+  );
+  const nothing =
+    body && !lifts.length
+      ? nothingFor(reasonsFor(WATCHED.filter(IN_AREA[AREAS[area]]), "gym", body)).join(" ")
+      : "";
   return (
     <Sheet
       title="Compound lifts"
@@ -261,11 +324,15 @@ function Compound({ open, onClose, onBack, onStart }: QuestionProps) {
       onClose={onClose}
       onBack={onBack}
       footer={
-        <Button
-          kind="main"
-          label="Make the routine"
-          onPress={() => onStart(made(area, lifts.map(routineExercise)))}
-        />
+        <>
+          {nothing !== "" && <Text style={[styles.text, { color: colors.redInk }]}>{nothing}</Text>}
+          <Button
+            kind="main"
+            label="Make the routine"
+            disabled={!lifts.length}
+            onPress={() => onStart(made(area, lifts.map(routineExercise)))}
+          />
+        </>
       }
     >
       <View style={styles.chips}>
@@ -318,6 +385,7 @@ function Choice<Name extends string>(p: {
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
+  figures: { width: "100%", alignSelf: "center" },
   way: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,0 +1,341 @@
+import { byId } from "../src/catalog/types";
+import type { Injury, Mark } from "../src/core/body";
+import { routineExercise } from "../src/core/routineTypes";
+import type { Routine, RoutineExercise } from "../src/core/routineTypes";
+import type { TargetSet } from "../src/core/targetTypes";
+import type { DoneExercise, DoneSet, WorkoutRecord } from "../src/core/workoutTypes";
+import { addLog } from "../src/log";
+import { liveBody } from "../src/services/liveBody";
+import { liveWorkout } from "../src/services/liveWorkout";
+import { mockExercises } from "../src/services/mockExercises";
+import { mockWorkout } from "../src/services/mockWorkout";
+import { openStore } from "../src/services/store/openStore";
+import type { LocalStore } from "../src/services/store/storeTypes";
+import { createRawTestDb } from "./helpers/testDb";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
+
+const TODAY = "2026-12-27";
+const LAST = "2026-12-23";
+const FIVE_WEEKS_AGO = "2026-11-22";
+const BENCH = "barbell-bench-press";
+const PRESS = "barbell-overhead-press";
+
+function lift(id: string, changes: Partial<RoutineExercise> = {}): RoutineExercise {
+  const found = byId(id);
+  if (!found) throw new Error(`No exercise ${id}`);
+  return { ...routineExercise(found), ...changes };
+}
+const routineOf = (...exercises: RoutineExercise[]): Routine => ({
+  id: "r1",
+  name: "Upper",
+  folder: null,
+  sport: "lift",
+  exercises,
+});
+const upper = routineOf(lift(BENCH), lift(PRESS));
+
+const at = (kg: number, ...reps: number[]): TargetSet[] =>
+  reps.map((count) => ({ kg, reps: count, seconds: null }));
+const at40 = at(40, 10, 9, 9);
+
+const doneSet = (set: TargetSet, setType: string | null = null): DoneSet => ({
+  ...set,
+  ...{ warmup: setType === "warmup", setType, meters: null, restSeconds: null },
+  ...{ rir: null, rpe: null, startedAt: null, completedAt: null },
+});
+const warmUp = doneSet({ kg: 20, reps: 10, seconds: null }, "warmup");
+
+type Day = Partial<Pick<DoneExercise, "key" | "asked" | "full" | "sets">> & {
+  date?: string;
+  hurt?: boolean;
+  routineId?: string;
+};
+
+/** A workout with one exercise. Left out, it is bench press at 40 kg for 10, 9 and 9. */
+function workout({ date = LAST, hurt = false, routineId = "r1", ...done }: Day = {}) {
+  const sets = done.sets ?? at40.map((set) => doneSet(set));
+  const record: WorkoutRecord = {
+    id: `workout ${date}`,
+    date,
+    startedAt: `${date}T10:00:00.000Z`,
+    finishedAt: `${date}T11:00:00.000Z`,
+    name: "Upper",
+    sport: "lift",
+    routineId,
+    feel: "ok",
+    pain: false,
+    exercises: [
+      {
+        ...{ entryId: date, key: BENCH, name: "Bench press", supersetGroup: null },
+        ...{ state: null, program: false, planned: 3, asked: at40, full: at40 },
+        ...done,
+        pain: hurt ? { after: 3, bar: [] } : null,
+        sets,
+      },
+    ],
+  };
+  return record;
+}
+
+const from = { day: "2026-12-26", at: "2026-12-26T20:00:00.000Z" };
+const shoulder: Injury = {
+  ...{ id: "shoulder", area: "shoulder", side: "left", cleared: null },
+  ...{ from, to: null },
+};
+const sore: Mark = { id: "chest", muscle: "chest", kind: "sore", from, to: null };
+
+let db: ReturnType<typeof createRawTestDb>;
+let store: LocalStore;
+beforeEach(async () => {
+  jest.mocked(addLog).mockClear();
+  db = createRawTestDb();
+  store = await openStore(db);
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+  db.close();
+});
+
+const service = () => liveWorkout(store, liveBody(store, mockExercises()));
+
+type Options = { injury?: Injury; mark?: Mark; asPlanned?: string[]; routine?: Routine };
+
+async function prepare(workouts: WorkoutRecord[], options: Options = {}) {
+  const { injury, mark, asPlanned = [], routine = upper } = options;
+  await store.write([
+    ...workouts.map((value) => ({ kind: "workout" as const, id: value.id, value })),
+    ...(injury ? [{ kind: "injury" as const, id: injury.id, value: injury }] : []),
+    ...(mark ? [{ kind: "mark" as const, id: mark.id, value: mark }] : []),
+  ]);
+  const view = await service().prepare(routine, TODAY, asPlanned);
+  const itemOf = (key: string) => view.items.find((item) => item.key === key);
+  return { ...view, bench: view.targets[BENCH], press: view.targets[PRESS], itemOf };
+}
+
+const WHY_HURT = "It hurt last time, so it is lighter today.";
+const WHY_BREAK = "Lighter, because your last time was 5 weeks ago.";
+const alsoWorks = (kg: number) =>
+  `This also works your left shoulder, so do ${kg} kg today. Stop if it hurts.`;
+
+describe("the target without anything about today", () => {
+  it("is what was done last time, and the fewest reps without a past", async () => {
+    const view = await prepare([workout()]);
+    expect(view.routine).toEqual(upper);
+    expect(view.bench).toEqual({ sets: at40, full: at40, why: "", from: "rule", pains: 0 });
+    expect(view.press?.sets).toEqual(at(0, 8, 8, 8));
+    expect(view.press?.full).toEqual(at(0, 8, 8, 8));
+    expect(view.items.map(({ key, kind }) => [key, kind])).toEqual([
+      [BENCH, "planned"],
+      [PRESS, "planned"],
+    ]);
+    expect(view.changes).toEqual([]);
+  });
+
+  it("repeats the last set for one that is missing", async () => {
+    const sets = at(40, 10, 9).map((set) => doneSet(set));
+    expect((await prepare([workout({ sets })])).bench?.sets).toEqual(at40);
+  });
+
+  it("has as many sets as the routine", async () => {
+    const routine = routineOf(lift(BENCH, { sets: 2 }));
+    expect((await prepare([workout()], { routine })).bench?.sets).toEqual(at(40, 10, 9));
+  });
+
+  it("leaves out warm-ups and drop sets", async () => {
+    const drop = doneSet({ kg: 25, reps: 12, seconds: null }, "drop set");
+    const sets = [warmUp, ...at40.map((set) => doneSet(set)), drop];
+    const routine = routineOf(lift(BENCH, { sets: 4 }));
+    expect((await prepare([workout({ sets })], { routine })).bench?.sets).toEqual(
+      at(40, 10, 9, 9, 9),
+    );
+  });
+
+  it("skips a time with only a warm-up", async () => {
+    const days = [workout({ date: "2026-12-20" }), workout({ sets: [warmUp] })];
+    expect((await prepare(days)).bench?.sets).toEqual(at40);
+  });
+
+  it("takes the last time in this routine", async () => {
+    const other = at(60, 3, 3, 3).map((set) => doneSet(set));
+    const days = [
+      workout({ date: "2026-12-20" }),
+      workout({ sets: other, asked: at(60, 3, 3, 3), full: at(60, 3, 3, 3), routineId: "r2" }),
+    ];
+    expect((await prepare(days)).bench?.sets).toEqual(at40);
+  });
+
+  it("is in seconds for a plank", async () => {
+    const plank = { kg: 0, reps: null, seconds: 30 };
+    const { targets } = await prepare([], { routine: routineOf(lift("plank")) });
+    expect(targets.plank?.sets).toEqual([plank, plank, plank]);
+  });
+
+  it("knows an own exercise by its own id", async () => {
+    const own = routineExercise({
+      ...{ id: "own-1", name: "My press", muscles: null },
+      ...{ equipment: [], metric: "weight" },
+    });
+    const { targets } = await prepare([workout({ key: "own-1" })], { routine: routineOf(own) });
+    expect(targets["own-1"]?.sets).toEqual(at40);
+  });
+});
+
+describe("the target with an injury", () => {
+  it("is lighter, or stays for what is left out", async () => {
+    const view = await prepare([workout()], { injury: shoulder });
+    expect(view.bench).toEqual({
+      ...{ sets: at(35, 10, 9, 9), full: at40 },
+      ...{ why: alsoWorks(35), from: "day", pains: 0 },
+    });
+    expect(view.itemOf(PRESS)?.kind).toBe("out");
+    expect(view.press?.sets).toEqual(at(0, 8, 8, 8));
+    expect(view.changes.map(({ key, kind }) => [key, kind])).toEqual([
+      [BENCH, "light"],
+      [PRESS, "out"],
+    ]);
+  });
+
+  it("is the full one as planned", async () => {
+    const view = await prepare([workout()], { injury: shoulder, asPlanned: [PRESS] });
+    expect(view.itemOf(PRESS)?.kind).toBe("planned");
+    expect(view.changes.map(({ key }) => key)).toEqual([BENCH]);
+  });
+
+  it("goes down further after two pains, everywhere it is shown", async () => {
+    const days = [
+      workout({ date: "2026-12-20", hurt: true }),
+      workout({
+        ...{ asked: at(35, 10, 9, 9), full: at40, hurt: true },
+        sets: at(35, 10, 9, 9).map((set) => doneSet(set)),
+      }),
+    ];
+    const view = await prepare(days, { injury: shoulder });
+    expect(view.bench).toMatchObject({ sets: at(30, 10, 9, 9), full: at40, from: "pain" });
+    expect(view.bench?.why).toBe(alsoWorks(30));
+    expect(view.itemOf(BENCH)).toMatchObject({
+      ...{ kind: "light", sets: at(30, 10, 9, 9), why: alsoWorks(30) },
+    });
+    expect(view.changes[0]).toMatchObject({ key: BENCH, kind: "light", why: alsoWorks(30) });
+  });
+});
+
+describe("the target after a pain", () => {
+  it.each([
+    ["alone", null],
+    ["in a superset", 1],
+  ])("is lighter and among the changes, %s", async (_name, supersetGroup) => {
+    const routine = routineOf(lift(BENCH, { supersetGroup }), lift(PRESS, { supersetGroup }));
+    const view = await prepare([workout({ hurt: true })], { routine });
+    expect(view.bench).toEqual({
+      ...{ sets: at(35, 10, 9, 9), full: at40, why: WHY_HURT, from: "pain", pains: 1 },
+    });
+    expect(view.itemOf(BENCH)?.kind).toBe("planned");
+    expect(view.changes).toEqual([
+      { key: BENCH, name: lift(BENCH).name, kind: "light", why: WHY_HURT },
+    ]);
+  });
+
+  it("is lighter as planned too", async () => {
+    const view = await prepare([workout({ hurt: true })], { asPlanned: [BENCH] });
+    expect(view.bench?.sets).toEqual(at(35, 10, 9, 9));
+  });
+
+  it("goes down once with an injury", async () => {
+    const view = await prepare([workout({ hurt: true })], { injury: shoulder });
+    expect(view.bench).toMatchObject({ sets: at(35, 10, 9, 9), full: at40 });
+  });
+
+  it("is lighter and not only the same when the chest is sore", async () => {
+    const view = await prepare([workout({ hurt: true })], { mark: sore });
+    expect(view.itemOf(BENCH)?.kind).toBe("hold");
+    expect(view.bench?.sets).toEqual(at(35, 10, 9, 9));
+    expect(view.changes).toEqual([
+      { key: BENCH, name: lift(BENCH).name, kind: "light", why: WHY_HURT },
+    ]);
+  });
+});
+
+it("doesn't go up while the chest is sore", async () => {
+  const view = await prepare([workout()], { mark: sore });
+  const why = "Your chest is sore, so we don't add weight today.";
+  expect(view.bench).toEqual({ sets: at40, full: at40, why, from: "day", pains: 0 });
+  expect(view.changes).toEqual([{ key: BENCH, name: lift(BENCH).name, kind: "hold", why }]);
+});
+
+describe("the target after a long break", () => {
+  const before = workout({ date: FIVE_WEEKS_AGO });
+
+  it("is lighter and among the changes", async () => {
+    const view = await prepare([before]);
+    expect(view.bench).toMatchObject({
+      ...{ sets: at(27.5, 10, 9, 9), full: at40, why: WHY_BREAK, from: "light" },
+    });
+    expect(view.itemOf(BENCH)?.kind).toBe("planned");
+    expect(view.changes).toEqual([
+      { key: BENCH, name: lift(BENCH).name, kind: "light", why: WHY_BREAK },
+    ]);
+  });
+
+  it("is the full one as planned", async () => {
+    const view = await prepare([before], { asPlanned: [BENCH] });
+    expect(view.bench?.sets).toEqual(at40);
+    expect(view.changes).toEqual([]);
+  });
+
+  it("goes down once with an injury", async () => {
+    const view = await prepare([before], { injury: shoulder });
+    expect(view.bench).toMatchObject({ sets: at(27.5, 10, 9, 9), full: at40 });
+    expect(view.bench?.why).toBe(alsoWorks(27.5));
+    expect(view.changes[0]?.why).toBe(alsoWorks(27.5));
+  });
+
+  it("keeps the full one after the first lighter day", async () => {
+    const lighter = at(27.5, 10, 9, 9);
+    const back = workout({ asked: lighter, full: at40, sets: lighter.map((set) => doneSet(set)) });
+    const view = await prepare([before, back]);
+    expect(view.bench).toMatchObject({ sets: lighter, full: at40, from: "light" });
+  });
+});
+
+describe("prepare", () => {
+  it("reads the workouts once and writes nothing", async () => {
+    await prepare([workout()]);
+    const rows = await store.rows();
+    const list = jest.spyOn(store, "list");
+    await service().prepare(upper, TODAY, []);
+    expect(list.mock.calls.filter(([kind]) => kind === "workout")).toHaveLength(1);
+    expect(await store.rows()).toEqual(rows);
+  });
+
+  it("leaves out a workout that it can't read, and logs it", async () => {
+    await store.write([{ kind: "workout", id: "broken", value: { id: "broken", date: LAST } }]);
+    expect((await prepare([workout()])).bench?.sets).toEqual(at40);
+    expect(addLog).toHaveBeenCalledWith("[Lifting] Could not read workout broken", "ERROR");
+  });
+
+  it.each([
+    ["the sets that were asked for", { asked: undefined }],
+    ["a full target", { full: {} }],
+    ["a weight", { sets: [{ ...doneSet({ kg: 40, reps: 10, seconds: null }), kg: undefined }] }],
+  ])("leaves out a workout without %s, also after a pain", async (_name, broken) => {
+    const hurt = workout({ date: "2026-12-20", hurt: true });
+    const view = await prepare([hurt, workout(broken as unknown as Day)]);
+    expect(view.bench).toMatchObject({ sets: at(35, 10, 9, 9), full: at40, from: "pain" });
+    expect(addLog).toHaveBeenCalledWith(
+      `[Lifting] Could not read workout workout ${LAST}`,
+      "ERROR",
+    );
+  });
+
+  it("throws for a swim", async () => {
+    const swim: Routine = { id: "s", name: "Swim", folder: null, sport: "swim", parts: [] };
+    await expect(service().prepare(swim, TODAY, [])).rejects.toThrow("swim");
+  });
+
+  it("is the same in the mock", async () => {
+    const { targets } = await mockWorkout().prepare(upper, TODAY, []);
+    expect(targets[BENCH]?.sets).toEqual(at(0, 8, 8, 8));
+  });
+});
