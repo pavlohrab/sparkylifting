@@ -1,13 +1,145 @@
-import { StyleSheet, Text, View } from "react-native";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { DefaultTheme, NavigationContainer, useIsFocused } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import * as NavigationBar from "expo-navigation-bar";
+import * as SplashScreen from "expo-splash-screen";
+import { useEffect, useState } from "react";
+import { StatusBar, StyleSheet, Text, useWindowDimensions } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { type LiftingStackParamList, type LiftingTabParamList, LINKING } from "./navigation";
+import { Placeholder } from "./screens/Placeholder";
+import { Train } from "./screens/Train";
+import { Welcome } from "./screens/Welcome";
+import { liveSettings } from "./services/liveSettings";
+import { LiveServices } from "./services/LiveServices";
+import { openFile } from "./services/store/openFile";
+import type { LocalStore } from "./services/store/storeTypes";
+import { StoreGate } from "./StoreGate";
+import { FONT, useTheme } from "./theme";
+import { Icon } from "./ui/Icon";
+import { BehindSheet, SheetHost } from "./ui/Sheet";
+import { ToastProvider, useToastAbove } from "./ui/Toast";
+
+const Stack = createNativeStackNavigator<LiftingStackParamList>();
+const Tab = createBottomTabNavigator<LiftingTabParamList>();
+
+void SplashScreen.preventAutoHideAsync();
+
+/** The splash screen would hide the text of StoreGate. */
+const open = () =>
+  openFile().catch((error: unknown) => {
+    void SplashScreen.hideAsync();
+    throw error;
+  });
 
 export function App() {
+  const { dark } = useTheme();
+  useEffect(() => NavigationBar.setStyle(dark ? "light" : "dark"), [dark]);
   return (
-    <View style={styles.screen}>
-      <Text>SparkyLifting</Text>
-    </View>
+    <GestureHandlerRootView style={styles.app}>
+      <SafeAreaProvider>
+        <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
+        <ToastProvider>
+          <StoreGate open={open}>
+            {(store) => (
+              <LiveServices store={store}>
+                <Screens store={store} />
+              </LiveServices>
+            )}
+          </StoreGate>
+        </ToastProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+function Screens({ store }: { store: LocalStore }) {
+  const { dark, colors } = useTheme();
+  const [started, setStarted] = useState<boolean | null>(null);
+  useEffect(() => {
+    liveSettings(store)
+      .started()
+      .then(setStarted, () => setStarted(false));
+  }, [store]);
+  if (started === null) return null;
+  const theme = {
+    ...DefaultTheme,
+    dark,
+    colors: {
+      ...DefaultTheme.colors,
+      primary: colors.action,
+      background: colors.bg,
+      card: colors.bg,
+      text: colors.ink,
+      border: colors.line,
+    },
+  };
+  return (
+    <NavigationContainer
+      theme={theme}
+      linking={LINKING}
+      onReady={() => void SplashScreen.hideAsync()}
+    >
+      <SheetHost>
+        <BehindSheet>
+          <Stack.Navigator
+            initialRouteName={started ? "Tabs" : "Welcome"}
+            screenOptions={{ headerShown: false }}
+          >
+            <Stack.Screen name="Tabs" component={Tabs} />
+            <Stack.Screen name="Welcome" component={Welcome} />
+            <Stack.Screen name="Workout" component={Placeholder} />
+            <Stack.Screen name="Finish" component={Placeholder} />
+            <Stack.Screen name="Saved" component={Placeholder} />
+          </Stack.Navigator>
+        </BehindSheet>
+      </SheetHost>
+    </NavigationContainer>
+  );
+}
+
+/** The names of the tabs stay on one line, side by side. */
+const TAB_GROWS = 1.2;
+
+function Tabs() {
+  const { colors } = useTheme();
+  const { bottom } = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  // The bar has a fixed height, so it grows with the text here.
+  const bar = 52 + 19 * Math.min(fontScale, TAB_GROWS) + bottom;
+  useToastAbove(useIsFocused() ? bar : 0, true);
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarInactiveTintColor: colors.ink2,
+        tabBarLabelPosition: "below-icon",
+        tabBarStyle: { height: bar },
+        tabBarIconStyle: styles.tabIcon,
+        // The label of the library sets a fontWeight.
+        tabBarLabel: ({ color, children }) => (
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={TAB_GROWS}
+            style={[styles.tabName, { color }]}
+          >
+            {children}
+          </Text>
+        ),
+      }}
+    >
+      <Tab.Screen
+        name="Train"
+        component={Train}
+        options={{ tabBarIcon: ({ color }) => <Icon name="dumbbell" color={color} /> }}
+      />
+    </Tab.Navigator>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, alignItems: "center", justifyContent: "center" },
+  app: { flex: 1 },
+  tabIcon: { marginTop: 3 },
+  tabName: { fontFamily: FONT.semibold, fontSize: 13 },
 });

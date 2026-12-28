@@ -1,3 +1,4 @@
+import reviewed from "../src/catalog/biomech-reviewed.json";
 import { byId, CATALOG, type Muscle } from "../src/catalog/types";
 import {
   biomech,
@@ -86,6 +87,12 @@ describe("joint actions, plane and force", () => {
       "push",
     ],
     ["frog-pump", ["Hip extension"], "sagittal", "push"],
+    [
+      "dumbbell-cuban-press",
+      ["Shoulder abduction", "Shoulder external rotation", "Elbow extension"],
+      "frontal",
+      "push",
+    ],
     ["leg-resisted-concentration-curl", ["Elbow flexion"], "sagittal", "pull"],
     ["wall-seated-side-crunch", ["Spine side bending"], "frontal", "pull"],
     ["machine-seated-leg-raise-crunch", ["Hip flexion", "Spine flexion"], "sagittal", "pull"],
@@ -315,11 +322,16 @@ describe("one exercise for each rule", () => {
     ["barbell-shrug", ["Shoulder blades up"], "frontal", "pull", "Standing"],
     ["band-pull-apart", ["Shoulder horizontal abduction"], "transverse", "pull", null],
     [
-      "cable-face-pull",
-      ["Shoulder horizontal abduction", "Shoulder external rotation", "Elbow flexion"],
+      "band-face-pull",
+      [
+        "Shoulder horizontal abduction",
+        "Shoulder external rotation",
+        "Elbow flexion",
+        "Shoulder blades together",
+      ],
       "transverse",
       "pull",
-      null,
+      "Standing",
     ],
     ["barbell-front-raise", ["Shoulder flexion"], "sagittal", "push", "Standing"],
     ["band-y-raise", ["Shoulder abduction"], "frontal", "push", "Standing"],
@@ -346,6 +358,13 @@ describe("one exercise for each rule", () => {
     ],
     [
       "band-shoulder-press",
+      ["Shoulder abduction", "Shoulder flexion", "Elbow extension"],
+      "frontal",
+      "push",
+      "Standing",
+    ],
+    [
+      "barbell-behind-the-neck-press",
       ["Shoulder abduction", "Elbow extension"],
       "frontal",
       "push",
@@ -429,9 +448,10 @@ describe("level and status", () => {
     expect(CATALOG.filter((e) => biomech(e.id).level !== null)).toHaveLength(269);
   });
 
-  it("marks every answer as derived", () => {
-    expect(CATALOG.filter((e) => biomech(e.id).status !== "derived")).toEqual([]);
-    expect(biomech("plank").status).toBe("derived");
+  it("marks every answer as derived that isn't in the file of checked exercises", () => {
+    const outside = CATALOG.filter((e) => !(e.id in reviewed));
+    expect(outside.filter((e) => biomech(e.id).status !== "derived")).toEqual([]);
+    expect(biomech("wall-sit").status).toBe("derived");
   });
 
   it("knows nothing about an exercise outside the catalog", () => {

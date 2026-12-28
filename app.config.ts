@@ -4,7 +4,7 @@ const config: ExpoConfig = {
   name: "SparkyLifting",
   slug: "sparkylifting",
   platforms: ["android"],
-  userInterfaceStyle: "automatic",
+  scheme: "sparkylifting",
   android: {
     package: "app.sparkylifting",
     allowBackup: false,
@@ -56,6 +56,8 @@ const config: ExpoConfig = {
         ],
       },
     ],
+    // Else Android puts a gray strip behind three buttons.
+    ["expo-navigation-bar", { enforceContrast: false }],
     "./plugins/withNetworkSecurityConfig",
     "./plugins/withReleaseSigning",
   ],
