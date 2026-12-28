@@ -17,4 +17,6 @@ export interface HistoryServices {
   recentSets(days: number, today: string): Promise<RecentSets[]>;
   /** For each catalog exercise of the last 60 days with `today`. */
   lastSets(today: string): Promise<LastSet[]>;
+  /** By the key of the exercise, the most kg done for five reps or more in the last 6 weeks. */
+  bestOfFive(today: string): Promise<Record<string, number>>;
 }

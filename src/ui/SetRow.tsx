@@ -17,6 +17,8 @@ type Props = {
   /** The set of last time that belongs to it. */
   last: LoggedSet | null;
   timed: boolean;
+  /** Do as many reps as you can, and the number is the least. */
+  orMore?: boolean;
   weighted: boolean;
   /** The first open set of the workout. */
   next: boolean;
@@ -34,6 +36,8 @@ export function SetRow(p: Props) {
   const done = set.completedAt !== null;
   const amount = timed ? set.seconds : set.reps;
   const unit = timed ? "seconds" : "reps";
+  // What was done is a number of its own
+  const more = p.orMore && !done && amount !== null;
   const said = number === "W" ? "warm-up" : `set ${number}`;
   return (
     <View
@@ -63,8 +67,8 @@ export function SetRow(p: Props) {
         />
       )}
       <Cell
-        value={`${amount ?? ""}`}
-        said={`${amount ?? "no"} ${unit}`}
+        value={`${amount ?? ""}${more ? "+" : ""}`}
+        said={`${amount ?? "no"} ${more ? "or more " : ""}${unit}`}
         where={`${exercise}, ${said}`}
         open={open?.field === "amount" ? open : null}
         onPress={() => p.onCell("amount")}

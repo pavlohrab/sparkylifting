@@ -6,6 +6,7 @@ import { withoutRoutine } from "../core/week";
 import type { Plan, TodayChoice } from "../core/week";
 import { addLog } from "../log";
 import { newUuid } from "../newUuid";
+import { startChange } from "./programStart";
 import type { PlanServices, ReadyPlan } from "./planTypes";
 import type { Change, Kind, LocalStore } from "./store/storeTypes";
 import { isWorkout } from "./workoutRow";
@@ -172,7 +173,12 @@ const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
 const listenersOf = new WeakMap<LocalStore, Set<() => void>>();
 
 /** What `putIn` writes. `change` is the one of the row that a routine goes into, 0 without a row. */
-type Bring = { plan: Plan | null; added: { value: Routine; change: number }[] };
+type Bring = {
+  plan: Plan | null;
+  added: { value: Routine; change: number }[];
+  /** The starts of the program lifts. */
+  starts?: Change[];
+};
 type Undo = { undo(): Promise<boolean> };
 
 export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
@@ -255,7 +261,7 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
   }
 
   /** Writes the routines, and the plan if there is one, together. */
-  async function putIn({ plan, added }: Bring, old: Found): Promise<Undo | null> {
+  async function putIn({ plan, added, starts = [] }: Bring, old: Found): Promise<Undo | null> {
     const oldInUse = plansInUse.get(store);
     // It would hide the first workout of the new plan
     const found = plan && (await find(CHOICE));
@@ -270,6 +276,7 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
       })),
       ...(choice ? [{ ...CHOICE, value: null, ifChange: choice.change }] : []),
       ...(plan ? old.copy : []),
+      ...starts,
     ]);
     if (!isWritten) return null;
     if (plan) plansInUse.set(store, {});
@@ -342,7 +349,7 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
       );
       changed();
     },
-    use: async (ready, today) => {
+    use: async (ready, today, bestFiveKg) => {
       const { name, mode, daysPerWeek, routines } = structuredClone(ready);
       const lifts = routines.map((routine) => ({
         name: routine.name,
@@ -359,7 +366,14 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
           }));
           const order = added.map(({ value }) => value.id);
           const plan = withDays({ start: today, order, daysPerWeek, mode, weekday: {} });
-          const done = await putIn({ plan, added }, old);
+          const starts = added.flatMap(({ value }) =>
+            value.exercises.flatMap(({ catalogId, program }) =>
+              bestFiveKg && catalogId && program
+                ? [startChange(value.id, catalogId, program, bestFiveKg[catalogId] ?? 0)]
+                : [],
+            ),
+          );
+          const done = await putIn({ plan, added, starts }, old);
           if (done) return done;
         }
       });
