@@ -1,5 +1,18 @@
 import type { ExpoConfig } from "expo/config";
 
+const MISSING = [
+  "com.google.firebase.messaging.FirebaseMessaging",
+  "com.google.firebase.messaging.FirebaseMessagingService",
+  "com.google.firebase.messaging.RemoteMessage",
+  "com.google.firebase.messaging.RemoteMessage$Notification",
+  "com.google.android.gms.tasks.OnCompleteListener",
+  "com.google.android.gms.tasks.Task",
+  "com.android.installreferrer.api.InstallReferrerClient",
+  "com.android.installreferrer.api.InstallReferrerClient$Builder",
+  "com.android.installreferrer.api.InstallReferrerStateListener",
+  "com.android.installreferrer.api.ReferrerDetails",
+];
+
 const config: ExpoConfig = {
   name: "SparkyLifting",
   slug: "sparkylifting",
@@ -12,7 +25,14 @@ const config: ExpoConfig = {
     allowBackup: false,
     // Lets the rest notification come on the second, once the person allows it in the settings.
     // USE_EXACT_ALARM needs no answer, but Google Play keeps it for clock, timer and calendar apps.
-    permissions: ["android.permission.SCHEDULE_EXACT_ALARM"],
+    // The health permissions are for Health Connect: to write our workouts and their distance, and
+    // to read workouts, so that none is written twice.
+    permissions: [
+      "android.permission.SCHEDULE_EXACT_ALARM",
+      "android.permission.health.READ_EXERCISE",
+      "android.permission.health.WRITE_EXERCISE",
+      "android.permission.health.WRITE_DISTANCE",
+    ],
     adaptiveIcon: {
       foregroundImage: "./assets/icon/foreground.png",
       monochromeImage: "./assets/icon/monochrome.png",
@@ -58,6 +78,9 @@ const config: ExpoConfig = {
           // R8 removes the Android code that nobody calls. The libraries bring their own rules for
           // what it must keep.
           enableMinifyInReleaseBuilds: true,
+          // withoutFirebase leaves these out, and only code that we never call uses them. By name,
+          // so that R8 still stops when a new version of a library needs another one.
+          extraProguardRules: MISSING.map((name) => `-dontwarn ${name}`).join("\n"),
           // Unused pictures and texts are at most 2 MB, and Android finds ours only by name.
           enableShrinkResourcesInReleaseBuilds: false,
         },
@@ -75,6 +98,9 @@ const config: ExpoConfig = {
     ],
     // Else Android puts a gray strip behind three buttons.
     ["expo-navigation-bar", { enforceContrast: false }],
+    // Lets Android open the app from the permissions of Health Connect.
+    "react-native-health-connect",
+    "./plugins/withoutFirebase",
     // Without a picture in one color, Android shows a gray square.
     ["expo-notifications", { icon: "./assets/icon/monochrome.png" }],
     [
