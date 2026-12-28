@@ -5,6 +5,7 @@
 import { momentOf, dayBefore } from "../core/body";
 import { keyOf } from "../core/dayPlan";
 import { oneSetLess } from "../core/shorten";
+import type { TargetView } from "../core/targetTypes";
 import { addLog } from "../log";
 import type { LocalStore } from "./store/storeTypes";
 import { isWorkout } from "./workoutRow";
@@ -42,11 +43,23 @@ export async function lighterDay(store: LocalStore, day: DayView): Promise<DayVi
   }
   const sets = new Map(oneSetLess(routine.exercises).map((e) => [keyOf(e), e.sets]));
   const cut = <T>(list: T[], key: string) => list.slice(0, sets.get(key));
+  const cutTarget = (t: TargetView, key: string): TargetView => {
+    const fewer = cut(t.sets, key);
+    const left = t.sets.length - fewer.length;
+    // The record says it, so that the sets that weren't asked for don't count as missed
+    return left > 0 ? { ...t, sets: fewer, left } : t;
+  };
   return {
     ...day,
     items: day.items.map((item) => ({ ...item, sets: item.sets && cut(item.sets, item.key) })),
     targets: Object.fromEntries(
-      Object.entries(day.targets).map(([key, t]) => [key, { ...t, sets: cut(t.sets, key) }]),
+      Object.entries(day.targets).map(([key, t]) => [key, cutTarget(t, key)]),
     ),
   };
+}
+
+/** A new target in a workout with fewer sets has as many sets as the one before it. */
+export function asFew(to: TargetView, before: TargetView | undefined): TargetView {
+  const left = before?.left;
+  return left ? { ...to, sets: to.sets.slice(0, -left), left } : to;
 }

@@ -1,3 +1,5 @@
+import { heldAgain } from "../src/core/history";
+import { findOne } from "../src/core/review";
 import { byId } from "../src/catalog/types";
 import type { Muscle } from "../src/catalog/types";
 import { routineExercise } from "../src/core/routineTypes";
@@ -769,6 +771,90 @@ describe("a workout with fewer sets", () => {
     const after = await targetOf(workouts, PULLDOWN);
     expect(after).toHaveLength(3);
     after.forEach(({ kg }, i) => expect(kg).toBeLessThanOrEqual(before[i]!.kg));
+  });
+
+  const later = async (workouts: Workouts) =>
+    (await workouts.prepare(pullDay, NEXT_MONDAY, [])).targets[PULLDOWN]!;
+  async function lighterWorkout(ticked: (index: number) => boolean, kg = 0, repeat: string[] = []) {
+    const all = await made();
+    const { workouts } = all;
+    const before = await targetOf(workouts, PULLDOWN);
+    await workouts.start(pullDay, TODAY, []);
+    await workouts.change((r) => ({
+      ...r,
+      session: {
+        ...r.session,
+        exercises: r.session.exercises.map((e) => ({
+          ...e,
+          sets: e.sets.map((set, i) =>
+            ticked(i) ? { ...set, kg: set.kg + kg, completedAt: new Date().toISOString() } : set,
+          ),
+        })),
+      },
+    }));
+    clock(`${TODAY}T14:00:00.000Z`);
+    await workouts.finish({ feel: "ok", hurt: null, repeat }, TODAY);
+    return { ...all, before };
+  }
+
+  it("says that the target stays, and not that a set was missed", async () => {
+    const { workouts, before } = await lighterWorkout(() => true);
+    const { sets, why } = await later(workouts);
+    expect(sets).toEqual(before);
+    expect(why).toMatch(/Your target stays/);
+    expect(why).not.toMatch(/of \d sets/);
+  });
+
+  it("counts only the sets that were there when one was missed", async () => {
+    const { workouts, before } = await lighterWorkout((i) => i === 0);
+    const { sets, why } = await later(workouts);
+    expect(why).toMatch(/You did 1 of 2 sets/);
+    expect(sets).toEqual(before);
+  });
+
+  it("follows a weight that was lowered, as after any workout", async () => {
+    const { workouts, before } = await lighterWorkout(() => true, -5);
+    const after = (await later(workouts)).sets;
+    expect(after).toHaveLength(3);
+    after.forEach(({ kg }) => expect(kg).toBeLessThan(before[0]!.kg));
+  });
+
+  it("is a workout that went well when all sets that were there are done", async () => {
+    await lighterWorkout(() => true);
+    const { body } = services();
+    expect((await body.read(TODAY)).workouts.at(-1)!.good).toBe(true);
+  });
+
+  it("doesn't count for the review, which compares all sets", async () => {
+    await lighterWorkout(() => true);
+    const all = await store.list<WorkoutRecord>("workout");
+    const e = pullDay.sport === "lift" ? pullDay.exercises[0]! : null;
+    const days = (rows: WorkoutRecord[]) => findOne(rows, e!, pullDay.id, {}, "2027-01-30", TODAY);
+    const without = all.filter(({ startedAt }) => !startedAt.startsWith(TODAY));
+    expect(days(all)).toEqual(days(without));
+  });
+
+  it("repeats the left out set as it was asked, not as the set before it", async () => {
+    const { workouts } = await made();
+    const full = (await workouts.prepare(pullDay, TODAY, [])).targets[PULLDOWN]!.sets;
+    await workouts.start(pullDay, TODAY, []);
+    await tickAll(workouts);
+    await workouts.finish({ feel: "ok", hurt: null, repeat: [PULLDOWN] }, TODAY);
+    const hold = await store.get<{ sets: unknown[] }>("hold", PULLDOWN);
+    expect(hold!.sets).toHaveLength(3);
+    const [, second, third] = full;
+    expect(hold!.sets[2]).toEqual({ ...third!, reps: Math.min(third!.reps!, second!.reps!) });
+  });
+
+  it("waits with the left out set as it was asked, after a hard day on a sore muscle", () => {
+    const of = (reps: number) => ({ kg: 40, reps, seconds: null });
+    const sets = [of(10), of(10)];
+    const day = {
+      ...{ key: ROW, pain: null, program: false, planned: 2, left: 1, state: "sore" as const },
+      ...{ asked: sets, full: [of(11), of(11), of(9)], date: TODAY, at: AT },
+      ...{ good: false, hard: true, sets: sets.map((set) => ({ ...set, warmup: false })) },
+    };
+    expect(heldAgain([day], routineExercise(byId(ROW)!))?.sets).toEqual([of(10), of(10), of(9)]);
   });
 
   it("starts with all its sets and a line in the log when the review can't be read", async () => {

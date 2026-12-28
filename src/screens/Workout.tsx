@@ -28,6 +28,7 @@ import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { newUuid } from "../newUuid";
 import { useServices } from "../services/types";
+import { asFew } from "../services/lighterStart";
 import type { DayView, Running, WorkoutServices } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
@@ -109,7 +110,7 @@ async function doAsPlanned(
         day: {
           ...r.day,
           items: r.day.items.map((one) => (one.key === key ? item : one)),
-          targets: { ...r.day.targets, [key]: target },
+          targets: { ...r.day.targets, [key]: asFew(target, r.day.targets[key]) },
           changes: [...r.day.changes.filter((one) => one.key !== key), ...full.changes],
         },
       };

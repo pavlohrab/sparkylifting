@@ -13,7 +13,7 @@ import type {
 import { daysBetween } from "./body";
 import type { BodyState } from "./bodyState";
 import { LONG_BREAK_DAYS, wasHeld } from "./capped";
-import { allDone, liftDays, wasLess } from "./painCap";
+import { allDone, isShort, liftDays, notAsked, wasLess } from "./painCap";
 import type { Capped, LiftDay } from "./painCap";
 import type { ProgramDone } from "./programs";
 import type { Hold } from "./targets";
@@ -106,8 +106,12 @@ export function whyKept(
   if (day.state === "injury") return "injury";
   if (day.state === "hurt" || day.pain !== null) return "pain";
   if (day.state === "back" || wasLess(day)) return "day";
+  if (isKeptShort(day)) return wasHardAgain(history, day) ? null : "day";
   return isUnfinished(day) && !wasHardAgain(history, day) ? "unfinished" : null;
 }
+
+/** A workout with fewer sets that did all of them leaves the target as it was. */
+const isKeptShort = (day: LiftDay): boolean => isShort(day) && allDone(day);
 
 /** A set of the routine is missing. A workout from another app asked for nothing, and it is complete. */
 export const isUnfinished = ({ asked, sets, planned }: LiftDay): boolean =>
@@ -149,9 +153,11 @@ export function heldAgain(history: LiftDay[], e: Capped): Hold | null {
   if (!last?.asked || last.pain !== null) return null;
   const { state } = last;
   const isHeld = (state === "sore" || state === "tired") && wasHeld(history, e, last.at, state);
-  const sets = isHeld ? last.asked : fullOf(last);
+  const sets = isHeld ? [...last.asked, ...notAsked(last, last.asked.at(-1))] : fullOf(last);
   const isMissing = isHeld && last.sets.length < last.planned;
   if (isMissing || whyKept(history, last) === "unfinished") return { sets, reason: "unfinished" };
+  if (!isHeld && isKeptShort(last) && whyKept(history, last) === "day")
+    return { sets, reason: "day" };
   const wasSoreAndHard = state === "sore" && last.hard && !wasLess(last) && allDone(last);
   const isLeft = isHeld && (!allDone(last) || (state === "sore" && last.hard));
   return wasSoreAndHard || isLeft ? { sets, reason: "day" } : null;

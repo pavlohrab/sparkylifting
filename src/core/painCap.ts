@@ -14,7 +14,7 @@ export type Capped = Pick<RoutineExercise, "catalogId" | "name" | "stepKg" | "ti
 /** One exercise in one workout. */
 export type LiftDay = Pick<
   DoneExercise,
-  "key" | "pain" | "program" | "planned" | "asked" | "full" | "state"
+  "key" | "pain" | "program" | "planned" | "asked" | "full" | "state" | "left"
 > & {
   date: string;
   /** The start of the workout. */
@@ -56,8 +56,9 @@ export function liftDays(all: WorkoutRecord[], key: string): LiftDay[] {
     const hard = workout.feel === "hard";
     return workout.exercises
       .filter((done) => done.key === key)
-      .map(({ pain, program, planned, asked, full, state, sets }) => ({
-        ...{ key, pain, program, planned, asked, full, state },
+      .map(({ pain, program, planned, asked, full, state, left, sets }) => ({
+        ...{ key, pain, program, asked, full, state, left },
+        planned: planned - (left ?? 0),
         date: workout.date,
         at: workout.startedAt,
         good: !hurt && !hard,
@@ -90,6 +91,26 @@ export function allDone(d: LiftDay): boolean {
       (done.seconds ?? 0) >= (asked.seconds ?? 0)
     );
   });
+}
+
+/** A workout with fewer sets that has fewer than the routine. */
+export const isShort = ({ left, sets, planned }: LiftDay): boolean =>
+  !!left && sets.length < planned + left;
+
+/** The sets that the lighter workout left out, never with more than `like` has. */
+export function notAsked(
+  { key, full, left }: Pick<DoneExercise, "key" | "full" | "left">,
+  like: TargetSet | undefined,
+): TargetSet[] {
+  if (!left || !like) return [];
+  const least = (a: number | null, b: number | null) =>
+    a === null || b === null ? b : Math.min(a, b);
+  const e = { catalogId: key, stepKg: 0 };
+  return (full ?? []).slice(-left).map(({ kg, reps, seconds }) => ({
+    kg: kg === 0 ? like.kg : easier(e, kg, like.kg),
+    reps: least(reps, like.reps),
+    seconds: least(seconds, like.seconds),
+  }));
 }
 
 /** The day asked for the full target, as when the person chose to do it as planned. */
