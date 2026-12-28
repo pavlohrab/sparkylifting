@@ -18,6 +18,7 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { counted } from "./BuilderRow";
+import { useTaps } from "./ChangeSheets";
 import { NewRoutine } from "./NewRoutine";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { StillHurts } from "./StillHurts";
@@ -101,6 +102,8 @@ export function Train() {
   const [other, setOther] = useState(false);
   const [short, setShort] = useState<LiftRoutine | null>(null);
   const page = useRef<ScrollViewInstance>(null);
+  // A card above goes with its button, and a Start moves to where the second quick tap lands
+  const { wait, isTooSoon } = useTaps();
   const runningId = running?.session.id;
 
   // A start can be far down the list, and the way back shows Train from its top
@@ -143,7 +146,9 @@ export function Train() {
     const { isSaved, routine } = entry;
     if ("waits" in entry && entry.waits) return undefined;
     return !running && isSaved && (isPool(routine) ? routine.parts : routine.exercises).length
-      ? () => void start(routine)
+      ? () => {
+          if (!isTooSoon()) void start(routine);
+        }
       : undefined;
   };
   const remove = async ({ routine, isSaved }: Entry) => {
@@ -186,7 +191,7 @@ export function Train() {
         </View>
         {entries && (
           <View style={styles.inside}>
-            <StillHurts onChange={() => setTries((n) => n + 1)} />
+            <StillHurts onAnswer={wait} onChange={() => setTries((n) => n + 1)} />
             <YourPlan
               key={`plan-${tries}`}
               asPlanned={asPlanned}
@@ -197,7 +202,7 @@ export function Train() {
                 return entry && starter(entry);
               }}
             />
-            <TodayCard key={`card-${tries}`} />
+            <TodayCard key={`card-${tries}`} onTaken={wait} />
             <WeekReviewRow key={`review-${tries}`} today={momentOf(new Date()).day} />
             {entries === "failed" ? (
               <View style={styles.few}>

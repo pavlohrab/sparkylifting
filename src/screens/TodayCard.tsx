@@ -47,7 +47,8 @@ async function offerFor(services: LiftingServices, today: string): Promise<Offer
   return { routine, line };
 }
 
-export function TodayCard() {
+/** `onTaken`: the card goes, and what is below it moves up. */
+export function TodayCard({ onTaken }: { onTaken: () => void }) {
   const { colors } = useTheme();
   const services = useServices();
   const { plan: plans, routines, reminders } = services;
@@ -90,6 +91,7 @@ export function TodayCard() {
     busy.current = true;
     try {
       const { undo } = await plans.chooseToday({ date: today, routineId: routine.id });
+      onTaken();
       setTaken(true);
       show(`${routine.name} is first today.`, {
         undo: () => {
