@@ -18,7 +18,7 @@ const COUNTS = {
   bar: 139,
   dumbbell: 180,
   stack: 172,
-  mat: 120,
+  mat: 118,
   band: 71,
   kettlebell: 51,
   pullup: 44,
@@ -30,7 +30,7 @@ const COUNTS = {
   dips: 12,
   trap: 4,
   wheel: 3,
-  null: 226,
+  null: 228,
 };
 const DRAWINGS = [
   ["barbell", "bar"],
@@ -140,6 +140,8 @@ describe("which drawing an exercise shows", () => {
     "crab-walk",
     "handstand",
     "handstand-push-up",
+    "sliding-leg-curl",
+    "stalder-press",
   ])("is nothing without equipment off the floor: %s", (id) => {
     expect(of(id)).toBeNull();
   });

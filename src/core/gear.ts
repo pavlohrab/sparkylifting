@@ -51,8 +51,9 @@ const ALL_FOURS =
 /** Whether an exercise without equipment is done on the floor, where a mat makes sense. */
 function onFloor({ id, name, steps }: CatalogExercise): boolean {
   const title = name.replace(/[^a-z0-9]+/gi, " ");
-  // Crawling and walking cross the room, and a handstand is no push-up on a mat
-  if (/crawl|walk|handstand/i.test(title)) return false;
+  // Crawling and walking cross the room, a handstand is no push-up on a mat, and these two need
+  // more than one
+  if (/crawl|walk|handstand|sliding leg curl|stalder/i.test(title)) return false;
   const start = steps.slice(0, 2).join(" ");
   switch (biomech(id).position) {
     case "Lying":
@@ -73,8 +74,7 @@ export function gearOf(exercise: CatalogExercise): GearKind | null {
   if (!exercise.equipment.length) return onFloor(exercise) ? "mat" : null;
   const kind = exercise.equipment.map((word) => KINDS.get(word)).find((found) => found);
   if (kind === "stack" && PLATE_LOADED.test(exercise.name.replace(/-/g, " "))) {
-    // A cable has a stack whatever the exercise is called
-    return exercise.equipment.includes("cable-machine") ? "stack" : "plate";
+    return "plate";
   }
   return kind ?? null;
 }
