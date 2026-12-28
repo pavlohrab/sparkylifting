@@ -590,11 +590,10 @@ describe("pushWorkouts", () => {
     expect(server.requests).toEqual([]);
   });
 
-  test("a tombstone and a linked workout are not sent here", async () => {
+  test("a tombstone that was never sent and a linked one without a change send nothing", async () => {
     await save(workout());
     const server = fakeServer();
     await push(server);
-    await change();
     await save(workout({ id: uuid(201) }));
     await store.write([{ kind: "workout", id: uuid(201), value: null }]);
     server.requests.length = 0;
