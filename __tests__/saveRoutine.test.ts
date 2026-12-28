@@ -121,6 +121,30 @@ describe.each([
     expect(await routines.list()).toEqual([pushDay]);
   });
 
+  it("tell about every change, once it can be read, until nobody listens", async () => {
+    const routines = make();
+    const seen: Promise<string>[] = [];
+    const stop = routines.onChange(() => {
+      const read = Promise.all([routines.list(), routines.drafts()]);
+      seen.push(read.then((all) => all.map((each) => each.length).join(" ")));
+    });
+    await routines.keepDraft(pushDay);
+    await Promise.all(seen);
+    await routines.save(pushDay);
+    await Promise.all(seen);
+    const { undo } = await routines.remove("a");
+    await Promise.all(seen);
+    await undo();
+    await Promise.all(seen);
+    await routines.keepDraft(pushDay);
+    await Promise.all(seen);
+    await routines.dropDraft("a");
+    expect(await Promise.all(seen)).toEqual(["0 1", "1 0", "0 0", "1 0", "1 1", "1 0"]);
+    stop();
+    await routines.save(pullDay);
+    expect(seen).toHaveLength(6);
+  });
+
   it("change nothing for a removal of an unknown id", async () => {
     const routines = make();
     await routines.save(pushDay);

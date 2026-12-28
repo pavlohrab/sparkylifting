@@ -1,5 +1,5 @@
 import { StyleSheet, Text } from "react-native";
-import { FONT, SIZE, useTheme } from "../theme";
+import { FONT, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Icon, type IconName } from "./Icon";
 import { Press } from "./Press";
 
@@ -24,6 +24,7 @@ export function Chip({ label, onPress, on, out, removes, icon }: ChipProps) {
       label={removes ? `Remove ${label}` : label}
       state={on === undefined || removes ? undefined : { selected: on }}
       onPress={onPress}
+      hitSlop={TOUCH_SLOP}
       style={{ ...styles.chip, backgroundColor: back, borderColor: out ? colors.ink2 : back }}
     >
       {icon && <Icon name={icon} size={16} color={ink} />}
