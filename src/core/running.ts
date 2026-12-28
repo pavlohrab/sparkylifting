@@ -85,12 +85,37 @@ function placesOf(s: LiveSession, keys: string[]): number[] | null {
   return places;
 }
 
-/** In a superset only the last exercise is followed by a rest. */
+const partnersOf = (s: LiveSession, exercise: LiveExercise): LiveExercise[] =>
+  exercise.supersetGroup === null
+    ? [exercise]
+    : s.exercises.filter((e) => e.supersetGroup === exercise.supersetGroup);
+
+/** The round of a superset in which a set is done. Warm-ups come before the first one. */
+const roundOf = ({ sets }: LiveExercise, set: LiveSet) =>
+  set.warmup ? sets.indexOf(set) - sets.length : sets.filter((one) => !one.warmup).indexOf(set);
+
+/** In a superset the rest comes when no later partner has a set left in this round. */
 function restsAfter(s: LiveSession, setId: string): boolean {
   const exercise = s.exercises.find((e) => e.sets.some((set) => set.id === setId));
-  if (!exercise || exercise.supersetGroup === null) return true;
-  const { supersetGroup } = exercise;
-  return s.exercises.filter((e) => e.supersetGroup === supersetGroup).at(-1) === exercise;
+  const set = exercise?.sets.find((one) => one.id === setId);
+  if (!exercise || !set) return true;
+  const partners = partnersOf(s, exercise);
+  const round = roundOf(exercise, set);
+  return !partners
+    .slice(partners.indexOf(exercise) + 1)
+    .some((e) => e.sets.some((one) => one.completedAt === null && roundOf(e, one) === round));
+}
+
+/** The set to do next: in the order of the list, and in a superset round by round. */
+export function nextSetId(s: LiveSession): string | undefined {
+  const isOpen = (set: LiveSet) => set.completedAt === null;
+  const first = s.exercises.find((e) => e.sets.some(isOpen));
+  if (!first) return undefined;
+  const open = partnersOf(s, first).flatMap((e) => {
+    const set = e.sets.find(isOpen);
+    return set ? [{ set, round: roundOf(e, set) }] : [];
+  });
+  return open.reduce((a, b) => (b.round < a.round ? b : a)).set.id;
 }
 
 const hasOpenSet = (s: LiveSession) =>

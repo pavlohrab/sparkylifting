@@ -25,7 +25,7 @@ export function Tabs<Name extends string>({
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const { width, fontScale } = useWindowDimensions();
-  const room = (width - 2 * SIZE.gutter - 2 * PAD) / names.length;
+  const room = (width - 2 * SIZE.gutter - 2 * PAD) / names.length - 2 * PAD;
   const fits = (name: string) =>
     name.split(" ").every((word) => word.length * LETTER * fontScale <= room);
   const at = useSharedValue(names.indexOf(open));
@@ -74,6 +74,12 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: "row", padding: PAD, borderRadius: RADIUS + PAD },
   under: { position: "absolute", top: PAD, right: PAD, bottom: PAD, left: PAD },
   open: { height: "100%", borderRadius: RADIUS },
-  tab: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: SIZE.touch },
+  tab: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: SIZE.touch,
+    paddingHorizontal: PAD,
+  },
   name: { fontFamily: FONT.semibold, fontSize: 15, textAlign: "center" },
 });

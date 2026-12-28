@@ -37,7 +37,8 @@ function setsSaid(key: string, sets: DoneSet[]): string {
   const same = (values: number[]) => values.every((value) => value === values[0]);
   const said = (values: number[], unit: string, help = false) => {
     if (same(values)) return `${sets.length} × ${values[0]} ${unit}`;
-    const most = help ? Math.min(...values) : Math.max(...values);
+    // Help of 0 is a number that nobody put in
+    const most = help ? Math.min(...values.filter((value) => value > 0)) : Math.max(...values);
     return `${sets.length} sets, ${help ? "down" : "up"} to ${most} ${unit}`;
   };
   const weights = sets.map(({ kg }) => kg);

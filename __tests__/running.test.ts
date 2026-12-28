@@ -6,6 +6,7 @@ import {
   removeExercise,
   removeSet,
   reorder,
+  nextSetId,
   restLeft,
   startRest,
   stopRest,
@@ -122,6 +123,40 @@ describe("ticks", () => {
     const s = reorder(paired(), ["row", "bench", "curl"]);
     expect(tick(s, "r1", at(0)).rest).toBeNull();
     expect(tick(s, "b1", at(0)).rest?.setId).toBe("b1");
+  });
+});
+
+describe("a superset goes round by round", () => {
+  test("the next set is the partner's after a tick, and the next round after it", () => {
+    const first = tick(paired(), "b1", at(0));
+    expect(nextSetId(first)).toBe("r1");
+    expect(nextSetId(tick(first, "r1", at(30)))).toBe("b2");
+    expect(nextSetId(simple())).toBe("b1");
+  });
+
+  test("warm-ups of one partner don't shift the rounds", () => {
+    const s = session(
+      exercise("bench", [set("bw", { warmup: true }), set("b1"), set("b2")], 1),
+      exercise("row", [set("r1"), set("r2")], 1),
+    );
+    expect(nextSetId(s)).toBe("bw");
+    const warm = tick(s, "bw", at(0));
+    expect(nextSetId(warm)).toBe("b1");
+    expect(nextSetId(tick(warm, "b1", at(5)))).toBe("r1");
+  });
+
+  test("the rest also comes when the partner has no set left in the round", () => {
+    const s = session(
+      exercise("bench", [set("b1"), set("b2")], 1),
+      exercise("row", [set("r1")], 1),
+      exercise("curl", [set("c1")]),
+    );
+    const round = tick(tick(s, "b1", at(0)), "r1", at(30));
+    expect(tick(round, "b2", at(200)).rest?.setId).toBe("b2");
+  });
+
+  test("the first partner starts the rest when it closes the round", () => {
+    expect(tick(tick(paired(), "r1", at(0)), "b1", at(30)).rest?.setId).toBe("b1");
   });
 });
 

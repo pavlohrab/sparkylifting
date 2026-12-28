@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { FONT, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Icon, type IconName } from "./Icon";
 import { Press } from "./Press";
@@ -12,9 +12,16 @@ type Props = {
   right?: ReactNode;
 };
 
+/** A letter of a title is about this wide, in dp at the usual text size. */
+const LETTER = 11;
+
 /** The top of a screen that opens above the tabs. */
 export function BackBar({ title, onBack, icon = "chevron-left", right }: Props) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  /** The title that would have broken inside a word. */
+  const [cut, setCut] = useState<string>();
+  const longest = Math.max(0, ...(title?.split(" ").map((word) => word.length) ?? []));
   return (
     <View style={styles.bar}>
       <Press
@@ -26,13 +33,25 @@ export function BackBar({ title, onBack, icon = "chevron-left", right }: Props) 
         <Icon name={icon} />
       </Press>
       {title ? (
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+        <Text
+          accessibilityRole="header"
+          numberOfLines={cut === title ? 1 : undefined}
+          onTextLayout={({ nativeEvent: { lines } }) => {
+            // A line that ends without a space or a hyphen ends inside a word
+            if (lines.slice(0, -1).some(({ text }) => !/[\s-]$/.test(text))) setCut(title);
+          }}
+          style={[
+            styles.title,
+            // With no room for its longest word here, what follows goes to the next row
+            { flexBasis: longest * LETTER * fontScale, color: colors.ink },
+          ]}
+        >
           {title}
         </Text>
       ) : (
         right && <View style={styles.title} />
       )}
-      {right}
+      {right && <View style={styles.right}>{right}</View>}
     </View>
   );
 }
@@ -40,6 +59,7 @@ export function BackBar({ title, onBack, icon = "chevron-left", right }: Props) 
 const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: 8,
     minHeight: 60,
@@ -53,5 +73,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  title: { flex: 1, fontFamily: FONT.bold, fontSize: SIZE.h2 },
+  title: { flexGrow: 1, flexShrink: 1, flexBasis: 0, fontFamily: FONT.bold, fontSize: SIZE.h2 },
+  right: { marginLeft: "auto" },
 });

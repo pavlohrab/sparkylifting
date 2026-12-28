@@ -44,8 +44,12 @@ export function explain(input: Input): Explanation {
   const amounts = done.map(amount).join(", ");
   const hasMixedKg = !timed && done.some(({ kg }) => kg !== lastSet.kg);
   function lastTime(): string {
-    if (hasMixedKg)
-      return `Last time you did ${done.map((set) => `${set.kg} kg × ${set.reps ?? 0}`).join(", ")}.`;
+    if (hasMixedKg) {
+      const each = done.map(({ kg, reps }) =>
+        kg ? `${kg} kg × ${reps ?? 0}` : `${reps ?? 0} reps`,
+      );
+      return `Last time you did ${each.join(", ")}.`;
+    }
     if (timed || done.every(({ kg }) => kg === 0)) return `Last time you did ${amounts} ${unit}.`;
     return `Last time you did ${lastSet?.kg} kg for ${amounts} reps.`;
   }
@@ -54,7 +58,7 @@ export function explain(input: Input): Explanation {
     text: `${lastTime()} ${why}`,
   });
 
-  const first = next[0] ?? lastSet;
+  const first = next.find(({ kg }) => kg > 0) ?? next[0] ?? lastSet;
   /** The set of last time that belongs to this one. A missing one repeats the last. */
   const before = (index: number) => done[index] ?? lastSet;
   const isMore = (kg: number, than: number) => (assisted ? kg < than : kg > than);
@@ -96,7 +100,7 @@ export function explain(input: Input): Explanation {
       "same",
       `You did ${done.length} of ${planned} sets, so the target stays the same.`,
     );
-  if (hasMixedKg && hasOneKg && first.kg === lastSet.kg && isLighter) {
+  if (hasMixedKg && hasOneKg && first.kg === lastSet.kg && isLighter && before(0).kg > 0) {
     const was = before(0).kg;
     const tooMuch = assisted ? `${was} kg of help was not enough` : `${was} kg was too heavy`;
     return after("same", `${tooMuch}, so use ${first.kg} kg for every set.`);
