@@ -44,6 +44,11 @@ export type SwimPlan = {
   accepted: Record<number, Affected[]>;
   /** Finished, with the repeats that were done. They stay as they were swum. */
   done: Record<number, SwimRow & { repeats: number }>;
+  /**
+   * For each card, its `done` rows as they were with the most repeats that were ticked, with the
+   * parts that joined it. What was swum can be ticked again. `swimNow` doesn't read it.
+   */
+  most?: Record<number, Record<number, SwimRow & { repeats: number }>>;
 };
 
 /** `rows` come from `rowsNow`. `pace` is the steady pace, in seconds per 100 m. */

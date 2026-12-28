@@ -420,3 +420,138 @@ test("a swim with no part left doesn't start", async () => {
   });
   expect(all.workout.running()).toBeNull();
 });
+
+describe("what is swum stays swum", () => {
+  const lower = async (all: Services, to: number) => {
+    await all.swims.tick(1, to, TODAY);
+    return (await rowsOf(all))[1]!;
+  };
+  const hurtArm = ({ body }: Services) =>
+    body.mark(["front-delts"], "hurt", { day: TODAY, at: NOW });
+
+  test.each([
+    ["an injury", 1, injure],
+    ["an injury", 0, injure],
+    ["a pain", 1, hurtArm],
+    ["a pain", 0, hurtArm],
+  ])("lowered after %s to %i, it can be ticked up again and no higher", async (_, low, mark) => {
+    const all = await started();
+    await all.swims.tick(1, 3, TODAY);
+    await mark(all);
+    const card = await lower(all, low);
+    expect(card).toMatchObject({ ticked: low, of: 3, ask: null, now: { part: "steady" } });
+    expect(card.now!.repeats).toBe(low);
+    await all.swims.keep(1);
+    expect(all.workout.running()!.pool!.accepted).toEqual({});
+    const open = (await rowsOf(all)).filter((_, i) => i !== 1);
+    if (mark === injure) expectFirstStage(open);
+    else expect(ids(open)).not.toContain("steady");
+    const again = services(await openStore(db));
+    await again.workout.resume();
+    await again.swims.tick(1, 9, TODAY);
+    expect((await rowsOf(again))[1]).toMatchObject({ ticked: 3, of: 3 });
+    expect(again.workout.running()!.pool!.done[1]).toMatchObject({ repeats: 3 });
+  });
+
+  test("an untick without a mark opens the part as before", async () => {
+    const all = await started();
+    const before = await rowsOf(all);
+    await all.swims.tick(1, 2, TODAY);
+    await all.swims.tick(1, 0, TODAY);
+    expect(await rowsOf(all)).toEqual(before);
+    await injure(all);
+    expect((await rowsOf(all))[1]).toMatchObject({ ticked: 0, of: 2, now: { part: "steady" } });
+    await heal(all);
+    expect(await rowsOf(all)).toEqual(before);
+  });
+
+  test("a part that went into the card goes back into it", async () => {
+    const all = services();
+    await injure(all);
+    const legs = swimOf([part("kick", { repeats: 2 }), part("jump"), part("scissor")]);
+    await all.swims.start(legs, TODAY, false);
+    const rows = await rowsOf(all);
+    const gone = rows.findIndex(({ joined }) => joined !== null);
+    const card = rows[gone]!.joined!;
+    await all.swims.tick(card, rows[card]!.of, TODAY);
+    await all.body.mark(["quads"], "hurt", { day: TODAY, at: NOW });
+    await all.swims.tick(card, 0, TODAY);
+    const after = await rowsOf(all);
+    expect(after[card]).toMatchObject({ ticked: 0, of: rows[card]!.of });
+    expect(after[gone]).toMatchObject({ now: null, joined: card });
+    await all.swims.tick(card, rows[card]!.of, TODAY);
+    expect(all.workout.running()!.pool!.done[gone]).toMatchObject({ repeats: 0, joined: card });
+  });
+});
+
+test("a running row from before this task is a lift", async () => {
+  const all = services();
+  await all.workout.start(lift, TODAY, []);
+  const row = await store.row("running", "current");
+  const { pool: _, ...old } = row!.value as Record<string, unknown>;
+  await store.write([{ kind: "running", id: "current", value: old }]);
+  const again = services(await openStore(db));
+  expect(await again.workout.resume()).toBe("resumed");
+  expect(await again.swims.running(TODAY)).toBeNull();
+  await again.swims.tick(0, 1, TODAY);
+  expect(await again.swims.start(hard, TODAY, false)).toEqual({ state: "running", name: "Upper" });
+});
+
+test.each([
+  ["two swims", "swim", "swim"],
+  ["a swim and a workout", "swim", "lift"],
+  ["a workout and a swim", "lift", "swim"],
+])("of %s started at the same moment only one runs", async (_, first, second) => {
+  const all = services();
+  const start = (sport: string) =>
+    sport === "lift" ? all.workout.start(lift, TODAY, []) : all.swims.start(hard, TODAY, false);
+  const results = await Promise.all([start(first), start(second)]);
+  expect(results.map(({ state }) => state).sort()).toEqual(["running", "started"]);
+});
+
+test("a swim that starts while one is discarded starts", async () => {
+  const all = await started();
+  const [, result] = await Promise.all([
+    all.workout.discard(),
+    all.swims.start(polo, TODAY, false),
+  ]);
+  expect(result).toEqual({ state: "started" });
+});
+
+test("No ball today counts on that day only", async () => {
+  const all = services();
+  await all.swims.set({ noBallOn: "2026-12-26" });
+  await all.swims.start(polo, TODAY, false);
+  expect((await rowsOf(all))[1]!.now?.part).toBe("pass");
+});
+
+test("an undo from a discarded swim leaves the next one alone", async () => {
+  const all = await started();
+  const { undo } = await all.swims.notHere(2);
+  await all.workout.discard();
+  await all.swims.start(hard, TODAY, false);
+  await all.swims.notHere(2);
+  await undo();
+  expect(all.workout.running()!.pool!.noCornerFrom).toBe(2);
+});
+
+test("Not possible here further down keeps the earlier one", async () => {
+  const all = await started();
+  await all.swims.notHere(1);
+  await all.swims.notHere(3);
+  expect(all.workout.running()!.pool!.noCornerFrom).toBe(1);
+});
+
+test("an injury after a yes needs a second one, also after a restart", async () => {
+  const all = services();
+  const injureArea = (on: Services, area: "knee" | "back") =>
+    on.body.addInjury({ area, side: null, cleared: null, from: { day: TODAY, at: NOW } });
+  await all.body.mark(["quads"], "hurt", { day: TODAY, at: NOW });
+  await all.swims.start(hard, TODAY, false);
+  await all.swims.keep(3);
+  await injureArea(all, "knee");
+  const again = services(await openStore(db));
+  await again.workout.resume();
+  await again.swims.notHere(0);
+  expect((await rowsOf(again))[3]!.now?.part).not.toBe("kick");
+});

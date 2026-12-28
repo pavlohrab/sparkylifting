@@ -1,15 +1,15 @@
 import { rowsNow } from "../core/allowed";
 import { momentOf } from "../core/body";
 import { fitToLevel, type SwimLevel } from "../core/poolParts";
-import type { PoolPart } from "../core/poolTypes";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
-import { type SwimPlan, type Swimmer, type SwimRow, swimNow, swum } from "../core/swimNow";
+import { cardsOf, type SwimCard, ticked } from "../core/swimCards";
+import { type SwimPlan, swimNow, swum } from "../core/swimNow";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
 import { type Draft, liveRoutines } from "./liveRoutines";
 import { liveWorkout } from "./liveWorkout";
 import type { Change, LocalStore } from "./store/storeTypes";
-import type { SwimCard, SwimServices, SwimSettings } from "./swimsTypes";
+import type { SwimServices, SwimSettings } from "./swimsTypes";
 import type { Running, WorkoutServices } from "./workoutTypes";
 
 const START: SwimSettings = {
@@ -42,69 +42,6 @@ export function swimmerFrom(
       return swimNow({ ...plan, noBall: noBallOn === today, easy: false, done: {} }, state);
     },
   };
-}
-
-type Done = SwimPlan["done"];
-
-const isSameForm = (a: PoolPart, b: PoolPart) =>
-  a.part === b.part &&
-  a.step === b.step &&
-  a.reps === b.reps &&
-  a.meters === b.meters &&
-  a.seconds === b.seconds;
-
-/** Without the card and the parts that went into it. */
-const without = (done: Done, index: number): Done =>
-  Object.fromEntries(
-    Object.entries(done).filter(([i, row]) => Number(i) !== index && row.joined !== index),
-  );
-
-/**
- * The rows of a running swim. A card with some of its repeats done still counts with all that can be
- * done of it, so that no other part gets longer and the swim stays in its limit when the rest is
- * ticked. That is all of them while the part is the same today, and else only the done ones.
- */
-function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
-  const done: Done = { ...plan.done };
-  /** Today's row of a card with repeats that can still be done. */
-  const open = new Map<number, SwimRow>();
-  for (const [key, card] of Object.entries(plan.done)) {
-    const i = Number(key);
-    const full = card.now?.repeats ?? 0;
-    if (!card.now || card.repeats >= full) continue;
-    const today = swimNow({ ...plan, done: without(done, i) }, state)[i]!;
-    if (!today.now || !isSameForm(today.now, card.now)) continue;
-    const most = Math.min(full, today.now.repeats);
-    if (most <= card.repeats) continue;
-    done[i] = { ...card, repeats: most };
-    open.set(i, { ...today, now: { ...today.now, repeats: most } });
-  }
-  return swimNow({ ...plan, done }, state).map((row, i) => {
-    const card = plan.done[i];
-    if (!card) return { ...row, ticked: 0, of: row.now?.repeats ?? 0 };
-    const ticked = card.repeats;
-    // While some are open, the text is the one of today, because the body can have changed
-    const shown = open.get(i) ?? row;
-    const now = shown.now && card.now ? { ...shown.now, repeats: ticked } : null;
-    return { ...shown, now, ticked, of: open.get(i)?.now?.repeats ?? ticked };
-  });
-}
-
-/** The row without what only the screen needs. */
-const rowOf = ({ ticked: _, of: __, ...row }: SwimCard): SwimRow => row;
-
-/** `done` with this many repeats of the card, which is 0 for an untick. */
-function ticked(done: Done, cards: SwimCard[], index: number, repeats: number): Done {
-  const card = cards[index];
-  if (!card) return done;
-  const count = Math.max(0, Math.min(Math.floor(repeats), card.of));
-  if (count === 0) return without(done, index);
-  // A ticked card keeps its full row, so that the rest of it can be ticked later
-  const next: Done = { ...done, [index]: { ...(done[index] ?? rowOf(card)), repeats: count } };
-  cards.forEach((other, i) => {
-    if (other.joined === index && !next[i]) next[i] = { ...rowOf(other), repeats: 0 };
-  });
-  return next;
 }
 
 /** The swim that is going on, which is the running workout with a `pool`. */
@@ -177,10 +114,7 @@ export function runningSwim(
     tick: (index, repeats, today) =>
       withSwim(undefined, async ({ session }, plan) => {
         const cards = await look(plan, today);
-        await change(session.id, (now) => ({
-          ...now,
-          done: ticked(now.done, cards, index, repeats),
-        }));
+        await change(session.id, (now) => ticked(now, cards, index, repeats));
       }),
     notHere: (index) =>
       withSwim(nothing, async ({ session }, plan) => {
