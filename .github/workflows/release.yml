@@ -1,0 +1,125 @@
+# Builds the signed APK. A tag v1.2.3 makes a draft of a release with it. A run by hand keeps the
+# APK as an artifact of the run.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # Asked first, because the media and the build take long.
+      - name: Check that the secrets are there
+        env:
+          HAS_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE != '' }}
+          HAS_PASSWORD: ${{ secrets.RELEASE_PASSWORD != '' }}
+        run: |
+          [ "$HAS_KEYSTORE" = true ] || { echo "::error::The secret RELEASE_KEYSTORE is missing."; exit 1; }
+          [ "$HAS_PASSWORD" = true ] || { echo "::error::The secret RELEASE_PASSWORD is missing."; exit 1; }
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          # A release is built from what the lock file names, not from a cache of packages.
+          package-manager-cache: false
+      - name: Check the tag
+        if: github.ref_type == 'tag'
+        # The checkout leaves a tag without its notes.
+        run: |
+          git fetch --force --depth=1 origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          scripts/check-tag.sh "$GITHUB_REF_NAME"
+      - name: Use Java 17
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+      # Takes the version of pnpm from package.json.
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+
+      # GitHub gives a tag the caches of its own and of main, so a run by hand on main fills this
+      # one for the tags. It drops a cache that nothing has used for 7 days.
+      - name: Get the finished media
+        id: media
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            assets/a
+            assets/t
+            src/catalog/mediaFiles.ts
+          key: media-ubuntu-24.04-${{ hashFiles('scripts/build-media.mjs', 'scripts/dataset.mjs', 'scripts/builtStamp.mjs', 'src/catalog/catalog.json') }}
+      - name: Build the media
+        if: steps.media.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          node scripts/build-media.mjs
+          # The build needs the room.
+          rm -rf scripts/dataset
+      - name: Keep the media
+        if: steps.media.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            assets/a
+            assets/t
+            src/catalog/mediaFiles.ts
+          key: ${{ steps.media.outputs.cache-primary-key }}
+
+      - name: Build the signed APK
+        env:
+          RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
+          RELEASE_PASSWORD: ${{ secrets.RELEASE_PASSWORD }}
+          # Else Gradle stays on after the build, with the password in its environment.
+          GRADLE_OPTS: -Dorg.gradle.daemon=false
+        run: scripts/with-release-key.sh pnpm release
+
+      - name: Name the APK
+        run: |
+          apk="sparkylifting-$(node -p 'require("./package.json").version').apk"
+          mkdir -p apk
+          cp android/app/build/outputs/apk/release/app-release.apk "apk/$apk"
+          cd apk
+          sha256sum "$apk" > "$apk.sha256"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: apk
+          path: apk/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    # A run by hand makes no release.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: apk
+          path: apk
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --force --depth=1 origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" apk/* --draft --verify-tag --notes-from-tag \
+            --title "SparkyLifting ${GITHUB_REF_NAME#v}"

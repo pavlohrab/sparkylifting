@@ -60,6 +60,26 @@ The first run stops and prints the certificate of your key, a line of 64 charact
 
 The APK is for `arm64-v8a` phones. For an emulator on a regular PC, run `ABIS=x86_64 pnpm release`.
 
+## Make a release
+
+GitHub builds the signed APK for a tag. It needs your key in two secrets of the repository. With the [GitHub CLI](https://cli.github.com), run these in `~/.config/sparkylifting`:
+
+```bash
+base64 release.keystore | gh secret set RELEASE_KEYSTORE --repo pavlohrab/sparkylifting
+gh secret set RELEASE_PASSWORD --repo pavlohrab/sparkylifting < release.password
+```
+
+Set `"version"` in `package.json`, commit it and push `main`. Then tag that commit and write the notes of the release into the tag:
+
+```bash
+git tag -a v1.2.3
+git push origin v1.2.3
+```
+
+The release appears as a draft with the APK and its SHA-256, and you publish it on GitHub.
+
+You can also start the `release` workflow by hand, on the Actions page. It makes no release and keeps the APK with the run. A run on `main` also saves the exercise media for the next tag, and GitHub drops them after 7 days without use.
+
 ## SparkyFitness
 
 The rules for the next weight are copied from [SparkyFitness](https://github.com/CodeWithCJ/SparkyFitness). This is not an official app of that project.
