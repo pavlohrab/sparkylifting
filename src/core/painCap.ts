@@ -66,7 +66,7 @@ export function liftDays(all: WorkoutRecord[], key: string): LiftDay[] {
 }
 
 /** The id decides between two that started at the same time, so that the order is always the same. */
-function oldestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
+export function oldestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
   return (
     daysBetween(b.date, a.date) ||
     // As a number, because the same ISO time can be written in more than one way

@@ -16,6 +16,7 @@ import {
 } from "../core/history";
 import { isEasierAfter, liftDays, painsInRow } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
+import { isRepeatOver } from "../core/repeatEnds";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
 import {
   addExercise,
@@ -469,19 +470,21 @@ export function liveWorkout(
   const services: WorkoutServices = {
     prepare: async (routine, today, asPlanned) => {
       if (routine.sport !== "lift") throw new Error("prepare is for lifts and not for a swim");
-      const [all, bodyNow, repeats] = await Promise.all([
+      const [all, bodyNow, repeats, snapshots] = await Promise.all([
         known(),
         body.read(today),
         Promise.all(routine.exercises.map((e) => repeatOf(keyOf(e)))),
+        store.list("snapshot"),
       ]);
 
       const full: Record<string, TargetSet[]> = {};
       const starts = await Promise.all(
         routine.exercises.map(async (e, index): Promise<Start> => {
+          const repeat = isRepeatOver(all, snapshots, keyOf(e)) ? null : (repeats[index] ?? null);
           // A program sets its own weights, so nothing is held for it
           const start = e.program
             ? { base: await programs.target(routine.id, e, all), hold: null }
-            : startOf(e, all, routine.id, today, repeats[index] ?? null);
+            : startOf(e, all, routine.id, today, repeat);
           full[keyOf(e)] = fullTarget(start.base, start.hold);
           return start;
         }),
