@@ -454,7 +454,8 @@ export async function pushWorkouts(
       await work();
     } catch (error) {
       const status = statusOf(error);
-      if (status === null || status === 401 || status === 429) throw error;
+      // A 403 is of the key, which may only read
+      if (status === null || status === 401 || status === 403 || status === 429) throw error;
       addLog(`[Lifting] The server answered ${status} for a workout`, "ERROR");
       if (w && isExerciseGone(error)) {
         await forgetGone(store, server, account, w);
