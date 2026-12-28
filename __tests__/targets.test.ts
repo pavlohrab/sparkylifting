@@ -266,6 +266,28 @@ describe("baseTarget", () => {
     expect(kgOf(bench, [...noReps, ...session(0, [6])])).toEqual([40, 40, 0]);
   });
 
+  it.each<[string, RoutineExercise, number]>([
+    ["a barbell", bench, 60],
+    ["dumbbells", dumbbells, 20],
+    ["help", pullUp, 30],
+    ["no weight", pushUp, 0],
+  ])("keeps the weight after one bad day: %s", (_case, e, kg) => {
+    const past = [session(kg, [4, 4, 4]), session(kg, [10, 10, 10])];
+    expect(baseTarget(e, past, null).sets).toEqual(setsOf(kg, [8, 8, 8]));
+  });
+
+  it("lowers the weight after two bad days in a row", () => {
+    const bad = session(60, [4, 4, 4]);
+    const past = [bad, bad, session(60, [10, 10, 10])];
+    expect(baseTarget(bench, past, null).sets).toEqual(setsOf(52.5, [8, 8, 8]));
+  });
+
+  it("lowers the weight for a new range after a good workout too", () => {
+    const more = { ...bench, repsMin: 12, repsMax: 15 };
+    const past = [session(57.5, [6, 6, 6]), session(57.5, [7, 7, 7])];
+    expect(baseTarget(more, past, null).sets).toEqual(setsOf(47.5, [12, 12, 12]));
+  });
+
   it("has as many sets as the routine", () => {
     const past = [session(40, [10, 9, 9])];
     expect(baseTarget({ ...bench, sets: 2 }, past, null).sets).toEqual(setsOf(40, [11, 10]));

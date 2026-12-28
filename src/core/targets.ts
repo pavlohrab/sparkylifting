@@ -107,7 +107,22 @@ export function baseTarget(
   const repsWithoutWeight = askRules(e, noWeight, signal).map((answer) => answer.reps);
 
   const best = bestSet(previous, helps);
-  const isNewRange = e.stepKg !== 0 && best !== null && e.repsMin - best.reps >= NEW_RANGE_REPS;
+  // Enough for this range the time before: only a bad day, so the weight stays
+  const before = bestSet(
+    sessions
+      .slice(1)
+      .map(workingSets)
+      .find((s) => s.length > 0) ?? [],
+    helps,
+  );
+  const couldBefore =
+    best !== null &&
+    before !== null &&
+    (helps
+      ? before.kg <= best.kg && before.reps >= e.repsMin
+      : bestSingleKg(before.kg, before.reps) >= bestSingleKg(best.kg, e.repsMin));
+  const isNewRange =
+    e.stepKg !== 0 && best !== null && e.repsMin - best.reps >= NEW_RANGE_REPS && !couldBefore;
 
   // Without a weight of its own from last time, a set takes the one of the set before it
   let kg = 0;
