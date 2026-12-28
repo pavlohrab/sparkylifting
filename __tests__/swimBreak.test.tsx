@@ -93,6 +93,18 @@ describe("the part after a break", () => {
   });
 });
 
+test("after a swim that hurt on the way back, the next one is shorter than that one", () => {
+  const eased = { eased: true as const };
+  const first = swim(14, eased);
+  const hurt = swim(7, { ...eased, pain: true });
+  const without = swimBack([swim(98), first, swim(7, eased)], TODAY)!.part;
+  expect(swimBack([swim(98), first, hurt], TODAY)!.part).toBeLessThan(without * 0.71);
+  // Also the first one back, which leaves the routine as it is
+  expect(swimBack([swim(84), swim(2, { ...eased, pain: true })], TODAY)!.part).toBeCloseTo(0.49);
+  // A swim that hurt before the break made the routine shorter itself
+  expect(swimBack([swim(35, { pain: true })], TODAY)!.part).toBe(0.7);
+});
+
 const BODY = { marks: [], injuries: [] } as unknown as Swimmer["body"];
 const swimmer = (more: Partial<Swimmer> = {}): Swimmer => ({
   ...{ body: BODY, comeback: null, rows: [], level: 400, pace: null, poolMeters: 25 },
@@ -121,8 +133,8 @@ describe("what a break takes off a swim", () => {
     ]);
     expect(rows.map(({ why }) => why)).toEqual([
       "",
-      "Your first time in 5 weeks, so it is shorter.",
-      "Your first time in 5 weeks, so it is shorter.",
+      "Shorter, because your last time was 5 weeks ago.",
+      "Shorter, because your last time was 5 weeks ago.",
       "",
     ]);
   });
@@ -133,15 +145,16 @@ describe("what a break takes off a swim", () => {
   });
 
   test("no sprints, jumps and shots on the first day after 12 weeks", () => {
-    const parts = [part("sprint"), part("jump"), part("shoot"), part("driveshot")];
-    const banned = ["sprint", "turn", "jump", "scissor", "kcorner", "shoot", "driveshot"];
+    const written: PoolPartId[] = ["sprint", "repeat", "break", "counter", "jump", "shoot"];
+    const parts = written.map((id) => part(id));
+    const banned = [...written, "turn", "scissor", "kcorner", "driveshot"];
     const ids = (weeks: number | null) =>
       swimNow(planOf(parts), swimmer({ back: back(0.6, weeks) })).flatMap(
         ({ now }) => now?.part ?? [],
       );
     expect(ids(12).filter((id) => banned.includes(id))).toEqual([]);
-    expect(ids(11)).toEqual(["sprint", "jump", "shoot", "driveshot"]);
-    expect(ids(null)).toEqual(["sprint", "jump", "shoot", "driveshot"]);
+    expect(ids(11)).toEqual(written);
+    expect(ids(null)).toEqual(written);
   });
 
   test("Do as planned gives the card back as written", () => {
@@ -258,9 +271,9 @@ test("Do as planned under the sentence makes the part whole again", async () => 
   await swims.start(PLAN, today, false);
   drawScreen(Swim, {}, { swims, workout, body });
   await moment();
-  expect(screen.getAllByText("Your first time in 5 weeks, so it is shorter.")).toHaveLength(2);
+  expect(screen.getAllByText("Shorter, because your last time was 5 weeks ago.")).toHaveLength(2);
   fireEvent.press(screen.getAllByRole("button", { name: "Do as planned" })[0]!);
   await moment();
   expect(screen.getByText("10 × 100 m")).toBeTruthy();
-  expect(screen.getAllByText("Your first time in 5 weeks, so it is shorter.")).toHaveLength(1);
+  expect(screen.getAllByText("Shorter, because your last time was 5 weeks ago.")).toHaveLength(1);
 });
