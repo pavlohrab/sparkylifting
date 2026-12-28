@@ -17,7 +17,6 @@ import type { LocalStore } from "./store/storeTypes";
 
 /** `came`: when the last notification came. `comes`: when the planned one will. */
 type Saved = ReminderSettings & {
-  snoozedUntil: string | null;
   came: number | null;
   comes: number | null;
 };
@@ -29,7 +28,6 @@ const START: Saved = {
   goal: 10,
   notification: false,
   watched: [...TRACKED],
-  snoozedUntil: null,
   came: null,
   comes: null,
 };
@@ -86,7 +84,6 @@ export function liveReminders(
         watched: saved.watched,
         // Nothing adds an exercise for a muscle yet
         planned: [],
-        snoozedUntil: saved.snoozedUntil,
         body: state,
       }).slice(0, 3);
   }
@@ -110,7 +107,7 @@ export function liveReminders(
     }
     try {
       await Notifications.cancelScheduledNotificationAsync(ID);
-      // Who is in the app sees the card, and a shown one may not be true anymore
+      // A shown one may not be true anymore
       await Notifications.dismissNotificationAsync(ID);
       const isWanted = saved.notification && (await Notifications.getPermissionsAsync()).granted;
       const soonest = morning(now, 1);
@@ -163,10 +160,6 @@ export function liveReminders(
 
   return {
     due: (day) => inTurn(() => update({}, day)),
-    snooze: (until) =>
-      inTurn(async () => {
-        await update({ snoozedUntil: until }, today());
-      }),
     setNotification: (on) =>
       inTurn(async () => {
         const notification = on && (await allow());

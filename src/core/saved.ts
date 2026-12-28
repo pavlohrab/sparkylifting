@@ -2,9 +2,8 @@
  * What the screen after a save shows of a workout, and its picture. Nothing about a pain is in it,
  * and nothing that wasn't done.
  */
-import { byId, type Muscle } from "../catalog/types";
+import { type Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
-import { gearOf, type GearKind } from "./gear";
 import { poolPartOf } from "./poolSession";
 import type { PoolPartId, Sport } from "./poolTypes";
 import type { ExerciseMuscles } from "./routineTypes";
@@ -18,7 +17,6 @@ export type SavedSummary = {
   date: string;
   big: { value: number; unit: string };
   facts: { label: string; value: string }[];
-  equipment: GearKind[];
   parts: PoolPartId[];
   /** What comes next in the plan, or empty. */
   next: string;
@@ -63,7 +61,6 @@ export function summaryOf(record: WorkoutRecord, next: string): SavedSummary {
     date: `${day} ${MONTHS[(month ?? 1) - 1]}`,
     big: { value: 0, unit: "" },
     facts: [{ label: "Time", value: `${minutes} min` }],
-    equipment: [],
     parts: [],
   };
 
@@ -92,11 +89,6 @@ export function summaryOf(record: WorkoutRecord, next: string): SavedSummary {
       value: setsSaid(exercise.key, working(exercise)),
     })),
   );
-  const gear = done.flatMap(({ key }) => {
-    const exercise = byId(key);
-    return (exercise && gearOf(exercise)) ?? [];
-  });
-  summary.equipment = [...new Set(gear)];
   return summary;
 }
 

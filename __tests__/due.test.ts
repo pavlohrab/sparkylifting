@@ -30,7 +30,6 @@ const due = (sets: MuscleSets[], options: Partial<Options> = {}, today = TODAY) 
     minSets: 4,
     watched: ["chest"],
     planned: [],
-    snoozedUntil: null,
     body: NO_BODY,
     ...options,
   });
@@ -73,13 +72,6 @@ describe("dueMuscles", () => {
     expect(due([])).toEqual([]);
     expect(due([got("calves", 3, "2026-11-29")])).toEqual([]);
     expect(due([got("calves", 3, "2026-11-30")])).toHaveLength(1);
-  });
-
-  it("waits after a snooze until the next week starts", () => {
-    const snoozed = { snoozedUntil: "2026-12-28" };
-
-    expect(due([other], snoozed)).toEqual([]);
-    expect(due([other], snoozed, "2026-12-28")).toHaveLength(1);
   });
 
   it("never reminds of the delts with a left shoulder injury", () => {

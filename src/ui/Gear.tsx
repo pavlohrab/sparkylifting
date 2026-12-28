@@ -556,7 +556,7 @@ const mat = (): Drawing => ({
   ],
 });
 
-type GearProps = { kind: GearKind; large?: boolean; still?: number };
+type GearProps = { kind: GearKind; still?: number };
 
 const DRAWINGS = {
   bar: barbell,
@@ -580,9 +580,9 @@ const DRAWINGS = {
  * A screen reader skips it, so the name of the equipment has to stand beside it. `still` is the
  * width of a drawing that doesn't move, for a list that has many.
  */
-export function Gear({ kind, large, still: size }: GearProps) {
+export function Gear({ kind, still: size }: GearProps) {
   const { dark } = useTheme();
-  const width = size ?? (large ? 240 : 100);
+  const width = size ?? 100;
   const { still, parts, middle = 60 }: Drawing = DRAWINGS[kind](dark ? LIGHT_RING : RING);
   return (
     <View

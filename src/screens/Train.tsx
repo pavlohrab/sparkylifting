@@ -18,13 +18,14 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { counted } from "./BuilderRow";
+import { useTaps } from "./ChangeSheets";
 import { NewRoutine } from "./NewRoutine";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { StillHurts } from "./StillHurts";
 import { TodayCard } from "./TodayCard";
 import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
 import { ShortSheet, TodayStarts } from "./TrainToday";
-import { RunningCard, StartSheets, useStart } from "./TrainWorkout";
+import { StartSheets, useStart } from "./TrainWorkout";
 import { useKept } from "./useKept";
 import { useRunning } from "./useRunning";
 import { WeekReviewRow } from "./WeekReview";
@@ -101,9 +102,11 @@ export function Train() {
   const [other, setOther] = useState(false);
   const [short, setShort] = useState<LiftRoutine | null>(null);
   const page = useRef<ScrollViewInstance>(null);
+  // A card above goes with its button, and a Start moves to where the second quick tap lands
+  const { wait, isTooSoon } = useTaps();
   const runningId = running?.session.id;
 
-  // The way back to it is on top, and a start can be far down the list
+  // A start can be far down the list, and the way back shows Train from its top
   useEffect(() => {
     if (runningId) page.current?.scrollTo({ y: 0, animated: false });
   }, [runningId]);
@@ -143,7 +146,9 @@ export function Train() {
     const { isSaved, routine } = entry;
     if ("waits" in entry && entry.waits) return undefined;
     return !running && isSaved && (isPool(routine) ? routine.parts : routine.exercises).length
-      ? () => void start(routine)
+      ? () => {
+          if (!isTooSoon()) void start(routine);
+        }
       : undefined;
   };
   const remove = async ({ routine, isSaved }: Entry) => {
@@ -186,14 +191,18 @@ export function Train() {
         </View>
         {entries && (
           <View style={styles.inside}>
-            <RunningCard />
-            <StillHurts onChange={() => setTries((n) => n + 1)} />
+            <StillHurts onAnswer={wait} onChange={() => setTries((n) => n + 1)} />
             <YourPlan
               key={`plan-${tries}`}
               asPlanned={asPlanned}
               onDay={() => setDay((n) => n + 1)}
+              startFor={(id) => {
+                if (entries === "failed") return undefined;
+                const entry = entries.find(({ routine }) => routine.id === id);
+                return entry && starter(entry);
+              }}
             />
-            <TodayCard key={`card-${tries}`} />
+            <TodayCard key={`card-${tries}`} onTaken={wait} />
             <WeekReviewRow key={`review-${tries}`} today={momentOf(new Date()).day} />
             {entries === "failed" ? (
               <View style={styles.few}>
