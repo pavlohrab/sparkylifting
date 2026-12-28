@@ -235,7 +235,12 @@ export function Train() {
                 />
               </View>
             )}
-            <TodayStarts open={other} setOpen={setOther} start={start} />
+            <TodayStarts
+              open={other}
+              setOpen={setOther}
+              start={start}
+              onDay={() => setTries((n) => n + 1)}
+            />
           </View>
         )}
       </ScrollView>

@@ -44,7 +44,12 @@ const liftsOf = (name: string, exercises: LiftRoutine["exercises"]): Routine => 
 });
 
 /** The two buttons under the routines, and what they open. */
-export function TodayStarts(p: { open: boolean; setOpen: (open: boolean) => void; start: Start }) {
+export function TodayStarts(p: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  start: Start;
+  onDay: () => void;
+}) {
   const navigation = useNavigation<Navigation>();
   const focused = useIsFocused();
   // In a tab, the stack with the parameter is one up
@@ -74,6 +79,7 @@ export function TodayStarts(p: { open: boolean; setOpen: (open: boolean) => void
         open={p.open}
         onClose={() => p.setOpen(false)}
         start={p.start}
+        onDay={p.onDay}
         onSave={(start) => navigation.navigate("Builder", { start })}
       />
     </View>
@@ -95,6 +101,7 @@ function TodaySheet(p: {
   open: boolean;
   onClose: () => void;
   start: Start;
+  onDay: () => void;
   onSave: (routine: Routine) => void;
 }) {
   const { colors } = useTheme();
@@ -104,10 +111,15 @@ function TodaySheet(p: {
   const [only, setOnly] = useState(true);
   const swimming = useSwimming(p.open);
   const [tab, setTab] = useState<keyof typeof SPORTS>("Lift");
-  const pool = usePoolToday(p.open && swimming ? SPORTS[tab] : null, (routine) => {
-    p.onClose();
-    void p.start(routine);
-  });
+  const sport = p.open && swimming ? SPORTS[tab] : null;
+  const pool = usePoolToday(
+    sport,
+    (routine) => {
+      p.onClose();
+      void p.start(routine);
+    },
+    p.onDay,
+  );
   const list = p.open && body ? chosen(area, minutes, only, body) : [];
   // Without the body nothing is left out, so this is also what a routine gets
   const all = p.open && body ? chosen(area, minutes, only, NO_BODY) : [];

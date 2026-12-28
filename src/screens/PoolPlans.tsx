@@ -25,6 +25,8 @@ export type PlanRow = {
   /** How far and how long it is today, or why it waits. */
   line: string;
   wait: string;
+  /** Whether you said how far you swim. */
+  asked: boolean;
   rows: SwimRow[];
   lowHands: boolean;
   drawing: ReturnType<typeof drawingOf>;
@@ -39,7 +41,8 @@ export function usePoolPlans(sport: PoolRoutine["sport"] | null, again = 0): Pla
     let gone = false;
     const today = momentOf(new Date()).day;
     const all = async () => {
-      const swimmer = await swims.swimmer(today);
+      const [swimmer, { level }] = await Promise.all([swims.swimmer(today), swims.settings()]);
+      const asked = level !== null;
       return Promise.all(
         READY.filter((each) => each.sport === sport).map(async (ready): Promise<PlanRow> => {
           const routine = readyRoutine(ready, swimmer.level, newUuid(), SPORT_NAME[sport]);
@@ -50,7 +53,7 @@ export function usePoolPlans(sport: PoolRoutine["sport"] | null, again = 0): Pla
           const line = wait || (needs ? `${size.replace("about ", "")}. ${needs}` : size);
           const drawing = drawingOf(rows, swimmer, ready.place);
           const lowHands = hasLowHands(swimmer);
-          return { ready, routine, line, wait, rows, lowHands, drawing };
+          return { ready, routine, line, wait, asked, rows, lowHands, drawing };
         }),
       );
     };

@@ -48,7 +48,7 @@ export const readyRoutine = (
 
 /**
  * Why the routine can't be started yet, or an empty text. It waits while the part that it names is
- * in it and loads an injured shoulder or arm. A pain only changes the parts, as in every swim.
+ * in it and loads a shoulder or an arm that is injured or hurts.
  */
 export function waitText(
   { waits, parts }: PoolRoutine,
@@ -56,8 +56,6 @@ export function waitText(
   comeback: Swimmer["comeback"],
 ): string {
   if (!waits || !parts.some(({ part }) => part === waits)) return "";
-  const loads = loadedBy(waits, affected(body, comeback)).filter(
-    ({ area, hurt }) => !hurt && isArm(area),
-  );
+  const loads = loadedBy(waits, affected(body, comeback)).filter(({ area }) => isArm(area));
   return loads.length ? `Not yet. It loads ${placesOf(loads)}.` : "";
 }

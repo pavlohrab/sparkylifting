@@ -27,10 +27,14 @@ export function useSwimming(open: boolean): boolean {
   return open && on;
 }
 
-/** The list of a sport and the button under it. `sport` is `null` on the tab of lifting. */
+/**
+ * The list of a sport and the button under it. `sport` is `null` on the tab of lifting. `onDay` tells
+ * that today’s swim has changed.
+ */
 export function usePoolToday(
   sport: PoolRoutine["sport"] | null,
   onStart: (routine: PoolRoutine) => void,
+  onDay: () => void,
 ) {
   const { colors } = useTheme();
   const [chosen, setChosen] = useState<string | null>(null);
@@ -54,7 +58,14 @@ export function usePoolToday(
                 plan === open &&
                 !plan.wait && (
                   <>
-                    {needsBall(plan.routine) && <NoBall changed={reread} />}
+                    {needsBall(plan.routine) && (
+                      <NoBall
+                        changed={() => {
+                          reread();
+                          onDay();
+                        }}
+                      />
+                    )}
                     <PlanParts plan={plan} />
                   </>
                 )
@@ -65,7 +76,7 @@ export function usePoolToday(
         )}
       </LevelGate>
     ),
-    footer: open && (
+    footer: open?.asked && (
       <Button
         kind="main"
         label={`Start ${open.ready.name}`}

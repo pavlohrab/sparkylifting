@@ -1,5 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { affected, loadedBy } from "../src/core/poolSubstitute";
+import type { Muscle } from "../src/catalog/types";
 import { rowsNow } from "../src/core/allowed";
 import type { Body, InjuryArea, Side } from "../src/core/body";
 import { PARTS } from "../src/core/poolParts";
@@ -148,6 +149,22 @@ describe("the plans", () => {
     ).toBe("");
   });
 
+  test("Speed and power also waits while a shoulder or an arm hurts, not while it is sore", () => {
+    const routine = readyRoutine(plan("Speed and power"), 400, "id", "Water polo");
+    const mark = (muscle: Muscle, kind: "hurt" | "sore") =>
+      waitText(
+        routine,
+        { ...emptyBody(), marks: [{ id: "mark-1", muscle, kind, from, to: null }] },
+        null,
+      );
+    expect(mark("rotator-cuff", "hurt")).toBe("Not yet. It loads your shoulders.");
+    expect(mark("triceps", "hurt")).toBe("Not yet. It loads your arms.");
+    expect(mark("quads", "hurt")).toBe("");
+    expect(mark("rotator-cuff", "sore")).toBe("");
+    const tired = { daysLeft: 2, from: "Push" } as const;
+    expect(waitText(routine, { ...emptyBody(), tired: { "side-delts": tired } }, null)).toBe("");
+  });
+
   test("a routine that waits can't be started as a whole", async () => {
     await start(SHOULDER);
     const routine = readyRoutine(plan("Speed and power"), 400, "id", "Water polo");
@@ -262,6 +279,42 @@ describe("Something else today", () => {
     );
     expect(screen.getAllByText(/^In place of /).length).toBeGreaterThan(0);
   });
+});
+
+test("Train follows No ball today from Something else today", async () => {
+  const routine = readyRoutine(plan("Ball skills"), 400, "balls", "Water polo");
+  await start(undefined, true, [routine]);
+  await mockPlan({}, store).write({
+    ...{ start: TODAY, order: ["balls"], daysPerWeek: 3 },
+    ...{ mode: "in-order", weekday: {} },
+  });
+  screen.unmount();
+  await draw();
+  const card = () =>
+    screen.getByRole("button", { name: /^Ball skills is next, / }).props.accessibilityLabel;
+  const before = card();
+  await go("Something else today");
+  await tab("Water polo");
+  await go(/^Ball skills, /);
+  // The one in the sheet is the last
+  fireEvent.press(screen.getAllByRole("button", { name: NO_BALL }).at(-1)!);
+  await moment();
+  await go("Close");
+  expect(card()).not.toBe(before);
+  expect(screen.getByRole("button", { name: NO_BALL }).props.accessibilityState.selected).toBe(
+    true,
+  );
+});
+
+test("Something else today starts no swim before you said how far you swim", async () => {
+  store = mockStore();
+  await liveSwims(store, mockBody()).set({ on: true });
+  await draw();
+  await go("Something else today");
+  await tab("Water polo");
+  expect(button("Start Water polo legs")).toBeNull();
+  await go("400 m or more");
+  expect(button("Start Water polo legs")).toBeTruthy();
 });
 
 test("a plan that waits by now does not take the place of the swim that runs", async () => {
