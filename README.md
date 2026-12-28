@@ -1,12 +1,38 @@
-# SparkyLifting
+<p align="center">
+  <a href="https://pavlohrab.github.io/sparkylifting/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset=".github/readme/banner-dark.webp">
+      <img src=".github/readme/banner.webp" alt="SparkyLifting: track your lifting and swimming" width="100%">
+    </picture>
+  </a>
+</p>
 
-SparkyLifting will be an Android app that tells people who lift, swim or play water polo what to do in today's workout. We are still building it, and there is no release yet.
+<p align="center">
+  <a href="https://pavlohrab.github.io/sparkylifting/"><b>Website</b></a>
+  &nbsp;|&nbsp; <a href="#download"><b>Download</b></a>
+  &nbsp;|&nbsp; <a href="#build-the-app"><b>Build the app</b></a>
+</p>
 
-Your workouts will stay on your phone. Later you can also keep them on your own SparkyFitness server.
+SparkyLifting is a private, open-source Android app that tracks your lifting and swimming. Your workouts are saved on your phone. You can also connect your own [SparkyFitness](https://github.com/CodeWithCJ/SparkyFitness) server, and then your routines and workouts are saved there too.
 
-## What works today
+<p align="center">
+  <img src="site/a/barbell-bench-press.webp" alt="Bench press" width="24%">
+  <img src="site/a/barbell-back-squat.webp" alt="Squat" width="24%">
+  <img src="site/a/pull-up.webp" alt="Pull-up" width="24%">
+  <img src="site/a/swim-breast.webp" alt="Breaststroke" width="24%">
+</p>
 
-The app opens and shows its name, and nothing in it can be used yet. Parts for later screens, such as the exercise catalog and the rules for the next weight, are already in `src/` with their tests.
+## What it does
+
+- The app suggests your next weight and tells you why.
+- It has 1,157 exercises with animations and steps. You can start with a ready-made plan or build your own routine.
+- When something hurts, today's workout gets lighter and your routine stays as it was.
+- The body in Progress shows how many sets each muscle got this week.
+- You can put swimming and water polo routines together from parts, such as easy freestyle or kicking with a board.
+
+## Download
+
+You can download the app under [Releases](https://github.com/pavlohrab/sparkylifting/releases) when the first version is out. It needs Android 9 or later.
 
 ## Run the tests
 
@@ -17,19 +43,21 @@ pnpm install
 pnpm test
 ```
 
-The tests of the exercise media are skipped until you have built the media.
+The tests of the exercise media are skipped until you have the media.
 
 ## Build the app
 
-The APK is for Android 9 and later. To build it you also need git, ffmpeg and the Android SDK. Accept its licenses with `~/Android/Sdk/cmdline-tools/latest/bin/sdkmanager --licenses`, and Gradle downloads the parts that are missing. The build script looks for the SDK in `~/Android/Sdk`, unless `ANDROID_HOME` is set. If your SDK is elsewhere, change `~/Android/Sdk` in that command too.
+To build the APK you also need git and the Android SDK. Accept its licenses with `~/Android/Sdk/cmdline-tools/latest/bin/sdkmanager --licenses`, and Gradle downloads the parts that are missing. The build script looks for the SDK in `~/Android/Sdk`, unless `ANDROID_HOME` is set. If your SDK is elsewhere, change `~/Android/Sdk` in that command too.
 
 ### Get the exercise media
 
-The exercise animations are not in the repository. This command downloads 518 MB of GIFs once and makes the animations from them:
+You only need this step to build the app yourself. The exercise animations take up 89 MB in the app and are not in the repository. This command downloads them from [their release](https://github.com/pavlohrab/sparkylifting/releases/tag/animations-1):
 
 ```bash
-node scripts/build-media.mjs
+scripts/get-media.sh
 ```
+
+To change the animations, make them from the original GIFs with `node scripts/build-media.mjs`, which needs git and ffmpeg and downloads 518 MB once.
 
 ### Make your signing key
 
@@ -60,9 +88,29 @@ The first run stops and prints the certificate of your key, a line of 64 charact
 
 The APK is for `arm64-v8a` phones. For an emulator on a regular PC, run `ABIS=x86_64 pnpm release`.
 
+## Make a release
+
+GitHub builds the signed APK for a tag. It needs your key in two secrets of the repository. With the [GitHub CLI](https://cli.github.com), run these in `~/.config/sparkylifting`:
+
+```bash
+base64 release.keystore | gh secret set RELEASE_KEYSTORE --repo pavlohrab/sparkylifting
+gh secret set RELEASE_PASSWORD --repo pavlohrab/sparkylifting < release.password
+```
+
+Set `"version"` in `package.json`, commit it and push `main`. Then tag that commit and write the notes of the release into the tag:
+
+```bash
+git tag -a v1.2.3
+git push origin v1.2.3
+```
+
+The release appears as a draft with the APK and its SHA-256, and you publish it on GitHub.
+
+You can also start the `release` workflow by hand, on the Actions page. It makes no release and keeps the APK with the run.
+
 ## SparkyFitness
 
-The rules for the next weight are copied from [SparkyFitness](https://github.com/CodeWithCJ/SparkyFitness). This is not an official app of that project.
+The rules for the next weight and the drawing of the body come from SparkyFitness. SparkyLifting is not an official app of that project.
 
 ## License and credit
 

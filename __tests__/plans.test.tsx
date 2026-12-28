@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { MUSCLE_NAME } from "../src/catalog/labels";
-import type { Muscle } from "../src/catalog/types";
+import { byId, type Muscle } from "../src/catalog/types";
 import type { Body } from "../src/core/body";
 import { READY, readyRoutine } from "../src/core/poolReady";
 import { Plans } from "../src/screens/Plans";
@@ -66,6 +66,25 @@ test("a ready plan shows its counted sets and the muscles under 4 before it is u
   expect(screen.getByRole("header", { name: "Sets a week" })).toBeTruthy();
   expect(screen.getByLabelText(`${MUSCLE_NAME.chest}, 9 sets`)).toBeTruthy();
   expect(screen.getByText(under("side-delts", "rear-delts"))).toBeTruthy();
+});
+
+const before = (first: string, second: string) => {
+  const all = JSON.stringify(screen.toJSON());
+  return all.indexOf(first) >= 0 && all.indexOf(first) < all.indexOf(second);
+};
+
+test("the exercises of a ready plan, and of your own, come before the sets a week", async () => {
+  const first = byId(
+    READY_PLANS.find(({ id }) => id === "full_body_3")!.routines[0]!.exercises[0]!.id,
+  )!.name;
+  await draw();
+  await openPlans();
+  await go(FULL_BODY);
+  expect(before(first, "Sets a week")).toBe(true);
+  await go("Use this plan");
+  await go(/^Your plan/);
+  expect(screen.getByRole("header", { name: "Full body A" })).toBeTruthy();
+  expect(before(first, "Sets a week")).toBe(true);
 });
 
 test("Use this plan shows its first workout on Train, and the card opens it", async () => {
@@ -145,14 +164,6 @@ test("with an injury a plan says what it leaves out, and so does the next workou
   ).toBeTruthy();
   await go("Use this plan");
   expect(screen.getAllByText("Not today").length).toBeGreaterThan(0);
-});
-
-test("Compound lifts says why there is nothing for the lower body", async () => {
-  await draw(injured("hip"));
-  await go("New routine");
-  await go(/^Compound lifts/);
-  await go("Lower body");
-  expect(screen.getByText(/^Nothing for .* while .*hip/)).toBeTruthy();
 });
 
 test("Your plan names two hard days in a row", async () => {

@@ -1,4 +1,4 @@
-/* global jest */
+/* global jest, __dirname */
 require("react-native-gesture-handler/jestSetup");
 jest.mock("react-native-worklets", () => require("react-native-worklets/src/mock"));
 // Its real start needs native code, and the mock below loads it.
@@ -42,3 +42,6 @@ jest.mock("expo-notifications", () => {
     clearLastNotificationResponse: jest.fn(),
   };
 });
+// Git ignores the exercise media, so a fresh clone and GitHub test without them.
+if (!require("fs").existsSync(require("path").join(__dirname, "src/catalog/mediaFiles.ts")))
+  jest.mock("./src/catalog/mediaFiles", () => ({ ANIMATIONS: {}, STILLS: {} }), { virtual: true });

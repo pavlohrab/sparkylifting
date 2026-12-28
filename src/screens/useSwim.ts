@@ -69,9 +69,9 @@ export function useSwim(): {
 }
 
 /** "2 of 4 parts" once one is ticked, and "4 parts planned" before. */
-export function partsText(cards: SwimCard[], unit: "parts " | "" = ""): string {
+export function partsText(cards: SwimCard[]): string {
   const all = cards.filter((card) => card.of > 0 && (card.ticked > 0 || !card.closed)).length;
   const ticked = cards.filter((card) => card.ticked > 0).length;
   if (ticked) return `${ticked} of ${all} parts`;
-  return `${all} ${unit}planned`;
+  return `${all} planned`;
 }

@@ -328,6 +328,12 @@ describe("After a stop of the app", () => {
     expect(answers()).toEqual({ feel: null, hurt: null, repeat: [BENCH] });
   });
 
+  it("draws no equipment above what was done", async () => {
+    await draw();
+    expect(screen.getByText("kg lifted")).toBeTruthy();
+    expect(screen.queryByTestId(/^gear-/, { includeHiddenElements: true })).toBeNull();
+  });
+
   it("keeps the answers after one more ticked set", async () => {
     await draw();
     await tap("Too easy");

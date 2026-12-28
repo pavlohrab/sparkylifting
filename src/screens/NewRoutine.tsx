@@ -1,10 +1,10 @@
 /** The sheets that lead to a new routine: the ways to start, and the questions of two of them. */
 import { type ReactNode, useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { MUSCLE_NAME, musclesOf } from "../catalog/labels";
+import { MUSCLE_NAME } from "../catalog/labels";
 import { byId, type Muscle } from "../catalog/types";
 import { type Body } from "../core/body";
-import { buildRoutine, fewest, type Kit, today, type TodayArea } from "../core/build";
+import { buildRoutine, fewest, type Kit } from "../core/build";
 import { noneBecause } from "../core/liftRules";
 import {
   type PoolRoutine,
@@ -22,7 +22,6 @@ import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { Tabs } from "../ui/Tabs";
 import { WATCHED } from "./Builder";
-import { Still } from "./BuilderRow";
 import { LevelGate } from "./LevelGate";
 import { Figure } from "./PoolPartRow";
 import { PoolPlanList, usePoolPlans } from "./PoolPlans";
@@ -36,13 +35,6 @@ type Minutes = 30 | 45 | 60;
 const MINUTES = { "30 min": 30, "45 min": 45, "60 min": 60 } as const;
 const TIMES = { "Fewest sets": null, ...MINUTES } as const;
 const KITS = { Gym: "gym", Dumbbells: "dumbbells", "No equipment": "none" } as const;
-const AREAS = {
-  "Whole body": "whole",
-  "Upper body": "upper",
-  "Lower body": "lower",
-  Push: "push",
-  Pull: "pull",
-} as const satisfies Record<string, TodayArea>;
 /** A routine for more muscles than this is named after a part of the body. */
 const FEW_MUSCLES = 5;
 const NAMED_MUSCLES = 3;
@@ -58,15 +50,6 @@ const LOWER_BODY: Muscle[] = [
 ];
 /** They count for neither the upper nor the lower body. */
 const CORE: Muscle[] = ["abs", "obliques", "lower-back"];
-const PUSH: Muscle[] = ["chest", "front-delts", "side-delts", "triceps"];
-const IN_AREA: Record<TodayArea, (muscle: Muscle) => boolean> = {
-  whole: () => true,
-  upper: (muscle) => !LOWER_BODY.includes(muscle) && !CORE.includes(muscle),
-  lower: (muscle) => LOWER_BODY.includes(muscle),
-  push: (muscle) => PUSH.includes(muscle),
-  pull: (muscle) =>
-    !PUSH.includes(muscle) && !LOWER_BODY.includes(muscle) && !CORE.includes(muscle),
-};
 /** So much of the screen the two bodies take, and all three questions fit under them. */
 const BODY_HEIGHT = 0.21;
 /** Their width for 1 of height. */
@@ -159,7 +142,7 @@ export function NewRoutine(p: {
   /** Left out while swimming is off. */
   onPool?: ((sport: PoolRoutine["sport"], start?: PoolRoutine) => void) | undefined;
 }) {
-  const [step, setStep] = useState<"ways" | "muscles" | "compound" | PoolRoutine["sport"]>("ways");
+  const [step, setStep] = useState<"ways" | "muscles" | PoolRoutine["sport"]>("ways");
   const close = () => {
     setStep("ways");
     p.onClose();
@@ -186,12 +169,6 @@ export function NewRoutine(p: {
             title="Choose muscles and time"
             onPress={() => setStep("muscles")}
           />
-          <Way
-            icon="dumbbell"
-            title="Compound lifts"
-            text="You need a gym for these."
-            onPress={() => setStep("compound")}
-          />
           {p.onPool &&
             (["swim", "polo"] as const).map((sport) => (
               <Way
@@ -213,12 +190,6 @@ export function NewRoutine(p: {
         </View>
       </Sheet>
       <Muscles open={p.open && step === "muscles"} onClose={close} onBack={back} onStart={start} />
-      <Compound
-        open={p.open && step === "compound"}
-        onClose={close}
-        onBack={back}
-        onStart={start}
-      />
       {p.onPool &&
         (["swim", "polo"] as const).map((sport) => (
           <Sheet
@@ -248,20 +219,14 @@ function Way(p: {
   /** In place of the icon. */
   picture?: ReactNode;
   title: string;
-  text?: string;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
   return (
-    <Press
-      label={p.text ? `${p.title}, ${p.text}` : p.title}
-      onPress={p.onPress}
-      style={{ ...styles.way, borderColor: colors.line }}
-    >
+    <Press label={p.title} onPress={p.onPress} style={{ ...styles.way, borderColor: colors.line }}>
       {p.icon ? <Icon name={p.icon} /> : p.picture}
       <View style={styles.grow}>
         <Text style={[styles.name, { color: colors.ink }]}>{p.title}</Text>
-        {p.text && <Text style={[styles.sub, { color: colors.ink2 }]}>{p.text}</Text>}
       </View>
     </Press>
   );
@@ -377,59 +342,6 @@ function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
   );
 }
 
-function Compound({ open, onClose, onBack, onStart }: QuestionProps) {
-  const { colors } = useTheme();
-  const [area, setArea] = useState<keyof typeof AREAS>("Whole body");
-  const [time, setTime] = useState<keyof typeof MINUTES>("45 min");
-  const body = useBody(open);
-  const lifts = useMemo(
-    () => (body ? today(AREAS[area], MINUTES[time], true, body) : []),
-    [area, time, body],
-  );
-  const nothing =
-    body && !lifts.length
-      ? nothingFor(reasonsFor(WATCHED.filter(IN_AREA[AREAS[area]]), "gym", body)).join(" ")
-      : "";
-  return (
-    <Sheet
-      title="Compound lifts"
-      open={open}
-      onClose={onClose}
-      onBack={onBack}
-      footer={
-        <>
-          {nothing !== "" && <Text style={[styles.text, { color: colors.redInk }]}>{nothing}</Text>}
-          <Button
-            kind="main"
-            label="Make the routine"
-            disabled={!lifts.length}
-            onPress={() => onStart(made(area, lifts.map(routineExercise)))}
-          />
-        </>
-      }
-    >
-      <View style={styles.chips}>
-        {keysOf(AREAS).map((name) => (
-          <Chip key={name} label={name} on={name === area} onPress={() => setArea(name)} />
-        ))}
-      </View>
-      <Heading text="How long" />
-      <Choice names={keysOf(MINUTES)} chosen={time} onChoose={setTime} />
-      <View style={styles.lifts}>
-        {lifts.map((lift) => (
-          <View key={lift.id} style={[styles.lift, { borderColor: colors.line }]}>
-            <Still catalogId={lift.id} name={lift.name} />
-            <View style={styles.grow}>
-              <Text style={[styles.name, { color: colors.ink }]}>{lift.name}</Text>
-              <Text style={[styles.sub, { color: colors.ink2 }]}>{musclesOf(lift)}</Text>
-            </View>
-          </View>
-        ))}
-      </View>
-    </Sheet>
-  );
-}
-
 function Heading({ text }: { text: string }) {
   const { colors } = useTheme();
   return (
@@ -472,13 +384,4 @@ const styles = StyleSheet.create({
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
   heading: { marginTop: 18, marginBottom: 8, fontFamily: FONT.semibold, fontSize: SIZE.h3 },
-  lifts: { marginTop: 12 },
-  lift: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 72,
-    paddingVertical: 9,
-    borderBottomWidth: 1,
-  },
 });
