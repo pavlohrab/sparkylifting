@@ -32,6 +32,7 @@ export function ChooseExercise({
 }: NativeStackScreenProps<LiftingStackParamList, "ChooseExercise">) {
   const { returnTo, one = false } = route.params;
   const { exercises } = useServices();
+  const cramped = useCramped();
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const [own, setOwn] = useState<OwnExercise[] | null>(null);
   /** In the order of the taps. */
@@ -59,15 +60,19 @@ export function ChooseExercise({
   const press = useCallback(
     (exercise: CatalogExercise) => {
       if (one) return bring([exercise]);
+      // Little fits, so the count and Add show only without the keyboard.
+      if (cramped) Keyboard.dismiss();
       setMarked((old) => {
         const others = old.filter(({ id }) => id !== exercise.id);
         return others.length < old.length ? others : [...old, exercise];
       });
     },
-    [bring, one],
+    [bring, cramped, one],
   );
   const howTo = useCallback(
     ({ id }: CatalogExercise) => {
+      // With `one` a tap on the row may have gone back already.
+      if (!navigation.isFocused()) return;
       Keyboard.dismiss();
       navigation.navigate("Exercise", { id });
     },

@@ -74,7 +74,7 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
           testID="mark"
           style={[
             styles.mark,
-            { borderColor: marked ? colors.action : colors.soft2 },
+            { borderColor: marked ? colors.action : colors.ink2 },
             marked && { backgroundColor: colors.action },
           ]}
         >
