@@ -384,7 +384,8 @@ const written = (rows: readonly ScriptRow[], level: number) =>
 export function script(session: Session, o: CoachOptions = {}): CoachLine[] {
   if (session.machine === "timer") return clock(session);
   if (isRowR1(session)) return ROW_R1_SCRIPT.map(([t, kind, text]) => line(t, kind, text));
-  if (!isStairs(session)) return make(session, o);
+  /* the written lines name up to 8%. A lower limit gets lines made from the steps */
+  if (!isStairs(session) || (o.me?.maxInc ?? Infinity) < 8) return make(session, o);
   const speed = (o.settings ?? ruleSettings)(at(session.steps, 0), o.me || {}).speed ?? 3.6;
   const rows = STAIRS_SCRIPT(num(speed));
   const level = LEVEL[o.level || "min"];

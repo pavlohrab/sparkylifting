@@ -63,7 +63,7 @@ function Muscles(p: {
   // As text, so that a held button draws the body again only when a color changes
   const colored = JSON.stringify(Object.fromEntries(all.map(([m, count]) => [m, level(count)])));
   const levels = useMemo(() => JSON.parse(colored) as BodyLevels, [colored]);
-  const top = all.toSorted(([, a], [, b]) => b - a).slice(0, most);
+  const top = [...all].sort(([, a], [, b]) => b - a).slice(0, most);
   return (
     <View testID="volume" style={[styles.volume, large && styles.stacked]}>
       {/* The muscles beside it say the same. */}

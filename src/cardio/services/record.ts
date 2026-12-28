@@ -22,30 +22,38 @@ export const youOf = (stored: Partial<You> | null): You => ({
   settings: { coach: "min", pausePodcast: false, ...stored?.settings },
   me: { ...ME, ...stored?.me },
   len: stored?.len ?? {},
-  opened: stored?.opened ?? [],
+  opened: Array.isArray(stored?.opened) ? stored.opened : [],
   asDone: stored?.asDone ?? {},
   plan: stored?.plan ?? null,
   warning: stored?.warning ?? null,
   doctor: stored?.doctor ?? null,
-  lost: stored?.lost ?? [],
+  lost: Array.isArray(stored?.lost) ? stored.lost : [],
 });
+
+const stepsIn = (value: unknown): CardioEntry["steps"] | null =>
+  Array.isArray(value) ? value.filter((s) => Number.isFinite(s?.sec)) : null;
 
 /** A record that lacks a field of a newer version gets what it means to lack it. */
 export function entryOf(stored: Record_): Record_ {
-  const date = stored.date ?? new Date((stored.day ?? 0) * 86_400_000).toISOString().slice(0, 10);
-  const base = { date, startedAt: `${date}T12:00:00.000Z`, name: "Cardio" };
-  if (stored.kind === "timer") return { ...base, ...stored, day: stored.day ?? dayNumber(date) };
-  const steps = stored.steps ?? [];
+  const day = Number.isFinite(stored.day) ? stored.day : null;
+  const date = Number.isFinite(dayNumber(stored.date))
+    ? stored.date
+    : new Date((day ?? 0) * 86_400_000).toISOString().slice(0, 10);
+  const startedAt =
+    typeof stored.startedAt === "string" ? stored.startedAt : `${date}T12:00:00.000Z`;
+  const read = { date, startedAt, day: day ?? dayNumber(date) };
+  if (stored.kind === "timer") return { ...stored, ...read, name: stored.name ?? "Cardio" };
+  const steps = stepsIn(stored.steps) ?? [];
   const done = stored.done ?? steps.reduce((a, s) => a + s.sec, 0);
   return {
-    ...base,
     ...stored,
+    ...read,
+    name: stored.name ?? "Cardio",
     hill: stored.hill ?? false,
-    day: stored.day ?? dayNumber(date),
     steps,
     done,
     planned: stored.planned ?? done,
-    all: stored.all ?? steps,
+    all: stepsIn(stored.all) ?? steps,
   };
 }
 
