@@ -9,6 +9,7 @@ import type { ExerciseCoachingSignal, ExerciseRecentSessionSet } from "../sparky
 import { isHelp } from "./assisted";
 import type { BodyState } from "./bodyState";
 import { bestSingleKg, easier, heavierKg, kgForMoreReps, lighterKg } from "./loads";
+import type { Loaded } from "./loads";
 import type { RoutineExercise } from "./routineTypes";
 import type { DayItem, LoggedSet, TargetSet, TargetView } from "./targetTypes";
 
@@ -201,6 +202,20 @@ export function timedTarget(
     return { kg, reps: null, seconds: inRange(before.seconds + (isComplete ? STEP_SECONDS : 0)) };
   });
   return { sets, last: done, why: "", from: "timed" };
+}
+
+/**
+ * The one with the lighter heaviest set, and at the same weight the one with less to do. `a` when
+ * they are the same.
+ */
+export function lighterBase(e: Loaded, a: BaseTarget, b: BaseTarget): BaseTarget {
+  const heaviest = ({ sets }: BaseTarget) =>
+    sets.map(({ kg }) => kg).reduce((x, y) => (easier(e, x, y) === x ? y : x));
+  const work = ({ sets }: BaseTarget) =>
+    sets.reduce((sum, { reps, seconds }) => sum + (reps ?? seconds ?? 0), 0);
+  const [kgA, kgB] = [heaviest(a), heaviest(b)];
+  if (kgA !== kgB) return easier(e, kgA, kgB) === kgA ? a : b;
+  return work(b) < work(a) ? b : a;
 }
 
 // ---- What waits after a workout

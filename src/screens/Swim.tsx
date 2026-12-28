@@ -1,6 +1,5 @@
 /**
- * The running swim. Its parts are never kept here: `useSwim` reads them as they are today. A swim
- * can't be finished yet. The Finish button goes into `right` of the BackBar, as on Workout.
+ * The running swim. Its parts are never kept here: `useSwim` reads them as they are today.
  */
 import { StackActions, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -18,9 +17,10 @@ import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
-import { counted } from "./BuilderRow";
 import { useTaps } from "./ChangeSheets";
+import { DiscardSwim } from "./DiscardSwim";
 import { hasLowHands } from "./poolWords";
+import { SwimHurts } from "./SwimHurts";
 import { SwimPartCard } from "./SwimPartCard";
 import { useRunning } from "./useRunning";
 import { useSwim } from "./useSwim";
@@ -32,7 +32,7 @@ const metersOf = (cards: SwimCard[], repeats: (card: SwimCard) => number) =>
 
 export function Swim() {
   const { colors } = useTheme();
-  const { swims, workout } = useServices();
+  const { swims } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList, "Swim">>();
   const running = useRunning();
@@ -89,21 +89,14 @@ export function Swim() {
   const next = cards?.findIndex((card) => card.ticked === 0 && card.now && !card.closed);
   const ticked = cards?.filter((card) => card.ticked > 0).length ?? 0;
   const question = asking === null ? null : (cards?.[asking]?.ask ?? null);
-  const discard = async () => {
-    if (isTooSoon()) return;
-    setDiscarding(false);
-    try {
-      await workout.discard();
-      navigation.goBack();
-    } catch (error) {
-      addLog(`[Lifting] Could not discard the swim: ${error}`, "ERROR");
-      show("The swim couldn’t be discarded. Try again.");
-    }
-  };
-
   return (
     <Screen>
-      <BackBar title={running.session.name} icon="chevron-down" onBack={navigation.goBack} />
+      <BackBar
+        title={running.session.name}
+        icon="chevron-down"
+        onBack={navigation.goBack}
+        right={<Button kind="main" label="Finish" onPress={() => navigation.navigate("Finish")} />}
+      />
       <ScrollView>
         <View style={styles.page}>
           {failed && (
@@ -163,14 +156,8 @@ export function Swim() {
               ))}
             </>
           )}
-          <Button
-            kind="danger"
-            label="Discard swim"
-            onPress={() => {
-              wait();
-              setDiscarding(true);
-            }}
-          />
+          <SwimHurts />
+          <Button kind="danger" label="Discard swim" onPress={() => setDiscarding(true)} />
         </View>
       </ScrollView>
       <Sheet
@@ -201,17 +188,12 @@ export function Swim() {
       >
         {null}
       </Sheet>
-      <Sheet title="Discard this swim?" open={discarding} onClose={() => setDiscarding(false)}>
-        <View style={styles.ask}>
-          <Text style={[styles.text, { color: colors.ink2 }]}>
-            {ticked
-              ? `You ticked ${counted(ticked, "part")}. ${ticked === 1 ? "It" : "They"} won’t be saved.`
-              : "You haven’t ticked any parts."}
-          </Text>
-          <Button kind="danger" label="Discard swim" onPress={() => void discard()} />
-          <Button kind="soft" label="Keep going" onPress={() => setDiscarding(false)} />
-        </View>
-      </Sheet>
+      <DiscardSwim
+        open={discarding}
+        ticked={ticked}
+        onClose={() => setDiscarding(false)}
+        onGone={navigation.goBack}
+      />
     </Screen>
   );
 }
@@ -233,5 +215,4 @@ const styles = StyleSheet.create({
   note: { fontFamily: FONT.medium, fontSize: SIZE.small },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   number: { fontFamily: FONT.bold, fontSize: 24, fontVariant: ["tabular-nums"] },
-  ask: { gap: 10 },
 });

@@ -95,12 +95,13 @@ export function withTheirs(
   there: PresetSessionResponse,
   mine: SentExercise[],
   keyOf: (serverId: string) => string | null,
+  allCameIn = false,
 ): SentExercise[] {
   // As `fromSession`: when sets were checked off, the others didn't come in.
   const checked =
     there.exercises.some((e) => e.sets.some((s) => s.completed_at)) ||
     w.exercises.some((e) => e.sets.some((s) => s.completedAt));
-  const cameIn = (set: ThereSet) => !checked || !!set.completed_at;
+  const cameIn = (set: ThereSet) => allCameIn || !checked || !!set.completed_at;
 
   const exercises = mine.map((exercise): SentExercise => {
     const stored = there.exercises.find((e) => e.id === exercise.id);
@@ -115,7 +116,8 @@ export function withTheirs(
       // The phone has no times for a set that was never checked off.
       duration_minutes: stored.duration_minutes,
       ...(typeof calories_burned === "number" ? { calories_burned } : {}),
-      notes: notes ?? null,
+      // A workout of this app has none unless one was written on the web
+      ...(allCameIn && notes == null ? {} : { notes: notes ?? null }),
       sets: setsWith(exercise.sets ?? [], stored.sets, cameIn),
     };
   });
@@ -151,8 +153,8 @@ export function theirFeedback(
   const exercises = sent.flatMap(({ id }) => {
     const before = there.exercises.find((e) => e.exercise_entry_id === id);
     const phone = w.exercises.find((e) => e.entryId === id);
-    // Not on the phone, or without a set and so not in `ours`.
-    if (!phone?.sets.length) return before ? [before] : [];
+    // Not on the phone
+    if (!phone) return before ? [before] : [];
     const difficulty = before?.difficulty ?? null;
     if (!phone.pain && difficulty === null) return [];
     const note = phone.pain && before?.pain_note ? { pain_note: before.pain_note } : {};

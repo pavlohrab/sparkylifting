@@ -4,6 +4,7 @@ import type { LiveExercise } from "../core/running";
 import { asLastTime } from "../core/targets";
 import type { TargetSet } from "../core/targetTypes";
 import { toTarget } from "./finishRecord";
+import { asFew } from "./lighterStart";
 import type { DayView, Running } from "./workoutTypes";
 
 const isAs = (a: TargetSet, b: TargetSet | undefined) =>
@@ -31,13 +32,17 @@ export function retarget(r: Running, day: DayView): Running {
     if (!old || !next || isStarted) continue;
     const working = sets.filter(({ warmup }) => !warmup);
     const isSameBody = kindIn(r.day, key) === kindIn(day, key);
-    const given = isSameBody ? next : asLastTime(key, next, working.map(toTarget));
+    const given = asFew(
+      isSameBody ? next : asLastTime(key, next, working.map(toTarget)),
+      // A lighter workout keeps its fewer sets
+      old,
+    );
     working.forEach((set, i) => {
       const to = given.sets[i] ?? given.sets.at(-1);
       if (to)
         session = changeSet(session, set.id, { kg: to.kg, reps: to.reps, seconds: to.seconds });
     });
-    targets[key] = isSameBody ? next : { ...old, sets: given.sets, why: given.why };
+    targets[key] = isSameBody ? given : { ...old, sets: given.sets, why: given.why };
   }
   return { ...r, session, day: { ...r.day, targets } };
 }

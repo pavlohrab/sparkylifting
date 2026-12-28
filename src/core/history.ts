@@ -13,7 +13,7 @@ import type {
 import { daysBetween } from "./body";
 import type { BodyState } from "./bodyState";
 import { LONG_BREAK_DAYS, wasHeld } from "./capped";
-import { allDone, liftDays, wasLess } from "./painCap";
+import { allDone, isShort, liftDays, notAsked, wasLess } from "./painCap";
 import type { Capped, LiftDay } from "./painCap";
 import type { ProgramDone } from "./programs";
 import type { Hold } from "./targets";
@@ -48,7 +48,7 @@ function sessionsOf(all: WorkoutRecord[], key: string): Session[] {
 }
 
 /** The id decides between two that finished at the same time, so that the order is always the same. */
-function newestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
+export function newestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
   return (
     daysBetween(a.date, b.date) ||
     // As a number, because the same ISO time can be written in more than one way
@@ -63,11 +63,18 @@ function newestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
  * `whyKept` has a reason for is left out, because the next full target would start from it. It
  * counts only when there is no other, and a day that was made lighter only as the very last choice.
  */
-export function pastSets(
+export const pastSets = (
   all: WorkoutRecord[],
   key: string,
   routineId: string | null,
-): ExerciseRecentSessionSet[][] {
+): ExerciseRecentSessionSet[][] => pastSetsBoth(all, key, routineId)[0];
+
+/** `pastSets` of the routine and of all workouts, with one read of the history. */
+export function pastSetsBoth(
+  all: WorkoutRecord[],
+  key: string,
+  routineId: string | null,
+): [ofRoutine: ExerciseRecentSessionSet[][], anywhere: ExerciseRecentSessionSet[][]] {
   const history = liftDays(all, key);
   const withSets = sessionsOf(all, key)
     .map(({ workout, done }) => {
@@ -89,9 +96,9 @@ export function pastSets(
   const [last, lastOfRoutine] = [past[0], ofRoutine[0]];
   const isRecent =
     !!last && !!lastOfRoutine && daysBetween(lastOfRoutine.date, last.date) < LONG_BREAK_DAYS;
-  return (isRecent ? ofRoutine : past)
-    .slice(0, PROGRESSION_HISTORY_SESSIONS)
-    .map(({ sets }) => sets);
+  const newest = (sessions: typeof past) =>
+    sessions.slice(0, PROGRESSION_HISTORY_SESSIONS).map(({ sets }) => sets);
+  return [newest(isRecent ? ofRoutine : past), newest(past)];
 }
 
 /**
@@ -106,8 +113,12 @@ export function whyKept(
   if (day.state === "injury") return "injury";
   if (day.state === "hurt" || day.pain !== null) return "pain";
   if (day.state === "back" || wasLess(day)) return "day";
+  if (isKeptShort(day)) return wasHardAgain(history, day) ? null : "day";
   return isUnfinished(day) && !wasHardAgain(history, day) ? "unfinished" : null;
 }
+
+/** A workout with fewer sets that did all of them leaves the target as it was. */
+const isKeptShort = (day: LiftDay): boolean => isShort(day) && allDone(day);
 
 /** A set of the routine is missing. A workout from another app asked for nothing, and it is complete. */
 export const isUnfinished = ({ asked, sets, planned }: LiftDay): boolean =>
@@ -149,9 +160,11 @@ export function heldAgain(history: LiftDay[], e: Capped): Hold | null {
   if (!last?.asked || last.pain !== null) return null;
   const { state } = last;
   const isHeld = (state === "sore" || state === "tired") && wasHeld(history, e, last.at, state);
-  const sets = isHeld ? last.asked : fullOf(last);
+  const sets = isHeld ? [...last.asked, ...notAsked(last, last.asked.at(-1))] : fullOf(last);
   const isMissing = isHeld && last.sets.length < last.planned;
   if (isMissing || whyKept(history, last) === "unfinished") return { sets, reason: "unfinished" };
+  if (!isHeld && isKeptShort(last) && whyKept(history, last) === "day")
+    return { sets, reason: "day" };
   const wasSoreAndHard = state === "sore" && last.hard && !wasLess(last) && allDone(last);
   const isLeft = isHeld && (!allDone(last) || (state === "sore" && last.hard));
   return wasSoreAndHard || isLeft ? { sets, reason: "day" } : null;

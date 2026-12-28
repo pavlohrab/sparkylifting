@@ -5,7 +5,7 @@
 import { byId, type Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
 import { gearOf, type GearKind } from "./gear";
-import { PARTS } from "./poolParts";
+import { poolPartOf } from "./poolSession";
 import type { PoolPartId, Sport } from "./poolTypes";
 import type { ExerciseMuscles } from "./routineTypes";
 import { setsPerMuscle, workoutKg } from "./volume";
@@ -68,9 +68,8 @@ export function summaryOf(record: WorkoutRecord, next: string): SavedSummary {
   };
 
   if (sport !== "lift") {
-    summary.parts = [...new Set(done.map(({ key }) => key))].filter((key): key is PoolPartId =>
-      Object.hasOwn(PARTS, key),
-    );
+    const parts = done.map(({ key }) => poolPartOf(key)).filter((part) => part !== null);
+    summary.parts = [...new Set(parts)];
     const meters = done.flatMap(working).reduce((sum, set) => sum + (set.meters ?? 0), 0);
     const count = summary.parts.length;
     summary.big = meters

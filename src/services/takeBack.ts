@@ -31,6 +31,7 @@ export async function snapshotRow(
   { id, finishedAt }: WorkoutRecord,
   writes: Change[],
   { opened, closed }: { opened: Mark[]; closed: Mark[] },
+  parts: FinishSnapshot["parts"] = null,
 ): Promise<Change> {
   const holds: FinishSnapshot["holds"] = {};
   for (const write of writes) {
@@ -42,8 +43,7 @@ export async function snapshotRow(
     ...{ sessionId: id, finishedAt, holds },
     marks: { opened: opened.map((m) => m.id), closed: closed.map((m) => m.id) },
     choice: await store.get<TodayChoice>(CHOICE.kind, CHOICE.id),
-    // A swim that can be finished will have its own
-    parts: null,
+    parts,
   };
   return { kind: "snapshot", id, value, ifChange: 0 };
 }
@@ -70,9 +70,10 @@ async function marksBack(
       hadPain(w),
   );
   const stillHurts = new Set<Muscle>(
-    (running?.hurt ?? []).flatMap(({ area, areasBefore = [] }) =>
-      [area, ...areasBefore].flatMap(musclesOf),
-    ),
+    [
+      ...(running?.hurt ?? []).flatMap(({ area, areasBefore = [] }) => [area, ...areasBefore]),
+      ...(running?.pool?.hurt ?? []).map(({ area }) => area),
+    ].flatMap(musclesOf),
   );
   const today = momentOf(new Date()).day;
   const all = await store.list<Mark>("mark");
@@ -107,7 +108,8 @@ async function allBack(
   const { choice, parts } = snapshot;
   const steps = [await step(store, CHOICE.kind, CHOICE.id, choice)];
   const routine = parts && (await store.get<Routine>("routine", parts.routineId));
-  if (parts && isPool(routine)) {
+  // Parts that were edited after the finish stay as they are
+  if (parts && isPool(routine) && JSON.stringify(routine.parts) === JSON.stringify(parts.left)) {
     steps.push(await step(store, "routine", routine.id, { ...routine, parts: parts.parts }));
   }
   return [...steps, ...(await marksBack(store, snapshot, running))];

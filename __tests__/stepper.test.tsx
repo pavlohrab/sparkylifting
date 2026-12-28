@@ -336,3 +336,28 @@ test("is easy to hit, and the value keeps its width on one line", () => {
   fireEvent.press(number("Sets, 3"));
   expect(styleOf(screen.getByLabelText("Sets")).minHeight).toBeGreaterThanOrEqual(44);
 });
+
+describe("a typed number", () => {
+  const type = (name: string, text: string) => {
+    fireEvent.press(number(name));
+    const field = screen.getByLabelText("Sets");
+    fireEvent.changeText(field, text);
+    fireEvent(field, "submitEditing");
+  };
+
+  test.each(["62,5", "62.5"])("a weight typed as %s is 62.5", (text) => {
+    render(<Sets start={20} unit="kg" onType={typed} />);
+    fireEvent.press(number("Sets, 20 kg"));
+    expect(screen.getByLabelText("Sets").props.keyboardType).toBe("decimal-pad");
+    fireEvent.changeText(screen.getByLabelText("Sets"), text);
+    fireEvent(screen.getByLabelText("Sets"), "submitEditing");
+    expect(typed.mock.calls).toEqual([[62.5]]);
+  });
+
+  test.each(["6,5", "6.5"])("sets take no %s", (text) => {
+    render(<Sets onType={typed} />);
+    type("Sets, 3", text);
+    expect(typed).not.toHaveBeenCalled();
+    expect(number("Sets, 3")).toBeTruthy();
+  });
+});

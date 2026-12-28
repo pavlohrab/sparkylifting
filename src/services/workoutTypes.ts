@@ -1,11 +1,14 @@
-import type { InjuryArea } from "../core/body";
+import type { Body, InjuryArea, Mark, Moment } from "../core/body";
 import type { BodyState } from "../core/bodyState";
 import type { Sport } from "../core/poolTypes";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
 import type { LiveSession } from "../core/running";
 import type { SwimPlan } from "../core/swimNow";
+import type { FinishSnapshot } from "../core/snapshot";
+import type { Hold } from "../core/targets";
 import type { Change, DayItem, TargetView } from "../core/targetTypes";
-import type { Feel, FinishAnswers, PainSaid } from "../core/workoutTypes";
+import type { Feel, FinishAnswers, PainSaid, WorkoutRecord } from "../core/workoutTypes";
+import type { Change as StoreChange } from "./store/storeTypes";
 
 /** A routine as it is today. */
 export type DayView = {
@@ -36,7 +39,28 @@ export type FinishResult = {
   sessionId: string;
   /** By the key of the exercise, what comes next time. One that is left out has no sets. */
   targets: Record<string, TargetView>;
+  /** For a swim of a saved routine, one line on the next one. */
+  why?: string;
 };
+
+/**
+ * What a swim saves, from `finishSwim.ts`. The first three are those of a lift. `next` is the routine
+ * for next time when it changes, and `parts` what it had before, for the snapshot.
+ */
+export type SwimFinisher = (
+  r: Running,
+  a: FinishAnswers,
+  /** The body at Finish. */
+  body: Body,
+  now: Moment,
+) => Promise<{
+  record: WorkoutRecord;
+  holds: Record<string, Hold | null>;
+  marks: { opened: Mark[]; closed: Mark[] };
+  next: StoreChange[];
+  parts: FinishSnapshot["parts"];
+  why: string | null;
+}>;
 
 /** The workout that is going on, as it is in its row. */
 export type Running = {
@@ -113,7 +137,7 @@ export interface WorkoutServices {
   /** The same object until something changes. A set with 0 kg can have a weight we don't know. */
   running(): Running | null;
   /**
-   * It hurts, in the middle of the workout. The open sets get lighter, the muscles are marked, and the
+   * It hurts, in the middle of the workout. In a swim `key` is not used. The open sets get lighter, the muscles are marked, and the
    * pain stays when the exercise goes or the workout is thrown away. A second one in the same exercise
    * takes the place of the first. `key` can also be an `entryId`. The reason for the sets is in
    * `day.targets`. Saving is as for `change`, and `saved` is false when the write failed.
@@ -128,14 +152,17 @@ export interface WorkoutServices {
   ): Promise<{ saved: boolean; undo(): Promise<void> }>;
   /**
    * Saves the workout, what to repeat and the marks in one write, and ends it. A second call gives
-   * the first result. Throws when it can't be saved, and the workout goes on then.
+   * the first result. Throws when it can't be saved, and the workout goes on then. A swim is finished
+   * by `SwimServices.finish`, which gives `swim`, and throws without it.
    */
-  finish(a: FinishAnswers, today: string): Promise<FinishResult>;
+  finish(a: FinishAnswers, today: string, swim?: SwimFinisher): Promise<FinishResult>;
   /**
    * What `finish` with these answers would give as `targets`. Writes nothing and never waits for a
    * write. `{}` when it can't be worked out.
    */
   preview(a: FinishAnswers, today: string): Promise<Record<string, TargetView>>;
+  /** The `why` that `finish` with `swim` would give, or `null`. Writes nothing. */
+  previewWhy(a: FinishAnswers, today: string, swim: SwimFinisher): Promise<string | null>;
   /**
    * Deletes a finished workout, of every sport. For the newest one, everything that its finish
    * changed goes back too. A second call gives the same Undo. Throws when it can't be saved.

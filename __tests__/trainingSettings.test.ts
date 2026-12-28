@@ -263,6 +263,27 @@ describe("Suggest the next weight", () => {
     }
   });
 
+  it("keeps in a lighter workout that a set was left out", async () => {
+    await history(routine, { [BENCH]: sets(60, 12, 12, 12) });
+    const workouts = await startOn(3, routine);
+    await workouts.change((r) => {
+      const [bench] = r.session.exercises;
+      const target = r.day.targets[BENCH]!;
+      return {
+        ...r,
+        session: { ...r.session, exercises: [{ ...bench!, sets: bench!.sets.slice(0, 2) }] },
+        day: {
+          ...r.day,
+          targets: { [BENCH]: { ...target, sets: target.sets.slice(0, 2), left: 1 } },
+        },
+      };
+    });
+    await suggest(false);
+    await workouts.suggestChanged(dateOf(3));
+    const target = workouts.running()!.day.targets[BENCH]!;
+    expect([target.sets.length, target.left]).toEqual([2, 1]);
+  });
+
   it("changes only the exercises that aren't started during a workout", async () => {
     const two = routineOf(lift(BENCH), lift(PRESS));
     await history(two, { [BENCH]: sets(60, 12, 12, 12), [PRESS]: sets(40, 12, 12, 12) });

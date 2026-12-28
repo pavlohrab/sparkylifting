@@ -18,8 +18,11 @@ export type FinishSnapshot = {
   /** The ids of the entries that the finish opened and closed. */
   marks: { opened: string[]; closed: string[] };
   choice: TodayChoice | null;
-  /** Of the pool routine that the finish changed. */
-  parts: { routineId: string; parts: PoolPart[] } | null;
+  /**
+   * Of the pool routine that the finish changed, with the parts that it had before and those that the
+   * finish gave it.
+   */
+  parts: { routineId: string; parts: PoolPart[]; left: PoolPart[] } | null;
 };
 
 export function isSnapshot(value: unknown): value is FinishSnapshot {
