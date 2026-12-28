@@ -212,6 +212,26 @@ describe("an app that was stopped", () => {
     expect(timesOf(lifting)[0]).not.toBeNull();
   });
 
+  it("shows a workout that is read late", async () => {
+    await tickSet(await started(), 0);
+    const lifting = await reopened();
+    const listener = jest.fn();
+    lifting.onChange(listener);
+    const row = await store.row("running", "current");
+    let answer: (value: typeof row) => void = () => {};
+    jest.spyOn(store, "row").mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const coming = lifting.resume();
+    const starting = lifting.start(bench, TODAY, []);
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(listener).not.toHaveBeenCalled();
+    answer(row);
+    expect(await coming).toBe("resumed");
+    expect(listener).toHaveBeenCalledTimes(1);
+    // A tap on Start in the meantime doesn't take its place
+    expect(await starting).toEqual({ state: "running", name: "Upper" });
+    expect(timesOf(lifting)[0]).not.toBeNull();
+  });
+
   it("goes on with changes after it came back", async () => {
     await tickSet(await started(), 0);
     const second = await reopened();
@@ -345,6 +365,27 @@ describe("change", () => {
     const again = await reopened();
     await again.resume();
     expect(timesOf(again).filter((time) => time !== null)).toHaveLength(2);
+  });
+
+  it("tries a write that failed once more after a few seconds", async () => {
+    const lifting = await started();
+    const write = jest.spyOn(store, "write").mockRejectedValue(new Error("disk full"));
+    await tickSet(lifting, 0);
+    write.mockRestore();
+    await jest.advanceTimersByTimeAsync(5000);
+    const again = await reopened();
+    await again.resume();
+    expect(timesOf(again)[0]).not.toBeNull();
+  });
+
+  it("isn't tried again after a discard", async () => {
+    const lifting = await started();
+    const write = jest.spyOn(store, "write").mockRejectedValue(new Error("disk full"));
+    await tickSet(lifting, 0);
+    write.mockRestore();
+    await lifting.discard();
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(await store.row("running", "current")).toMatchObject({ deleted: true });
   });
 
   it("wins over another write of the same workout", async () => {

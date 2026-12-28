@@ -55,8 +55,8 @@ export interface WorkoutServices {
   discard(): Promise<void>;
   /**
    * Every change of the running workout. `f` gives a new object. `running()` has it at once, and the
-   * answer comes when it is saved. A write that fails is logged, and the next change writes it too.
-   * Without a running workout nothing happens.
+   * answer comes when it is saved. A write that fails is logged and tried once more after a few
+   * seconds, and the next change writes it too. Without a running workout nothing happens.
    */
   change(f: (r: Running) => Running): Promise<void>;
   /** After a start, a return, a change and an end. The answer stops it. */

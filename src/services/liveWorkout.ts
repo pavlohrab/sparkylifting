@@ -21,6 +21,9 @@ import type { DayView, Running, WorkoutServices } from "./workoutTypes";
 
 const keyOf = ({ catalogId, ownId }: RoutineExercise): string => catalogId ?? ownId ?? "";
 
+/** How long a write that failed waits for its second try, in milliseconds. */
+const RETRY_AFTER = 5000;
+
 const RUNNING = { kind: "running", id: "current" } as const;
 
 /** The value of the row and its `change`, as this service last read or wrote them. */
@@ -96,6 +99,17 @@ export function liveWorkout(
       return;
     }
     inRow = { value, change: await writeRunning(value) };
+  }
+
+  /** False when it failed. The value stays in memory, and the next change writes it too. */
+  async function trySave(): Promise<boolean> {
+    try {
+      await inTurn(save);
+      return true;
+    } catch (error) {
+      addLog(`[Lifting] Could not save the running workout: ${error}`, "ERROR");
+      return false;
+    }
   }
 
   /** One that can't be read is left out and logged, and doesn't hide the others. */
@@ -193,16 +207,12 @@ export function liveWorkout(
       const before = current;
       current = f(before);
       // In the queue before anyone hears of it, so a discard comes after it
-      const saving = inTurn(save);
+      const saving = trySave();
       const endsAt = current.session.rest?.endsAt ?? null;
       if (endsAt !== (before.session.rest?.endsAt ?? null)) void alarm.set(endsAt);
       if (current !== before) tellAll();
-      try {
-        await saving;
-      } catch (error) {
-        // It stays in memory, and the next change writes it too
-        addLog(`[Lifting] Could not save the running workout: ${error}`, "ERROR");
-      }
+      // The next change can be minutes away
+      if (!(await saving)) setTimeout(() => void trySave(), RETRY_AFTER);
     },
     onChange: (tell) => {
       const listener = { tell };

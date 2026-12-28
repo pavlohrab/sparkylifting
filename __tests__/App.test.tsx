@@ -127,12 +127,31 @@ test("the Exercises tab is made early in a transition", async () => {
   jest.useRealTimers();
 });
 
-test("when started() fails, the app opens Welcome", async () => {
+test("a slow answer of started() keeps the splash screen and never opens Welcome", async () => {
+  jest.useFakeTimers();
+  const store = await openStore(createRawTestDb());
+  let answer: (value: boolean) => void = () => {};
+  jest.spyOn(store, "get").mockReturnValue(new Promise<any>((resolve) => (answer = resolve)));
+  jest.mocked(openFile).mockResolvedValue(store);
+  render(<App />);
+  await act(async () => {});
+  await act(async () => jest.advanceTimersByTime(60_000));
+  expect(screen.queryByText("SparkyLifting")).toBeNull();
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+
+  await act(async () => answer(true));
+  expect(screen.getByText("You have no routines yet.")).toBeTruthy();
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+  jest.useRealTimers();
+});
+
+test("when started() fails, the app says so and doesn't open Welcome", async () => {
   const store = await openStore(createRawTestDb());
   jest.spyOn(store, "get").mockRejectedValue(new Error("disk I/O error"));
   jest.mocked(openFile).mockResolvedValue(store);
   render(<App />);
-  await screen.findByText("SparkyLifting");
+  await screen.findByText("Your workouts didn't open. Close SparkyLifting and open it again.");
+  expect(screen.queryByText("SparkyLifting")).toBeNull();
   expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
 });
 
