@@ -27,6 +27,10 @@ const PROBLEM: Record<Reason, [title: string, help?: string]> = {
     "Your server doesn’t accept this key",
     "The address is right. In SparkyFitness, open Settings, search for API Key Management, press Generate New Key and paste the key here.",
   ],
+  https: [
+    "Your server needs https",
+    "Use an address that starts with https://, so nobody can read your key on the way.",
+  ],
   offline: [
     "Your phone has no internet",
     "Turn on Wi-Fi or mobile data and try again. What you typed stays here.",
@@ -37,6 +41,7 @@ const PROBLEM: Record<Reason, [title: string, help?: string]> = {
   ],
   version: [`This needs SparkyFitness ${OLDEST_VERSION} or newer. Update your server first.`],
   busy: ["Your server is busy", "Wait a minute and try again."],
+  silent: ["Your server doesn’t answer", "Check the address, or try again in a minute."],
   phone: ["Your phone couldn’t save the connection", "Try again, or restart your phone."],
 };
 
@@ -96,10 +101,13 @@ export function Connect({ navigation }: NativeStackScreenProps<LiftingStackParam
         addLog(`[Lifting] Could not save that Welcome is done: ${error}`, "ERROR");
       });
     }
-    // The person can have gone back while it was connecting.
-    if (!navigation.isFocused()) return;
-    if (isFirst) navigation.reset({ index: 0, routes: [{ name: "Tabs" }] });
-    else navigation.goBack();
+    // The person can have gone back while it was connecting. Welcome is done all the same, unless
+    // they have left it meanwhile.
+    if (isFirst) {
+      if (navigation.getState().routes.some(({ name }) => name === "Welcome")) {
+        navigation.reset({ index: 0, routes: [{ name: "Tabs" }] });
+      }
+    } else if (navigation.isFocused()) navigation.goBack();
   };
 
   const [title, help] = problem ? PROBLEM[problem] : [];

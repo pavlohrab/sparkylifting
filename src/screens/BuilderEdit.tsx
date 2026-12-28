@@ -16,6 +16,8 @@ const SECONDS = { least: 5, most: 3600, step: 5 };
 
 export type BuilderRowProps = {
   exercise: RoutineExercise;
+  /** For a program lift that has no start yet. */
+  start?: ReactNode;
   /** The letter of its superset. */
   letter: string | null;
   open: boolean;
@@ -68,6 +70,7 @@ export function BuilderEdit(p: BuilderRowProps) {
   };
   return (
     <Cells>
+      {p.start}
       {!program &&
         stepper(
           "Sets",

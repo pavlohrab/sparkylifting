@@ -111,6 +111,12 @@ describe("a connection that fails", () => {
       KEY,
       "This needs SparkyFitness 1.14.1 or newer. Update your server first.",
     ],
+    [
+      {},
+      "http://fitness.example",
+      KEY,
+      "Use an address that starts with https://, so nobody can read your key on the way.",
+    ],
   ])("%j, %s says why and keeps what was typed", async (start, address, key, text) => {
     connection = mockConnection(start);
     await fromWelcome();
@@ -182,6 +188,15 @@ describe("the line about what is on the phone", () => {
   });
 });
 
+test("a server that doesn’t answer in time says what to check", async () => {
+  jest.spyOn(connection, "connect").mockResolvedValue({ ok: false, reason: "silent" });
+  await fromWelcome();
+  type(ADDRESS, KEY);
+  await press("Connect");
+  expect(screen.getByText("Your server doesn’t answer")).toBeTruthy();
+  expect(screen.getByText("Check the address, or try again in a minute.")).toBeTruthy();
+});
+
 test("from Welcome it opens Train, starts a sync, and Welcome stays away", async () => {
   const fake = fakeSync();
   // Nobody waits for the sync.
@@ -198,6 +213,51 @@ test("from Welcome it opens Train, starts a sync, and Welcome stays away", async
 
   render(<App />);
   await train();
+});
+
+/** A connect that a test lets end. */
+const heldConnect = () => {
+  const connect = connection.connect;
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  jest.spyOn(connection, "connect").mockImplementation(async (address, key) => {
+    await held;
+    return connect(address, key);
+  });
+  return () => act(() => new Promise<void>((done) => (go(), setTimeout(done, 50))));
+};
+
+test("Back while it connects from Welcome: it still opens Train when it succeeds", async () => {
+  const end = heldConnect();
+  await fromWelcome();
+  type(ADDRESS, KEY);
+  await press("Connect");
+  await press("Back");
+  expect(screen.getByRole("button", { name: "Start training" })).toBeTruthy();
+  await end();
+  await train();
+  expect(screen.queryByRole("button", { name: "Start training" })).toBeNull();
+  expect(await liveSettings(store).started()).toBe(true);
+});
+
+test("Back while it connects from Settings changes nothing on the screen", async () => {
+  const end = heldConnect();
+  await fromSettings();
+  await press("Connect SparkyFitness");
+  type(ADDRESS, KEY);
+  await press("Connect");
+  await press("Back");
+  await end();
+  expect(screen.getByRole("header", { name: "Settings" })).toBeTruthy();
+  expect(screen.queryByLabelText("API key")).toBeNull();
+});
+
+test("the key is gone after Back and coming in again", async () => {
+  await fromWelcome();
+  type(ADDRESS, KEY);
+  await press("Back");
+  await press("Connect SparkyFitness");
+  expect(screen.getByLabelText("API key").props.value).toBe("");
 });
 
 test("from Settings it goes back, and Settings shows Disconnect at once", async () => {

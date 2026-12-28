@@ -14,6 +14,8 @@ const LOOK: Record<Kind, { ink: ColorName; back?: ColorName; minHeight: number }
 
 export function Button(p: {
   label: string;
+  /** What a screen reader says, when the label alone doesn't say what it changes. */
+  said?: string;
   onPress: () => void;
   kind: Kind;
   disabled?: boolean;
@@ -23,7 +25,7 @@ export function Button(p: {
   const { ink, back, minHeight } = LOOK[p.kind];
   return (
     <Press
-      label={p.label}
+      label={p.said ?? p.label}
       onPress={p.onPress}
       disabled={p.disabled}
       style={{

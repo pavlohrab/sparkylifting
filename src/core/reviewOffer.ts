@@ -1,7 +1,7 @@
 /**
  * The one change that the weekly review offers for an exercise, how it goes into the routine, and
- * how it is taken back. What the body leaves out, makes lighter or holds for a sore muscle gets no
- * offer, and nothing of that kind is offered.
+ * how it is taken back. What a pain or an injury leaves out or makes lighter gets no offer, and
+ * nothing of that kind is offered.
  */
 import { byId } from "../catalog/types";
 import type { CatalogExercise } from "../catalog/types";
@@ -35,10 +35,10 @@ const exercisesOf = (routine: Routine): RoutineExercise[] =>
 const find = (list: RoutineExercise[], key: string): RoutineExercise | undefined =>
   list.find((each) => keyOf(each) === key && !each.program);
 
-/** A muscle that may only not be rested yet is gone in a few days, so it doesn't count. */
+/** A muscle that is only tired or sore is gone in a few days, so it doesn't count. */
 function isHeldBack(e: Lift, body: Body, today: string): boolean {
   const state = stateToday(e, body, today);
-  return state !== null && state !== "tired";
+  return state !== null && state !== "tired" && state !== "sore";
 }
 
 /** `underGoal` says whether a main muscle of the exercise is under the weekly goal in the plan. */

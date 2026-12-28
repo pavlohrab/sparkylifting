@@ -65,6 +65,16 @@ async function pushOne(
   const keys = keysOnServer(routine, ids);
   if (!keys) return;
 
+  // It is there already when a copy from before it was sent is brought back. It is newer than the
+  // copy and may have changes from the web, so neither side is written until an edit here
+  const there = link ? null : madeFor(await presets(), id);
+  if (there) {
+    const serverId = String(there.id);
+    const asItIs = { sentChange: row.change, revision: null, original: there };
+    await saveLink(store, account, id, { ...asItIs, serverId, state: "linked" });
+    return;
+  }
+
   const starts: Record<string, ProgramStart> = {};
   for (const key of keys) {
     const start = await store.get<ProgramStart>("program", `${id}:${key}`);

@@ -7,8 +7,10 @@ import type { LocalStore } from "../src/services/store/storeTypes";
 import { pushRoutines, removeRoutines } from "../src/sync/routines";
 import type { WorkoutPreset } from "../src/sync/serverTypes";
 import type { SyncServer } from "../src/sync/syncTypes";
-import { fakeServer } from "./helpers/fakeServer";
+import { allowMadeUpIds, fakeServer } from "./helpers/fakeServer";
 import { createRawTestDb } from "./helpers/testDb";
+
+allowMadeUpIds();
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 
@@ -77,7 +79,7 @@ test("a new routine becomes one preset, and the link remembers the answer", asyn
   const server = fakeServer();
   await push(server);
 
-  expect(server.requests).toEqual(["savePreset"]);
+  expect(server.requests).toEqual(["presets", "savePreset"]);
   expect(server.data.presets).toHaveLength(1);
   expect(server.data.presets[0]).toMatchObject({
     name: "Push",
@@ -330,7 +332,7 @@ test.each([401, 429, 500])("a %i ends the run", async (status) => {
   const server = fakeServer();
   server.failNext("savePreset", status);
   await expect(push(server)).rejects.toMatchObject({ statusCode: status });
-  expect(server.requests).toEqual(["savePreset"]);
+  expect(server.requests).toEqual(["presets", "savePreset"]);
   expect(await linkOf("r2")).toBeNull();
 });
 

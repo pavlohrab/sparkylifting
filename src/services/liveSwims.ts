@@ -1,6 +1,7 @@
 import { rowsNow } from "../core/allowed";
 import { momentOf } from "../core/body";
 import { fitToLevel, type SwimLevel } from "../core/poolParts";
+import { waitText } from "../core/poolReady";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
 import { cardsOf, type SwimCard, ticked } from "../core/swimCards";
 import { type SwimPlan, swimNow, swum } from "../core/swimNow";
@@ -86,6 +87,9 @@ export function runningSwim(
       await workout.resume();
       const other = workout.running();
       if (other) return { state: "running", name: other.session.name };
+      // The easy parts alone are free for everybody
+      const { body, comeback } = await swimmer(today);
+      if (!easy && waitText(routine, body, comeback)) return { state: "left-out", items: [] };
       const plan: SwimPlan = {
         ...{ parts: routine.parts, place: routine.place ?? "team", noBall: false, easy },
         ...{ noCornerFrom: null, asPlanned: [], accepted: {}, done: {} },

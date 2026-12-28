@@ -174,7 +174,9 @@ export function liveReminders(
     read: () =>
       inTurn(async () => {
         const { goal, notification } = await load();
-        return { goal, notification };
+        // A copy can bring the switch to a phone that never allowed notifications
+        const isOn = notification && (await Notifications.getPermissionsAsync()).granted;
+        return { goal, notification: isOn };
       }),
     setGoal: (goal) =>
       inTurn(async () => {

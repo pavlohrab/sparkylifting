@@ -32,7 +32,7 @@ jest.mock("expo-navigation-bar", () => ({ setStyle: jest.fn() }));
 jest.mock("../src/services/store/openFile", () => ({ openFile: jest.fn() }));
 jest.mock("../src/services/liveConnection", () => ({
   ...jest.requireActual("../src/services/liveConnection"),
-  liveConnection: () => ({ onStart: async () => {} }),
+  liveConnection: () => ({ onStart: async () => {}, account: async () => null }),
 }));
 
 const BENCH = "barbell-bench-press";

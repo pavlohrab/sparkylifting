@@ -1,4 +1,5 @@
 /** A first sync that is cut off, and two phones on one server. */
+import type { Plan } from "../src/core/week";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import type { SyncServer } from "../src/sync/syncTypes";
@@ -173,4 +174,66 @@ test("the days of a fixed plan are those of the server, and its start is a plain
   expect(plan!.start_date).toBe(day(1));
   // 0 is Sunday: Monday and Thursday
   expect(plan!.assignments!.map((a) => a.day_of_week)).toEqual([1, 4]);
+});
+
+/** The requests that change something on the server. */
+const written = ({ requests }: Server) =>
+  requests.filter((r) => /^(create|save|remove|update|delete|feedback)/.test(r));
+
+test("when all of it is there, the next run changes nothing on the server", async () => {
+  const { store } = await trained();
+  const server = fakeServer();
+  await sync(store, server, 6);
+  expect((await store.links()).filter((l) => l.link!.state !== "linked")).toEqual([]);
+  server.requests.length = 0;
+  await sync(store, server, 6);
+  expect(written(server)).toEqual([]);
+});
+
+test("exercises go first, then routines, the plan, workouts, removed routines and reads", async () => {
+  const { store } = await trained();
+  const server = fakeServer();
+  await sync(store, server, 6);
+  await store.write([
+    { kind: "routine", id: CORE.id, value: null },
+    { kind: "routine", id: "r9", value: routine("r9", "New", "barbell-deadlift") },
+  ]);
+  const plan = (await store.get<Plan>("plan", "current"))!;
+  await store.write([{ kind: "plan", id: "current", value: { ...plan, order: [UPPER.id, "r9"] } }]);
+  await train(store, 8, UPPER);
+
+  server.requests.length = 0;
+  await sync(store, server, 9);
+  const at = (name: string) => server.requests.indexOf(name);
+  const order = ["createExercise", "savePreset", "savePlan", "createWorkout", "removePreset"];
+  expect(order.map(at)).not.toContain(-1);
+  expect([...order].sort((a, b) => at(a) - at(b))).toEqual(order);
+  expect(at("history")).toBeGreaterThan(at("removePreset"));
+});
+
+test("a workout that was deleted before the phone connected is never sent", async () => {
+  const { store, ids } = await trained();
+  const [first, second, third] = ids;
+  await store.write([{ kind: "workout", id: second, value: null }]);
+  const server = fakeServer();
+  await sync(store, server, 6);
+  expect(onServer(server).workouts).toEqual([first, third].sort());
+  expect(server.requests.filter((r) => r === "createWorkout")).toHaveLength(2);
+  expect(server.requests).not.toContain("deleteWorkout");
+});
+
+test("a workout that is corrected after its answer got lost is corrected there", async () => {
+  const { store, ids } = await trained();
+  const server = fakeServer();
+  await lose(store, goingDown(server, "createWorkout", 1, true));
+  const first = (await store.get<WorkoutRecord>("workout", ids[0]))!;
+  const exercises = first.exercises.map((e) => ({
+    ...e,
+    sets: e.sets.map((set) => ({ ...set, kg: 35 })),
+  }));
+  await store.write([{ kind: "workout", id: first.id, value: { ...first, exercises } }]);
+  await sync(store, server, 6);
+  expect(onServer(server)).toEqual(once(ids));
+  const there = server.data.workouts.find((w) => w.id === first.id)!;
+  expect(there.type === "preset" && there.exercises[0]!.sets[0]!.weight).toBe(35);
 });

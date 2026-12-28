@@ -3,6 +3,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
+import { waitText } from "../core/poolReady";
 import { isPool, type Routine } from "../core/routineTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -26,6 +27,7 @@ import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
 import { ShortSheet, TodayStarts } from "./TrainToday";
 import { RunningCard, StartSheets, useStart } from "./TrainWorkout";
 import { useRunning } from "./useRunning";
+import { WeekReviewRow } from "./WeekReview";
 import { YourPlan } from "./YourPlan";
 
 const failed = (what: string, error: unknown) =>
@@ -54,7 +56,9 @@ async function read({ routines, swims }: LiftingServices): Promise<Read> {
     try {
       const [rows, swimmer] = await Promise.all([swims.show(plan, today), swims.swimmer(today)]);
       const drawing = drawingOf(rows, swimmer, placeOf(routine));
-      return [{ ...about, routine, size: sizeText(rows, settings.pace), drawing }];
+      const wait = waitText(routine, swimmer.body, swimmer.comeback);
+      const size = wait || sizeText(rows, settings.pace);
+      return [{ ...about, routine, size, drawing, waits: wait !== "" }];
     } catch (error) {
       failed("show a pool routine for today", error);
       const size = counted(routine.parts.length, "part");
@@ -83,6 +87,8 @@ export function Train() {
   const [entries, setEntries] = useState<Entry[] | "failed" | null>(null);
   const [swimming, setSwimming] = useState(false);
   const [tries, setTries] = useState(0);
+  /** Counts the changes of what holds for today. */
+  const [day, setDay] = useState(0);
   const [making, setMaking] = useState(false);
   const [menu, setMenu] = useState<Entry | null>(null);
   const running = useRunning();
@@ -123,16 +129,19 @@ export function Train() {
       last = -1;
       stops.forEach((stop) => stop());
     };
-  }, [focused, services, routines, plans, tries]);
+  }, [focused, services, routines, plans, tries, day]);
 
   const open = ({ routine }: Entry) =>
     isPool(routine)
       ? navigation.navigate("PoolRoutine", { routineId: routine.id, sport: routine.sport })
       : navigation.navigate("Builder", { routineId: routine.id });
-  const starter = ({ isSaved, routine }: Entry) =>
-    !running && isSaved && (isPool(routine) ? routine.parts : routine.exercises).length
+  const starter = (entry: Entry) => {
+    const { isSaved, routine } = entry;
+    if ("waits" in entry && entry.waits) return undefined;
+    return !running && isSaved && (isPool(routine) ? routine.parts : routine.exercises).length
       ? () => void start(routine)
       : undefined;
+  };
   const remove = async ({ routine, isSaved }: Entry) => {
     let undo: () => Promise<void>;
     try {
@@ -176,8 +185,9 @@ export function Train() {
             <RunningCard />
             <InjuryQuestion />
             <StillHurts onChange={() => setTries((n) => n + 1)} />
-            <YourPlan key={`plan-${tries}`} />
+            <YourPlan key={`plan-${tries}`} onDay={() => setDay((n) => n + 1)} />
             <DueCard key={`due-${tries}`} />
+            <WeekReviewRow key={`review-${tries}`} today={momentOf(new Date()).day} />
             {entries === "failed" ? (
               <View style={styles.few}>
                 <Text style={[styles.text, { color: colors.redInk }]}>
@@ -229,7 +239,12 @@ export function Train() {
                 />
               </View>
             )}
-            <TodayStarts open={other} setOpen={setOther} start={start} />
+            <TodayStarts
+              open={other}
+              setOpen={setOther}
+              start={start}
+              onDay={() => setTries((n) => n + 1)}
+            />
           </View>
         )}
       </ScrollView>

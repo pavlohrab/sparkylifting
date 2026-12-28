@@ -98,6 +98,9 @@ export function CopyButtons() {
             This replaces your workouts and routines on this phone.
           </Text>
           <Text style={[styles.text, { color: colors.ink }]}>
+            Injuries and pains that you added after the copy are removed too.
+          </Text>
+          <Text style={[styles.text, { color: colors.ink }]}>
             {`The copy has ${counted(workoutsIn(copy), "workout")}.`}
           </Text>
         </Sheet>

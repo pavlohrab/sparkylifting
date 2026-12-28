@@ -46,21 +46,7 @@ function partAfter(days: number): number {
 
 /** What today is on the way back, or `null` at the full target. `history` has the oldest day first. */
 export function wayBack(history: LiftDay[], today: string): WayBack | null {
-  let last: string | null = null;
-  let way: Way | null = null;
-
-  const tried = daysUntil(history, today).filter(
-    ({ sets, pain }) => sets.length > 0 || pain !== null,
-  );
-  for (const workout of workoutsOf(tried)) {
-    const { date } = workout[0];
-    const hasSets = workout.some(({ sets }) => sets.length > 0);
-    // A pain before the first set is no time back after a break
-    if (!hasSets && last !== null && daysBetween(last, date) >= LONG_BREAK_DAYS) continue;
-    way = afterWorkout(wayOn(date, last, way), workout);
-    if (hasSets) last = date;
-  }
-
+  const { last, way } = follow(daysUntil(history, today));
   const now = wayOn(today, last, way);
   if (!now || last === null) return null;
   const away = daysBetween(last, today);
@@ -70,6 +56,31 @@ export function wayBack(history: LiftDay[], today: string): WayBack | null {
     weeksAway: isFirstDay ? Math.floor(away / 7) : null,
     tooHard: now.tooHard,
   };
+}
+
+/** The start of each workout that was done on the way back. In one pass, for long histories. */
+export function daysOnWayBack(history: LiftDay[]): Set<string> {
+  const onWay = new Set<string>();
+  follow(history, (at) => onWay.add(at));
+  return onWay;
+}
+
+/** The way back after all these workouts. `onWay` hears of each one that was done on one. */
+function follow(days: LiftDay[], onWay?: (at: string) => void) {
+  let last: string | null = null;
+  let way: Way | null = null;
+  const tried = days.filter(({ sets, pain }) => sets.length > 0 || pain !== null);
+  for (const workout of workoutsOf(tried)) {
+    const { date, at } = workout[0];
+    const now = wayOn(date, last, way);
+    if (now && last !== null) onWay?.(at);
+    const hasSets = workout.some(({ sets }) => sets.length > 0);
+    // A pain before the first set is no time back after a break
+    if (!hasSets && last !== null && daysBetween(last, date) >= LONG_BREAK_DAYS) continue;
+    way = afterWorkout(now, workout);
+    if (hasSets) last = date;
+  }
+  return { last, way };
 }
 
 /** The way back that a day starts with. */
