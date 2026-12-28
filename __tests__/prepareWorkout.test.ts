@@ -52,7 +52,7 @@ const warmUp = doneSet({ kg: 20, reps: 10, seconds: null }, "warmup");
 type Day = Partial<Pick<DoneExercise, "key" | "asked" | "full" | "sets">> & {
   date?: string;
   hurt?: boolean;
-  routineId?: string;
+  routineId?: string | null;
 };
 
 /** A workout with one exercise. Left out, it is bench press at 40 kg for 10, 9 and 9. */
@@ -389,6 +389,21 @@ describe("a weight to repeat, after a workout from elsewhere", () => {
     expect(await kgs([here, earlier])).toEqual([100, 100, 100]);
     const later = moved(there({ date: here.date }), "18:00");
     expect(await kgs([later])).toEqual([40, 40, 40]);
+  });
+
+  it("starts from the newer one also when it isn't of this routine", async () => {
+    const view = await prepare([here, there({ routineId: null })]);
+    expect(view.bench).toMatchObject({ sets: next40, full: next40 });
+  });
+
+  it("keeps the routine's own history when a newer one elsewhere was heavier", async () => {
+    const heavy = there({ routineId: null, sets: at(120, 8, 8, 8).map((set) => doneSet(set)) });
+    expect(await kgs([here, heavy])).toEqual([100, 100, 100]);
+  });
+
+  it("stays after one that began during it and finished first", async () => {
+    const during = moved(there({ date: here.date }), "10:30");
+    expect((await prepare([here, during])).bench).toMatchObject({ sets: at100, from: "hold" });
   });
 
   it("stays after a newer one with warm-ups only", async () => {
