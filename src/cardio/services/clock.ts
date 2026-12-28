@@ -84,9 +84,16 @@ export function notched(given: Running, by: -1 | 1, now: number): Running {
   const notch = Math.max(-4, Math.min(4, given.notch + by));
   if (notch === given.notch || given.session.machine === "timer") return given;
   const { r, from } = split(given, now);
-  const [changed, me] = adjust({ ...r.session, steps: r.steps }, r.me, by);
-  const steps = r.steps.map((s, i): RunStep => (i < from || !s.effort ? s : changed.steps[i]!));
-  return { ...r, steps, me, notch };
+  /* from the start values: a number that was clamped would not come back step by step */
+  const bases = r.steps.map((s) => s.base ?? s);
+  const baseMe = r.baseMe ?? r.me;
+  const [changed, me] = adjust({ ...r.session, steps: bases }, baseMe, notch);
+  const steps = r.steps.map((s, i): RunStep => {
+    if (i < from || !s.effort) return s;
+    const { sec, same } = s;
+    return { ...changed.steps[i]!, sec, ...(same ? { same } : {}), base: bases[i] };
+  });
+  return { ...r, steps, me, baseMe, notch };
 }
 
 /** "A little": easy and flat from now on, and no number higher than now. Null: stop. */
@@ -94,8 +101,17 @@ export function eased(given: Running, hurt: string, now: number): Running | null
   const { r, from } = split(given, now);
   const easy = little({ ...r.session, steps: r.steps }, hurt, from, r.me);
   if (!easy) return null;
-  const steps: RunStep[] = easy.steps;
-  return { ...r, steps, eased: true, hurt, session: { ...r.session, name: easy.name } };
+  // What is easier or harder now counts from here
+  const steps = easy.steps.map(({ base: _, ...s }: RunStep): RunStep => s);
+  return {
+    ...r,
+    steps,
+    notch: 0,
+    baseMe: r.me,
+    eased: true,
+    hurt,
+    session: { ...r.session, name: easy.name },
+  };
 }
 
 /** The log steps of the whole workout and of what was done. */

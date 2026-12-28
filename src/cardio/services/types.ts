@@ -80,7 +80,11 @@ export type SavedTimer = TimerEntry & Saved;
 export type Record_ = SavedCardio | SavedTimer;
 
 /** A step of the running workout. `same`: the rest of a part that was changed in the middle. */
-export type RunStep = Step & { same?: boolean };
+export type RunStep = Step & {
+  same?: boolean;
+  /** As it was before Easier or Harder. */
+  base?: Step;
+};
 
 export type Running = {
   uid: string;
@@ -88,6 +92,8 @@ export type Running = {
   session: Session;
   steps: RunStep[];
   me: Me;
+  /** `me` before Easier or Harder. */
+  baseMe?: Me;
   /** Seconds of the clock at `since`. */
   at: number;
   /** When the clock last started, in ms. Null while paused. */
@@ -151,6 +157,9 @@ export type PlanView = {
   weeks: number;
   workouts: { id: string; done: boolean }[];
   next: string | null;
+  /** The plan is finished. `then` is the plan that follows it, if there is one. */
+  over: boolean;
+  then: string | null;
 };
 
 export interface CardioServices {

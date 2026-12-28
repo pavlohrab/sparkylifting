@@ -6,6 +6,7 @@ import {
   locked,
   muscles,
   notRested,
+  good,
   planIds,
   planOpen,
   PROGRAMS,
@@ -124,10 +125,13 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     return machine === "run" ? { id: "run", machine } : { machine };
   }
 
+  /** The core reads a log as it grew, so two workouts of one day need their order. */
+  const history = async () => (await list()).reverse();
+
   async function around(today: string) {
     const [{ you }, log, facts, marks] = await Promise.all([
       readYou(),
-      list(),
+      history(),
       deps.facts?.(today),
       store.list<Mark>("mark"),
     ]);
@@ -165,12 +169,17 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       opened: you.opened,
       plan: you.plan,
     };
-    return { you, log, day, today, warned, hurt, gone, place, opening };
+    const a = { you, log, day, today, warned, hurt, gone, place, opening };
+    // What comes after a finished plan is open, as the plan itself was
+    const then = you.plan && upcoming(a, programById(you.plan.id).machine).now;
+    if (then) opening.opened = [...opening.opened, then];
+    return a;
   }
   type Around = Awaited<ReturnType<typeof around>>;
+  type Known = Pick<Around, "you" | "log" | "day" | "warned" | "hurt" | "gone">;
 
-  function upcoming(a: Around, machine: Machine): NextResult {
-    return next(trackOf(a.you, machine), a.log, a.day, {
+  function upcoming(a: Known, machine: Machine, log = a.log, day = a.day): NextResult {
+    return next(trackOf(a.you, machine), log, day, {
       hurt: a.hurt,
       gone: a.gone,
       warning: a.warned,
@@ -207,7 +216,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   const usual = (you: You, log: Record_[]): Machine | undefined =>
     you.plan
       ? programById(you.plan.id).machine
-      : log.find((e): e is SavedCardio => e.kind !== "timer")?.machine;
+      : [...log].reverse().find((e): e is SavedCardio => e.kind !== "timer")?.machine;
 
   /** Changes one record, and gives how to take it back. */
   async function edit(uid: string, f: (e: Record_) => Record_): Promise<Undo> {
@@ -225,7 +234,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           const { you, change } = await readYou();
           const { key, from } = value.steady;
           if (newest?.uid === uid && (you.me[key] ?? null) === (old as SavedCardio).steady?.to) {
-            const history = log.map((e) => (e.uid === uid ? value : e));
+            const history = log.map((e) => (e.uid === uid ? value : e)).reverse();
             const level = nextSteady(value.machine, from, history, you.me) as number | null;
             value.steady = { key, from, to: level };
             changes.push(
@@ -272,7 +281,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const a = await around(today);
       const n = upcoming(a, machine);
       const { first, more } = suggest(machine, { ...a.you, log: a.log, next: n });
-      const open = (id: string) => judged(a, id, n).kind !== "closed";
+      const open = (id: string) => ["go", "easy"].includes(judged(a, id, n).kind);
       const ids = [first, ...more].filter((id): id is string => !!id && open(id));
       const plans = Object.values(PROGRAMS).filter((p) => p.machine === machine);
       const plan = [a.you.plan?.id, ...plans.map((p) => p.id)].find(
@@ -295,14 +304,32 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const program = programById(a.you.plan.id);
       const result = upcoming(a, program.machine);
       const week = result.over ? program.weeks.length : (result.week ?? a.you.plan.week);
-      const done = a.log.flatMap((e) => (e.kind === "timer" ? [] : [e.id]));
-      const workouts = (program.weeks[week - 1]?.s ?? []).map((id) => {
+      /* ticked: done well in a workout of this week */
+      const ids = program.weeks[week - 1]?.s ?? [];
+      const left = [...ids];
+      const done: string[] = [];
+      a.log.forEach((e, k) => {
+        if (e.kind === "timer" || !left.includes(e.id) || !good(e)) return;
+        if (upcoming(a, program.machine, a.log.slice(0, k), e.day).week !== week) return;
+        done.push(e.id);
+        left.splice(left.indexOf(e.id), 1);
+      });
+      const workouts = ids.map((id) => {
         const at = done.indexOf(id);
         if (at >= 0) done.splice(at, 1);
         return { id, done: at >= 0 };
       });
       const { id, name } = program;
-      return { id, name, week, weeks: program.weeks.length, workouts, next: result.id ?? null };
+      return {
+        id,
+        name,
+        week,
+        weeks: program.weeks.length,
+        workouts,
+        next: result.id ?? null,
+        over: !!result.over,
+        then: result.now ?? null,
+      };
     },
 
     today: async (today, machine) => {
@@ -321,6 +348,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     start: async (what, today) => {
       const a = await around(today);
       let c: { kind: string; line: string; ses: Session; eased?: boolean };
+      let step = 0;
       if ("timer" in what) c = judged(a, timer(what.timer.pattern, what.timer.options), null);
       else {
         let machine: Machine | null;
@@ -339,6 +367,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           id = pick(a, machine, n);
         }
         c = judged(a, id, n);
+        // A step up or down that the rules give this workout
+        if (c.kind === "go" && n?.id === id) step = n.notch ?? 0;
       }
       if (c.kind === "closed") return { state: "closed", line: c.line };
       const other = await deps.other?.runningName();
@@ -348,7 +378,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         if (row.value)
           return { changes: [], result: { state: "running", name: row.value.session.name } };
         const uid = newId();
-        const value: Running = {
+        const plain: Running = {
           uid,
           startedAt: new Date(now()).toISOString(),
           session: c.ses,
@@ -363,6 +393,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           hurt: null,
           over: false,
         };
+        const value = step ? clock.notched(plain, step < 0 ? -1 : 1, now()) : plain;
         return {
           changes: [{ ...RUN, value, ifChange: row.change }],
           result: { state: "started", uid },
@@ -455,7 +486,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           const key = machine === "bike" ? "bikeS" : machine === "climb" ? "stairS" : null;
           const from = (key && you.me[key]) || null;
           const to =
-            key && (nextSteady(machine, from, [...(await list()), value], you.me) as number | null);
+            key &&
+            (nextSteady(machine, from, [...(await history()), value], you.me) as number | null);
           if (key && (from !== null || to)) {
             // Also when it stays, because a changed feel may move it later
             value.steady = { key, from, to: to || null };
