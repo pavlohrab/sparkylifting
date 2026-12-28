@@ -1,7 +1,9 @@
 /**
- * What the joints do in an exercise, worked out by rule from its name, movement and muscles.
- * Nothing here is measured. An exercise that fits no rule gets no joint actions.
+ * What the joints do in an exercise. The common exercises are checked against sources and
+ * stand in `biomech-reviewed.json`. The others are worked out by rule from their name, movement
+ * and muscles, and an exercise that fits no rule gets no joint actions.
  */
+import reviewed from "../catalog/biomech-reviewed.json";
 import { byId } from "../catalog/types";
 import type { CatalogExercise } from "../catalog/types";
 
@@ -161,7 +163,12 @@ const RULES: Rule[] = [
     for: "face pull",
     name: /face pull/,
     does: [
-      ["Shoulder horizontal abduction", "Shoulder external rotation", "Elbow flexion"],
+      [
+        "Shoulder horizontal abduction",
+        "Shoulder external rotation",
+        "Elbow flexion",
+        "Shoulder blades together",
+      ],
       "transverse",
       "pull",
     ],
@@ -278,9 +285,23 @@ const RULES: Rule[] = [
     does: [["Shoulder flexion", "Elbow extension"], "sagittal", "push"],
   },
   {
-    for: "overhead press",
-    name: /overhead press|shoulder press|military|arnold|behind the neck press|bradford press|cuban|push press|z press|bottoms up press/,
+    for: "press behind the neck, with the elbows straight out to the sides",
+    name: /behind the neck press/,
     does: [["Shoulder abduction", "Elbow extension"], "frontal", "push"],
+  },
+  {
+    for: "Cuban press, which turns the upper arms out before the press",
+    name: /cuban/,
+    does: [
+      ["Shoulder abduction", "Shoulder external rotation", "Elbow extension"],
+      "frontal",
+      "push",
+    ],
+  },
+  {
+    for: "overhead press, with the elbows a little in front",
+    name: /overhead press|shoulder press|military|arnold|bradford press|push press|z press|bottoms up press/,
+    does: [["Shoulder abduction", "Shoulder flexion", "Elbow extension"], "frontal", "push"],
   },
 
   // Hips and legs
@@ -517,7 +538,11 @@ function movementOf(exercise: CatalogExercise): Pick<Biomech, "joints" | "plane"
   return { joints: [...joints], plane, force };
 }
 
+const REVIEWED = new Map(Object.entries(reviewed as Record<string, Omit<Biomech, "status">>));
+
 export function biomech(id: string): Biomech {
+  const checked = REVIEWED.get(id);
+  if (checked) return { ...checked, joints: [...checked.joints], status: "reviewed" };
   const exercise = byId(id);
   if (!exercise) {
     return {
