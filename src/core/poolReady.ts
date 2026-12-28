@@ -1,6 +1,6 @@
 /**
- * The ready-made pool routines, ported from our prototype. One for a public pool needs no ball and
- * no deep corner in any part, so the ones with eggbeater work and jumps are for a team training.
+ * The ready-made pool routines, ported from our prototype. In the form that a public pool gives its
+ * parts, one for a public pool needs no ball, partner or goal. It can use the deep corner.
  */
 import { fitToLevel, PARTS, type SwimLevel } from "./poolParts";
 import type { Place } from "./poolPlace";
@@ -29,8 +29,8 @@ export const READY: Ready[] = [
   ready("swim", "team", "All strokes", "back", "breast", "fly", "steady"),
   ready("swim", "team", "Medley", "fly", "back", "breast", "strokes", "medley"),
   ready("polo", "alone", "Water polo fitness", "sprint", "turn", "break"),
-  ready("polo", "team", "Water polo legs", "egg", "egghands", "eggmove", "backpolo"),
-  ready("polo", "team", "Speed and power", "jump", "lunge", "sprint"),
+  ready("polo", "alone", "Water polo legs", "egg", "egghands", "eggmove", "backpolo"),
+  ready("polo", "alone", "Speed and power", "jump", "lunge", "sprint"),
   ready("polo", "team", "Ball skills", "dribble", "pickup", "pass", "fake", "shoot"),
   ready("polo", "team", "With a partner", "press", "post", "longpass", "oneone"),
   ready("polo", "team", "Goalkeeper", "egg", "kside", "khands", "kcorner"),

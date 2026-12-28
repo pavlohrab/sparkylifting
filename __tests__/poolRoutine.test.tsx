@@ -3,11 +3,13 @@ import { ScrollView, StyleSheet } from "react-native";
 import { MUSCLE_NAME } from "../src/catalog/labels";
 import type { Body } from "../src/core/body";
 import { EGG_HANDS_LOW, fitToLevel, PARTS } from "../src/core/poolParts";
-import { NEEDS } from "../src/core/poolPlace";
-import { READY } from "../src/core/poolReady";
+import { lacking } from "../src/core/poolPlace";
+import { READY, readyRoutine } from "../src/core/poolReady";
 import type { PoolPart } from "../src/core/poolTypes";
 import type { Routine } from "../src/core/routineTypes";
+import { swum } from "../src/core/swimNow";
 import { PoolRoutine } from "../src/screens/PoolRoutine";
+import { planOf } from "../src/screens/poolWords";
 import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
@@ -303,13 +305,44 @@ test("a ready-made water polo routine for a public pool is saved for a public po
   ]);
 });
 
-test("no ready-made routine for a public pool needs a ball or a deep corner", () => {
-  const needs = READY.filter(({ place }) => place === "alone").flatMap(({ parts }) =>
-    parts.flatMap((id) => NEEDS[id]),
-  );
-  expect(needs).not.toHaveLength(0);
-  expect(needs).not.toContain("ball");
-  expect(needs).not.toContain("deep");
+// The corner is what a public pool has, so eggbeater work and jumps can be done at its edge
+test("a ready-made routine shows nothing that a public pool doesn't have", async () => {
+  const swims = mockSwims({ on: true, level: 400 });
+  const lacks: string[] = [];
+  for (const ready of READY) {
+    const { parts } = readyRoutine(ready, 400, "id", "Water polo");
+    const rows = await swims.show(planOf(parts, "alone"), "2026-12-28");
+    for (const now of swum(rows)) {
+      const missing = lacking(now.part, { place: "alone", noBall: false, corner: true });
+      if (missing.length) lacks.push(`${ready.name}: ${now.part} needs ${missing}`);
+    }
+  }
+  expect(lacks).toEqual([]);
+  expect(READY.filter(({ place }) => place === "alone").map(({ name }) => name)).toEqual([
+    "Water polo fitness",
+    "Water polo legs",
+    "Speed and power",
+  ]);
+});
+
+const drawingIn = (name: string) =>
+  within(screen.getByRole("button", { name: new RegExp(`^${name}, `) })).UNSAFE_getByType(
+    PoolFigure,
+  ).props;
+
+test("a ready-made routine is drawn with a part that is swum today, as the pool has it", async () => {
+  await start([], { body: INJURED });
+  await go("New routine");
+  await go("Water polo");
+  // Its first part is the press with a partner, and the shoulder gets the eggbeater instead
+  expect(drawingIn("With a partner")).toMatchObject({ part: "egg", lowHands: true, alone: false });
+  expect(drawingIn("Speed and power")).toMatchObject({ part: "egg", alone: true });
+});
+
+test("Train draws a routine for a public pool without the goal", async () => {
+  await start([pool("Corner", [PARTS.kside.usual], { sport: "polo", place: "alone" })]);
+  const [drawn] = screen.UNSAFE_getAllByType(PoolFigure);
+  expect(drawn!.props).toMatchObject({ part: "kside", alone: true });
 });
 
 const inPlan = () => screen.getByRole("switch", { name: "In your plan" });
