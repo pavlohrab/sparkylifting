@@ -56,8 +56,8 @@ const RULES = {
       { sets: 3, reps: 8 },
       { sets: 3, reps: 6 },
     ],
-    /** On top of the weight where 3 x 10 was missed. More than 0 climbs past what people can do. */
-    restartStepKg: { lower: 0, upper: 0 },
+    /** Used when the lift got no further than the weight where 3 x 10 was missed. */
+    restartPercent: 90,
   },
   t3: { sets: 3, reps: 15, repsToGoUp: 25, stepKg: 2.5 },
   w531: {
@@ -186,7 +186,7 @@ export function setsFor(l: ProgramLift, s: ProgramState): ProgramSet[] {
 }
 
 /** After missed reps at a weight: the next stage, or a new start after the last one. */
-function afterMissed(kind: "t1" | "t2", s: ProgramState, body: Body): Advance {
+function afterMissed(kind: "t1" | "t2", s: ProgramState): Advance {
   const stage = s.stage + 1;
   const next = RULES[kind].stages[stage];
   if (next) {
@@ -202,8 +202,9 @@ function afterMissed(kind: "t1" | "t2", s: ProgramState, body: Body): Advance {
       why: `Start again at ${kg} kg with ${first.sets} sets of ${first.reps}.`,
     };
   }
-  // Never above the weight that was just missed for fewer reps
-  const kg = Math.min(s.kg, (s.firstKg ?? s.kg) + RULES.t2.restartStepKg[body]);
+  // Back to where 3 x 10 was missed, or lighter when the lift never got past it
+  const first10 = s.firstKg ?? s.kg;
+  const kg = s.kg > first10 ? first10 : part(s.kg, RULES.t2.restartPercent);
   return {
     state: { ...s, kg, stage: 0, firstKg: null },
     why: `Back to ${first.sets} sets of ${first.reps}, with ${kg} kg.`,
@@ -215,7 +216,7 @@ function advanceStages(kind: "t1" | "t2", s: ProgramState, done: LoggedSet[], bo
   if (done.length < sets) return same(s, `You did ${done.length} of ${sets} sets`);
   const heavyEnough = done.filter(({ kg }) => kg >= s.kg).slice(0, sets);
   // First, because people often take a lighter weight after a missed rep
-  if (heavyEnough.some((set) => (set.reps ?? 0) < reps)) return afterMissed(kind, s, body);
+  if (heavyEnough.some((set) => (set.reps ?? 0) < reps)) return afterMissed(kind, s);
   if (heavyEnough.length < sets) return same(s, `You used less than ${s.kg} kg today`);
   const kg = s.kg + RULES.stepKg[body];
   return { state: { ...s, kg }, why: `You got every rep, so next time it is ${kg} kg.` };
@@ -258,7 +259,12 @@ function advanceWeek(l: ProgramLift, s: ProgramState, done: LoggedSet[], body: B
   }
   // Heaviest first, so an extra light set doesn't count as one of the three
   const used = heaviestFirst(done);
-  if (planned.some((kg, i) => (used[i] ?? 0) < kg)) {
+  // A missed rep at full weight makes it a missed week, also when the sets after it are lighter
+  const hasMissedAtWeight = main.some((m, i) => {
+    const set = done[i];
+    return set !== undefined && set.kg >= m.kg && (set.reps ?? 0) < m.reps;
+  });
+  if (!hasMissedAtWeight && planned.some((kg, i) => (used[i] ?? 0) < kg)) {
     return same(s, "You used less than planned today");
   }
   const top = rowOf(main, main.length - 1);
@@ -280,7 +286,10 @@ function advanceWeek(l: ProgramLift, s: ProgramState, done: LoggedSet[], body: B
     return { state: newRound(kg), why: `Start again${lighter} at ${kg} kg.` };
   }
   if (stage > 0) {
-    return { state: newRound(s.kg), why: "You missed a week, so the weight stays." };
+    return {
+      state: newRound(s.kg),
+      why: `You missed a rep this round, so your training weight stays at ${s.kg} kg.`,
+    };
   }
   return {
     state: newRound(s.kg + step),

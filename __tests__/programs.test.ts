@@ -181,7 +181,7 @@ describe("the medium lift of GZCLP", () => {
     expect(next(MEDIUM, sixes, oneMissed(MEDIUM, sixes), LOWER)).toEqual(at(60));
     expect(next(MEDIUM, sixes, oneMissed(MEDIUM, sixes), UPPER)).toEqual(at(60));
     const lighter = at(55, { stage: 2, firstKg: 60 });
-    expect(next(MEDIUM, lighter, oneMissed(MEDIUM, lighter), LOWER)).toEqual(at(55));
+    expect(next(MEDIUM, lighter, oneMissed(MEDIUM, lighter), LOWER)).toEqual(at(50));
   });
 
   test("an unfinished lift and a lighter day change nothing", () => {
@@ -329,7 +329,10 @@ describe("5/3/1", () => {
     };
 
     test.each([[[0]], [[1]], [[2]], [[0, 2]]])("keeps the training weight, weeks %j", (missed) => {
-      const stays = { state: at(100), why: "You missed a week, so the weight stays." };
+      const stays = {
+        state: at(100),
+        why: "You missed a rep this round, so your training weight stays at 100 kg.",
+      };
       expect(end(FSL, 100, missed, LOWER)).toEqual(stays);
       expect(end(BBB, 100, missed, UPPER)).toEqual(stays);
     });
@@ -478,4 +481,32 @@ test("the weights stay right over twelve weeks", () => {
   }
   // The training weight is 100, 102.5, 105 and 107.5 kg
   expect(top).toEqual([85, 90, 95, 87.5, 92.5, 97.5, 90, 95, 100, 92.5, 97.5, 102.5]);
+});
+
+describe("a lifter whose strength stays below the start weight", () => {
+  /** Every rep up to `canKg`. Above it one rep is missed, and the sets after it are that light. */
+  const workout = (lift: ProgramLift, state: ProgramState, canKg: number): LoggedSet[] => {
+    let hasMissed = false;
+    return setsFor(lift, state).map(({ kg, reps }) => {
+      if (hasMissed) return set(Math.min(kg, canKg), reps);
+      hasMissed = kg > canKg;
+      return set(kg, hasMissed ? reps - 1 : reps);
+    });
+  };
+
+  test.each([
+    ["GZCLP medium", MEDIUM],
+    ["5/3/1", FSL],
+  ])("gets less weight until it can be done, never below the empty bar, %s", (_, lift) => {
+    for (const canKg of [60, 10]) {
+      let state = startState(lift, 100);
+      for (let week = 0; week < 40; week += 1) {
+        state = next(lift, state, workout(lift, state, canKg), LOWER);
+        expect(state.kg).toBeGreaterThanOrEqual(20);
+      }
+      const heaviest = Math.max(...setsFor(lift, state).map(({ kg }) => kg));
+      // At most one step above what can be done, or the empty bar
+      expect(heaviest).toBeLessThanOrEqual(Math.max(20, canKg + 5));
+    }
+  });
 });
