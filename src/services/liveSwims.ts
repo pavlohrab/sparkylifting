@@ -1,10 +1,10 @@
 import { rowsNow } from "../core/allowed";
 import { fitToLevel, type SwimLevel } from "../core/poolParts";
-import { isPool, type PoolRoutine } from "../core/routineTypes";
+import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
 import { swimNow } from "../core/swimNow";
 import type { BodyServices } from "./bodyTypes";
-import { liveRoutines } from "./liveRoutines";
-import type { LocalStore } from "./store/storeTypes";
+import { type Draft, liveRoutines } from "./liveRoutines";
+import type { Change, LocalStore } from "./store/storeTypes";
 import type { SwimServices, SwimSettings } from "./swimsTypes";
 
 const START: SwimSettings = {
@@ -70,14 +70,31 @@ export function liveSwims(store: LocalStore, bodies: Pick<BodyServices, "read">)
     },
     shortenRoutines: (level) =>
       inTurn(async () => {
-        const { saved, drafts } = await pool();
         const fit = (routine: PoolRoutine) => ({
           ...routine,
           parts: routine.parts.map((part) => fitToLevel(part, level)),
         });
-        for (const routine of saved) await routines.save(fit(routine));
-        // After the save, which forgets the draft. The newest one is kept last, so it stays first.
-        for (const draft of drafts.toReversed()) await routines.keepDraft(fit(draft));
+        const shorter = async (): Promise<Change[]> => {
+          const { saved, drafts } = await pool();
+          const changes = [
+            ...saved.map(async ({ id }): Promise<Change[]> => {
+              const row = await store.row("routine", id);
+              const routine = row?.value as Routine | null | undefined;
+              if (!row || !isPool(routine)) return [];
+              return [{ kind: "routine", id, value: fit(routine), ifChange: row.change }];
+            }),
+            ...drafts.map(async ({ id }): Promise<Change[]> => {
+              const row = await store.row("draft", id);
+              const draft = row?.value as Draft | null | undefined;
+              if (!row || !draft || !isPool(draft.routine)) return [];
+              const value = { ...draft, routine: fit(draft.routine) };
+              return [{ kind: "draft", id, value, ifChange: row.change }];
+            }),
+          ];
+          return (await Promise.all(changes)).flat();
+        };
+        // All in one write, so a kill loses no draft. Again when a routine has changed by then.
+        while (!(await store.write(await shorter())));
       }),
   };
 }

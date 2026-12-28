@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import type { Body } from "../src/core/body";
-import { fitToLevel, PARTS } from "../src/core/poolParts";
+import { EGG_HANDS_LOW, fitToLevel, PARTS } from "../src/core/poolParts";
 import type { PoolPart } from "../src/core/poolTypes";
 import type { Routine } from "../src/core/routineTypes";
 import { PoolRoutine } from "../src/screens/PoolRoutine";
@@ -12,6 +12,7 @@ import { mockSwims } from "../src/services/mockSwims";
 import type { RoutineServices } from "../src/services/routinesTypes";
 import { mockStore } from "../src/services/store/mockStore";
 import type { SwimSettings } from "../src/services/swimsTypes";
+import { PoolFigure } from "../src/ui/PoolFigure";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
@@ -211,4 +212,44 @@ test("a part never shows two different numbers", async () => {
   expect(names()).toEqual(["One length of each stroke", "Hard swimming"]);
   expect(screen.getByText(/^4 × 25 m/)).toBeTruthy();
   expect(screen.getByText(/^3 × 155 s/)).toBeTruthy();
+});
+
+test("with an injured shoulder the eggbeater never says hands up", async () => {
+  await start([pool("Legs", [PARTS.egg.usual])], { body: INJURED });
+  await go(/^Legs, /);
+  fireEvent.press(row("Eggbeater hold"));
+  await moment();
+  expect(screen.getByText(EGG_HANDS_LOW, { exact: false })).toBeTruthy();
+  expect(screen.queryByText(/Hands up makes it harder/)).toBeNull();
+  await go("Add parts");
+  fireEvent.press(
+    within(screen.getByTestId("add-egg")).getByRole("button", { name: /^Eggbeater/ }),
+  );
+  await moment();
+  expect(screen.getByText(EGG_HANDS_LOW, { exact: false })).toBeTruthy();
+  expect(screen.queryByText(/Hands up makes it harder/)).toBeNull();
+});
+
+test("with an injured shoulder Train draws what you do today", async () => {
+  await start([pool("Strokes", [PARTS.fly.usual])], { body: INJURED });
+  const drawn = screen.UNSAFE_getAllByType(PoolFigure).map(({ props }) => props.part);
+  expect(drawn).toHaveLength(1);
+  expect(drawn).not.toContain("fly");
+});
+
+test("why a part has to wait is no warning", async () => {
+  await start([], { body: INJURED });
+  await make("Swimming");
+  await go("Add parts");
+  const reason = within(screen.getByTestId("add-fly")).getByText(/^Not today/);
+  const name = within(screen.getByTestId("add-fly")).getByText("Butterfly");
+  const colorOf = (each: typeof name) => StyleSheet.flatten(each.props.style).color;
+  expect(colorOf(reason)).toBe(colorOf(name));
+});
+
+test("at a low level Add parts has each part once", async () => {
+  await start([], { level: 100 });
+  await make("Swimming");
+  await go("Add parts");
+  expect(screen.getAllByRole("button", { name: "Add Medley" })).toHaveLength(1);
 });

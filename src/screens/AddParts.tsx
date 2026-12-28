@@ -3,24 +3,26 @@ import { useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { MUSCLE_NAME } from "../catalog/labels";
 import { limitsOf } from "../core/allowed";
-import { fitToLevel, type PartInfo, PARTS, partText, type Trains } from "../core/poolParts";
+import { fitToLevel, type PartInfo, PARTS, type SwimLevel, type Trains } from "../core/poolParts";
 import { affected, loadedBy } from "../core/poolSubstitute";
+import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
 import { doseText } from "../core/swim";
-import { placesOf, type Swimmer } from "../core/swimNow";
+import { placesOf, type Swimmer, swimNow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { Figure } from "./PoolPartRow";
-import { SPORT_NAME } from "./poolWords";
+import { formOf, hasLowHands, howOf, noteOf, planOf, SPORT_NAME } from "./poolWords";
 
 type PoolSport = PoolRoutine["sport"];
 type Props = {
   sport: PoolSport;
   parts: PoolPart[];
+  place: Place;
   swimmer: Swimmer;
   onAdd: (part: PoolPart) => void;
 };
@@ -34,11 +36,15 @@ const TRAINS: Record<Trains, string> = {
 const FILTERS = Object.keys(TRAINS) as Trains[];
 
 /** The groups of this sport first. */
-function groupsOf(sport: PoolSport, trains: Trains | null) {
+function groupsOf(sport: PoolSport, trains: Trains | null, level: SwimLevel) {
   const other: PoolSport = sport === "swim" ? "polo" : "swim";
   return [sport, other].map((from) => {
     const inside = Object.values(PARTS).filter(
-      (part) => part.sport === from && (!trains || part.trains === trains),
+      (part) =>
+        part.sport === from &&
+        (!trains || part.trains === trains) &&
+        // At a low level a long medley is the short one, which is there already
+        fitToLevel(part.usual, level).part === part.id,
     );
     const names = [...new Set(inside.map(({ group }) => group))];
     return {
@@ -71,19 +77,28 @@ export function AddParts(
   );
 }
 
-function Choices({ sport, parts, swimmer, onAdd }: Props) {
+function Choices({ sport, parts, place, swimmer, onAdd }: Props) {
   const { colors } = useTheme();
   const [trains, setTrains] = useState<Trains | null>(null);
   const [shown, setShown] = useState<PartInfo["id"] | null>(null);
-  /** Why a part has to wait. It can be added all the same. */
-  const notToday = useMemo(() => {
+  /** Each part as it would be in the routine, and what is different today. */
+  const offers = useMemo(() => {
     const all = affected(swimmer.body, swimmer.comeback);
     const limits = limitsOf(swimmer.rows);
-    return ({ id, usual }: PartInfo) => {
+    const offer = ({ id, usual }: PartInfo) => {
+      const part = fitToLevel(usual, swimmer.level);
+      const form = formOf(part, place, swimmer.poolMeters, swimmer.level);
+      const plan = { ...planOf([part], place), noBall: false, easy: false, done: {} };
+      const rows = swimNow(plan, swimmer);
       const loads = loadedBy(id, all);
-      return loads.length ? `Not today. It loads ${placesOf(loads)}.` : limits.late(usual);
+      const note = loads.length
+        ? `Not today. It loads ${placesOf(loads)}.`
+        : limits.late(usual) || noteOf(rows, 0, form.part);
+      return { part, form, note, how: howOf(rows[0], form.part, form.how) };
     };
-  }, [swimmer]);
+    return new Map(Object.values(PARTS).map((info) => [info.id, offer(info)]));
+  }, [swimmer, place]);
+  const lowHands = hasLowHands(swimmer);
   return (
     <>
       <View style={styles.chips}>
@@ -96,7 +111,7 @@ function Choices({ sport, parts, swimmer, onAdd }: Props) {
           />
         ))}
       </View>
-      {groupsOf(sport, trains).map(({ from, groups }) => (
+      {groupsOf(sport, trains, swimmer.level).map(({ from, groups }) => (
         <View key={from}>
           {from !== sport && groups.length > 0 && (
             <Text accessibilityRole="header" style={[styles.from, { color: colors.ink }]}>
@@ -112,9 +127,10 @@ function Choices({ sport, parts, swimmer, onAdd }: Props) {
                 <Choice
                   key={info.id}
                   info={info}
-                  part={fitToLevel(info.usual, swimmer.level)}
+                  offer={offers.get(info.id)!}
+                  lowHands={lowHands}
+                  alone={place === "alone"}
                   count={parts.filter(({ part }) => part === info.id).length}
-                  problem={notToday(info)}
                   open={shown === info.id}
                   onToggle={() => setShown(shown === info.id ? null : info.id)}
                   onAdd={onAdd}
@@ -130,26 +146,27 @@ function Choices({ sport, parts, swimmer, onAdd }: Props) {
 
 function Choice(p: {
   info: PartInfo;
-  /** At the level of the person. */
-  part: PoolPart;
+  /** `part`: at the level of the person. `form`: as the pool has it. */
+  offer: { part: PoolPart; form: ReturnType<typeof formOf>; note: string; how: string };
+  lowHands: boolean;
+  alone: boolean;
   /** How often it is in the routine. */
   count: number;
-  problem: string;
   open: boolean;
   onToggle: () => void;
   onAdd: (part: PoolPart) => void;
 }) {
   const { colors } = useTheme();
-  const { info, part, count, problem, open } = p;
-  // At a low level a long medley is the short one
-  const { name, how } = partText(part);
+  const { info, count, open, lowHands, alone } = p;
+  const { part, form, note, how } = p.offer;
+  const { name } = form;
   const muscles = info.main.map((muscle) => MUSCLE_NAME[muscle]).join(", ");
-  const about = `${doseText(part)}. ${muscles}`;
+  const about = `${doseText(form.part)}. ${muscles}`;
   return (
     <View testID={`add-${info.id}`} style={[styles.row, { borderColor: colors.line }]}>
       <View style={styles.head}>
         <Press
-          label={[name, about, problem].filter(Boolean).join(", ")}
+          label={[name, about, note].filter(Boolean).join(", ")}
           state={{ expanded: open }}
           onPress={p.onToggle}
           scale={0.98}
@@ -157,7 +174,7 @@ function Choice(p: {
         >
           <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
           <Text style={[styles.sub, { color: colors.ink2 }]}>{about}</Text>
-          {problem !== "" && <Text style={[styles.sub, { color: colors.redInk }]}>{problem}</Text>}
+          {note !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{note}</Text>}
         </Press>
         <Press
           label={`Add ${name}`}
@@ -171,7 +188,7 @@ function Choice(p: {
       </View>
       {open && (
         <View style={styles.open}>
-          <Figure part={part.part} moving large />
+          <Figure part={part.part} moving large lowHands={lowHands} alone={alone} />
           <Text style={[styles.how, { color: colors.ink }]}>{how}</Text>
         </View>
       )}

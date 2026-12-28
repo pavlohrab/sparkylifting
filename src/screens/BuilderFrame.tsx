@@ -28,7 +28,7 @@ import type { LiftingStackParamList } from "../navigation";
 import { isEmptyName } from "../services/exercisesTypes";
 import type { RoutineServices } from "../services/routinesTypes";
 import { useServices } from "../services/types";
-import { FONT, SIZE, useTheme } from "../theme";
+import { FONT, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
@@ -301,6 +301,7 @@ export function BuilderFrame<R extends Routine>(p: {
         <Press
           label="Save"
           disabled={!canSave}
+          hitSlop={TOUCH_SLOP}
           onPress={() => void save()}
           style={{ ...styles.save, backgroundColor: colors.action, opacity: canSave ? 1 : 0.45 }}
         >
@@ -392,7 +393,7 @@ function Bar(p: { title: string; onClose: () => void; children?: ReactNode }) {
   const { colors } = useTheme();
   return (
     <View style={styles.bar}>
-      <Press label="Close" onPress={p.onClose} style={styles.close}>
+      <Press label="Close" onPress={p.onClose} hitSlop={TOUCH_SLOP} style={styles.close}>
         <Icon name="x" />
       </Press>
       <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>

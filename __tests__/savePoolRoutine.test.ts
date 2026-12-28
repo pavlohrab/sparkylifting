@@ -5,6 +5,7 @@ import { fitToLevel, PARTS, partText } from "../src/core/poolParts";
 import type { PoolPart, PoolPartId } from "../src/core/poolTypes";
 import type { Routine } from "../src/core/routineTypes";
 import { doseText } from "../src/core/swim";
+import { formOf, noteOf } from "../src/screens/poolWords";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { liveSwims } from "../src/services/liveSwims";
 import { mockBody } from "../src/services/mockBody";
@@ -91,6 +92,27 @@ test("a shorter level keeps the saved pool routine and its unsaved changes apart
   expect(await routines.drafts()).toEqual([{ ...draft, parts: fit(draft.parts) }]);
 });
 
+test("a kill while the routines get shorter loses no unsaved changes", async () => {
+  const routines = liveRoutines(store);
+  await routines.save(polo);
+  const draft: Routine = { ...polo, name: "Faster legs" };
+  await routines.keepDraft(draft);
+  let writes = 0;
+  const killed: LocalStore = {
+    ...store,
+    write: async (changes) => {
+      if (writes++) throw new Error("killed");
+      return store.write(changes);
+    },
+  };
+  await liveSwims(killed, mockBody())
+    .shortenRoutines(50)
+    .catch(() => {});
+  const parts = polo.parts.map((part) => fitToLevel(part, 50));
+  expect(await routines.list()).toEqual([{ ...polo, parts }]);
+  expect(await routines.drafts()).toEqual([{ ...draft, parts }]);
+});
+
 const plan = (parts: PoolPart[], place: "alone" | "team" = "team") => ({
   parts,
   place,
@@ -116,6 +138,33 @@ test("a swim is shown with the injury, and the routine keeps butterfly", async (
   expect(row!.planned.part).toBe("fly");
   expect(row!.now?.part).not.toBe("fly");
   expect(parts).toEqual([PARTS.fly.usual]);
+});
+
+test("with an injury each part says when today is different from what is written", async () => {
+  let seed = 7;
+  const random = (below: number) => {
+    seed = (seed * 48271) % 2147483647;
+    return seed % below;
+  };
+  const ids = Object.keys(PARTS) as PoolPartId[];
+  const swims = liveSwims(store, injured());
+  for (let turn = 0; turn < 200; turn++) {
+    const level = ([25, 50, 100, 200, 400] as const)[turn % 5]!;
+    const place = turn % 2 ? "alone" : "team";
+    await swims.set({ level });
+    const parts = Array.from({ length: 1 + random(8) }, () => {
+      const { usual } = PARTS[ids[random(ids.length)]!];
+      return { ...usual, repeats: usual.repeats + random(6) };
+    });
+    const rows = await swims.show(plan(parts, place), TODAY);
+    const silent = parts.flatMap((part, i) => {
+      const written = formOf(part, place, 25, level).part;
+      const now = rows[i]!.now;
+      const isSame = now?.part === written.part && doseText(now) === doseText(written);
+      return isSame || noteOf(rows, i, written) ? [] : [{ written, row: rows[i] }];
+    });
+    expect(silent).toEqual([]);
+  }
 });
 
 test("No ball today counts on that day only", async () => {

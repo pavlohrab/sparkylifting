@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { isPool, type Routine } from "../core/routineTypes";
+import { swum } from "../core/swimNow";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { isEmptyName } from "../services/exercisesTypes";
@@ -19,7 +20,7 @@ import { useToast } from "../ui/Toast";
 import { counted } from "./BuilderRow";
 import { DueCard } from "./DueCard";
 import { NewRoutine } from "./NewRoutine";
-import { placeOf, planOf, sizeText } from "./poolWords";
+import { hasLowHands, placeOf, planOf, sizeText } from "./poolWords";
 import { type Entry, RoutineRow } from "./TrainRow";
 import { LeftOutSheet, RunningCard, useStart } from "./TrainWorkout";
 import { useRunning } from "./useRunning";
@@ -47,14 +48,19 @@ async function read({ routines, swims }: LiftingServices): Promise<Read> {
     // With swimming off, a pool routine is as if it weren't there
     if (!settings?.on) return [];
     const plan = planOf(routine.parts, placeOf(routine));
-    const size = await swims.show(plan, momentOf(new Date()).day).then(
-      (rows) => sizeText(rows, settings.pace),
-      (error: unknown) => {
-        failed("show a pool routine for today", error);
-        return counted(routine.parts.length, "part");
-      },
-    );
-    return [{ ...about, routine, size }];
+    const today = momentOf(new Date()).day;
+    try {
+      const [rows, swimmer] = await Promise.all([swims.show(plan, today), swims.swimmer(today)]);
+      const left = swum(rows);
+      // Not the easy swim that most of them start with
+      const main = left.find(({ part }) => part !== "easy") ?? left[0];
+      const drawing = main ? { part: main.part, lowHands: hasLowHands(swimmer) } : null;
+      return [{ ...about, routine, size: sizeText(rows, settings.pace), drawing }];
+    } catch (error) {
+      failed("show a pool routine for today", error);
+      const size = counted(routine.parts.length, "part");
+      return [{ ...about, routine, size, drawing: null }];
+    }
   };
   const unsaved = drafts.filter((draft) => !isIn(saved, draft));
   const entries = await Promise.all([...saved, ...unsaved].map(entry));

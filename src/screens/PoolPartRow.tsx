@@ -5,12 +5,13 @@ import type { SwimLevel } from "../core/poolParts";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import { doseText } from "../core/swim";
+import type { SwimRow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
 import { PoolFigure } from "../ui/PoolFigure";
 import { Stepper } from "../ui/Stepper";
 import { Action, Cell, Cells } from "./BuilderEdit";
 import { RowShell } from "./BuilderRow";
-import { formOf, lengthsText } from "./poolWords";
+import { formOf, howOf, lengthsText } from "./poolWords";
 import { clock, timeSaid } from "./words";
 
 type Amount = "repeats" | "meters" | "seconds" | "reps" | "restSeconds";
@@ -65,6 +66,8 @@ export function PoolPartRow(p: {
   place: Place;
   poolMeters: number;
   level: SwimLevel;
+  /** What comes today. */
+  today: SwimRow | undefined;
   note: string;
   lowHands: boolean;
   open: boolean;
@@ -140,7 +143,7 @@ export function PoolPartRow(p: {
       {open && (
         <View style={styles.open}>
           <Figure {...drawing} moving large />
-          <Text style={[styles.how, { color: colors.ink }]}>{how}</Text>
+          <Text style={[styles.how, { color: colors.ink }]}>{howOf(p.today, part, how)}</Text>
           {lengths !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{lengths}</Text>}
           <Cells>
             {(["repeats", "meters", "seconds", "reps", "restSeconds"] as const).map(stepper)}

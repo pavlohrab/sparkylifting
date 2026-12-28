@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
-import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
+import type { PoolPartId } from "../core/poolTypes";
+import type { PoolRoutine, Routine } from "../core/routineTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
@@ -9,8 +10,16 @@ import { Figure } from "./PoolPartRow";
 
 export type LiftRoutine = Extract<Routine, { sport: "lift" }>;
 type About = { name: string; isSaved: boolean; hasDraft: boolean };
-/** `size`: how far and how long a swim is today. */
-export type Entry = About & ({ routine: LiftRoutine } | { routine: PoolRoutine; size: string });
+/** `size`: how far and how long a swim is today. `drawing`: a part of it, if anything is left. */
+export type Entry = About &
+  (
+    | { routine: LiftRoutine }
+    | {
+        routine: PoolRoutine;
+        size: string;
+        drawing: { part: PoolPartId; lowHands: boolean } | null;
+      }
+  );
 
 /** A routine on Train. */
 export function RoutineRow(p: {
@@ -25,7 +34,7 @@ export function RoutineRow(p: {
   return (
     <View style={[styles.row, { borderColor: colors.line }]}>
       <Press label={`${name}, ${text}`} onPress={p.onOpen} scale={0.98} style={styles.open}>
-        <Picture routine={p.entry.routine} />
+        <Picture entry={p.entry} />
         <View style={styles.grow}>
           <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
           <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>
@@ -53,13 +62,9 @@ function sizeOf(entry: Entry): string {
   return `${counted(exercises.length, "exercise")}, ${aboutMinutes(exercises)}`;
 }
 
-function Picture({ routine }: { routine: Routine }) {
-  if (isPool(routine)) {
-    // Not the easy swim that most of them start with
-    const main = routine.parts.find(({ part }) => part !== "easy") ?? routine.parts[0];
-    return main ? <Figure part={main.part} moving={false} /> : null;
-  }
-  const [first] = routine.exercises;
+function Picture({ entry }: { entry: Entry }) {
+  if ("size" in entry) return entry.drawing && <Figure {...entry.drawing} moving={false} />;
+  const [first] = entry.routine.exercises;
   return first ? <Still catalogId={first.catalogId} name={first.name} /> : null;
 }
 

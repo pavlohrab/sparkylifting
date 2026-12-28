@@ -5,7 +5,6 @@ import { useCallback, useState } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import type { Place } from "../core/poolPlace";
-import { affected } from "../core/poolSubstitute";
 import type { PoolPart } from "../core/poolTypes";
 import { isPool, type PoolRoutine as Pool } from "../core/routineTypes";
 import type { Swimmer, SwimRow } from "../core/swimNow";
@@ -22,7 +21,16 @@ import { BuilderFrame, type Opened, Opening, Problem, useEditor } from "./Builde
 import { LevelGate } from "./LevelGate";
 import { Choice } from "./NewRoutine";
 import { PoolPartRow } from "./PoolPartRow";
-import { changeText, formOf, noteOf, placeOf, planOf, sizeText, SPORT_NAME } from "./poolWords";
+import {
+  changeText,
+  formOf,
+  hasLowHands,
+  noteOf,
+  placeOf,
+  planOf,
+  sizeText,
+  SPORT_NAME,
+} from "./poolWords";
 
 type Props = NativeStackScreenProps<LiftingStackParamList, "PoolRoutine">;
 type Read = { swimmer: Swimmer; rows: SwimRow[] };
@@ -140,9 +148,7 @@ function Parts(p: {
   const { swimmer, rows } = read;
   const { poolMeters, level, pace } = swimmer;
   const changes = parts.length ? changeText(rows) : "";
-  const lowHands = affected(swimmer.body, swimmer.comeback).some(
-    ({ area }) => area === "shoulder" || area === "arm",
-  );
+  const lowHands = hasLowHands(swimmer);
   const formed = (part: PoolPart) => formOf(part, place, poolMeters, level);
 
   const move = (index: number, by: -1 | 1) => {
@@ -184,6 +190,7 @@ function Parts(p: {
             place={place}
             poolMeters={poolMeters}
             level={level}
+            today={rows[index]}
             note={noteOf(rows, index, formed(part).part)}
             lowHands={lowHands}
             open={openRow === index}
@@ -212,6 +219,7 @@ function Parts(p: {
       <AddParts
         sport={sport}
         parts={parts}
+        place={place}
         swimmer={swimmer}
         open={adding}
         onClose={() => setAdding(false)}

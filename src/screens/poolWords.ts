@@ -5,7 +5,8 @@ import { type Need, type Place, publicForm } from "../core/poolPlace";
 import type { PoolPart, Sport } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
 import { doseText } from "../core/swim";
-import { placesOf, swimSize, type SwimRow } from "../core/swimNow";
+import { placesOf, swimSize, type Swimmer, type SwimRow } from "../core/swimNow";
+import { affected } from "../core/poolSubstitute";
 import type { SwimServices } from "../services/swimsTypes";
 
 export const SPORT_NAME = { swim: "Swimming", polo: "Water polo" } as const satisfies Record<
@@ -73,9 +74,17 @@ export function noteOf(rows: SwimRow[], index: number, written: PoolPart): strin
   if (missing) return `No ${missing} here. ${now ? `You do ${what}.` : "We leave it out."}`;
   if (!now) return "Not today.";
   if (now.part !== written.part) return `Today you do ${what}.`;
-  if (row.joined !== null || !row.why) return "";
+  if (row.joined !== null) return "Today you do it earlier.";
   return doseText(now) === doseText(written) ? "" : `Today ${doseText(now)}.`;
 }
+
+/** How to do the part today. As it is written when something else comes. */
+export const howOf = (row: SwimRow | undefined, written: PoolPart, how: string): string =>
+  row?.now?.part === written.part ? row.how : how;
+
+/** An injured shoulder or arm keeps the hands in the drawings low. */
+export const hasLowHands = ({ body, comeback }: Swimmer): boolean =>
+  affected(body, comeback).some(({ area }) => area === "shoulder" || area === "arm");
 
 /** "1 length each", or an empty text when it doesn't end at a wall. */
 export function lengthsText({ repeats, meters, seconds }: PoolPart, poolMeters: number): string {
