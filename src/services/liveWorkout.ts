@@ -10,7 +10,7 @@ import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import type { BodyServices } from "./bodyTypes";
 import type { LocalStore } from "./store/storeTypes";
-import { isWorkout } from "./workoutRow";
+import { hasTargets, isWorkout } from "./workoutRow";
 import type { WorkoutServices } from "./workoutTypes";
 
 const keyOf = ({ catalogId, ownId }: RoutineExercise): string => catalogId ?? ownId ?? "";
@@ -19,7 +19,7 @@ export function liveWorkout(store: LocalStore, body: BodyServices): WorkoutServi
   /** One that can't be read is left out and logged, and doesn't hide the others. */
   async function finished(): Promise<WorkoutRecord[]> {
     return (await store.list<unknown>("workout")).filter((value): value is WorkoutRecord => {
-      if (isWorkout(value)) return true;
+      if (isWorkout(value) && hasTargets(value)) return true;
       addLog(`[Lifting] Could not read workout ${(value as { id?: unknown } | null)?.id}`, "ERROR");
       return false;
     });
