@@ -145,12 +145,16 @@ async function setup(account: string | null = "ann") {
   const hold = () => {
     gate.held = new Promise((resolve) => (gate.open = resolve));
   };
+  /** Runs after each request, while its answer is still on the way. */
+  const hook = { after: async () => {} };
   const gated = Object.fromEntries(
     Object.entries(server).map(([name, call]) => [
       name,
       async (...args: unknown[]) => {
         await gate.held;
-        return (call as (...a: unknown[]) => unknown)(...args);
+        const answer = await (call as (...a: unknown[]) => unknown)(...args);
+        await hook.after();
+        return answer;
       },
     ]),
   ) as unknown as SyncServer;
@@ -165,7 +169,7 @@ async function setup(account: string | null = "ann") {
     stops.push(sync.listen());
     await settle();
   };
-  return { store, server, connection, sync, states, accounts, hold, gate, start };
+  return { store, server, connection, sync, states, accounts, hold, gate, hook, start };
 }
 
 test("two calls at once make one run", async () => {
@@ -404,7 +408,7 @@ test("after a disconnect during a run the state stays off, and no request follow
   await settle(20 * MINUTE);
   // The one that was on its way
   expect(server.requests).toEqual(["exercises"]);
-  expect(sync.status().state).toBe("off");
+  expect(sync.status()).toEqual({ state: "off", sent: 0, total: 1 });
   expect(runs()).toBe(1);
 });
 
@@ -502,4 +506,174 @@ test("the mock says what the test gave, and tells nobody", async () => {
   await sync.now();
   expect(sync.status()).toEqual({ state: "paused", sent: 41, total: 42 });
   expect(sync.onChange(() => {})).toEqual(expect.any(Function));
+});
+
+const lift = (n: number, sets = 3) => ({
+  id: `40000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+  name: `Day ${n}`,
+  folder: null,
+  sport: "lift",
+  exercises: [
+    {
+      catalogId: "barbell-bench-press",
+      ownId: null,
+      name: "Bench Press",
+      muscles: null,
+      sets,
+      restSeconds: 120,
+      timed: false,
+      repsMin: 8,
+      repsMax: 12,
+      stepKg: 2.5,
+      supersetGroup: null,
+      program: null,
+    },
+  ],
+});
+
+/** Disconnects at request `at` of a run that sends new things and edits, then connects again. */
+async function cutAt(at: number) {
+  const { store, sync, server, hook } = await setup();
+  const plan = (n: number) => ({
+    start: "2026-12-01",
+    order: [lift(n).id],
+    daysPerWeek: 3,
+    mode: "in-order",
+    weekday: {},
+  });
+  const write = (kind: "routine" | "plan", id: string, value: unknown) =>
+    store.write([{ kind, id, value }]);
+  await write("routine", lift(1).id, lift(1));
+  await write("routine", lift(2).id, lift(2));
+  await write("plan", "current", plan(1));
+  await put(store, 1);
+  await put(store, 2);
+  await sync.now();
+  await write("routine", lift(1).id, lift(1, 4));
+  await write("routine", lift(2).id, null);
+  await write("routine", lift(3).id, lift(3));
+  await write("plan", "current", plan(3));
+  await store.write([{ kind: "workout", id: record(1).id, value: { ...record(1), name: "New" } }]);
+  await store.write([{ kind: "workout", id: record(2).id, value: null }]);
+  await put(store, 3);
+
+  let requests = 0;
+  hook.after = async () => {
+    if (++requests === at) await sync.connection.disconnect();
+  };
+  await sync.now();
+  await settle();
+  const isCut = sync.status().state === "off";
+  if (isCut) {
+    await sync.connection.connect("fitness.example", "made-up-key");
+    await settle();
+  }
+  await sync.now();
+  const { exercises, presets, plans, workouts } = server.data;
+  const waiting = await Promise.all(
+    (["workout", "routine", "plan"] as const).map((kind) => store.waiting("ann", kind)),
+  );
+  return {
+    isCut,
+    server: [exercises, presets, plans, workouts].map((all) =>
+      all
+        .map((one) => ("plan_name" in one ? `${one.plan_name} ${one.is_active}` : one.name))
+        .sort(),
+    ),
+    waiting: waiting.flat().length,
+  };
+}
+
+test("a disconnect at any request leaves nothing that is sent twice", async () => {
+  const whole = await cutAt(0);
+  expect(whole.waiting).toBe(0);
+  let cuts = 0;
+  for (let at = 1; ; at++) {
+    const cut = await cutAt(at);
+    if (!cut.isCut) break;
+    cuts += 1;
+    expect({ at, ...cut }).toEqual({ ...whole, at, isCut: true });
+  }
+  expect(cuts).toBeGreaterThan(5);
+  // The run ends at once, and doesn't try its other parts
+  expect(jest.mocked(addLog).mock.calls.filter(([line]) => /Could not sync/.test(line))).toEqual(
+    [],
+  );
+});
+
+test("after a disconnect during a run nothing counts as sent", async () => {
+  const { sync, hold, gate } = await setup();
+  await put(sync.store, 1);
+  await sync.now();
+  await put(sync.store, 2);
+  hold();
+  void sync.now();
+  await settle();
+  await sync.connection.disconnect();
+  gate.open();
+  await settle();
+  expect(sync.status()).toEqual({ state: "off", sent: 0, total: 2 });
+});
+
+test("an edit and a delete count at once", async () => {
+  const { sync } = await setup();
+  await put(sync.store, 1);
+  await put(sync.store, 2);
+  await sync.now();
+  await put(sync.store, 1);
+  await settle();
+  expect(sync.status()).toMatchObject({ sent: 1, total: 2 });
+  await sync.store.write([{ kind: "workout", id: record(1).id, value: null }]);
+  await settle();
+  expect(sync.status()).toMatchObject({ sent: 1, total: 1 });
+});
+
+test("a write that throws may be saved, so it starts a run too", async () => {
+  const { sync, store, start } = await setup();
+  await start();
+  jest.spyOn(store, "write").mockRejectedValueOnce(new Error("after the commit"));
+  await expect(put(sync.store, 1)).rejects.toThrow("after the commit");
+  await settle(2000);
+  expect(runs()).toBe(2);
+});
+
+test("what the person asks for during a run follows it, also when that run fails", async () => {
+  const { sync } = await setup();
+  let fail = () => {};
+  jest
+    .mocked(syncOnce)
+    .mockImplementationOnce(
+      () => new Promise((_, reject) => (fail = () => reject(new ApiError(500, "")))),
+    );
+  void sync.now();
+  await settle();
+  void sync.now();
+  fail();
+  await settle();
+  expect(runs()).toBe(2);
+  expect(sync.status().state).toBe("done");
+});
+
+test("after a run that ends, the waits begin at one minute again", async () => {
+  const { sync } = await setup();
+  const failing = () => jest.mocked(syncOnce).mockRejectedValueOnce(new ApiError(429, ""));
+  failing();
+  await sync.now();
+  await settle(MINUTE);
+  expect(sync.status().state).toBe("done");
+  failing();
+  await sync.now();
+  await settle(MINUTE);
+  expect(runs()).toBe(4);
+});
+
+test("no request follows once another account is saved, also before the connect ends", async () => {
+  const { sync, connection, server, hold, gate, start } = await setup();
+  await put(sync.store, 1);
+  hold();
+  await start();
+  connection.current = "bea";
+  gate.open();
+  await settle();
+  expect(server.requests).toEqual(["exercises"]);
 });

@@ -127,3 +127,9 @@ test("no key, address or body is in the log", async () => {
   expect(text).toContain("400");
   expect(text).not.toMatch(/made-up-key|fitness\.example|made up|Bench/);
 });
+
+test("a given server is used, not the saved one", async () => {
+  answer(201, row);
+  await createExercise(payload, null, { address: "https://other.example", key: "other-key" });
+  expect(send.mock.calls[0]![0]).toBe("https://other.example/api/exercises/");
+});

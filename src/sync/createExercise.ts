@@ -2,7 +2,7 @@ import { File } from "expo-file-system";
 import { cacheDirectory, copyAsync } from "expo-file-system/legacy";
 
 import { OUR_SOURCE, type ServerExercise } from "../core/match";
-import { request } from "./http";
+import { request, type Server } from "./http";
 import { type LiftingExercisePayload, toServerExercise } from "./serverTypes";
 
 /** A picture takes longer than the 30 seconds of the other requests. */
@@ -22,6 +22,8 @@ async function fileOf(animationUri: string, id: string): Promise<File> {
 export async function createExercise(
   payload: LiftingExercisePayload,
   animationUri: string | null,
+  /** The saved one when left out. */
+  server?: Server,
 ): Promise<ServerExercise> {
   const form = new FormData();
   // The text field goes first: multer reads fields in the order they arrive.
@@ -40,6 +42,7 @@ export async function createExercise(
     method: "POST",
     body: form,
     timeoutMs: UPLOAD_TIMEOUT_MS,
+    server,
   });
   if (typeof row?.id !== "string") throw new Error("The new exercise has no id");
   return toServerExercise(row);
