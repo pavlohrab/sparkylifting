@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as ReactNative from "react-native";
 import { App } from "../src/App";
 import type { DoneExercise, WorkoutRecord } from "../src/core/workoutTypes";
@@ -116,7 +116,13 @@ test("in dark mode a trained and an untrained muscle have different colors", asy
   expect(fillOf("front chest")).not.toBe(fillOf("front quads"));
 });
 
-test("tapping a muscle opens Exercises with that filter, also a second time", async () => {
+test("tapping a muscle opens Exercises with that filter, and back returns", async () => {
+  const listeners: (() => unknown)[] = [];
+  jest.spyOn(ReactNative.BackHandler, "addEventListener").mockImplementation((_, listener) => {
+    const own = () => listener({ type: "hardwareBackPress", timeStamp: 0 });
+    listeners.push(own);
+    return { remove: () => void listeners.splice(listeners.indexOf(own), 1) };
+  });
   jest.useRealTimers();
   const db = createRawTestDb();
   const store = await openStore(db);
@@ -142,4 +148,7 @@ test("tapping a muscle opens Exercises with that filter, also a second time", as
   await go("Progress");
   await go(/^Chest, 1 of 10 sets$/);
   expect(screen.getByRole("button", { name: "Remove Chest" })).toBeTruthy();
+  act(() => void listeners.toReversed().some((listener) => listener()));
+  await moment();
+  expect(screen.getByRole("button", { name: "Progress", selected: true })).toBeTruthy();
 });

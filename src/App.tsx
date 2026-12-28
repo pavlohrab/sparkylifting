@@ -132,6 +132,8 @@ function Tabs() {
   }, []);
   return (
     <Tab.Navigator
+      // Back goes to the tab before, so from a muscle's exercises to Progress.
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarInactiveTintColor: colors.ink2,
