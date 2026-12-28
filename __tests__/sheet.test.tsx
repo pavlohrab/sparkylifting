@@ -149,6 +149,14 @@ const sheet = (open: boolean, { title = "Your plan", onClose = jest.fn(), more }
     </BehindSheet>
   </SheetHost>
 );
+let toast: ReturnType<typeof useToast> | undefined;
+function Grab() {
+  const it = useToast();
+  useEffect(() => {
+    toast = it;
+  });
+  return null;
+}
 const without = (
   <SheetHost>
     <BehindSheet>
@@ -720,14 +728,6 @@ describe("Sheet", () => {
   });
 
   test("a toast lies above the footer of an open sheet", () => {
-    let toast: ReturnType<typeof useToast> | undefined;
-    function Grab() {
-      const it = useToast();
-      useEffect(() => {
-        toast = it;
-      });
-      return null;
-    }
     const app = (open: boolean) => (
       <ToastProvider>
         <Grab />
@@ -745,6 +745,39 @@ describe("Sheet", () => {
 });
 
 describe("a second sheet", () => {
+  test("a toast follows the footer of the top sheet", () => {
+    const app = (second: boolean) => (
+      <ToastProvider>
+        <Grab />
+        {sheet(true, {
+          more: (
+            <Sheet title="Second" open={second} onClose={jest.fn()} footer={<Text>Ok</Text>}>
+              <Text>More</Text>
+            </Sheet>
+          ),
+        })}
+      </ToastProvider>
+    );
+    const measure = (place: number, height: number) =>
+      fireEvent(screen.getAllByTestId("foot", all)[place]!, "layout", {
+        nativeEvent: { layout: { height } },
+      });
+    const bottom = () => styleOf(screen.getByTestId("toast", all)).bottom;
+    render(app(false));
+    settle();
+    measure(0, 90);
+    screen.rerender(app(true));
+    settle();
+    measure(1, 60);
+    act(() => toast?.show("Saved"));
+    expect(bottom()).toBe(72);
+    measure(0, 120);
+    expect(bottom()).toBe(72);
+    // Already while the top one slides out.
+    screen.rerender(app(false));
+    expect(bottom()).toBe(132);
+  });
+
   /** A sheet that asks before it closes. */
   function Asking({ onClose, onKeep }: { onClose: () => void; onKeep: () => void }) {
     const [open, setOpen] = useState(true);
