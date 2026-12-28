@@ -28,13 +28,15 @@ import type { LiveExercise, LiveSession, LiveSet } from "../core/running";
 import { baseTarget, fullTarget, nextTarget, timedTarget } from "../core/targets";
 import type { BaseTarget, Hold } from "../core/targets";
 import type { Change, DayItem, LoggedSet, TargetSet, TargetView } from "../core/targetTypes";
-import type { WorkoutRecord } from "../core/workoutTypes";
+import type { FinishAnswers, WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
-import { painRecord, recordNow, toTarget } from "./finishRecord";
+import { finishWorkout, painRecord, recordNow, toTarget } from "./finishRecord";
+import type { Finished } from "./finishRecord";
 import { inBodyTurn, markChanges, withMark } from "./liveBody";
 import { written } from "./livePlan";
+import { nextDay, nextTime } from "./nextTime";
 import { restAlarm } from "./restAlarm";
 import type { RestAlarm } from "./restAlarm";
 import type { Change as RowChange, LocalStore } from "./store/storeTypes";
@@ -42,6 +44,7 @@ import { hasTargets, isRepeat, isWorkout } from "./workoutRow";
 import type {
   AddResult,
   DayView,
+  FinishResult,
   Running,
   SaidNow,
   StartResult,
@@ -74,6 +77,9 @@ export function liveWorkout(
   /** The marks of a pain that aren't saved yet, by id. They go into the same write as the workout. */
   const marksToSave = new Map<string, Mark | null>();
   const listeners = new Set<{ tell: () => void }>();
+  let last: FinishResult | null = null;
+  /** The answer to a second call of `finish`, until another workout starts or is thrown away. */
+  let again: FinishResult | null = null;
 
   /** One after another, so two quick taps on Start make one workout. */
   function inTurn<T>(work: () => Promise<T>): Promise<T> {
@@ -254,6 +260,77 @@ export function liveWorkout(
     await take(withCorrected(back), marks);
   }
 
+  // ---- Finish
+
+  async function finishNow(a: FinishAnswers, today: string): Promise<FinishResult> {
+    if (!current) await takeSaved();
+    if (!current) {
+      if (again) return again;
+      throw new Error("No workout is running");
+    }
+    const running = current;
+    const { id } = running.session;
+    // Another service may have finished it, or a write that threw may have saved it
+    if (!(await isFinished(store, id))) await writeFinished(a, today);
+    const finished = current;
+    current = null;
+    inRow = null;
+    // Not awaited, as in `discard`
+    void alarm.set(null);
+    last = again = { sessionId: id, targets: await comingTargets(finished, today) };
+    tellAll();
+    return last;
+  }
+
+  /** The record, what to repeat, the marks and the end of the running workout, all in one write. */
+  async function writeFinished(a: FinishAnswers, today: string): Promise<void> {
+    for (;;) {
+      const value = current!;
+      const row = await store.row(RUNNING.kind, RUNNING.id);
+      const isOther = isRunning(row?.value) && row.value.session.id !== value.session.id;
+      if (row?.deleted || isOther) {
+        await takeSaved();
+        throw new Error("The running workout has ended somewhere else");
+      }
+      const bodyNow = { ...(await body.read(today)), marks: await openMarks(today) };
+      const now = { day: today, at: new Date().toISOString() };
+      const { record, holds, marks } = finishWorkout(value, a, bodyNow, now);
+      const repeats = await holdRows(store, holds);
+      const ended = await replacing(store, null);
+      // A tick or a weight came in while we read
+      if (current !== value) continue;
+      const saved = await written(store, [
+        // First, because `written` looks at the first one after a write that threw
+        { kind: "workout", id: record.id, value: record, ifChange: 0 },
+        ...repeats,
+        // Before the new marks, which can close one of these
+        ...markRows(),
+        ...markChanges(marks),
+        ...ended.changes,
+      ]);
+      if (!saved) throw new Error("The running workout has changed");
+      marksToSave.clear();
+      return;
+    }
+  }
+
+  /**
+   * What `prepare` will say for the next workout, which is taken to be when this one has tired no
+   * muscle any more. The workout is saved by now, so a failure here gives no targets and no error.
+   */
+  async function comingTargets(r: Running, today: string): Promise<Record<string, TargetView>> {
+    try {
+      const saved = await store.get<Routine>("routine", r.routineId ?? r.day.routine.id);
+      const day = nextDay(today);
+      const view = await services.prepare(routineNextTime(r, saved), day, []);
+      const [all, bodyThen] = await Promise.all([known(), body.read(day)]);
+      return nextTime(view, all, bodyThen, day);
+    } catch (error) {
+      addLog(`[Lifting] Could not work out what comes next time: ${error}`, "ERROR");
+      return {};
+    }
+  }
+
   async function repeatOf(key: string): Promise<Hold | null> {
     const value = await store.get<unknown>("hold", key);
     if (value === null || isRepeat(value)) return value;
@@ -330,6 +407,7 @@ export function liveWorkout(
     if (current) return { state: "running", name: current.session.name };
     inRow = { value: running, change: await writeRunning(running) };
     current = running;
+    again = null;
     tellAll();
     return { state: "started" };
   }
@@ -422,6 +500,11 @@ export function liveWorkout(
       return inTurn(() => put(running));
     },
     running: () => current,
+    finish: (answers, today) => {
+      const a = structuredClone(answers);
+      return inBothTurns(() => finishNow(a, today));
+    },
+    saved: () => last,
     discard: () =>
       inTurn(async () => {
         const value = current ?? (await savedRunning(store))?.value;
@@ -431,6 +514,7 @@ export function liveWorkout(
         marksToSave.clear();
         current = null;
         inRow = null;
+        again = null;
         // Not awaited, because it can wait for an answer about the permission
         void alarm.set(null);
         tellAll();
@@ -700,6 +784,40 @@ async function replacing(
     changes.push({ kind: "snapshot", id: `unreadable-running-current-${change}`, value: lost });
   }
   return { change, changes };
+}
+
+/** A row `hold` for each of `holds`. An old one that can't be read is copied first. */
+async function holdRows(store: LocalStore, holds: Finished["holds"]): Promise<RowChange[]> {
+  const lost = await store.unreadable(["hold"]);
+  const rows = await Promise.all(
+    Object.entries(holds).map(async ([key, value]): Promise<RowChange[]> => {
+      const row = await store.row("hold", key);
+      const old = row
+        ? !row.deleted && !isRepeat(row.value) && row
+        : lost.find(({ id, link }) => id === key && !link);
+      const write: RowChange = { kind: "hold", id: key, value };
+      if (old) {
+        const copy = `unreadable-hold-${key}-${old.change}`;
+        return [write, { kind: "snapshot", id: copy, value: old }];
+      }
+      // Nothing to delete without a row
+      return value !== null || (row && !row.deleted) ? [write] : [];
+    }),
+  );
+  return rows.flat();
+}
+
+/**
+ * The saved routine, and what was added to this workout. Without a saved one, the exercises of this
+ * workout with the sets of their routine.
+ */
+function routineNextTime({ day, planned }: Running, saved: Routine | null): Routine {
+  const today = liftOf(day.routine);
+  const asPlanned = (e: RoutineExercise) => ({ ...e, sets: planned[keyOf(e)] ?? e.sets });
+  if (saved?.sport !== "lift") return { ...today, exercises: today.exercises.map(asPlanned) };
+  const keys = new Set(saved.exercises.map(keyOf));
+  const added = today.exercises.filter((e) => !keys.has(keyOf(e))).map(asPlanned);
+  return { ...saved, exercises: [...saved.exercises, ...added] };
 }
 
 /** Without what is left out today. The partner of one that is out is in no superset then. */
