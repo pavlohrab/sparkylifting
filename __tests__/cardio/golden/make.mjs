@@ -489,6 +489,14 @@ export function makeCases(api) {
         { eased: true },
         { done: 100 },
       ].flatMap((o) => [two(id, 2, o, {}), two(id, 2, {}, o)]),
+      /* a pain between two breaks the row, an eased one does not, and neither sets the length */
+      ...[{ hurt: "knee" }, { eased: true }, { hurt: "knee", eased: true }].flatMap((o) =>
+        [600, 1200].map((sec) => [
+          { $e: [id, 1, easy] },
+          { $e: [id, 2, { ...easy, ...o, planned: sec, done: sec }] },
+          { $e: [id, 3, easy] },
+        ]),
+      ),
       [...two(id, 2, {}, {}), { $e: ["bike-easy20", 5, easy] }],
       [{ $e: ["bike-easy20", 1, easy] }, ...two(id, 12, {}, {})],
     ];
