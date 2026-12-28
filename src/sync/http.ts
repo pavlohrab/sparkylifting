@@ -9,7 +9,7 @@ export type Server = {
   key: string;
 };
 
-/** The server refused. A server that didn't answer gives another error. */
+/** The server refused. A server that didn't answer gives a `NoAnswerError`. */
 export class ApiError extends Error {
   constructor(
     readonly statusCode: number,
@@ -18,6 +18,10 @@ export class ApiError extends Error {
     super(`The server answered ${statusCode}`);
     this.name = "ApiError";
   }
+}
+
+export class NoAnswerError extends Error {
+  override readonly name = "NoAnswerError";
 }
 
 type Options = {
@@ -87,7 +91,7 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
   } catch {
     addLog(`[Lifting] ${name}: no answer`, "WARNING");
     // Without the first error, which can name the address.
-    throw new Error(`No answer to ${name}`);
+    throw new NoAnswerError(`No answer to ${name}`);
   } finally {
     clearTimeout(timer);
   }
