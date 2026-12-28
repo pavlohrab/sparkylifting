@@ -277,6 +277,19 @@ describe("Sheet", () => {
     expect(leaveApp).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ["flicked up, it stays open", -800, 0],
+    ["moving up slowly, it closes", -200, 1],
+  ])("dragged down over a third and %s", (_, speed, closed) => {
+    const onClose = jest.fn();
+    render(<Screen onClose={onClose} />);
+    settle();
+    swipe(HEIGHT / 2, speed);
+    wait(1000);
+    expect(onClose).toHaveBeenCalledTimes(closed);
+    if (!closed) expect(down()).toBeCloseTo(0);
+  });
+
   test("it follows the finger, and a short swipe springs back", () => {
     const onClose = jest.fn();
     render(<Screen onClose={onClose} />);
@@ -737,6 +750,21 @@ describe("Sheet", () => {
     expect(down()).toBeGreaterThan(HEIGHT * 0.8);
     wait(100);
     expect(title()).toBeNull();
+  });
+
+  test("the footer also makes room for the gap above the keyboard", () => {
+    render(sheet(true));
+    settle();
+    const measure = (id: string, height: number) =>
+      fireEvent(screen.getByTestId(id), "layout", { nativeEvent: { layout: { height } } });
+    measure("head", 68);
+    measure("foot", 160);
+    const inside = () => screen.UNSAFE_getByType(ScrollView).findAllByProps({ testID: "foot" });
+    // It leaves 140 and then 125 for the content, and the gap takes 12 of them.
+    keyboard(PHONE - 68 - 160 - 140);
+    expect(inside()).toHaveLength(0);
+    keyboard(PHONE - 68 - 160 - 125);
+    expect(inside().length).toBeGreaterThan(0);
   });
 
   test("on a small phone with large text, the footer makes room for the content", () => {

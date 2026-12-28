@@ -39,6 +39,7 @@ import { FONT, SHEET_SPRING, SIZE, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
 import { useToastAbove } from "./Toast";
+import { useKeyboard } from "./useKeyboard";
 
 type SheetProps = {
   title: string;
@@ -76,15 +77,7 @@ let openings = 0;
 /** Inside NavigationContainer. `useRoute` doesn't work in a sheet, so what it needs is a prop. */
 export function SheetHost({ children }: { children: ReactNode }) {
   const [list, dispatch] = useReducer(change, []);
-  const [keyboard, setKeyboard] = useState(0);
-  useEffect(() => {
-    const up = Keyboard.addListener("keyboardDidShow", (e) => setKeyboard(e.endCoordinates.height));
-    const down = Keyboard.addListener("keyboardDidHide", () => setKeyboard(0));
-    return () => {
-      up.remove();
-      down.remove();
-    };
-  }, []);
+  const keyboard = useKeyboard();
   const here = list.filter((one) => one.here);
   const last = here.at(-1);
   // A closing sheet is no longer the front one, so the toast leaves its footer at once.
@@ -99,7 +92,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
               {...one}
               top={one === last}
               front={one === front}
-              keyboard={one === last ? keyboard : 0}
+              covered={one === last ? keyboard : 0}
               dispatch={dispatch}
             />
           </Here.Provider>
@@ -149,9 +142,9 @@ function Layer({
   sheet,
   top,
   front,
-  keyboard,
+  covered,
   dispatch,
-}: Opening & { top: boolean; front: boolean; keyboard: number; dispatch: Dispatch<Change> }) {
+}: Opening & { top: boolean; front: boolean; covered: number; dispatch: Dispatch<Change> }) {
   const { title, children, footer } = sheet;
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -166,10 +159,8 @@ function Layer({
   const [answers, setAnswers] = useState(0);
   const shown = open && here;
   const live = shown && top;
-  // Android reports the keyboard without the navigation bar, which lies behind it.
-  const covered = keyboard && keyboard + insets.bottom;
-  const bottom = keyboard ? 0 : insets.bottom;
-  const gap = keyboard ? GAP : 0;
+  const bottom = covered ? 0 : insets.bottom;
+  const gap = covered ? GAP : 0;
 
   const height = useSharedValue(screen);
   const y = useSharedValue(screen);
@@ -275,7 +266,8 @@ function Layer({
     onDeactivate: (e) => {
       "worklet";
       if (leaving.get()) return;
-      if (!e.canceled && (e.translationY > height.get() / 3 || e.velocityY >= 500))
+      const far = e.translationY > height.get() / 3 && e.velocityY > -500;
+      if (!e.canceled && (far || e.velocityY >= 500))
         scheduleOnRN(close); // It waits here for the answer.
       else rise(e.velocityY);
     },

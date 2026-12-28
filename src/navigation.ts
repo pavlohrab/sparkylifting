@@ -6,11 +6,13 @@ export type LiftingStackParamList = {
   Workout: undefined;
   Finish: undefined;
   Saved: undefined;
+  Exercise: { id: string };
   License: { title: string; text: string };
 };
 
 export type LiftingTabParamList = {
   Train: undefined;
+  Exercises: undefined;
   Settings: undefined;
 };
 
