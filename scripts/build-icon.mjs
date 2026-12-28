@@ -18,7 +18,7 @@ const SKY = "#a9d8ef";
 // so that a small icon still shows two plates with a gap between them.
 const HALF = 84;
 const SHAPES = [
-  { x: 0, width: HALF, height: 6, rx: 0 }, // bar
+  { x: 0, width: HALF, height: 12, rx: 0 }, // bar, thicker than on the welcome screen to show in a small icon
   { x: 32, width: HALF - 32, height: 14, rx: 2 }, // sleeve
   { x: 31, width: 5, height: 18, rx: 2 }, // collar, against the first plate
   { x: 36, width: 17, height: 102.6, rx: 4 }, // 25 kg
@@ -26,11 +26,11 @@ const SHAPES = [
 ];
 
 // `width` is the barbell's share of the picture. Android cuts the foreground into its own shape,
-// and 60% keeps every corner inside the circle that all shapes show.
+// and 54% leaves clear room to the edge of the circle that all shapes show.
 const FILES = {
   icon: { color: INK, width: 0.62, background: SKY },
-  foreground: { color: INK, width: 0.6 },
-  monochrome: { color: "#ffffff", width: 0.6 },
+  foreground: { color: INK, width: 0.54 },
+  monochrome: { color: "#ffffff", width: 0.54 },
   splash: { color: INK, width: 0.8 },
   "splash-dark": { color: "#eef6fa", width: 0.8 },
 };
