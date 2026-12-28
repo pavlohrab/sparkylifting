@@ -2,6 +2,7 @@
  * A routine of ours as a preset of SparkyFitness, and back. An edit changes only what differs from
  * the preset, because the server deletes everything that we don't send again.
  */
+import { byId } from "../catalog/types";
 import { isWarmupOrDropSetType } from "../core/history";
 import { type ProgramStart, startState } from "../core/programs";
 import {
@@ -20,6 +21,7 @@ type PresetExercise = WorkoutPreset["exercises"][number];
 type SentExercise = NonNullable<WorkoutPresetCreatePayload["exercises"]>[number];
 type SentSet = NonNullable<SentExercise["sets"]>[number];
 type Range = Pick<RoutineExercise, "timed" | "repsMin" | "repsMax">;
+type Mode = PresetExercise["progression_mode"];
 
 /** What a double progression without numbers counts from and to. */
 const DEFAULT_RANGE = { min: 8, max: 12 };
@@ -37,6 +39,15 @@ const isNormal = ({ set_type }: { set_type?: string | null }) => !isWarmupOrDrop
 /** SparkyFitness reads a missing number as 0. */
 const positive = (value: number | null | undefined): number | null =>
   value != null && value > 0 ? value : null;
+
+/** In these modes `rep_goal` counts the reps of all sets together, 24 for 3 sets of 8. The server
+ * stores a missing mode as `rep_goal`. */
+const isTotal = (mode: Mode) => mode == null || mode === "rep_goal" || mode === "step_load";
+
+/** The increment is a number of reps. `step_load` reads it like that with any type, and double
+ * progression never does. */
+const countsReps = (mode: Mode, type: PresetExercise["increment_type"]) =>
+  mode === "step_load" || (type === "reps" && mode !== "double_progression");
 
 /** Only the fields of a request. An answer has more, and the ones that are missing stay missing. */
 function pick<K extends string, T extends { [key in K]?: unknown }>(
@@ -146,36 +157,47 @@ function rangeIn(e: PresetExercise): Range | null {
     const least = positive(e.rep_range_min) ?? DEFAULT_RANGE.min;
     return { timed: false, repsMin: Math.max(1, Math.min(least, repsMax - 1)), repsMax };
   }
+  const isProgram = sentenceIn(first?.notes) !== null;
+  if (!isProgram && (isTotal(e.progression_mode) || e.progression_mode === "manual")) {
+    const count = isTotal(e.progression_mode) ? e.sets.filter(isNormal).length || 1 : 1;
+    const each = reps ?? (goal && Math.max(1, Math.round(goal / count)));
+    return each === null ? null : { timed: false, repsMin: each, repsMax: each };
+  }
   const repsMax = goal ?? reps;
   if (repsMax === null) return null;
-  const isProgram = sentenceIn(first?.notes) !== null;
   return { timed: false, repsMin: Math.min((isProgram && reps) || repsMax, repsMax), repsMax };
 }
 
-/** The range that `routineExercise` starts every exercise with, so the one of a preset that says
+/** How `routineExercise` starts the exercise, so what `fromPreset` gave for a preset that says
  * nothing. */
-function usualRange(timed: boolean): Range {
-  const metric = timed ? "duration" : "reps";
-  const { repsMin, repsMax } = routineExercise({
-    id: "",
-    name: "",
-    muscles: null,
-    equipment: [],
-    metric,
-  });
-  return { timed, repsMin, repsMax };
-}
+const usualOf = ({ catalogId, ownId, name, timed }: RoutineExercise): RoutineExercise =>
+  routineExercise(
+    (catalogId !== null && byId(catalogId)) || {
+      id: ownId ?? "",
+      name,
+      muscles: null,
+      equipment: [],
+      metric: timed ? "duration" : "reps",
+    },
+  );
+
+const isUsualCount = (e: RoutineExercise): boolean => {
+  const { sets, restSeconds } = usualOf(e);
+  return e.sets === sets && e.restSeconds === restSeconds;
+};
 
 /** Nobody changed the range on the phone, so what the preset says about it stays. */
 function isSameRange(e: RoutineExercise, original: PresetExercise): boolean {
   const first = original.sets.find(isNormal);
-  if (!first) return false;
-  const old = rangeIn(original) ?? usualRange(e.timed);
+  const said = rangeIn(original);
+  // The sets that we add to an exercise without any need our range
+  if (!said && !first && !isUsualCount(e)) return false;
+  const old = said ?? usualOf(e);
   return (
     old.timed === e.timed &&
     old.repsMin === e.repsMin &&
     old.repsMax === e.repsMax &&
-    (sentenceIn(first.notes) !== null) === (e.program !== null)
+    (sentenceIn(first?.notes) !== null) === (e.program !== null)
   );
 }
 
@@ -192,39 +214,55 @@ function countingOf(e: RoutineExercise): Counting {
       rep_goal: e.repsMax,
     };
   }
-  return { progression_mode: "rep_goal", rep_range_min: null, rep_goal: e.repsMax };
+  // `rep_goal` would count the reps of all sets together
+  return { progression_mode: "fixed", rep_range_min: null, rep_goal: e.repsMax };
 }
 
 function mergedCounting(e: RoutineExercise, original: PresetExercise, keepsRange: boolean) {
   const { progression_mode, rep_range_min, rep_goal } = original;
   if (keepsRange) {
+    const normal = original.sets.filter(isNormal);
+    // Without reps in the sets, the total alone says how many each one has
+    const isShared =
+      !e.timed && !e.program && isTotal(progression_mode) && positive(normal[0]?.reps) === null;
+    const goal = positive(rep_goal);
     return {
       progression_mode,
       rep_range_min: positive(rep_range_min),
-      rep_goal: positive(rep_goal),
+      rep_goal:
+        goal !== null && isShared && normal.length > 0 && normal.length !== e.sets
+          ? e.repsMax * e.sets
+          : goal,
     };
   }
   const ours = countingOf(e);
-  // For us `fixed` and `step_load` are one number too, so another number is no reason to lose them
+  // For us `rep_goal` and `step_load` are one number too, so another number is no reason to lose them
   const old = rangeIn(original);
   const isOneNumber =
     old !== null &&
     !old.timed &&
     progression_mode !== "double_progression" &&
     !sentenceIn(original.sets.find(isNormal)?.notes);
-  return ours.progression_mode === "rep_goal" && isOneNumber
-    ? { ...ours, progression_mode, rep_range_min: positive(rep_range_min) }
-    : ours;
+  if (ours.progression_mode !== "fixed" || !isOneNumber) return ours;
+  return {
+    progression_mode,
+    rep_range_min: positive(rep_range_min),
+    rep_goal: isTotal(progression_mode) ? e.repsMax * e.sets : e.repsMax,
+  };
 }
 
 function incrementOf(
   { stepKg }: RoutineExercise,
   original: PresetExercise | undefined,
+  mode: Mode,
 ): Pick<SentExercise, "increment_type" | "increment_value"> {
-  const { increment_type, increment_value } = original ?? {};
-  // We have no word for more reps, and `stepIn` leaves out the step of the server
+  const { progression_mode, increment_type, increment_value } = original ?? {};
+  // We have no word for more reps, and `stepIn` leaves out the step of the server. In another mode
+  // the server would read the reps as kg
+  const wasReps = countsReps(progression_mode, increment_type);
   const isServerStep = increment_type === "weight" && increment_value === SERVER_STEP_KG;
-  if (increment_type === "reps" || (isServerStep && stepKg === 0)) {
+  const isSame = increment_type != null && increment_value === stepKg;
+  if (wasReps ? countsReps(mode, increment_type) : isSame || (isServerStep && stepKg === 0)) {
     return { increment_type, increment_value: positive(increment_value) };
   }
   return stepKg > 0
@@ -234,12 +272,16 @@ function incrementOf(
 
 function stepIn(e: PresetExercise, usual: number, isOurs: boolean): number {
   const step = positive(e.increment_value);
-  if (e.increment_type === "weight" && step !== null) {
-    // Else every push-up would ask for a weight
-    return usual === 0 && step === SERVER_STEP_KG ? 0 : step;
-  }
   // We never send `reps`, so somebody chose it on the web
-  return isOurs && e.increment_type !== "reps" ? 0 : usual;
+  if (countsReps(e.progression_mode, e.increment_type)) return usual;
+  if (e.increment_type != null && step !== null) {
+    // Else every push-up would ask for a weight. One that has a weight already can go up
+    const hasWeight = e.sets.some(({ weight }) => positive(weight) !== null);
+    return usual === 0 && e.increment_type === "weight" && step === SERVER_STEP_KG && !hasWeight
+      ? 0
+      : step;
+  }
+  return isOurs ? 0 : usual;
 }
 
 // The sets
@@ -254,9 +296,11 @@ function newSet(e: RoutineExercise): Omit<SentSet, "set_number"> {
 }
 
 /** The sets of the original, with as many normal ones as we have. */
-function withCount(sets: SentSet[], e: RoutineExercise): SentSet[] {
+function withCount(sets: SentSet[], e: RoutineExercise, keepsRange: boolean): SentSet[] {
   const normal = sets.filter(isNormal);
   const last = normal.at(-1);
+  // `fromPreset` gives the usual number when there is none, so nobody chose it
+  if (!last && keepsRange && isUsualCount(e)) return sets;
   // Without a normal set the new ones go after the warm-up
   const isBefore = (set: SentSet) => (last ? isNormal(set) : /^warm/i.test(set.set_type ?? ""));
   const end = sets.findLastIndex(isBefore) + 1;
@@ -271,22 +315,28 @@ function withCount(sets: SentSet[], e: RoutineExercise): SentSet[] {
 }
 
 function mergedSets(e: RoutineExercise, original: PresetExercise, keepsRange: boolean): SentSet[] {
-  const oldRest = original.sets.find(isNormal)?.rest_time;
+  const first = original.sets.find(isNormal);
+  const oldRest = first?.rest_time ?? usualOf(e).restSeconds;
   const isInRange = (reps: number | null | undefined) =>
     !e.program && reps != null && reps >= e.repsMin && reps <= e.repsMax;
+  const isInSeconds = ({ reps, duration }: SentSet) =>
+    positive(reps) === null && duration != null && duration >= e.repsMin && duration <= e.repsMax;
   const merge = (set: SentSet): SentSet => {
     if (!isNormal(set)) return set;
-    const next = { ...set, set_type: set.set_type ?? "normal" };
-    // Without a rest in the first set we can't know that it was changed, so we only fill gaps
-    const keepsRest = oldRest == null ? set.rest_time != null : oldRest === e.restSeconds;
-    if (!keepsRest) next.rest_time = e.restSeconds;
+    const next = { ...set };
+    if (e.restSeconds !== oldRest) next.rest_time = e.restSeconds;
     if (keepsRange) return next;
-    if (e.timed) return { ...next, duration: e.repsMin, reps: null };
+    if (e.timed) {
+      // The first one says where the range begins, and the ones like it go with it
+      const keeps = isInSeconds(set) && set.duration !== first?.duration;
+      return { ...next, duration: keeps ? set.duration : e.repsMin, reps: null };
+    }
     return isInRange(set.reps) ? next : { ...next, reps: e.repsMin };
   };
   return withCount(
     original.sets.map((set) => pick(presetSetFields, set)),
     e,
+    keepsRange,
   ).map(merge);
 }
 
@@ -303,13 +353,14 @@ function toPresetExercise(
     : Array.from({ length: e.sets }, () => ({ ...newSet(e), set_number: 1 }));
   const first = sets.find(isNormal);
   const notes = notesFor(first?.notes, e.program, start);
+  const counting = original ? mergedCounting(e, original, keepsRange) : countingOf(e);
   return {
     ...(original && pick(presetExerciseExtras, original)),
     exercise_id: serverId,
     sort_order: place,
     superset_group: e.supersetGroup,
-    ...(original ? mergedCounting(e, original, keepsRange) : countingOf(e)),
-    ...incrementOf(e, original),
+    ...counting,
+    ...incrementOf(e, original, counting.progression_mode),
     sets: sets.map((set, i) => ({
       ...set,
       ...(set === first && notes !== undefined && { notes }),

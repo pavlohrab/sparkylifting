@@ -139,9 +139,9 @@ describe("a routine that is new on the server", () => {
     });
   });
 
-  it("sends one number of reps as a goal", () => {
+  it("sends one number of reps as a goal for each set", () => {
     const sent = sendOne(lift(BENCH, { repsMin: 5, repsMax: 5 }));
-    expect(sent).toMatchObject({ progression_mode: "rep_goal", rep_range_min: null, rep_goal: 5 });
+    expect(sent).toMatchObject({ progression_mode: "fixed", rep_range_min: null, rep_goal: 5 });
     expect(sent.sets?.map(({ reps }) => reps)).toEqual([5, 5, 5]);
   });
 
@@ -270,7 +270,7 @@ describe("an edit", () => {
     expect(send(onPhone(again), again)).toEqual(once);
   });
 
-  it("keeps a preset that says no reps, and fills only a missing rest", () => {
+  it("keeps a preset that says no reps, and a missing rest until it changes", () => {
     const e = webExercise(BENCH, {
       progression_mode: "manual",
       sets: [webSet(1, { reps: null, rest_time: null }), webSet(2, { reps: 15 })],
@@ -280,9 +280,11 @@ describe("an edit", () => {
     const sent = sendOne(bench!, original);
     expect(sent.progression_mode).toBe("manual");
     expect(sent.sets?.map(({ reps, rest_time }) => [reps, rest_time])).toEqual([
-      [null, 120],
+      [null, null],
       [15, 90],
     ]);
+    const rested = sendOne({ ...bench!, restSeconds: 150 }, original);
+    expect(rested.sets?.map(({ rest_time }) => rest_time)).toEqual([150, 150]);
     expect(sendOne({ ...bench!, repsMin: 10 }, original)).toMatchObject({
       progression_mode: "double_progression",
       rep_range_min: 10,
@@ -347,7 +349,7 @@ describe("an edit", () => {
     const original = presetOf([filled(BENCH)]);
     const [bench] = onPhone(original);
     const e = { ...bench!, repsMin: 8, repsMax: 8 };
-    expect(sendOne(e, original)).toMatchObject({ progression_mode: "step_load", rep_goal: 8 });
+    expect(sendOne(e, original)).toMatchObject({ progression_mode: "step_load", rep_goal: 24 });
     expect(sendOne({ ...e, repsMax: 12 }, original)).toMatchObject({
       progression_mode: "double_progression",
       rep_range_min: 8,
@@ -364,11 +366,48 @@ describe("an edit", () => {
 
   it("never sends an unknown weight as 0", () => {
     const original = presetOf([webExercise(BENCH, { sets: [] })]);
-    expect(sendOne(lift(BENCH), original).sets?.map(({ weight }) => weight)).toEqual([
-      null,
+    expect(sendOne(lift(BENCH, { sets: 2 }), original).sets?.map(({ weight }) => weight)).toEqual([
       null,
       null,
     ]);
+  });
+
+  it("keeps an exercise without normal sets as it is, until its sets change", () => {
+    for (const sets of [[], [webSet(1, { set_type: "Warm-up" })]]) {
+      const e = webExercise(BENCH, { progression_mode: "fixed", sets });
+      const original = presetOf([e]);
+      const [bench] = onPhone(original);
+      const sent = sendOne(bench!, original);
+      expect(sent.progression_mode).toBe("fixed");
+      expect(sent.sets).toEqual(asRequest(e, 0).sets);
+      expect(sendOne({ ...bench!, sets: 4 }, original).sets).toHaveLength(sets.length + 4);
+      const again = stored(send([{ ...bench!, sets: 4 }], original));
+      expect(onPhone(again)).toEqual([{ ...bench!, sets: 4 }]);
+      expect(sendOne({ ...bench!, restSeconds: 200 }, original).sets?.at(-1)?.rest_time).toBe(200);
+    }
+  });
+
+  it("keeps the seconds of each set that are in a new range", () => {
+    const seconds = [30, 40, 50].map((duration, i) => webSet(i + 1, { reps: null, duration }));
+    const original = presetOf([
+      webExercise("plank", { progression_mode: "manual", rep_goal: 60, sets: seconds }),
+    ]);
+    const [plank] = onPhone(original);
+    const sent = (part: Partial<RoutineExercise>) =>
+      sendOne({ ...plank!, ...part }, original).sets?.map(({ duration }) => duration);
+    expect(sent({ repsMax: 90 })).toEqual([30, 40, 50]);
+    expect(sent({ repsMin: 20 })).toEqual([20, 40, 50]);
+    expect(sent({ repsMin: 45 })).toEqual([45, 45, 50]);
+  });
+
+  it("never lets the server read the reps of an increment as kg", () => {
+    const original = presetOf([filled(BENCH)]);
+    const [bench] = onPhone(original);
+    expect(sendOne({ ...bench!, repsMin: 8, repsMax: 12 }, original)).toMatchObject({
+      progression_mode: "double_progression",
+      increment_type: "weight",
+      increment_value: 2.5,
+    });
   });
 
   it("puts our mark on the last line once", () => {
@@ -410,7 +449,7 @@ describe("an edit", () => {
     expect(notes(send([{ ...e, sets: 2 }], again))).toEqual([`Pause ${sentence}`, "Pause"]);
     const without = send([{ ...e, sets: 2, program: null }], again);
     expect(notes(without)).toEqual(["Pause", "Pause"]);
-    expect(without.exercises?.[0]?.progression_mode).toBe("rep_goal");
+    expect(without.exercises?.[0]?.progression_mode).toBe("fixed");
   });
 });
 
@@ -500,6 +539,56 @@ describe("an exercise without weight", () => {
 
   it("gets another step that somebody chose", () => {
     expect(readOne({ ...e, increment_value: 2.5 }).stepKg).toBe(2.5);
+  });
+});
+
+describe("what the numbers of the web mean", () => {
+  const planned = (reps: number | null) => [1, 2, 3].map((n) => webSet(n, { reps }));
+
+  it.each(["rep_goal", "step_load", null] as const)("reads the goal of %s as a total", (mode) => {
+    const e = { progression_mode: mode, rep_goal: 24 };
+    const eight = { repsMin: 8, repsMax: 8 };
+    expect(readOne(webExercise(BENCH, { ...e, sets: planned(8) }))).toMatchObject(eight);
+    const original = webExercise(BENCH, { ...e, sets: planned(null) });
+    const bench = readOne(original);
+    expect(bench).toMatchObject(eight);
+    expect(sendOne({ ...bench, sets: 4 }, presetOf([original])).rep_goal).toBe(32);
+    expect(sendOne({ ...bench, repsMin: 10, repsMax: 10 }, presetOf([original]))).toMatchObject({
+      progression_mode: mode,
+      rep_goal: 30,
+    });
+  });
+
+  it("reads the reps of a set before a goal that manual doesn't use", () => {
+    const e = webExercise(BENCH, { progression_mode: "manual", rep_goal: 24, sets: planned(8) });
+    expect(readOne(e)).toMatchObject({ repsMin: 8, repsMax: 8 });
+  });
+
+  it("never reads the reps that step-load adds as kg", () => {
+    const e = { progression_mode: "step_load", increment_type: "weight" } as const;
+    const original = webExercise(BENCH, { ...e, increment_value: 1 });
+    const bench = readOne(original);
+    expect(bench.stepKg).toBe(2.5);
+    expect(sendOne(bench, presetOf([original]))).toMatchObject({ ...e, increment_value: 1 });
+  });
+
+  it("reads the increment of double progression as kg with any type", () => {
+    const e = { progression_mode: "double_progression", increment_type: "reps" } as const;
+    const original = webExercise(BENCH, { ...e, increment_value: 4 });
+    const bench = readOne(original);
+    expect(bench.stepKg).toBe(4);
+    expect(sendOne(bench, presetOf([original]))).toMatchObject({ ...e, increment_value: 4 });
+    expect(sendOne({ ...bench, stepKg: 5 }, presetOf([original]))).toMatchObject({
+      increment_type: "weight",
+      increment_value: 5,
+    });
+  });
+
+  it("reads 5 kg for a push-up that has a weight", () => {
+    const step = { increment_type: "weight", increment_value: 5 } as const;
+    const e = webExercise("push-up", { ...step, sets: [webSet(1, { weight: 10 })] });
+    expect(readOne(e).stepKg).toBe(5);
+    expect(sendOne(readOne(e), presetOf([e]))).toMatchObject(step);
   });
 });
 
