@@ -2,6 +2,7 @@ import type { DoneExercise, DoneSet, WorkoutRecord } from "../src/core/workoutTy
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import { toServerExercise, type PresetSessionResponse } from "../src/sync/serverTypes";
+import { NoAnswerError } from "../src/sync/http";
 import type { SyncServer } from "../src/sync/syncTypes";
 import { pushWorkouts } from "../src/sync/workouts";
 import { fakeServer } from "./helpers/fakeServer";
@@ -337,6 +338,100 @@ describe("a pain without any set left", () => {
     expect((await phone()).exercises[1]!.pain).toEqual(hurt);
     expect(server.data.feedback[uuid(200)]!.exercises).toHaveLength(1);
   });
+});
+
+describe("after answers that never came", () => {
+  test("an exercise removed on the phone does not come back from an earlier create", async () => {
+    await save(two());
+    const server = fakeServer();
+    const offline = async () => Promise.reject(new NoAnswerError("No answer"));
+    await expect(push({ ...server, createWorkout: offline })).rejects.toThrow("No answer");
+    const w = await phone();
+    await save({ ...w, exercises: [...w.exercises, exercise(3, BENCH, { sets: sets(30) })] });
+    server.loseNext("createWorkout");
+    await expect(push(server)).rejects.toThrow("No answer");
+    await without(3);
+    await push(server);
+    await same(server, { 101: [10], 102: [20] });
+  });
+
+  test("a set removed on the web stays removed after an older send", async () => {
+    const server = await sentOnce();
+    const lose = async (reps: number) => {
+      await correct(2, reps);
+      server.loseNext("updateWorkout");
+      await expect(push(server)).rejects.toThrow("No answer");
+    };
+    await lose(22);
+    webAdds(server, 1, 11);
+    await lose(23);
+    onWeb(server, (all) =>
+      all.map((e) => (e.id === uuid(101) ? { ...e, sets: e.sets.slice(0, 1) } : e)),
+    );
+    await push(server);
+    await same(server, { 101: [10], 102: [23] });
+  });
+});
+
+describe("nothing left of the workout after both sides", () => {
+  test.each(["updateWorkout", "createWorkout"] as const)(
+    "a later set from the web is kept, after %s",
+    async (first) => {
+      await save(two());
+      const server = fakeServer();
+      if (first === "createWorkout") {
+        server.loseNext("createWorkout");
+        await expect(push(server)).rejects.toThrow("No answer");
+      } else await push(server);
+      await without(2);
+      onWeb(server, (all) => all.filter((e) => e.id !== uuid(101)));
+      await push(server);
+      onWeb(server, (all) => [...all, webExercise(3, uuid(1), 30)]);
+      await push(server);
+      await push(server);
+      expect(stored(server)).toHaveLength(1);
+      await same(server, { 103: [30] });
+    },
+  );
+});
+
+test("a link from before this version keeps the web's set after its next send", async () => {
+  const server = await sentOnce();
+  const link = (await store.link(ACCOUNT, "workout", uuid(200)))!;
+  const old = { ...link, original: { source: "manual" } };
+  await store.write([], [{ account: ACCOUNT, kind: "workout", id: uuid(200), link: old }]);
+  await correct(1, 12);
+  await push(server);
+  webAdds(server, 2, 21);
+  await correct(1, 13);
+  await push(server);
+  await same(server, { 101: [13], 102: [20, 21] });
+});
+
+test("a weight corrected on the web corrects the repeat", async () => {
+  const server = await sentOnce();
+  const held = (kg: number) => ({ sets: [{ kg, reps: 10, seconds: null }], reason: "repeat" });
+  await store.write([
+    { kind: "hold", id: BENCH, value: held(40) },
+    {
+      kind: "snapshot",
+      id: uuid(200),
+      value: {
+        sessionId: uuid(200),
+        finishedAt: at(60),
+        holds: { [BENCH]: null },
+        marks: { opened: [], closed: [] },
+        choice: null,
+        parts: null,
+      },
+    },
+  ]);
+  onWeb(server, (all) =>
+    all.map((e) => (e.id === uuid(101) ? { ...e, sets: [{ ...e.sets[0]!, weight: 30 }] } : e)),
+  );
+  await correct(2, 22);
+  await push(server);
+  expect(await store.get("hold", BENCH)).toEqual(held(30));
 });
 
 test("random changes on both sides and cut syncs lose nothing", async () => {

@@ -321,7 +321,11 @@ async function send(
     original: unknown,
   ) => setLink(store, account, id, { serverId, state, sentChange: change, revision, original });
 
-  const sending: Original = earlier ? originalOf(link!)! : { source: "manual", base };
+  const before = earlier ? originalOf(link!)! : null;
+  // Any of the tries may be the one that made the copy there
+  const sending: Original = before
+    ? { ...before, sent: [...(before.sent ?? []), snapshotOf(w)].slice(-5) }
+    : { source: "manual", base };
   await save("sending", w.id, null, sending);
   let answer: PresetSessionResponse;
   try {
@@ -461,7 +465,10 @@ async function sendEdit(
     await save(
       "linked",
       answer.revision ?? null,
-      original?.base ? { ...original, base: snapshotOf(w), sent: [] } : original,
+      // A link from before there was a `base` gets one, when the workout is from this app
+      original?.base || !madeElsewhere(w)
+        ? { ...original, base: snapshotOf(w), sent: [] }
+        : original,
     );
   } catch (error) {
     if (statusOf(error) !== 404 || isExerciseGone(error)) throw error;

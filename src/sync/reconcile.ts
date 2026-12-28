@@ -1,6 +1,7 @@
 /** Reads the server's copy of a workout and puts what was changed there into the phone's. */
 import type { WorkoutRecord } from "../core/workoutTypes";
 import type { Link, LocalStore, Row } from "../services/store/storeTypes";
+import { repeatFollows } from "../services/takeBackHolds";
 import { bringExercises, exerciseIds } from "./exercises";
 import { fromSession } from "./fromSession";
 import { merge, snapshotOf, type Snapshot } from "./mergeWorkout";
@@ -63,13 +64,17 @@ export async function reconcile(
   theirs.exercises = [...theirs.exercises, ...bare.map((e) => ({ ...e, sets: [], pain: null }))];
 
   const merged = merge(w, theirs, original.base!, original.sent ?? []);
+  // Nothing is left. A record without an exercise would never be read again, or would delete the
+  // workout there. So it waits until one side has a set.
+  if (!merged.exercises.length) return null;
   const next: Link = {
     ...link,
     revision: there.revision ?? null,
     original: {
       ...original,
       base: snapshotOf(theirs),
-      sent: [...(original.sent ?? []), snapshotOf(merged)].slice(-5),
+      // What was sent before this read has arrived or never will
+      sent: [snapshotOf(merged)],
     },
   };
   // Not written when the web changed nothing, so that the change of the row stays
@@ -77,8 +82,12 @@ export async function reconcile(
     await setLink(store, account, id, next);
     return { w, link: next, change, feedback, ids };
   }
+  const repeats = await repeatFollows(store, w, merged);
   const isSaved = await store.write(
-    [{ kind: "workout", id, value: merged, ifChange: change }],
+    [
+      { kind: "workout", id, value: merged, ifChange: change },
+      ...repeats.map(({ before: _, ...write }) => write),
+    ],
     [{ account, kind: "workout", id, link: next }],
   );
   if (!isSaved) return null;
