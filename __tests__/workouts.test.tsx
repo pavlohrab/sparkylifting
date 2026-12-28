@@ -1,0 +1,284 @@
+import { fireEvent, screen } from "@testing-library/react-native";
+import { dayBefore, momentOf } from "../src/core/body";
+import { liftDays, painCap } from "../src/core/painCap";
+import { byId } from "../src/catalog/types";
+import { routineExercise, type Routine } from "../src/core/routineTypes";
+import type { DoneExercise, DoneSet, WorkoutRecord } from "../src/core/workoutTypes";
+import { Progress } from "../src/screens/Progress";
+import { liveBody } from "../src/services/liveBody";
+import { liveHistory } from "../src/services/liveHistory";
+import { liveWorkout } from "../src/services/liveWorkout";
+import { mockBody } from "../src/services/mockBody";
+import { mockExercises } from "../src/services/mockExercises";
+import { openStore } from "../src/services/store/openStore";
+import { mockStore } from "../src/services/store/mockStore";
+import type { LocalStore } from "../src/services/store/storeTypes";
+import { mockWorkout } from "../src/services/mockWorkout";
+import { drawScreen, moment } from "./helpers/drawScreen";
+import { createRawTestDb } from "./helpers/testDb";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
+
+const BENCH = "barbell-bench-press";
+const HELPED = "machine-assisted-pull-up";
+const TODAY = momentOf(new Date()).day;
+const ago = (days: number) => dayBefore(TODAY, days);
+
+const set = (kg: number, reps: number, more: Partial<DoneSet> = {}): DoneSet => ({
+  ...{ kg, reps, seconds: null, warmup: false, meters: null, setType: "normal" },
+  ...{ restSeconds: 90, rir: 2, rpe: 8 },
+  ...{ startedAt: "2026-01-05T10:00:00.000Z", completedAt: "2026-01-05T10:01:00.000Z" },
+  ...more,
+});
+const done = (key: string, sets: DoneSet[], more: Partial<DoneExercise> = {}): DoneExercise => ({
+  ...{ entryId: `entry-${key}`, key, name: key === BENCH ? "Bench press" : key },
+  ...{ supersetGroup: null, pain: null, state: null, program: false },
+  ...{ planned: sets.length, asked: null, full: null, sets },
+  ...more,
+});
+const workout = (
+  id: string,
+  date: string,
+  exercises: DoneExercise[] = [done(BENCH, [set(60, 10)])],
+  more: Partial<WorkoutRecord> = {},
+): WorkoutRecord => ({
+  ...{ id, date, name: id, sport: "lift", routineId: null, feel: "ok", pain: false },
+  ...{ startedAt: `${date}T10:00:00.000Z`, finishedAt: `${date}T10:45:00.000Z`, exercises },
+  ...more,
+});
+const rows = (...all: WorkoutRecord[]) =>
+  all.map((value) => ({ kind: "workout" as const, id: value.id, value }));
+const read = (store: LocalStore, id: string) => store.get<WorkoutRecord>("workout", id);
+const historyOf = (store: LocalStore) => liveHistory(store, mockExercises());
+
+describe("the list", () => {
+  it("has the workouts of every sport, newest first, 20 on a page", async () => {
+    const many = Array.from({ length: 21 }, (_, i) => workout(`w${i}`, ago(30 - i)));
+    const swim = workout("swim", ago(1), [done("swim-easy", [set(0, 0, { meters: 800 })])], {
+      sport: "swim",
+    });
+    const history = historyOf(mockStore(rows(...many, swim)));
+    const first = await history.workouts(0);
+    expect(first).toHaveLength(20);
+    expect(first[0]).toEqual({
+      ...{ sessionId: "swim", date: ago(1), name: "swim", sport: "swim" },
+      ...{ minutes: 45, kgLifted: 0, meters: 800 },
+    });
+    expect(first[1]).toMatchObject({ sessionId: "w20", kgLifted: 600 });
+    expect((await history.workouts(1)).map((w) => w.sessionId)).toEqual(["w1", "w0"]);
+  });
+
+  it("shows both workouts of a day", async () => {
+    const late = workout("late", ago(2), undefined, { finishedAt: `${ago(2)}T20:00:00.000Z` });
+    const history = historyOf(mockStore(rows(workout("early", ago(2)), late)));
+    expect((await history.onDay(ago(2))).map((w) => w.sessionId)).toEqual(["late", "early"]);
+    expect(await history.days(TODAY)).toEqual([ago(2)]);
+  });
+});
+
+describe("change", () => {
+  const pain = { after: 1, bar: [] };
+  const bench = done(BENCH, [set(60, 10, { setType: "drop" }), set(60, 10)]);
+
+  it("keeps the other fields of a set, and Undo changes it back", async () => {
+    const before = workout("a", ago(1), [bench, done(HELPED, [set(20, 8)])]);
+    const store = mockStore(rows(before));
+    const sets = [set(60, 9), set(60, 10), set(60, 7)].map(({ kg, reps, seconds, warmup }) => ({
+      ...{ kg, reps, seconds, warmup },
+    }));
+    const { undo } = await historyOf(store).change("a", [{ entryId: `entry-${BENCH}`, sets }]);
+    const now = (await read(store, "a"))!;
+    expect(now.exercises[0]!.sets[0]).toEqual({ ...bench.sets[0]!, reps: 9 });
+    expect(now.exercises[0]!.sets[2]).toEqual({
+      ...{ kg: 60, reps: 7, seconds: null, warmup: false, meters: null, setType: null },
+      ...{ restSeconds: null, rir: null, rpe: null, startedAt: null },
+      completedAt: bench.sets[1]!.completedAt,
+    });
+    expect(now.exercises[1]).toEqual(before.exercises[1]);
+    await undo();
+    expect(await read(store, "a")).toEqual(before);
+    await undo();
+    expect(await read(store, "a")).toEqual(before);
+  });
+
+  it("keeps the pain when every set of that exercise goes", async () => {
+    const before = workout("a", ago(1), [{ ...bench, pain }, done(HELPED, [set(20, 8)])]);
+    const store = mockStore(rows(before));
+    await historyOf(store).change("a", [{ entryId: `entry-${BENCH}`, sets: [] }]);
+    const left = (await read(store, "a"))!.exercises[0]!;
+    expect(left.sets).toEqual([]);
+    expect(left.pain).toEqual({ after: 0, bar: [{ kg: 60, reps: 10, seconds: null }] });
+  });
+
+  it("leaves out an exercise without pain that has no set left", async () => {
+    const store = mockStore(rows(workout("a", ago(1), [bench, done(HELPED, [set(20, 8)])])));
+    await historyOf(store).change("a", [{ entryId: `entry-${BENCH}`, sets: [] }]);
+    expect((await read(store, "a"))!.exercises.map((e) => e.key)).toEqual([HELPED]);
+  });
+
+  it("refuses to leave no set at all, also with a pain, and says why", async () => {
+    const before = workout("a", ago(1), [{ ...bench, pain }]);
+    const store = mockStore(rows(before));
+    await expect(
+      historyOf(store).change("a", [{ entryId: `entry-${BENCH}`, sets: [] }]),
+    ).rejects.toThrow("One set has to stay. To remove everything, delete the workout.");
+    expect(await read(store, "a")).toEqual(before);
+  });
+});
+
+describe("the next weight after a correction", () => {
+  const found = byId(BENCH)!;
+  const ROUTINE: Routine = {
+    ...{ id: "r1", name: "Upper", folder: null, sport: "lift" },
+    exercises: [routineExercise(found)],
+  };
+
+  async function corrected(hurt: boolean, kg = 20) {
+    const store = await openStore(createRawTestDb());
+    const bench = done(BENCH, [set(kg * 10, 10)], hurt ? { pain: { after: 1, bar: [] } } : {});
+    await store.write(rows(workout("a", ago(3), [bench], { routineId: "r1" })));
+    const workouts = liveWorkout(store, liveBody(store, mockExercises()), {
+      set: async () => {},
+      exact: async () => true,
+      openExactSettings: async () => {},
+    });
+    const next = async () =>
+      (await workouts.prepare(ROUTINE, TODAY, [])).targets[BENCH]!.sets.map((s) => s.kg);
+    const typo = await next();
+    await historyOf(store).change("a", [
+      { entryId: `entry-${BENCH}`, sets: [{ kg, reps: 10, seconds: null, warmup: false }] },
+    ]);
+    return { typo, now: await next(), store };
+  }
+
+  it("comes from the changed sets", async () => {
+    const { typo, now } = await corrected(false);
+    expect(Math.max(...typo)).toBeGreaterThanOrEqual(200);
+    expect(Math.max(...now)).toBeGreaterThanOrEqual(20);
+    expect(Math.max(...now)).toBeLessThanOrEqual(25);
+  });
+
+  it("is capped under the corrected weight after a pain", async () => {
+    // Above the empty bar, so that there is a step down
+    const { now, store } = await corrected(true, 40);
+    expect(Math.max(...now)).toBeLessThan(40);
+    expect(Math.max(...now)).toBeGreaterThanOrEqual(20);
+    const e = { catalogId: BENCH, stepKg: 2.5 };
+    const cap = painCap(
+      liftDays(await store.list<WorkoutRecord>("workout"), BENCH),
+      e as never,
+      TODAY,
+    );
+    expect(cap).toMatchObject({ unit: "kg" });
+  });
+});
+
+describe("Strength", () => {
+  it("has no line for one workout, and less help is better", async () => {
+    const history = historyOf(
+      mockStore(
+        rows(
+          workout("a", ago(14), [done(HELPED, [set(30, 8)]), done(BENCH, [set(60, 8)])]),
+          workout("b", ago(1), [done(HELPED, [set(25, 8), set(35, 8)])]),
+        ),
+      ),
+    );
+    expect(await history.strength(TODAY)).toEqual([
+      { key: HELPED, name: HELPED, help: true, kgs: [30, 25] },
+    ]);
+  });
+});
+
+describe("Progress", () => {
+  async function draw(...all: WorkoutRecord[]) {
+    const store = mockStore(rows(...all));
+    const body = mockBody();
+    drawScreen(
+      Progress,
+      {},
+      {
+        body,
+        history: historyOf(store),
+        workout: mockWorkout(store, body),
+      },
+    );
+    await moment();
+    return store;
+  }
+  const press = async (name: string | RegExp) => {
+    fireEvent.press(
+      screen.getByRole(name === "Workouts" || name === "Strength" ? "tab" : "button", { name }),
+    );
+    await moment();
+  };
+
+  it("deletes a workout with its dot, and Undo brings it back", async () => {
+    await draw(workout("Push", ago(0)));
+    await press("Workouts");
+    expect(screen.getByRole("button", { name: /Workouts of/ })).toBeTruthy();
+    await press(/^Push/);
+    await press("Delete workout");
+    await press("Delete workout");
+    expect(screen.queryByRole("button", { name: /^Push/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Workouts of/ })).toBeNull();
+    await press("Undo");
+    expect(screen.getByRole("button", { name: /^Push/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Workouts of/ })).toBeTruthy();
+  });
+
+  it("changes a set, and Undo changes it back", async () => {
+    const store = await draw(workout("Push", ago(0)));
+    await press("Workouts");
+    await press(/^Push/);
+    await press("Change sets");
+    fireEvent.changeText(screen.getByLabelText("Bench press, set 1, reps"), "9");
+    await press("Save changes");
+    expect((await read(store, "Push"))!.exercises[0]!.sets[0]!.reps).toBe(9);
+    await press("Undo");
+    expect((await read(store, "Push"))!.exercises[0]!.sets[0]!.reps).toBe(10);
+  });
+
+  it("shows what a swim was, and doesn't change it", async () => {
+    const swim = done("swim-easy", [set(0, 0, { meters: 800, reps: null, rir: null })]);
+    await draw(workout("Swim", ago(0), [swim], { sport: "swim" }));
+    await press("Workouts");
+    await press(/^Swim.*800 m/);
+    expect(screen.getByText("800 m")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change sets" })).toBeNull();
+  });
+
+  it("says why a change can't be made", async () => {
+    await draw(workout("Push", ago(0)));
+    await press("Workouts");
+    await press(/^Push/);
+    await press("Change sets");
+    fireEvent.changeText(screen.getByLabelText("Bench press, set 1, reps"), "0");
+    await press("Save changes");
+    expect(screen.getByText(/One set has to stay/)).toBeTruthy();
+  });
+
+  it("shows 20 more", async () => {
+    await draw(...Array.from({ length: 21 }, (_, i) => workout(`W${i}`, ago(30 - i))));
+    await press("Workouts");
+    expect(screen.queryByRole("button", { name: /^W0,/ })).toBeNull();
+    await press("Show more");
+    expect(screen.getByRole("button", { name: /^W0,/ })).toBeTruthy();
+  });
+
+  it("opens the workouts of a day from its dot", async () => {
+    await draw(workout("Push", ago(0)), workout("Pull", ago(0)));
+    await press("Workouts");
+    await press(/Workouts of/);
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Pu(sh|ll)/ }).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("shows the strength of an exercise with two workouts", async () => {
+    await draw(workout("a", ago(14)), workout("b", ago(0), [done(BENCH, [set(65, 8)])]));
+    await press("Strength");
+    expect(screen.getByText("Bench press")).toBeTruthy();
+    expect(screen.getByText("65 kg")).toBeTruthy();
+    expect(screen.getByText("+5 kg")).toBeTruthy();
+  });
+});
