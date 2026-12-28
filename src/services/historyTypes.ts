@@ -35,9 +35,6 @@ export type Week = {
   first: boolean;
 };
 
-/** `parts` are the done ones. `hard`: it was said to be too hard. */
-export type PastSwim = { sessionId: string; date: string; parts: DonePart[]; hard: boolean };
-
 export interface HistoryServices {
   /** `null` when there is none, or when its row can't be read. */
   workout(id: string): Promise<WorkoutRecord | null>;
@@ -48,11 +45,8 @@ export interface HistoryServices {
   /** For each catalog exercise of the last 60 days with `today`. */
   lastSets(today: string): Promise<LastSet[]>;
   /** The workouts of every sport, newest first, 20 on a page. */
-  /** With `swims`, only those of swimming and water polo. */
-  past(pages: number, today: string, swims?: boolean): Promise<Past>;
-  /** The swims from the day `from` on. */
-  pool(from: string): Promise<PastSwim[]>;
-  /** As `change`, with the parts of `pool` in the same order and other `done` and `meters`. */
+  past(pages: number, today: string): Promise<Past>;
+  /** As `change`, with the parts of `swimParts` in the same order and other `done` and `meters`. */
   changeSwim(sessionId: string, parts: DonePart[]): Promise<{ undo(): Promise<void> }>;
   onDay(date: string): Promise<WorkoutEntry[]>;
   strength(today: string): Promise<{ lines: StrengthLine[]; bests: Best[] }>;

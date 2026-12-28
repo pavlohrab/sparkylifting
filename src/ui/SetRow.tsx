@@ -20,6 +20,8 @@ type Props = {
   /** Do as many reps as you can, and the number is the least. */
   orMore?: boolean;
   weighted: boolean;
+  /** The exercise has a weight, and this set has none. */
+  noWeight: boolean;
   /** The first open set of the workout. */
   next: boolean;
   onTick: () => void;
@@ -61,6 +63,8 @@ export function SetRow(p: Props) {
           // A weight of 0 isn't known, so its field is empty
           value={`${set.kg || ""}`}
           said={set.kg ? `${set.kg} kg` : "Weight not set"}
+          // Only after the tick, without a question
+          hint={p.noWeight && done ? "kg" : undefined}
           where={`${exercise}, ${said}`}
           open={open?.field === "kg" ? open : null}
           onPress={() => p.onCell("kg")}
@@ -100,13 +104,16 @@ export function SetRow(p: Props) {
 /** A tap opens the number pad on it. */
 function Cell(p: {
   value: string;
+  /** A grey word for an empty field. */
+  hint?: string | undefined;
   said: string;
   where: string;
   open: { text: string | null } | null;
   onPress: () => void;
 }) {
   const { colors, dark } = useTheme();
-  const ink = p.open && dark ? colors.bg : colors.ink;
+  const hint = p.open ? undefined : p.hint;
+  const ink = p.open && dark ? colors.bg : hint ? colors.ink2 : colors.ink;
   return (
     <View style={styles.field}>
       <Press
@@ -116,7 +123,7 @@ function Cell(p: {
         style={{ ...styles.cell, backgroundColor: p.open ? colors.goal : "transparent" }}
       >
         <Text accessibilityLabel={p.said} style={[styles.value, { color: ink }]}>
-          {p.open?.text ?? p.value}
+          {p.open?.text ?? (hint || p.value)}
         </Text>
       </Press>
     </View>

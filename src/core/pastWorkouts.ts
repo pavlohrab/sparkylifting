@@ -48,6 +48,9 @@ const newestFirst = (a: WorkoutRecord, b: WorkoutRecord): number =>
 
 export const oldestFirst = (a: WorkoutRecord, b: WorkoutRecord): number => newestFirst(b, a);
 
+export const metersOf = (exercises: DoneExercise[]): number =>
+  exercises.flatMap(({ sets }) => sets).reduce((sum, set) => sum + (set.meters ?? 0), 0);
+
 function entryOf(w: WorkoutRecord): WorkoutEntry {
   const { id, date, name, sport, startedAt, finishedAt, exercises } = w;
   const time = Date.parse(finishedAt) - Date.parse(startedAt);
@@ -55,7 +58,7 @@ function entryOf(w: WorkoutRecord): WorkoutEntry {
     ...{ sessionId: id, date, name, sport },
     minutes: Math.max(1, Math.round(time / 60_000)),
     kgLifted: workoutKg(exercises),
-    meters: exercises.flatMap(({ sets }) => sets).reduce((sum, set) => sum + (set.meters ?? 0), 0),
+    meters: metersOf(exercises),
     gear: exercises.flatMap(({ key }) => gearFor(key)).slice(0, 3),
   };
 }
