@@ -1,8 +1,9 @@
 /**
  * The way back into the pool after an injury or a long break, ported from our prototype: five
- * stages, and good swims without pain move a person on. What a stage allows is in `allowed.ts`.
+ * stages, and good swims without pain move a person on. After a shoulder or an arm, throwing has five
+ * steps of its own. What a stage allows is in `allowed.ts`.
  */
-import type { Stage, StageNow } from "./allowed";
+import { afterThrows, isArm, type Ladder, type Stage, type StageNow, THROW_STEPS } from "./allowed";
 import { dayBefore } from "./body";
 import { PARTS, type SwimLevel } from "./poolParts";
 import type { PoolPart, PoolPartId } from "./poolTypes";
@@ -10,6 +11,9 @@ import type { SwimResult } from "./swim";
 
 /** `finished`: this swim completed its stage. */
 export type Counted = { swimId: string; day: string; stage: Stage; finished: boolean };
+
+/** A swim that counted for a throwing step. `finished`: it gave the next one. */
+export type Thrown = { swimId: string; day: string; step: Ladder["throwStep"]; finished: boolean };
 
 export type Comeback = StageNow & {
   id: string;
@@ -20,13 +24,15 @@ export type Comeback = StageNow & {
    * stage is taken back, the ones after it go too, and a pain keeps only the stages before this one.
    */
   counted: Counted[];
+  /** The good throwing days, the oldest first. A pain keeps only those of the steps before this one. */
+  thrown: Thrown[];
   /** The first day you can swim again. It stays when that day is over. */
   restUntil: string | null;
   /** The swim whose next day we haven't asked about. */
   lastSwim: { swimId: string; day: string } | null;
   /** The day the injured place was sore. Every swim of that day is the easy one. */
   soreOn: string | null;
-  /** The throwing step of the last swim. */
+  /** The throwing step of the last day with a swim, or null when nothing was thrown. */
   threwLast: number | null;
   /** Half of stage 1, after a pain in it. */
   half: boolean;
@@ -34,6 +40,7 @@ export type Comeback = StageNow & {
 
 export type ComebackSwim = SwimResult & {
   swimId: string;
+  /** A part with throws was done, at least in part. */
   threw: boolean;
   finished: boolean;
   /** The stage was changed during the swim. */
@@ -48,6 +55,11 @@ const REST_AFTER_PAIN = 3;
 const REST_AFTER_SORE = 1;
 
 const LAST: Stage = 5;
+
+/** No throw comes before this stage, also after a yes. */
+const THROWS_FROM: Stage = 4;
+/** Shots wait for the last stage. */
+const TOP_BEFORE_LAST = 4;
 
 /** Each repeat has `each` meters, or seconds when the part goes by time. */
 function dose(part: PoolPartId, repeats: number, each: number, restSeconds: number): PoolPart {
@@ -106,11 +118,45 @@ export function goodSwims({ counted, stage }: Comeback): number {
 export const needed = ({ slowly }: Comeback): 4 | 5 => (slowly ? 5 : 4);
 
 /** The stage as it is written, before the injury and the pool change it. */
-export function comebackParts({ stage, half }: Comeback, level: SwimLevel): PoolPart[] {
-  return WRITTEN[stage].map((part) => {
+export function comebackParts(c: Comeback, level: SwimLevel): PoolPart[] {
+  const { stage, half } = c;
+  return withThrows(c, WRITTEN[stage]).map((part) => {
     const fitted = shortRepeats(part, level);
     return half ? { ...fitted, repeats: Math.ceil(fitted.repeats / 2) } : fitted;
   });
+}
+
+/**
+ * A shoulder or an arm throws only its step, before the last easy swim. With another injury the
+ * throws come with the last stage.
+ */
+function withThrows(c: Comeback, parts: PoolPart[]): PoolPart[] {
+  const arm = isArm(c.area);
+  if (c.area === null || (!arm && c.stage === LAST)) return parts;
+  const others = parts.filter(({ part }) => part !== "easythrow" && part !== "shoot");
+  const step = throwStepNow(c);
+  if (!arm || step === 0 || c.stage < THROWS_FROM) return others;
+  const { repeats, reps } = THROW_STEPS[step - 1]!;
+  const { usual } = PARTS[step === THROW_STEPS.length ? "shoot" : "easythrow"];
+  return [...others.slice(0, -1), { ...usual, repeats, reps, step: true }, ...others.slice(-1)];
+}
+
+/**
+ * The step for today: at most 4 before stage 5. It is there from the yes on, and before stage 4
+ * nothing is thrown yet.
+ */
+export const throwStepNow = (c: Comeback): Ladder["throwStep"] =>
+  c.stage < LAST && c.throwStep > TOP_BEFORE_LAST ? TOP_BEFORE_LAST : c.throwStep;
+
+/** `yes`: a doctor or physiotherapist said yes to throwing. Nothing else starts the steps. */
+export function startThrowing(c: Comeback, yes: boolean, today: string): Comeback {
+  if (!yes || !isArm(c.area) || c.throwStep > 0 || isResting(c, today)) return c;
+  return { ...c, throwStep: 1, goodThrowDays: 0, thrown: [] };
+}
+
+/** The next yes starts at step 1 again. */
+export function stopThrowing(c: Comeback): Comeback {
+  return { ...c, throwStep: 0, goodThrowDays: 0, thrown: [] };
 }
 
 /**
@@ -154,21 +200,22 @@ export function afterSwim(c: Comeback, swim: ComebackSwim, today: string): Comeb
   const next: Comeback = {
     ...c,
     lastSwim: { swimId, day: today },
-    threwLast: swim.threw ? c.throwStep : earlier,
+    threwLast: swim.threw && c.throwStep > 0 ? throwStepNow(c) : earlier,
   };
   if (swim.hurt !== null) {
     const stage = stageBy(c.stage, -1);
     return {
       ...next,
+      ...throwsAfterPain(c, next.threwLast),
       stage,
       counted: c.counted.filter((counted) => counted.stage < stage),
       restUntil: restFor(c, REST_AFTER_PAIN, today),
       half: c.stage === 1,
     };
   }
-  const resting = c.soreOn === today || (c.restUntil !== null && today < c.restUntil);
-  const good = swim.finished && swim.feel !== "hard" && !swim.stageMoved;
-  if (!good || second || resting) return next;
+  const good = swim.finished && swim.feel !== "hard" && !swim.stageMoved && !isResting(c, today);
+  if (swim.threw) Object.assign(next, throwsAfter(c, swim, good && earlier === null, today));
+  if (!good || second) return next;
 
   const finished = goodSwims(c) + 1 >= needed(c);
   return {
@@ -179,13 +226,51 @@ export function afterSwim(c: Comeback, swim: ComebackSwim, today: string): Comeb
   };
 }
 
+const isResting = ({ soreOn, restUntil }: Comeback, today: string): boolean =>
+  soreOn === today || (restUntil !== null && today < restUntil);
+
+type Throwing = Pick<Comeback, "throwStep" | "goodThrowDays" | "thrown">;
+
+/** The throwing steps after a swim with throws and without pain. */
+function throwsAfter(c: Comeback, swim: ComebackSwim, good: boolean, today: string): Throwing {
+  const { throwStep, goodThrowDays, thrown } = c;
+  if (throwStep === 0) return { throwStep, goodThrowDays, thrown };
+  const step = throwStepNow(c);
+  const hard = swim.feel === "hard";
+  const counts = good && c.stage >= THROWS_FROM && !thrown.some(({ day }) => day === today);
+  const top = c.stage === LAST ? 5 : TOP_BEFORE_LAST;
+  const next = afterThrows(c, step, { hurt: false, hard }, counts, top);
+  if (hard) return { ...next, thrown: thrownBefore(c, next) };
+  // Good throws of a lower step than the one that was reached change nothing
+  if (!counts || step < throwStep) return { ...next, thrown };
+  const finished = next.throwStep > throwStep;
+  return { ...next, thrown: [...thrown, { swimId: swim.swimId, day: today, step, finished }] };
+}
+
+/** One step under the one that was thrown that day, also when the swim gave the next one. */
+function throwsAfterPain(c: Comeback, threw: number | null): Throwing {
+  const { throwStep, goodThrowDays, thrown } = c;
+  if (throwStep === 0 || threw === null) return { throwStep, goodThrowDays, thrown };
+  // A pain in the water and a sore joint the day after take two steps
+  const next = afterThrows(c, Math.min(throwStep, threw), { hurt: true, hard: false }, false);
+  return { ...next, thrown: thrownBefore(c, next) };
+}
+
+const thrownBefore = ({ thrown }: Comeback, { throwStep }: Ladder): Thrown[] =>
+  thrown.filter(({ step }) => step < throwStep);
+
 /** The answer to how it was the day after. Tired muscles are fine, a sore joint isn't. */
 export function dayAfter(c: Comeback, soreJoint: boolean, today: string): Comeback {
   if (!soreJoint) return { ...c, lastSwim: null };
   // With two swims on that day only one counted, and it isn't always the last one
   const counted = c.counted.find(({ day }) => day === c.lastSwim?.day);
+  const throwing = throwsAfterPain(c, c.threwLast);
   return {
     ...(counted ? uncount(c, counted.swimId, []) : c),
+    ...throwing,
+    // The good days of this step start again, also when nothing was thrown
+    goodThrowDays: 0,
+    thrown: thrownBefore(c, throwing),
     lastSwim: null,
     soreOn: today,
     restUntil: restFor(c, REST_AFTER_SORE, today),
@@ -193,9 +278,9 @@ export function dayAfter(c: Comeback, soreJoint: boolean, today: string): Comeba
 }
 
 /**
- * Takes a swim back that is deleted or was sore, with the step up when it finished its stage.
- * `others`: the swims of this comeback that are still in the log. Another one on the day of a
- * deleted swim is still the one swim of that day, and we still ask about it.
+ * Takes a swim back that is deleted or was sore, with the step up when it finished its stage or its
+ * throwing step. `others`: the swims of this comeback that are still in the log. Another one on the
+ * day of a deleted swim is still the one swim of that day, and we still ask about it.
  */
 export function uncount(
   c: Comeback,
@@ -205,7 +290,7 @@ export function uncount(
   const at = c.counted.findIndex((swim) => swim.swimId === swimId);
   const taken = c.counted[at];
   const left = c.counted.filter((_, i) => i !== at);
-  const next: Comeback = { ...c, counted: left };
+  const next: Comeback = { ...c, ...withoutThrows(c, swimId), counted: left };
   if (c.lastSwim?.swimId === swimId) {
     const { day } = c.lastSwim;
     const other = others.find((swim) => swim.day === day && swim.swimId !== swimId);
@@ -220,6 +305,18 @@ export function uncount(
   // It may be the swim that ended the half after a pain, which `restUntil` still tells
   if (next.stage === 1 && c.restUntil !== null && goodSwims(next) === 0) next.half = true;
   return next;
+}
+
+/** The later throws belong to a step that starts again, so they go too. */
+function withoutThrows(c: Comeback, swimId: string): Throwing {
+  const { throwStep, goodThrowDays, thrown } = c;
+  const at = thrown.findIndex((swim) => swim.swimId === swimId);
+  const taken = thrown[at];
+  if (!taken) return { throwStep, goodThrowDays, thrown };
+  const left = taken.finished ? thrown.slice(0, at) : thrown.filter((_, i) => i !== at);
+  const step = taken.finished ? taken.step : throwStep;
+  const goodDays = left.filter((swim) => swim.step === step).length;
+  return { throwStep: step, goodThrowDays: goodDays, thrown: left };
 }
 
 /** The stage changed by hand. The days of rest stay. */

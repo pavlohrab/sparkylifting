@@ -173,7 +173,7 @@ const LAST: Stage = 5;
 /** The first swim after an injury has healed never has more than this row. */
 const FIRST_SWIM: Stage = 3;
 
-const isArm = (area: InjuryArea | null) => area === "shoulder" || area === "arm";
+export const isArm = (area: InjuryArea | null) => area === "shoulder" || area === "arm";
 
 export type Limits = {
   /** null: no limit. */
@@ -388,13 +388,14 @@ export function ladderAfter(from: Ladder | null, swims: Body["workouts"]): Ladde
 
 /**
  * One swim with throws of `step`. Pain goes one step down, and a swim that was too hard starts the
- * step again. `counts`: it is the first good one of its day.
+ * step again. `counts`: it is the first good one of its day. `top`: the highest step for now.
  */
-function afterThrows(
+export function afterThrows(
   { throwStep, goodThrowDays }: Ladder,
   step: number,
   { hurt, hard }: Pick<Throws, "hurt" | "hard">,
   counts: boolean,
+  top: Ladder["throwStep"] = 5,
 ): Ladder {
   if (hurt || hard) {
     // A deleted swim can leave a step in the log that is higher than the one that counts now
@@ -403,7 +404,7 @@ function afterThrows(
   }
   if (!counts || step < throwStep) return { throwStep, goodThrowDays };
   const days = goodThrowDays + 1;
-  return days >= DAYS_PER_STEP && throwStep < 5
+  return days >= DAYS_PER_STEP && throwStep < top
     ? { throwStep: (throwStep + 1) as Ladder["throwStep"], goodThrowDays: 0 }
     : { throwStep, goodThrowDays: days };
 }

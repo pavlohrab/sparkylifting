@@ -30,6 +30,7 @@ const at = (stage: Stage, good = 0, more: Partial<Comeback> = {}): Comeback => (
   throwStep: 0,
   goodThrowDays: 0,
   slowly: false,
+  thrown: [],
   counted: Array.from({ length: good }, (_, i) => ({
     swimId: `s${i + 1}`,
     day: `2026-12-0${i + 1}`,
