@@ -1,6 +1,6 @@
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { RunView } from "../cardio/services/types";
 import type { LiveSession } from "../core/running";
@@ -9,7 +9,6 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { restClock, useRestLeft } from "../ui/RestBar";
-import { useServices } from "../services/types";
 import { useCardioRun } from "./useCardioRun";
 import { useRunning } from "./useRunning";
 import { partsText, useSwim } from "./useSwim";
@@ -18,29 +17,10 @@ import { partsText, useSwim } from "./useSwim";
 export function WorkoutBar({ onHeight }: { onHeight: (height: number) => void }) {
   const running = useRunning();
   const cardio = useCardioRun();
-  useNewPart(cardio);
   if (cardio) return <CardioBar view={cardio} onHeight={onHeight} />;
   if (!running) return null;
   const Shown = running.pool ? SwimBar : LiftBar;
   return <Shown session={running.session} onHeight={onHeight} />;
-}
-
-/**
- * The bar stays while a screen is over it, so it sees every new part. After the phone slept over
- * several parts it vibrates once.
- */
-function useNewPart(view: RunView | null) {
-  const { cardio } = useServices();
-  const last = useRef({ uid: "", part: 0 });
-  const uid = view?.running.uid ?? "";
-  const part = view?.part ?? 0;
-  const isQuiet = !view || view.paused || view.over;
-  const name = view?.running.session.name ?? "";
-  useEffect(() => {
-    const before = last.current;
-    last.current = { uid, part };
-    if (!isQuiet && before.uid === uid && part > before.part) cardio.newPart(name);
-  }, [cardio, uid, part, isQuiet, name]);
 }
 
 type Props = { session: LiveSession; onHeight: (height: number) => void };

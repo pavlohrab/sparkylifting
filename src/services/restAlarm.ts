@@ -26,38 +26,64 @@ const channel = () =>
     enableVibrate: true,
   });
 
-/**
- * A new part of a cardio workout. It comes on the channel of the rest timer, so that the settings of
- * Android for that one count for both.
- */
-export async function partSignal(name: string): Promise<void> {
-  try {
-    await channel();
-    if (!(await Notifications.getPermissionsAsync()).granted) return;
-    await Notifications.scheduleNotificationAsync({
-      identifier: "part",
-      content: { title: name },
-      trigger: { channelId: REST },
-    });
-  } catch (error) {
-    warn("The signal for a new part failed", error);
-  }
-}
-
 const warn = (what: string, error: unknown) => addLog(`${what}: ${String(error)}`, "WARNING");
 
-export function restAlarm(): RestAlarm {
+/** Asks once in each run of the app. */
+function permission(): () => Promise<boolean> {
   let hasAsked = false;
-  let newest = 0;
-  /** The calls run one after another, or an older one could plan after a newer one cancelled. */
-  let before = Promise.resolve();
-
-  async function isAllowed(): Promise<boolean> {
+  return async () => {
     const { granted, canAskAgain } = await Notifications.getPermissionsAsync();
     if (granted || hasAsked || !canAskAgain) return granted;
     hasAsked = true;
     return (await Notifications.requestPermissionsAsync()).granted;
+  };
+}
+
+/** The signals of the parts have their own identifiers, or they would replace the rest one. */
+const PART = "part-";
+const askForParts = permission();
+let parts = Promise.resolve();
+
+async function replaceParts(name: string, dates: number[]): Promise<void> {
+  for (const { identifier } of await Notifications.getAllScheduledNotificationsAsync()) {
+    if (identifier.startsWith(PART)) {
+      await Notifications.cancelScheduledNotificationAsync(identifier);
+    }
   }
+  for (const { request } of await Notifications.getPresentedNotificationsAsync()) {
+    if (request.identifier.startsWith(PART)) {
+      await Notifications.dismissNotificationAsync(request.identifier);
+    }
+  }
+  if (!dates.length) return;
+  await channel();
+  if (!(await askForParts())) return;
+  for (const [i, date] of dates.entries()) {
+    if (date <= Date.now()) continue;
+    await Notifications.scheduleNotificationAsync({
+      identifier: `${PART}${i}`,
+      content: { title: name },
+      trigger: { type: SchedulableTriggerInputTypes.DATE, date, channelId: REST },
+    });
+  }
+}
+
+/**
+ * The new parts of a cardio workout, planned ahead in place of the ones before, so that they come
+ * with the screen off. On the channel of the rest timer, so the settings of Android count for both.
+ */
+export function partSignals(name: string, dates: number[]): Promise<void> {
+  parts = parts
+    .then(() => replaceParts(name, dates))
+    .catch((error) => warn("The signals for the new parts failed", error));
+  return parts;
+}
+
+export function restAlarm(): RestAlarm {
+  const isAllowed = permission();
+  let newest = 0;
+  /** The calls run one after another, or an older one could plan after a newer one cancelled. */
+  let before = Promise.resolve();
 
   async function replace(endsAt: string | null, isNewest: () => boolean): Promise<void> {
     await Notifications.cancelScheduledNotificationAsync(REST);

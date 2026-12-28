@@ -5,19 +5,16 @@ import { cardioStore } from "../cardio/services/store";
 import type { CardioServices, DayFacts, MarkBack, Record_ } from "../cardio/services/types";
 import { dayBefore } from "../core/body";
 import { stateOf } from "../core/bodyState";
+import { addLog } from "../log";
 import type { BodyServices } from "./bodyTypes";
 import { cardioMuscles } from "./cardioTired";
 import type { LocalStore } from "./store/storeTypes";
-import { partSignal } from "./restAlarm";
+import { partSignals } from "./restAlarm";
 import { marksBack } from "./takeBack";
 import type { WorkoutServices } from "./workoutTypes";
 
 /** `onChange` tells of every write of cardio. The answer stops it. */
-export type AppCardio = CardioServices & {
-  onChange(f: () => void): () => void;
-  /** Vibrates for a new part of the running workout. */
-  newPart(name: string): void;
-};
+export type AppCardio = CardioServices & { onChange(f: () => void): () => void };
 
 const LEGS: Muscle[] = ["quads", "hamstrings", "glutes", "calves", "adductors"];
 /** An exercise with one of these first is a leg day. */
@@ -54,12 +51,31 @@ export function liveAppCardio(
     return steps.filter((step) => step !== null) as MarkBack[];
   }
 
-  const cardio = liveCardio(
+  /** Plans when each later part of the running workout starts. None while paused or over. */
+  async function signals() {
+    const view = await cardio.running();
+    if (!view || view.paused || view.over) return partSignals("", []);
+    const { session, steps } = view.running;
+    const dates: number[] = [];
+    let start = 0;
+    for (const step of steps) {
+      if (!step.same && start > view.position) {
+        dates.push(Math.round(Date.now() + (start - view.position) * 1000));
+      }
+      start += step.sec;
+    }
+    return partSignals(session.name, dates);
+  }
+
+  const cardio: CardioServices = liveCardio(
     {
       ...own,
       write: async (changes) => {
         const isWritten = await own.write(changes);
         if (isWritten) listeners.forEach((f) => f());
+        if (isWritten && changes.some((change) => change.kind === "cardio-running")) {
+          void signals().catch((error) => addLog(`[Cardio] No signals: ${error}`, "WARNING"));
+        }
         return isWritten;
       },
     },
@@ -77,7 +93,6 @@ export function liveAppCardio(
   );
   return {
     ...cardio,
-    newPart: (name) => void partSignal(name),
     onChange: (f) => {
       listeners.add(f);
       return () => void listeners.delete(f);

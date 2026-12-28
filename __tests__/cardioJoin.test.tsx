@@ -1,6 +1,7 @@
 /** The screens of cardio as a part of the app. */
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import * as Notifications from "expo-notifications";
 import { CardioRun } from "../src/cardio/screens/CardioRun";
 import { Cardio } from "../src/cardio/screens/Cardio";
 import { PROGRAMS, sessionById } from "../src/cardio/core";
@@ -54,11 +55,10 @@ async function draw(store = mockStore()) {
   const body = mockBody();
   const workout = mockWorkout(store, body);
   const cardio = liveAppCardio(store, { body, workout });
-  const newPart = jest.spyOn(cardio, "newPart").mockImplementation(() => {});
   const services = { body, workout, cardio, routines: mockRoutines({ routines: [push] }) };
   drawScreen(Tabs, { Workout, Cardio, CardioRun, Saved }, services);
   await wait();
-  return { cardio, workout, newPart, store };
+  return { cardio, workout, store };
 }
 
 /** From Train to a running treadmill, by taps. */
@@ -69,6 +69,55 @@ async function toRunning() {
   await press("Start");
   await wait();
 }
+
+/** Android, with what it was told to show later. Nobody has been asked for the permission. */
+function phone() {
+  const planned = new Map<string, number>();
+  const answer = (granted: boolean) => ({ granted, canAskAgain: true }) as never;
+  let granted = false;
+  jest.mocked(Notifications.getPermissionsAsync).mockImplementation(async () => answer(granted));
+  jest.mocked(Notifications.requestPermissionsAsync).mockImplementation(async () => {
+    granted = true;
+    return answer(granted);
+  });
+  jest.mocked(Notifications.scheduleNotificationAsync).mockImplementation(async (given) => {
+    planned.set(given.identifier!, (given.trigger as { date: number }).date);
+    return given.identifier!;
+  });
+  jest.mocked(Notifications.cancelScheduledNotificationAsync).mockImplementation(async (id) => {
+    planned.delete(id);
+  });
+  jest
+    .mocked(Notifications.getAllScheduledNotificationsAsync)
+    .mockImplementation(async () =>
+      [...planned.keys()].map((identifier) => ({ identifier }) as never),
+    );
+  /** The times that are still to come. With the screen off only these vibrate. */
+  return () => [...planned.values()].filter((date) => date > Date.now()).sort((a, b) => a - b);
+}
+
+// The first test of the file: the app asks only once in each run
+test("each new part vibrates at its time with the screen off, none after Pause or Discard", async () => {
+  const later = phone();
+  const { cardio } = await draw();
+  await toRunning();
+  const { steps, since } = (await cardio.running())!.running;
+  const starts = steps.map(
+    (_, i) => since! + steps.slice(0, i).reduce((a, s) => a + s.sec, 0) * 1000,
+  );
+  expect(starts.length).toBeGreaterThan(2);
+  expect(later()).toEqual(starts.slice(1));
+  await press("Pause");
+  expect(later()).toEqual([]);
+  await press("Go on");
+  expect(later()).toHaveLength(starts.length - 1);
+  // The phone slept into the second part: only those still to come are planned
+  await wait(steps[0]!.sec * 1000);
+  expect(later()).toHaveLength(starts.length - 2);
+  await act(() => cardio.discard());
+  await wait();
+  expect(later()).toEqual([]);
+});
 
 test("from Train to a running workout, back to Train, and again by the bar to Finish", async () => {
   const { cardio } = await draw();
@@ -99,31 +148,6 @@ test("a running lift gives the sheet of the app, and no toast", async () => {
   await wait();
   expect(await cardio.running()).not.toBeNull();
   expect(workout.running()).toBeNull();
-});
-
-test("a new part vibrates once, not paused and not many times after a lock", async () => {
-  const { cardio, newPart } = await draw();
-  await toRunning();
-  expect(newPart).not.toHaveBeenCalled();
-  const { steps } = (await cardio.running())!.running;
-  await wait(steps[0]!.sec * 1000);
-  await wait(1000);
-  expect(newPart).toHaveBeenCalledTimes(1);
-  await press("Pause");
-  await wait(600_000);
-  expect(newPart).toHaveBeenCalledTimes(1);
-  await cardio.discard();
-  await wait(2000);
-  newPart.mockClear();
-  await act(async () => void (await cardio.start({ id: "tread-walk-10m" }, "2026-12-28")));
-  await wait(1000);
-  // The phone sleeps over every part but the last
-  const all = (await cardio.running())!.running.steps;
-  const before = all.slice(0, -1).reduce((sum, s) => sum + s.sec, 0);
-  jest.setSystemTime(Date.now() + before * 1000);
-  await wait(3000);
-  expect(all.length).toBeGreaterThan(2);
-  expect(newPart).toHaveBeenCalledTimes(1);
 });
 
 test("an injury says Do it anyway and asks once first", async () => {

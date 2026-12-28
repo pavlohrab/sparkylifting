@@ -19,7 +19,6 @@ let cardio: AppCardio;
 const appCardio = (): AppCardio => ({
   ...mockCardio(),
   onChange: () => () => {},
-  newPart: jest.fn(),
 });
 let first: "Cardio" | "CardioRun";
 /** As Train: the screen of cardio is opened over it. */
