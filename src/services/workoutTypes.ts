@@ -1,5 +1,10 @@
+import type { InjuryArea } from "../core/body";
+import type { BodyState } from "../core/bodyState";
+import type { Sport } from "../core/poolTypes";
 import type { Routine } from "../core/routineTypes";
+import type { LiveSession } from "../core/running";
 import type { Change, DayItem, TargetView } from "../core/targetTypes";
+import type { PainSaid } from "../core/workoutTypes";
 
 /** A routine as it is today. */
 export type DayView = {
@@ -12,10 +17,40 @@ export type DayView = {
   targets: Record<string, TargetView>;
 };
 
+export type StartResult =
+  | { state: "started" }
+  /** Another workout is going on, and this is its name. */
+  | { state: "running"; name: string }
+  /** The body leaves out every exercise. */
+  | { state: "left-out"; items: DayItem[] };
+
+/** The workout that is going on, as it is in its row. */
+export type Running = {
+  session: LiveSession;
+  /** `null` for a routine that isn't saved. */
+  routineId: string | null;
+  sport: Sport;
+  asPlanned: string[];
+  /** What `prepare` said at the start, because the body can change during the workout. */
+  day: DayView;
+  /** The body at the start for each exercise of the routine, by its key. */
+  states: Record<string, BodyState>;
+  /** How many sets the saved routine has, by key. Without a saved one, the sets at the start. */
+  planned: Record<string, number>;
+  /** What the person marked during the workout. */
+  hurt: { key: string; name: string; area: InjuryArea; pain: PainSaid }[];
+};
+
 export interface WorkoutServices {
   /**
    * The one way to a target. `asPlanned` has the keys that the person does as planned. For one
    * exercise it gets a routine with only that one. Writes nothing, and throws for a swim.
    */
   prepare(r: Routine, today: string, asPlanned: string[]): Promise<DayView>;
+  /** Throws for a swim, and when it can't be saved. Nothing has started then. */
+  start(r: Routine, today: string, asPlanned: string[]): Promise<StartResult>;
+  /** The same object until something changes. A set with 0 kg can have a weight we don't know. */
+  running(): Running | null;
+  /** Throws when the row can't be deleted, and the workout goes on then. */
+  discard(): Promise<void>;
 }
