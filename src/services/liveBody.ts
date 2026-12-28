@@ -128,6 +128,10 @@ const SEEN = { kind: "setting", id: "seen-unreadable-body" } as const;
 /** The row with the day of the last "Yes, still". */
 const STILL_HURTS = { kind: "setting", id: "still-hurts" } as const;
 
+/** The row with the day on which "It hurts" was last said about the muscle. */
+export const saidHurts = (muscle: Muscle) =>
+  ({ kind: "setting", id: `said-hurts-${muscle}` }) as const;
+
 /** One after another with every other write of the body, also for the marks of a workout. */
 export function inBodyTurn<T>(store: BodyStore, work: () => Promise<T>): Promise<T> {
   const run = (lastWrites.get(store) ?? Promise.resolve()).then(work);
@@ -401,6 +405,11 @@ export function liveBody(
       }),
     lastAnswer: async () => {
       const day = await store.get<unknown>(STILL_HURTS.kind, STILL_HURTS.id);
+      return typeof day === "string" ? day : null;
+    },
+    lastSaid: async (muscle) => {
+      const { kind, id } = saidHurts(muscle);
+      const day = await store.get<unknown>(kind, id);
       return typeof day === "string" ? day : null;
     },
     trainingDays: async (today, days) => {

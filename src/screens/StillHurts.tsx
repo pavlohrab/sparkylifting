@@ -24,7 +24,8 @@ function questionOf(muscles: Muscle[]): string {
   return `${does ? "Does" : "Do"} your ${listed} still hurt?`;
 }
 
-export function StillHurts() {
+/** `onChange`: a pain was closed or opened again here, and the rest of the screen reads anew. */
+export function StillHurts({ onChange }: { onChange?: () => void }) {
   const { colors } = useTheme();
   const { body } = useServices();
   const { show } = useToast();
@@ -38,9 +39,10 @@ export function StillHurts() {
     async (today: string): Promise<Muscle[]> => {
       const [{ marks }, answered] = await Promise.all([body.read(today), body.lastAnswer()]);
       if (answered === today) return [];
-      return marks
-        .filter(({ kind, from }) => kind === "hurt" && from.day < today)
-        .map(({ muscle }) => muscle);
+      const old = marks.filter(({ kind, from }) => kind === "hurt" && from.day < today);
+      // "It hurts" of today is "Yes, still"
+      const said = await Promise.all(old.map(({ muscle }) => body.lastSaid(muscle)));
+      return old.filter((_, i) => said[i] !== today).map(({ muscle }) => muscle);
     },
     [body],
   );
@@ -91,6 +93,7 @@ export function StillHurts() {
       const closed = muscles.filter((muscle) => open.includes(muscle));
       if (!closed.length) return;
       const done = await body.unmark(closed, now);
+      onChange?.();
       const undo = async () => {
         try {
           await done.undo();
@@ -98,6 +101,7 @@ export function StillHurts() {
           failed("open the pain again", error);
           show("That couldn’t be undone. Mark it again in Your body, under Progress.");
         }
+        onChange?.();
         await refresh();
       };
       show("Good. The first time back is lighter", { undo: () => void undo() });

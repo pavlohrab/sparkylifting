@@ -1,3 +1,4 @@
+import type { Muscle } from "../catalog/types";
 import { isHelp } from "../core/assisted";
 import { capped, mayGoUpTired, wasHeld } from "../core/capped";
 import { momentOf, musclesOf } from "../core/body";
@@ -34,7 +35,7 @@ import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
 import { finishWorkout, painRecord, recordNow, toTarget } from "./finishRecord";
 import type { Finished } from "./finishRecord";
-import { inBodyTurn, markChanges, withMark } from "./liveBody";
+import { inBodyTurn, markChanges, saidHurts, withMark } from "./liveBody";
 import { written } from "./livePlan";
 import { nextDay, nextTime } from "./nextTime";
 import { restAlarm } from "./restAlarm";
@@ -76,6 +77,8 @@ export function liveWorkout(
   let inRow: Saved | null = null;
   /** The marks of a pain that aren't saved yet, by id. They go into the same write as the workout. */
   const marksToSave = new Map<string, Mark | null>();
+  /** The days on which "It hurts" was said, not saved yet. They go with the marks. */
+  const saidToSave = new Map<Muscle, string | null>();
   const listeners = new Set<{ tell: () => void }>();
   let last: FinishResult | null = null;
   /** The answer to a second call of `finish`, until another workout starts or is thrown away. */
@@ -100,8 +103,14 @@ export function liveWorkout(
   }
 
   /** Without `ifChange`, so that a second try can't fail on what the first one saved. */
-  const markRows = (): RowChange[] =>
-    [...marksToSave].map(([id, value]) => ({ kind: "mark", id, value }));
+  const markRows = (): RowChange[] => [
+    ...[...marksToSave].map(([id, value]): RowChange => ({ kind: "mark", id, value })),
+    ...[...saidToSave].map(([muscle, value]): RowChange => ({ ...saidHurts(muscle), value })),
+  ];
+  const marksSaved = () => {
+    marksToSave.clear();
+    saidToSave.clear();
+  };
 
   /** A screen that fails doesn't stop the write. */
   function tellAll(): void {
@@ -134,7 +143,7 @@ export function liveWorkout(
     const change = inRow?.change ?? 0;
     if (await written(store, [{ ...RUNNING, value, ifChange: change }, ...markRows()])) {
       inRow = { value, change: change + 1 };
-      marksToSave.clear();
+      marksSaved();
       return;
     }
     const row = await store.row(RUNNING.kind, RUNNING.id);
@@ -145,7 +154,7 @@ export function liveWorkout(
       return;
     }
     inRow = { value, change: await writeRunning(value, markRows()) };
-    marksToSave.clear();
+    marksSaved();
   }
 
   /**
@@ -186,6 +195,14 @@ export function liveWorkout(
     return [...saved, ...waiting].filter(({ to }) => to === null);
   }
 
+  /** The muscles of `said` that hurt since before today. A new mark isn't asked about today. */
+  const hurtBefore = (marks: Mark[], said: Muscle[], today: string): Muscle[] =>
+    marks
+      .filter(
+        ({ kind, from, muscle }) => kind === "hurt" && from.day < today && said.includes(muscle),
+      )
+      .map(({ muscle }) => muscle);
+
   /**
    * For what reads the marks and writes them. The turn of the workout is always the first of the two,
    * so that none of them waits for the other.
@@ -197,9 +214,11 @@ export function liveWorkout(
   async function take(
     next: Running,
     marks: [string, Mark | null][],
+    said: [Muscle, string | null][],
     afterRetry?: () => void,
   ): Promise<void> {
     current = next;
+    for (const [muscle, day] of said) saidToSave.set(muscle, day);
     for (const [id, mark] of marks) marksToSave.set(id, mark);
     tellAll();
     await saveOrRetry(true, afterRetry);
@@ -209,6 +228,18 @@ export function liveWorkout(
     if (!current) throw new Error("No workout is running");
     const all = await finished();
     const open = await openMarks(today);
+    const again = hurtBefore(open, musclesOf(area), today);
+    // For the Undo
+    const saidBefore = new Map(
+      await Promise.all(
+        again.map(async (muscle) => {
+          const day = saidToSave.has(muscle)
+            ? saidToSave.get(muscle)!
+            : await body.lastSaid(muscle);
+          return [muscle, day] as const;
+        }),
+      ),
+    );
     // Nothing waits from here to `take`, so no change can come in between
     const before = current;
     const said = withPain(before, given, area);
@@ -221,13 +252,15 @@ export function liveWorkout(
     await take(
       next,
       rows.map((mark) => [mark.id, mark]),
+      again.map((muscle) => [muscle, today]),
       () => {
         // Not one that was taken back, or thrown away with its workout, which keeps it
         if (current?.hurt.some(isIt) && !isSaved()) stillUnsaved?.();
       },
     );
     const saved = isSaved();
-    return { saved, undo: () => inBothTurns(() => unsay(before, next, said.now, marks)) };
+    const undo = () => unsay(before, next, said.now, marks, saidBefore);
+    return { saved, undo: () => inBothTurns(undo) };
   }
 
   /** `next` is what `said` made of `before`. What was changed since then stays. */
@@ -236,6 +269,7 @@ export function liveWorkout(
     next: Running,
     said: SaidNow,
     { opened, closed }: ReturnType<typeof withMark>,
+    saidBefore: Map<Muscle, string | null>,
   ): Promise<void> {
     const isNow = async (mark: Mark) =>
       marksToSave.has(mark.id) || isSame(await store.get("mark", mark.id), mark);
@@ -257,7 +291,8 @@ export function liveWorkout(
           .filter((old) => old.muscle === mark.muscle && unchanged.has(old))
           .map((old): [string, Mark] => [old.id, { ...old, to: null }]),
       ]);
-    await take(withCorrected(back), marks);
+    const unsaid = [...saidBefore].filter(([muscle]) => !stillHurts.includes(muscle));
+    await take(withCorrected(back), marks, unsaid);
   }
 
   // ---- Finish
@@ -295,6 +330,9 @@ export function liveWorkout(
       const bodyNow = { ...(await body.read(today)), marks: await openMarks(today) };
       const now = { day: today, at: new Date().toISOString() };
       const { record, holds, marks } = finishWorkout(value, a, bodyNow, now);
+      // In `markRows`, so that a second try has them too
+      const said = (Array.isArray(a.hurt) ? a.hurt : []).flatMap(({ area }) => musclesOf(area));
+      for (const muscle of hurtBefore(bodyNow.marks, said, today)) saidToSave.set(muscle, today);
       const repeats = await holdRows(store, holds);
       const ended = await replacing(store, null);
       // A tick or a weight came in while we read
@@ -309,7 +347,7 @@ export function liveWorkout(
         ...ended.changes,
       ]);
       if (!saved) throw new Error("The running workout has changed");
-      marksToSave.clear();
+      marksSaved();
       return;
     }
   }
@@ -511,7 +549,7 @@ export function liveWorkout(
         const lost = value ? painRecord(value) : null;
         const pain: RowChange[] = lost ? [{ kind: "lost-pain", id: lost.id, value: lost }] : [];
         await writeRunning(null, [...markRows(), ...pain]);
-        marksToSave.clear();
+        marksSaved();
         current = null;
         inRow = null;
         again = null;

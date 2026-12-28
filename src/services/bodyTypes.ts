@@ -27,6 +27,11 @@ export interface BodyServices {
   stillHurts(today: string): Promise<void>;
   /** The day of the last one. */
   lastAnswer(): Promise<string | null>;
+  /**
+   * The day on which "It hurts" was last said about the muscle, in a workout or at Finish. The
+   * mark keeps its old start, so this is how the question knows.
+   */
+  lastSaid(muscle: Muscle): Promise<string | null>;
   /** The workouts of the last `days` days with today, the newest first. */
   trainingDays(today: string, days: number): Promise<TrainingDay[]>;
   /**

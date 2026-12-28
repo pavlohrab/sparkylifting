@@ -174,9 +174,9 @@ export function Train() {
         {entries && (
           <View style={styles.inside}>
             <RunningCard />
-            <StillHurts />
-            <YourPlan />
-            <DueCard />
+            <StillHurts onChange={() => setTries((n) => n + 1)} />
+            <YourPlan key={`plan-${tries}`} />
+            <DueCard key={`due-${tries}`} />
             {entries === "failed" ? (
               <View style={styles.few}>
                 <Text style={[styles.text, { color: colors.redInk }]}>

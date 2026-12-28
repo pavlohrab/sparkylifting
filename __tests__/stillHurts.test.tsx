@@ -10,8 +10,10 @@ import { StillHurts } from "../src/screens/StillHurts";
 import { Train } from "../src/screens/Train";
 import type { BodyServices } from "../src/services/bodyTypes";
 import { liveBody } from "../src/services/liveBody";
+import { liveRoutines } from "../src/services/liveRoutines";
 import { liveWorkout } from "../src/services/liveWorkout";
 import { mockExercises } from "../src/services/mockExercises";
+import { mockPlan } from "../src/services/mockPlan";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import type { WorkoutServices } from "../src/services/workoutTypes";
@@ -276,4 +278,94 @@ test("there is no question while a workout runs", async () => {
   await moment();
   expect(workout.running()).not.toBeNull();
   expect(question()).toBeNull();
+});
+
+/** As in the app, the workout is on a screen above Train, and Train is read again on the way back. */
+const trainAfter = async (work: () => Promise<void>) => {
+  await act(async () => navigation.navigate("YourBody"));
+  await act(work);
+  await act(async () => navigation.goBack());
+  await moment();
+};
+
+const squats: Routine = { ...routine, exercises: [routineExercise(byId("barbell-back-squat")!)] };
+const answers = { feel: null, hurt: null, repeat: [] };
+
+/** A workout on the 27th in which the person says "It hurts" about the shoulder. */
+async function sayInWorkout() {
+  await workout.start(squats, "2026-12-27", []);
+  const { key } = workout.running()!.session.exercises[0]!;
+  return { key, said: await workout.hurts(key, "shoulder", "2026-12-27") };
+}
+
+test.each(["finished", "thrown away"])(
+  "It hurts in a workout that is %s is the answer for its muscles that day",
+  async (end) => {
+    await save(...shoulders(), hurt("chest"));
+    await draw();
+    await trainAfter(async () => {
+      await sayInWorkout();
+      if (end === "finished") await workout.finish(answers, "2026-12-27");
+      else await workout.discard();
+    });
+    expect(question()).toBe("Does your chest still hurt?");
+    await press(NO);
+    expect(await open()).toEqual([...SHOULDERS].sort());
+
+    await sleepUntil(28);
+    expect(question()).toBe("Do your shoulders still hurt?");
+    expect((await read()).marks.map(({ from }) => from.day)).toEqual(Array(4).fill("2026-12-26"));
+  },
+);
+
+test("It hurts at Finish is the answer for its muscles that day", async () => {
+  await save(...shoulders());
+  await draw();
+  await trainAfter(async () => {
+    await workout.start(squats, "2026-12-27", []);
+    const { key } = workout.running()!.session.exercises[0]!;
+    await workout.finish({ ...answers, hurt: [{ key, area: "shoulder" }] }, "2026-12-27");
+  });
+  expect(question()).toBeNull();
+
+  await sleepUntil(28);
+  expect(question()).toBe("Do your shoulders still hurt?");
+});
+
+test("It hurts that was taken back is no answer", async () => {
+  await save(...shoulders());
+  await draw();
+  await trainAfter(async () => {
+    const { said } = await sayInWorkout();
+    await said.undo();
+    await workout.discard();
+  });
+  expect(question()).toBe("Do your shoulders still hurt?");
+});
+
+test("Your plan shows the workout as it is after No, and after Undo", async () => {
+  const shared = openStore(createRawTestDb());
+  const own = await shared;
+  const routines = liveRoutines(own);
+  await routines.save(routine);
+  const plan = mockPlan(
+    {
+      plan: {
+        ...{ start: "2026-12-20", order: [routine.id], daysPerWeek: 3 },
+        ...{ mode: "in-order" as const, weekday: {} },
+      },
+    },
+    own,
+  );
+  await save(hurt("chest"));
+  body = liveBody(store, mockExercises());
+  workout = liveWorkout(store, body);
+  drawScreen(Train, {}, { body, workout, routines, plan });
+  await moment();
+  expect(screen.getByText("Not today")).toBeOnTheScreen();
+
+  await press(NO);
+  expect(screen.queryByText("Not today")).toBeNull();
+  await press("Undo");
+  expect(screen.getByText("Not today")).toBeOnTheScreen();
 });
