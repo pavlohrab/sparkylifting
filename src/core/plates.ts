@@ -7,7 +7,7 @@ const BAR_KG = 20;
 const PLATES_KG = [25, 20, 15, 10, 5, 2.5, 1.25];
 
 /** We count in hundredths of a kg, which are whole numbers and add up without rounding mistakes. */
-const hundredths = (kg: number): number => Math.round(kg * 100);
+export const hundredths = (kg: number): number => Math.round(kg * 100);
 
 /** `leftoverKg` is what the plates can't make up on each side. `null` when `kg` is below the bar. */
 export function platesPerSide(

@@ -10,4 +10,5 @@ export type LoggedSet = {
   warmup: boolean;
 };
 
-export type TargetSet = Omit<LoggedSet, "warmup">;
+/** `orMore`: the last set of a program, where you do as many reps as you can. */
+export type TargetSet = Omit<LoggedSet, "warmup"> & { orMore?: true };
