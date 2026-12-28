@@ -1,5 +1,6 @@
 import type { ComponentRef, RefObject } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { isWeightMissing } from "../core/painCap";
 import type { LiveExercise, LiveSet } from "../core/running";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "./Icon";
@@ -56,6 +57,7 @@ export function SetTable({ exercise, nextId, onTick, typing, orMore }: Props) {
             last={set.warmup ? null : (last[place] ?? null)}
             timed={timed}
             weighted={weighted}
+            noWeight={isWeightMissing(set, { ...exercise, catalogId: exercise.key })}
             next={set.id === nextId}
             onTick={() => onTick(set)}
             open={cell?.setId === set.id ? cell : null}
