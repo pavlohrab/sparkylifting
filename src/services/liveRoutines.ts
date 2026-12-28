@@ -64,7 +64,7 @@ export function liveRoutines(store: LocalStore): RoutineServices {
       if (typeof routine.name !== "string") throw new Error("no name");
       return [await withMuscles(routine)];
     } catch {
-      addLog(`[Lifting] Could not read routine ${routine.id}`, "ERROR");
+      addLog(`[Lifting] Could not read routine ${routine?.id}`, "ERROR");
       return [];
     }
   }
@@ -113,7 +113,7 @@ export function liveRoutines(store: LocalStore): RoutineServices {
       }),
     draft: async () => {
       const draft = await store.get<Routine>(DRAFT.kind, DRAFT.id);
-      return draft && withMuscles(draft);
+      return draft && ((await readable(draft))[0] ?? null);
     },
     keepDraft: async (routine) => {
       const value = structuredClone(routine);
