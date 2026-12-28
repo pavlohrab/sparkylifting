@@ -238,6 +238,18 @@ describe("a yes counts for one injury", () => {
     expect(again!.now?.part).not.toBe("egg");
   });
 
+  test("a pain taken off and marked again asks again", async () => {
+    const all = services();
+    await all.swims.start(swimOf([part("egg")]), TODAY, false);
+    const hurts = (at: string) => all.body.mark(["quads"], "hurt", { day: TODAY, at });
+    await hurts(NOW);
+    await all.swims.keep(0);
+    expect((await rowsOf(all))[0]).toMatchObject({ ask: null, now: { part: "egg" } });
+    await all.body.unmark(["quads"], { day: TODAY, at: NOW });
+    await hurts("2026-12-27T11:00:00.000Z");
+    expect((await rowsOf(all))[0]!.ask).toContain("legs");
+  });
+
   test("what was swum and is closed now says so, so it is not shown as fine", async () => {
     const all = await started();
     await all.swims.tick(2, 4, TODAY);

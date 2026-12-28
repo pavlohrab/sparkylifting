@@ -372,9 +372,10 @@ describe("what is affected", () => {
         side: null,
         hurt: true,
         muscles: ["front-delts", "side-delts"],
+        marks: ["m0", "m1"],
         opened: [],
       },
-      { area: "lats", side: null, hurt: true, muscles: ["lats"], opened: [] },
+      { area: "lats", side: null, hurt: true, muscles: ["lats"], marks: ["m2"], opened: [] },
     ]);
   });
 

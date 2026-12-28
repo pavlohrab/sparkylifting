@@ -1,6 +1,7 @@
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { AppState, type AppStateStatus } from "react-native";
 import { byId } from "../src/catalog/types";
 import { momentOf } from "../src/core/body";
 import { PARTS } from "../src/core/poolParts";
@@ -13,6 +14,7 @@ import { Train } from "../src/screens/Train";
 import { Workout } from "../src/screens/Workout";
 import { WorkoutBar } from "../src/screens/WorkoutBar";
 import type { BodyServices } from "../src/services/bodyTypes";
+import type { SwimServices } from "../src/services/swimsTypes";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
 import { mockPlan } from "../src/services/mockPlan";
@@ -46,8 +48,21 @@ const lift: Routine = {
 };
 const now = () => ({ day: momentOf(new Date()).day, at: new Date().toISOString() });
 
+/** Only this moves the clock, so a busy computer can't make two quick taps slow. */
+let clock = 0;
+beforeEach(() => {
+  clock = Date.now();
+  jest.spyOn(Date, "now").mockImplementation(() => clock);
+});
+afterEach(() => jest.restoreAllMocks());
+/** Long enough that the next tap isn't the second of two quick ones. */
+const later = () => {
+  clock += 500;
+};
+
 let workout: WorkoutServices;
 let body: BodyServices;
+let swims: SwimServices;
 
 function Tabs() {
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
@@ -71,13 +86,14 @@ async function draw(...routines: Routine[]) {
   }
   body = mockBody();
   workout = mockWorkout(store, body);
+  swims = mockSwims({ on: true, level: 400 }, store, body, workout);
   drawScreen(
     Tabs,
     { Swim, Workout, ChooseExercise },
     {
       routines: liveRoutines(store),
       plan: mockPlan({}, store),
-      swims: mockSwims({ on: true, level: 400 }, store, body, workout),
+      swims,
       body,
       workout,
     },
@@ -167,9 +183,11 @@ test("Do as planned asks for an injury, and Undo takes the yes back", async () =
   await away(() => injure("knee"));
   await press("Do as planned");
   expect(has("This loads your left knee. Do it anyway?")).toBe(true);
+  later();
   await press("Not today");
   expect(workout.running()!.pool!.accepted).toEqual({});
   await press("Do as planned");
+  later();
   await press("Do it anyway");
   expect(workout.running()!.pool!.accepted[0]).toHaveLength(1);
   await press("Undo");
@@ -237,9 +255,11 @@ test("discarding asks first", async () => {
   await tick("Easy freestyle");
   await press("Discard swim");
   expect(has("You ticked 1 part. It won’t be saved.")).toBe(true);
+  later();
   await press("Keep going");
   expect(workout.running()).not.toBeNull();
   await press("Discard swim");
+  later();
   await press("Discard swim");
   expect(workout.running()).toBeNull();
   expect(button("Start Evening")).toBe(true);
@@ -260,4 +280,75 @@ test("Easy parts only starts the easy version", async () => {
   await press("Easy parts only");
   expect(tickOf("Easy freestyle")).toBeOnTheScreen();
   expect(screen.queryByRole("checkbox", { name: "Butterfly done" })).toBeNull();
+});
+
+test("the second of two quick taps answers no question", async () => {
+  await draw(swimOf([part("egg")]));
+  await press("Start Evening");
+  await away(() => injure("knee"));
+  await press("Do as planned");
+  await press("Do it anyway");
+  expect(workout.running()!.pool!.accepted).toEqual({});
+});
+
+test("the second of two quick taps on Discard swim keeps the swim", async () => {
+  await draw();
+  await press("Start Evening");
+  await tick("Easy freestyle");
+  await press("Discard swim");
+  await press("Discard swim");
+  expect(done()[0]!.repeats).toBe(2);
+});
+
+test("a yes can be taken back after leaving the swim", async () => {
+  await draw(swimOf([part("egg")]));
+  await press("Start Evening");
+  await away(() => injure("knee"));
+  await press("Do as planned");
+  later();
+  await press("Do it anyway");
+  await away(async () => {});
+  await press("Not today");
+  expect(workout.running()!.pool!.accepted).toEqual({});
+  expect(button("Do as planned")).toBe(true);
+});
+
+test("a part that is closed now doesn't count as planned", async () => {
+  await draw();
+  await press("Start Evening");
+  await tick("Butterfly");
+  await tick("Butterfly");
+  await away(() => injure("shoulder"));
+  const cards = (await swims.running(now().day))!;
+  const open = cards.filter((card) => !card.closed);
+  const meters = open.reduce((sum, card) => sum + card.of * (card.now?.meters ?? 0), 0);
+  expect(has(`${meters} m`)).toBe(true);
+  await press("Back");
+  expect(has(`${open.filter((card) => card.of > 0).length} parts planned`)).toBe(false);
+  expect(has(`${open.filter((card) => card.of > 0).length} planned`)).toBe(true);
+});
+
+test("the swim is read again when the app comes back to the front", async () => {
+  const listeners: ((state: AppStateStatus) => void)[] = [];
+  jest.spyOn(AppState, "addEventListener").mockImplementation((_, listener) => {
+    listeners.push(listener);
+    return { remove: () => {} };
+  });
+  await draw();
+  await press("Start Evening");
+  await injure("shoulder");
+  await act(async () => listeners.forEach((listener) => listener("active")));
+  await moment();
+  expect(screen.queryByRole("checkbox", { name: "Butterfly done" })).toBeNull();
+});
+
+test("the swim is read again when the day changes", async () => {
+  jest.restoreAllMocks();
+  jest.useFakeTimers({ now: new Date(2026, 11, 27, 23, 59, 55), advanceTimers: true });
+  await draw();
+  await press("Start Evening");
+  const read = jest.spyOn(swims, "running");
+  await act(() => jest.advanceTimersByTimeAsync(30_000));
+  expect(read).toHaveBeenLastCalledWith("2026-12-28");
+  jest.useRealTimers();
 });

@@ -300,15 +300,15 @@ function changed(plan: SwimPlan, state: Swimmer, today: Today): SwimRow[] {
   }
 }
 
-/** Whether the person said yes to this injury, or to a pain in all muscles that hurt there now. */
-const wasAsked = ({ id, area, side, hurt, muscles }: Affected, said: Affected[]): boolean =>
+/** Whether the person said yes to this injury, or to each pain that there is in this area now. */
+const wasAsked = ({ id, area, side, hurt, marks }: Affected, said: Affected[]): boolean =>
   said.some(
     (other) =>
       other.id === id &&
       other.area === area &&
       other.side === side &&
       other.hurt === hurt &&
-      (!hurt || muscles.every((muscle) => other.muscles.includes(muscle))),
+      (!hurt || (marks ?? []).every((mark) => other.marks?.includes(mark))),
   );
 
 type Free = (part: PoolPartId) => boolean;

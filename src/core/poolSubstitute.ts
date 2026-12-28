@@ -14,6 +14,8 @@ import type { PoolPart, PoolPartId } from "./poolTypes";
 export type Affected = {
   /** Of the injury. A pain and the area of a comeback without one have none. */
   id?: string | undefined;
+  /** Of a pain: the marks that it comes from. A new mark is a new pain. */
+  marks?: string[] | undefined;
   area: InjuryArea;
   side: Side | null;
   hurt: boolean;
@@ -38,14 +40,15 @@ export function affected(body: Body, comeback: StageNow | null): Affected[] {
   if (comeback?.area && !body.injuries.some((entry) => covers(comeback, entry))) {
     all.unshift(injury(comeback.area, comeback.side, openedLoads(comeback)));
   }
-  const hurting = new Map<InjuryArea, Muscle[]>();
-  for (const { kind, muscle } of body.marks) {
+  const hurting = new Map<InjuryArea, { muscles: Muscle[]; marks: string[] }>();
+  for (const { id, kind, muscle } of body.marks) {
     if (kind !== "hurt") continue;
     const area = AREA_OF[muscle];
-    hurting.set(area, [...(hurting.get(area) ?? []), muscle]);
+    const { muscles, marks } = hurting.get(area) ?? { muscles: [], marks: [] };
+    hurting.set(area, { muscles: [...muscles, muscle], marks: [...marks, id] });
   }
-  for (const [area, muscles] of hurting) {
-    all.push({ area, side: null, hurt: true, muscles, opened: [] });
+  for (const [area, pain] of hurting) {
+    all.push({ area, side: null, hurt: true, ...pain, opened: [] });
   }
   return all;
 }

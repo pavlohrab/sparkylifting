@@ -24,6 +24,8 @@ export function SwimPartCard(p: {
   onTick: (repeats: number) => void;
   onKeep: () => void;
   onNoCorner: () => void;
+  /** Takes back an earlier "Do it anyway". */
+  onTakeBack: (() => void) | undefined;
   /** Takes back the last tap on this card. It stands where that button was. */
   onUndo: (() => void) | undefined;
 }) {
@@ -87,6 +89,7 @@ export function SwimPartCard(p: {
       ) : (
         <>
           {p.canKeep && <Button kind="soft" label="Do as planned" onPress={p.onKeep} />}
+          {p.onTakeBack && <Button kind="soft" label="Not today" onPress={p.onTakeBack} />}
           {p.canSayNoCorner && isDeep && ticked === 0 && !card.closed && (
             <Button kind="soft" label="Not possible here" onPress={p.onNoCorner} />
           )}

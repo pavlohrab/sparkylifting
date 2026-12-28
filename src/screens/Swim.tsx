@@ -19,6 +19,7 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { counted } from "./BuilderRow";
+import { useTaps } from "./ChangeSheets";
 import { hasLowHands } from "./poolWords";
 import { SwimPartCard } from "./SwimPartCard";
 import { useRunning } from "./useRunning";
@@ -40,6 +41,7 @@ export function Swim() {
   const [undo, setUndo] = useState<{ index: number; run: () => Promise<void> } | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const busy = useRef(false);
+  const { isTooSoon, wait } = useTaps();
   useKeepAwake();
   // A link can be tapped after its swim was discarded
   const [cameEmpty] = useState(!running?.pool);
@@ -88,6 +90,7 @@ export function Swim() {
   const ticked = cards?.filter((card) => card.ticked > 0).length ?? 0;
   const question = asking === null ? null : (cards?.[asking]?.ask ?? null);
   const discard = async () => {
+    if (isTooSoon()) return;
     setDiscarding(false);
     try {
       await workout.discard();
@@ -115,7 +118,10 @@ export function Swim() {
             <>
               <View style={styles.stats}>
                 <Stat name="Swum" value={`${metersOf(cards, (card) => card.ticked)} m`} />
-                <Stat name="Planned" value={`${metersOf(cards, (card) => card.of)} m`} />
+                <Stat
+                  name="Planned"
+                  value={`${metersOf(cards, (card) => (card.closed ? card.ticked : card.of))} m`}
+                />
               </View>
               <Text style={[styles.note, { color: colors.ink2 }]}>
                 Tick a part when you are back at the wall. Stop if it hurts.
@@ -134,7 +140,16 @@ export function Swim() {
                   }
                   canSayNoCorner={plan.noCornerFrom === null || i < plan.noCornerFrom}
                   onTick={(repeats) => tick(i, repeats)}
-                  onKeep={() => (card.ask ? setAsking(i) : choose(i, "keep"))}
+                  onKeep={() => {
+                    if (!card.ask) return choose(i, "keep");
+                    wait();
+                    setAsking(i);
+                  }}
+                  onTakeBack={
+                    card.ticked === 0 && plan.accepted[i] && !card.ask && card.loads.length > 0
+                      ? () => void change(() => swims.takeBack(i))
+                      : undefined
+                  }
                   onNoCorner={() => choose(i, "notHere")}
                   onUndo={
                     undo?.index === i
@@ -148,7 +163,14 @@ export function Swim() {
               ))}
             </>
           )}
-          <Button kind="danger" label="Discard swim" onPress={() => setDiscarding(true)} />
+          <Button
+            kind="danger"
+            label="Discard swim"
+            onPress={() => {
+              wait();
+              setDiscarding(true);
+            }}
+          />
         </View>
       </ScrollView>
       <Sheet
@@ -162,11 +184,18 @@ export function Swim() {
               kind="danger"
               label="Do it anyway"
               onPress={() => {
+                if (isTooSoon()) return;
                 setAsking(null);
                 if (asking !== null) choose(asking, "keep");
               }}
             />
-            <Button kind="soft" label="Not today" onPress={() => setAsking(null)} />
+            <Button
+              kind="soft"
+              label="Not today"
+              onPress={() => {
+                if (!isTooSoon()) setAsking(null);
+              }}
+            />
           </>
         }
       >
