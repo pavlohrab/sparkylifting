@@ -26,7 +26,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       # The button for the code gets the address of this repository.
-      - run: sed -i "s|OWNER/REPO|$GITHUB_REPOSITORY|g" site/index.html
+      - run: |
+          grep -q OWNER/REPO site/index.html
+          sed -i "s|OWNER/REPO|$GITHUB_REPOSITORY|g" site/index.html
       - uses: actions/configure-pages@v6.0.0
       - uses: actions/upload-pages-artifact@v5.0.1
         with:
