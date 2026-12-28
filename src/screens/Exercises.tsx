@@ -253,6 +253,7 @@ export function ExerciseFinder({
     onChange: setPicked,
     onClose: () => setSheet(null),
     count: found?.length ?? 0,
+    shown: wanted ?? filters,
   };
   return (
     <View style={[styles.screen, { paddingTop: cramped ? 12 : above }]}>

@@ -23,11 +23,16 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { musclesOf } from "../catalog/labels";
+import { MUSCLE_NAME, musclesOf } from "../catalog/labels";
 import type { CatalogExercise, Muscle } from "../catalog/types";
 import { suggest } from "../core/build";
 import { addExercises, moveExercise, removeExercise, toggleSuperset } from "../core/draft";
-import { type Routine, type RoutineExercise, routineExercise } from "../core/routineTypes";
+import {
+  type OwnExercise,
+  type Routine,
+  type RoutineExercise,
+  routineExercise,
+} from "../core/routineTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { newUuid } from "../newUuid";
@@ -47,7 +52,8 @@ import { takeTyped } from "../ui/typing";
 import { useKeyboard } from "../ui/useKeyboard";
 import { BuilderRow, Still } from "./BuilderRow";
 import { useBody } from "./useBody";
-import { Volume } from "./BuilderVolume";
+import { aboutMinutes, Volume } from "./BuilderVolume";
+import { SwapSheet } from "./SwapSheet";
 
 export { aboutMinutes } from "./BuilderVolume";
 
@@ -170,6 +176,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
   const [routine, setRoutine] = useState(opened.routine);
   const [openRow, setOpenRow] = useState<number | null>(null);
   const [nameless, setNameless] = useState(false);
+  const [swapping, setSwapping] = useState<number | null>(null);
   const [sheet, setSheet] = useState<"leave" | "delete" | "folder" | null>(null);
   /** How the screen goes, once nothing holds it any more. */
   const [leave, setLeave] = useState<(() => void) | null>(null);
@@ -342,6 +349,36 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
       },
     });
   };
+  /** The new one takes the sets and rest, and the reps when both count the same. */
+  const swap = (index: number, chosen: CatalogExercise | OwnExercise) => {
+    setSwapping(null);
+    Keyboard.dismiss();
+    const list = now.current.exercises;
+    const old = list[index];
+    if (!old) return;
+    const made = routineExercise(chosen);
+    const { sets, restSeconds, supersetGroup, program, repsMin, repsMax } = old;
+    const next = list.with(index, {
+      ...made,
+      sets,
+      restSeconds,
+      supersetGroup,
+      program,
+      ...(made.timed === old.timed && { repsMin, repsMax }),
+    });
+    const key = keysOf(next)[index]!;
+    setExercises(next);
+    show(`${old.name} swapped.`, {
+      undo: () => {
+        const current = now.current.exercises;
+        const at = keysOf(current).indexOf(key);
+        if (at < 0) return;
+        const group = current[at]!.supersetGroup;
+        setExercises(current.with(at, { ...old, supersetGroup: group }));
+      },
+    });
+  };
+
   // Without broken groups, so that a move keeps each object
   const whole = addExercises(exercises, []);
   const move = (index: number, by: -1 | 1) => {
@@ -426,6 +463,9 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
           }}
         />
         {nameless && <Problem text={NO_NAME} />}
+        {exercises.length > 0 && (
+          <Text style={[styles.time, { color: colors.ink }]}>{aboutMinutes(exercises)}</Text>
+        )}
         {route.params?.note && (
           <Text style={[styles.text, styles.note, { color: colors.ink }]}>{route.params.note}</Text>
         )}
@@ -446,6 +486,10 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
                 setExercises(list.with(index, next(list[index]!)));
               }}
               onRemove={() => removeAt(index)}
+              onSwap={() => {
+                Keyboard.dismiss();
+                setSwapping(index);
+              }}
               onUp={ifMoves(index, -1)}
               onDown={ifMoves(index, 1)}
               onSuperset={pair(index)}
@@ -480,7 +524,9 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
             }}
           />
         </View>
-        {exercises.length > 0 && <Suggested exercises={exercises} onAdd={addSuggested} />}
+        {exercises.length > 0 && (
+          <Suggested name={routine.name} exercises={exercises} onAdd={addSuggested} />
+        )}
         <Folders
           folder={routine.folder}
           others={[before.folder, ...opened.folders]}
@@ -505,6 +551,11 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
           </View>
         )}
       </ScrollView>
+      <SwapSheet
+        exercise={swapping === null ? null : (exercises[swapping] ?? null)}
+        onClose={() => setSwapping(null)}
+        onChoose={(chosen) => swapping !== null && swap(swapping, chosen)}
+      />
       <Sheet
         title={isSaved ? "Discard changes?" : "Discard this routine?"}
         open={sheet === "leave"}
@@ -618,17 +669,43 @@ function NameField({
   );
 }
 
+/**
+ * What the routine is for: the muscles in its name and those that it mainly trains. Without one in
+ * the name, those that help count too.
+ */
+function targetsOf(name: string, exercises: RoutineExercise[]): Muscle[] {
+  const named = (Object.keys(MUSCLE_NAME) as Muscle[]).filter((muscle) =>
+    new RegExp(`\\b${MUSCLE_NAME[muscle]}\\b`, "i").test(name),
+  );
+  const trained = exercises.flatMap(({ muscles }) => [
+    ...(muscles?.main ?? []),
+    ...(named.length ? [] : (muscles?.helping ?? [])),
+  ]);
+  return [...new Set([...named, ...trained])];
+}
+
 function Suggested(p: {
+  name: string;
   exercises: RoutineExercise[];
   onAdd: (exercise: CatalogExercise) => void;
 }) {
   const { colors } = useTheme();
-  // A name or a number of sets changes no suggestion
+  // A number of sets changes no suggestion
+  const targets = targetsOf(p.name, p.exercises).join(" ");
   const ids = p.exercises.flatMap(({ catalogId }) => catalogId ?? []).join(" ");
   const body = useBody();
   const found = useMemo(
-    () => (body ? suggest(ids ? ids.split(" ") : [], WATCHED, SUGGESTIONS, body) : []),
-    [ids, body],
+    () =>
+      body
+        ? suggest(
+            ids ? ids.split(" ") : [],
+            WATCHED,
+            SUGGESTIONS,
+            body,
+            targets ? (targets.split(" ") as Muscle[]) : [],
+          )
+        : [],
+    [ids, targets, body],
   );
   if (!found.length) return null;
   return (
@@ -741,6 +818,7 @@ const styles = StyleSheet.create({
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   problem: { marginTop: 8 },
   note: { marginTop: 14 },
+  time: { marginTop: 12, fontFamily: FONT.semibold, fontSize: SIZE.text },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   add: { marginTop: 16 },
   section: { marginTop: 26 },
