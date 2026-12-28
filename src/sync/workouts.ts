@@ -186,6 +186,27 @@ function serverSessionMatchesSent(
   });
 }
 
+/**
+ * What `serverSessionMatchesSent` leaves out, and the distance, where its tolerance is 5 m.
+ * Only for a copy that it matched, so the exercises and sets line up.
+ */
+const sameDetails = (server: PresetSessionResponse, sent: readonly SentExercise[]) =>
+  sent.every((exercise, i) => {
+    const stored = server.exercises[i]!;
+    return (
+      sameNumber(stored.superset_group, exercise.superset_group) &&
+      (exercise.sets ?? []).every((set, j) => {
+        const there = stored.sets[j]!;
+        return (
+          sameNumber(there.rir, set.rir) &&
+          sameNumber(there.rpe, set.rpe) &&
+          sameNumber(there.rest_time, set.rest_time) &&
+          Math.abs((there.distance ?? 0) - (set.distance ?? 0)) < 1e-6
+        );
+      })
+    );
+  });
+
 /** A 404 with a preset means that the preset is gone. */
 async function create(
   server: SyncServer,
@@ -241,7 +262,10 @@ async function send(
     return false;
   }
   // An earlier try can have left an older copy there.
-  if (!serverSessionMatchesSent(answer, body.exercises!, body)) {
+  if (
+    !serverSessionMatchesSent(answer, body.exercises!, body) ||
+    !sameDetails(answer, body.exercises!)
+  ) {
     answer = await server.updateWorkout(w.id, {
       name: w.name,
       entry_date: w.date,

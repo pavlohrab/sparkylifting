@@ -418,6 +418,40 @@ describe("pushWorkouts", () => {
     ]);
   });
 
+  const values = { rir: 2, rpe: 8, restSeconds: 90, meters: 40 };
+  const valued = (part: Partial<DoneSet> = {}, supersetGroup: number | null = 1) =>
+    workout({
+      exercises: [exercise(1, BENCH, { supersetGroup, sets: [set({ ...values, ...part })] })],
+    });
+  const changedBeforeRetry = async (next: WorkoutRecord) => {
+    await save(valued());
+    const server = fakeServer();
+    server.loseNext("createWorkout");
+    await expect(push(server)).rejects.toThrow("No answer");
+    await save(next);
+    await push(server);
+    return server;
+  };
+
+  test.each([
+    ["the RIR", valued({ rir: 1 })],
+    ["the RPE", valued({ rpe: 9 })],
+    ["the rest time", valued({ restSeconds: 120 })],
+    ["4 meters", valued({ meters: 44 })],
+    ["the superset", valued({}, null)],
+  ])("a change of only %s before the retry reaches the server", async (_, next) => {
+    const server = await changedBeforeRetry(next);
+    const there = stored(server)[0]!.exercises[0]!;
+    const sent = toSession(next, serverIdOf, null).exercises![0]!;
+    expect(there.superset_group).toBe(sent.superset_group);
+    expect(there.sets[0]).toMatchObject(sent.sets![0]!);
+  });
+
+  test("no update when nothing changed before the retry", async () => {
+    const server = await changedBeforeRetry(valued());
+    expect(count(server, "updateWorkout")).toBe(0);
+  });
+
   const hard = () => workout({ feel: "hard", exercises: [exercise(1, BENCH, { pain: PAIN })] });
   const HARD = {
     session: { difficulty: "too_hard", pain: false },
