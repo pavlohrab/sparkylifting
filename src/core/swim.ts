@@ -58,6 +58,9 @@ export const doseText = (part: PoolPart) =>
 
 const name = (part: PoolPart) => PARTS[part.part].name.toLowerCase();
 
+/** The most repeats that a part grows to: 1.6 times the usual ones. */
+export const mostRepeats = (part: PoolPartId): number => Math.ceil(PARTS[part].usual.repeats * 1.6);
+
 /** One change for each swim: more repeats, then less rest, then longer repeats. */
 function grown(parts: PoolPart[], level: SwimLevel): NextPool {
   const next = parts.map((part) => ({ ...part }));
@@ -65,8 +68,7 @@ function grown(parts: PoolPart[], level: SwimLevel): NextPool {
   const hard = next.filter((part) => !PARTS[part.part].fixed);
 
   for (const part of hard) {
-    // At most 1.6 times the usual repeats.
-    if (part.repeats < Math.ceil(PARTS[part.part].usual.repeats * 1.6)) {
+    if (part.repeats < mostRepeats(part.part)) {
       part.repeats++;
       return up(`You finished everything, so ${name(part)} gets one more: ${doseText(part)}.`);
     }
