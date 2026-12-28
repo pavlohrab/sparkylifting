@@ -62,8 +62,6 @@ export type You = {
   me: Me;
   /** The length chosen on the page of a machine. */
   len: Lengths;
-  /** When each was tapped. */
-  tappedAt?: Partial<Record<Machine, number>>;
   /** Plans that were used. Their workouts stay open. */
   opened: string[];
   /** "Do as planned", by workout: the day it was said. */

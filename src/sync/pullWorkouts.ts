@@ -9,7 +9,7 @@ import { matchServer } from "../core/match";
 import type { ServerExercise } from "../core/match";
 import { addLog } from "../log";
 import type { LocalStore } from "../services/store/storeTypes";
-import { cardioOf, isOurCardio } from "./cardio";
+import { cardioOf, forgetTap, isOurCardio } from "./cardio";
 import { emptyWorkout, isStillEmpty } from "./emptyWorkouts";
 import type { EmptyWorkouts } from "./emptyWorkouts";
 import { bringExercises, exerciseIds } from "./exercises";
@@ -166,6 +166,8 @@ export async function pullWorkouts(
         const cardio = cardioOf(s);
         if (!cardio) continue;
         await mark();
+        // Before the save, because a saved one isn't read again
+        await forgetTap(store, cardio);
         const isSaved = await store.write(
           [{ kind: "cardio", id: s.id, value: cardio, ifChange: 0 }],
           [

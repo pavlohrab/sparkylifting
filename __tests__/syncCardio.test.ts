@@ -146,3 +146,27 @@ test("with cardio off nothing of it is sent or brought in", async () => {
   expect(await records(second)).toEqual([]);
   expect(await workoutIds(second)).toEqual([]);
 });
+
+test("a workout from another phone ends the length tapped for its machine", async () => {
+  const first = await newPhone();
+  const second = await newPhone();
+  const server = fakeServer();
+  await cardioOf(second).setLength("tread", 30);
+  await cardioOf(second).setLength("bike", 20);
+  await walk(first);
+  await sync(first, server, 5);
+  await sync(second, server, 5);
+
+  expect((await cardioOf(second).you()).len).toEqual({ bike: 20 });
+});
+
+test("a workout of this phone that the server gives back leaves a length tapped since", async () => {
+  const phone = await newPhone();
+  const server = fakeServer();
+  await walk(phone);
+  await sync(phone, server, 5);
+  await cardioOf(phone).setLength("tread", 30);
+  await sync(phone, server, 5);
+
+  expect((await cardioOf(phone).you()).len).toEqual({ tread: 30 });
+});

@@ -12,8 +12,6 @@ import {
   planIds,
   planOpen,
   PROGRAMS,
-  outdated,
-  untapped,
   suggest,
   swap,
   isHard,
@@ -248,7 +246,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   /** The suggested easy length. Rows 1 to 5 of free workouts are what limits a machine. */
   function lengthOf(a: Around, m: Machine) {
     const free = upcoming(a, m, a.log, a.day, { machine: m });
-    return length(m, a.log, a.you, a.day, free.row <= 5);
+    return length(m, a.log, a.you.len, a.day, free.row <= 5);
   }
 
   /** A plan gives its next workout, without one it is the easy workout of the length. */
@@ -345,11 +343,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       }));
     },
     setLength: async (machine, min) => {
-      await changeYou((y) => ({
-        ...y,
-        len: { ...y.len, [machine]: min },
-        tappedAt: { ...y.tappedAt, [machine]: now() },
-      }));
+      await changeYou((y) => ({ ...y, len: { ...y.len, [machine]: min } }));
     },
     doAsPlanned: async (id, today) => {
       await changeYou((y) => ({ ...y, asDone: { ...y.asDone, [id]: today } }));
@@ -363,8 +357,6 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     },
     suggest: async (today, machine) => {
       const a = await around(today);
-      // Forgotten in the store too, so that deleting the newer workout doesn't bring it back
-      if (outdated(machine, a.log, a.you)) await changeYou((y) => untapped(y, machine));
       const n = upcoming(a, machine);
       const { first, more } = suggest(machine, {
         log: a.log,
@@ -562,7 +554,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           you = usedUp(you, r.asked);
           // Gone for good, so that deleting this workout doesn't bring the tapped length back
           const tapped = r.session.machine;
-          if (tapped !== "timer" && you.len[tapped] !== undefined) you = untapped(you, tapped);
+          if (tapped !== "timer" && you.len[tapped] !== undefined) {
+            const { [tapped]: _, ...len } = you.len;
+            you = { ...you, len };
+          }
           const date = momentOf(new Date(r.startedAt)).day;
           // Chest pain is never written over by what hurt
           const hurt = r.hurt === "chest-pain" ? r.hurt : (said.hurt ?? r.hurt);
@@ -672,13 +667,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           { kind: "cardio", id: uid, value: null, ifChange: row.change },
         ];
         let restored = false;
-        const mine = await readYou();
-        let you = mine.you;
-        // A tap that this workout came after stays forgotten without it
-        if (entry.kind !== "timer" && outdated(entry.machine, await list(), you))
-          you = untapped(you, entry.machine);
         if (entry.kind !== "timer" && entry.steady) {
           const { key, from, to } = entry.steady;
+          const { you, change } = await readYou();
           // Not when a later workout or the person has moved it since
           const later = (await list()).some(
             (e) =>
@@ -686,10 +677,11 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           );
           if (!later && (you.me[key] ?? null) === to) {
             restored = true;
-            you = { ...you, me: { ...you.me, [key]: from ?? undefined } };
+            changes.push(
+              youChange({ ...you, me: { ...you.me, [key]: from ?? undefined } }, change),
+            );
           }
         }
-        if (you !== mine.you) changes.push(youChange(you, mine.change));
         const marks = (await deps.marksBack?.(entry)) ?? [];
         changes.push(...marks.map(({ before: _, ...change }) => change));
         return { changes, result: { entry, restored, marks } };

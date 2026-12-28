@@ -9,8 +9,6 @@ import type { CardioEntry, Entry, Machine, Me, NextResult } from "./types";
 /** The shape before: a tapped length with the number of workouts saved on the machine then. */
 export type Tapped = { len: Length; own: number };
 export type Lengths = Partial<Record<Machine, Length | Tapped>>;
-/** The tapped lengths, and when each was tapped. A number without a time is from the first stores. */
-export type Taps = { len: Lengths; tappedAt?: Partial<Record<Machine, number>> };
 
 export { LENGTHS, type Length };
 
@@ -27,45 +25,23 @@ const FIRST10: Partial<Record<Machine, string>> = { row: "row-r1", climb: "climb
 const cardio = (log: readonly Entry[]) => log.filter((e): e is CardioEntry => e.kind !== "timer");
 
 /** The saved workouts on the machine. */
-export const savedOn = (m: Machine, log: readonly Entry[]) =>
+const savedOn = (m: Machine, log: readonly Entry[]) =>
   cardio(log).filter((e) => e.machine === m).length;
 
-/** A workout was saved there since the tap, on this phone or on another one. */
-export function outdated(m: Machine, log: readonly Entry[], { len, tappedAt }: Taps): boolean {
-  const pick = len[m];
-  if (typeof pick === "object") return pick.own !== savedOn(m, log);
-  const at = tappedAt?.[m];
-  if (pick === undefined || at === undefined) return false;
-  return cardio(log).some((e: CardioEntry & { startedAt?: string; finishedAt?: string }) => {
-    const saved = e.finishedAt ?? e.startedAt;
-    return e.machine === m && !!saved && Date.parse(saved) > at;
-  });
-}
-
-/** Forgets the tapped length of a machine, for good. */
-export function untapped<T extends Taps>(given: T, m: Machine): T {
-  const { [m]: _, ...len } = given.len;
-  const { [m]: __, ...tappedAt } = given.tappedAt ?? {};
-  return { ...given, len, tappedAt };
-}
-
 /**
- * A tapped length holds until the next saved workout there, then the rule says it. `hold`: something
- * limits the machine today.
+ * A tapped length holds until the next saved workout there, which forgets it. Then the rule says it.
+ * `hold`: something limits the machine today.
  */
 export function length(
   m: Machine,
   log: readonly Entry[],
-  taps: Taps,
+  len: Lengths,
   today: number,
   hold: boolean,
 ): Length {
-  const pick = taps.len[m];
-  if (pick === undefined || outdated(m, log, taps)) return easyLen(m, log, today, hold);
-  if (typeof pick === "object") return pick.len;
-  if (taps.tappedAt?.[m] !== undefined || !savedOn(m, log)) return pick;
-  /* when it was tapped is not known, so it is never longer than the last workout */
-  return Math.min(pick, easyLen(m, log, today, true)) as Length;
+  const pick = len[m];
+  if (typeof pick === "number") return pick;
+  return pick?.own === savedOn(m, log) ? pick.len : easyLen(m, log, today, hold);
 }
 
 export function easyId(m: Machine, log: readonly Entry[], min: Length): string | undefined {

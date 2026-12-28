@@ -4,7 +4,7 @@
  * that another phone gets it back as cardio. A single entry could carry steps, which we don't know.
  */
 import { endOf, entryOf, kcal } from "../cardio/services/record";
-import type { Record_ } from "../cardio/services/types";
+import type { Record_, You } from "../cardio/services/types";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import type { Link, LocalStore } from "../services/store/storeTypes";
 import { keyOf, kmOf } from "./cardioValues";
@@ -226,6 +226,19 @@ export async function pushCardio(
       passRefusal(error);
     }
   }
+}
+
+/** A workout from elsewhere ends the length tapped for its machine, as one that is saved here. */
+export async function forgetTap(store: LocalStore, e: Record_): Promise<void> {
+  if (e.kind === "timer") return;
+  const row = await store.row("cardio-you", "you");
+  const you = await store.get<You>("cardio-you", "you");
+  if (!row || you?.len?.[e.machine] === undefined) return;
+  const { [e.machine]: _, ...len } = you.len;
+  // A tap in between wins the write, and it is the newer one
+  await store.write([
+    { kind: "cardio-you", id: "you", value: { ...you, len }, ifChange: row.change },
+  ]);
 }
 
 type Detailed = { activity_details?: { provider_name?: string; detail_type?: string }[] };
