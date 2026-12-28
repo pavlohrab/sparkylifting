@@ -422,7 +422,9 @@ describe("a weight to repeat, after a workout from elsewhere", () => {
   });
 
   it("stays when its own workout was corrected", async () => {
-    const corrected = { ...here, exercises: there({ date: here.date }).exercises };
+    // As a correction does it: new sets, and what was asked for on this phone stays
+    const { sets } = there({ date: here.date }).exercises[0]!;
+    const corrected = { ...here, exercises: here.exercises.map((e) => ({ ...e, sets })) };
     expect(await kgs([corrected])).toEqual([100, 100, 100]);
   });
 

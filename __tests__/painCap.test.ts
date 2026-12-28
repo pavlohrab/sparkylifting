@@ -726,3 +726,17 @@ function isOneStep(e: RoutineExercise, cap: Cap, before: Cap): boolean {
   if (cap.most === before.most) return cap.reps === (before.reps ?? 0) + more;
   return cap.most === (before.most === 0 ? e.stepKg : heavierKg(e, before.most));
 }
+
+it("doesn't go up for a workout with fewer sets, and goes up after the next whole one", () => {
+  const full = three(reps(40, 8));
+  const { all } = chain(bench, full, [hurt, good]);
+  const before = capAfter(all, bench);
+  const asked = under(bench, full, before);
+  const short = workout(bench, 2, full, asked.slice(0, 2));
+  short.exercises = short.exercises.map((e) => ({ ...e, left: 1 }));
+  expect(capAfter([...all, short], bench)).toEqual(before);
+
+  const whole = workout(bench, 3, full, asked);
+  expect(capAfter([...all, short, whole], bench)).toEqual(capAfter([...all, whole], bench));
+  expect(capAfter([...all, whole], bench)).not.toEqual(before);
+});

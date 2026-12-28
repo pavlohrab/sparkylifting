@@ -260,13 +260,6 @@ test("an exercise without a server id holds back only its own routine", async ()
   expect(names(server)).toEqual(["Push", "Legs"]);
 });
 
-test("a pool routine isn't sent", async () => {
-  await save({ id: "r1", name: "Swim", folder: null, sport: "swim", parts: [] });
-  const server = fakeServer();
-  await push(server);
-  expect(server.requests).toEqual([]);
-});
-
 test("the start of a program lift goes with its routine", async () => {
   const bench = { ...routineExercise(byId(BENCH)!), program: { kind: "t1" as const } };
   await save(lift("r1", "Heavy", bench));

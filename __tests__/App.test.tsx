@@ -60,7 +60,11 @@ test("the splash screen goes once, after the answer of started()", async () => {
   await act(async () => answer(false));
   await screen.findByText("SparkyLifting");
   expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
-  expect(get).toHaveBeenCalledTimes(1);
+  // The theme is read before the screens show
+  expect(get.mock.calls).toEqual([
+    ["setting", "started"],
+    ["setting", "training"],
+  ]);
 });
 
 test("the splash screen waits for the running workout, but not forever", async () => {

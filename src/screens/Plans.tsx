@@ -1,18 +1,20 @@
 /** Your plan and the ready-made plans, and one ready-made plan before it is used. */
-import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MUSCLE_NAME } from "../catalog/labels";
-import { byId } from "../catalog/types";
+import { byId, type Muscle } from "../catalog/types";
+import { hardDaysInARow } from "../core/better";
 import { momentOf, NO_BODY, type Body } from "../core/body";
 import { dayPlan } from "../core/dayPlan";
-import { type Routine, routineExercise } from "../core/routineTypes";
+import { isPool, type Routine, routineExercise } from "../core/routineTypes";
 import { missingMuscles, plannedWeek, type Plan } from "../core/week";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { READY_PLANS, type ReadyPlan } from "../services/planTypes";
+import { TRACKED } from "../services/remindersTypes";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
@@ -24,9 +26,9 @@ import { Screen } from "../ui/Screen";
 import { Stepper } from "../ui/Stepper";
 import { Tabs } from "../ui/Tabs";
 import { useToast } from "../ui/Toast";
-import { WATCHED } from "./Builder";
 import { counted, Still } from "./BuilderRow";
 import { liftsToAsk, StartWeights } from "./StartWeights";
+import { TwoDays } from "./TwoDays";
 import { useBody } from "./useBody";
 import { setsText } from "./YourPlan";
 
@@ -50,7 +52,7 @@ export function Plans() {
 
 function AllPlans({ readyOnly }: { readyOnly: boolean | undefined }) {
   const { colors } = useTheme();
-  const { plan: plans, routines } = useServices();
+  const { plan: plans, routines, swims } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<Navigation>();
   const insets = useSafeAreaInsets();
@@ -63,11 +65,13 @@ function AllPlans({ readyOnly }: { readyOnly: boolean | undefined }) {
     let last = 0;
     const update = () => {
       const now = ++last;
-      Promise.all([plans.read(), routines.list()]).then(
-        ([plan, saved]) => {
+      Promise.all([plans.read(), routines.list(), swims.settings()]).then(
+        ([plan, saved, { on }]) => {
           if (now !== last) return;
           const isUsed = plan?.order.some((id) => saved.some((each) => each.id === id));
-          setYours(plan && isUsed ? { plan, routines: saved } : null);
+          // Without swimming its routines show nowhere
+          const shown = on ? saved : saved.filter((each) => !isPool(each));
+          setYours(plan && isUsed ? { plan, routines: shown } : null);
         },
         (error: unknown) => failed("read your plan", error),
       );
@@ -78,7 +82,7 @@ function AllPlans({ readyOnly }: { readyOnly: boolean | undefined }) {
       last = -1;
       stops.forEach((stop) => stop());
     };
-  }, [plans, routines, readyOnly]);
+  }, [plans, routines, swims, readyOnly]);
 
   const setDays = (daysPerWeek: number) => {
     if (!yours) return;
@@ -105,6 +109,7 @@ function AllPlans({ readyOnly }: { readyOnly: boolean | undefined }) {
                 onMore={days < 7 ? () => setDays(days + 1) : null}
               />
             )}
+            <TwoDays days={hardDaysInARow(yours.plan, yours.routines)} />
             <WeekSets plan={yours.plan} routines={yours.routines} />
             <Heading text="Ready-made plans" />
           </>
@@ -258,10 +263,20 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
 function WeekSets({ plan, routines }: { plan: Plan; routines: Routine[] }) {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
+  const { reminders } = useServices();
+  const [watched, setWatched] = useState<readonly Muscle[]>(TRACKED);
+  useFocusEffect(
+    useCallback(() => {
+      reminders.read().then(
+        (saved) => setWatched(saved.watched),
+        (error: unknown) => addLog(`[Lifting] Could not read the muscles: ${error}`, "ERROR"),
+      );
+    }, [reminders]),
+  );
   const week = plannedWeek(plan, routines);
-  const missing = missingMuscles(plan, routines, WATCHED, MIN_SETS);
+  const missing = missingMuscles(plan, routines, [...watched], MIN_SETS);
   const levels = Object.fromEntries(
-    WATCHED.map((muscle) => [muscle, missing.includes(muscle) ? "low" : "ok"]),
+    watched.map((muscle) => [muscle, missing.includes(muscle) ? "low" : "ok"]),
   ) as BodyLevels;
   const names = missing.map((muscle) => MUSCLE_NAME[muscle].toLowerCase());
   return (
@@ -272,7 +287,7 @@ function WeekSets({ plan, routines }: { plan: Plan; routines: Routine[] }) {
         <BodyMap levels={levels} />
       </View>
       <View style={styles.muscles}>
-        {WATCHED.map((muscle) => {
+        {watched.map((muscle) => {
           const sets = week[muscle] ?? 0;
           const isLow = missing.includes(muscle);
           const color = isLow ? colors.ink2 : colors.ink;

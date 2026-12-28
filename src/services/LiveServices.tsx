@@ -4,6 +4,7 @@ import { liveBackup } from "./liveBackup";
 import { liveBody } from "./liveBody";
 import { liveConnection } from "./liveConnection";
 import { liveExercises } from "./liveExercises";
+import { liveHealth, writingHealth } from "./liveHealth";
 import { liveHistory } from "./liveHistory";
 import { livePlan } from "./livePlan";
 import { livePrograms } from "./livePrograms";
@@ -26,7 +27,12 @@ export function LiveServices(p: {
   children: ReactNode;
 }): ReactElement {
   const { openAgain, children } = p;
-  const sync = useMemo(() => liveSync(p.store, liveConnection(p.store)), [p.store]);
+  const health = useMemo(() => liveHealth(p.store), [p.store]);
+  const sync = useMemo(
+    // Also a correction from the web goes on to Health Connect
+    () => liveSync(writingHealth(p.store, health), liveConnection(p.store)),
+    [p.store, health],
+  );
   useEffect(() => sync.listen(), [sync]);
   const services = useMemo<LiftingServices>(() => {
     // Its writes start a sync
@@ -44,6 +50,7 @@ export function LiveServices(p: {
       body,
       connection: sync.connection,
       exercises,
+      health,
       history,
       plan,
       programs,
@@ -55,6 +62,6 @@ export function LiveServices(p: {
       sync,
       workout,
     };
-  }, [sync, openAgain]);
+  }, [sync, health, openAgain]);
   return <ServicesContext.Provider value={services}>{children}</ServicesContext.Provider>;
 }

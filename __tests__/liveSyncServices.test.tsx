@@ -33,7 +33,11 @@ test("LiveServices listens while it is shown, and gives the others the store tha
       <Probe />
     </LiveServices>,
   );
-  expect(liveSync).toHaveBeenCalledWith(store, expect.anything());
+  // The same store, whose writes also go on to Health Connect
+  expect(liveSync).toHaveBeenCalledWith(
+    expect.objectContaining({ get: store.get, row: store.row }),
+    expect.anything(),
+  );
   expect(liveRoutines).toHaveBeenCalledWith(made.store);
   expect(seen!.sync).toBe(made);
   expect(seen!.connection).toBe(made.connection);

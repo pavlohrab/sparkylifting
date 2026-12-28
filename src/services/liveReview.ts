@@ -1,17 +1,18 @@
 /**
  * What a tap on the review once a week changes, and takes back. A routine only changes by `take`.
  */
-import { dayBefore, momentOf } from "../core/body";
+import { momentOf } from "../core/body";
 import { keyOf } from "../core/dayPlan";
 import { findOne } from "../core/review";
 import type { Said } from "../core/review";
 import { change } from "../core/reviewOffer";
 import type { Routine } from "../core/routineTypes";
 import { addLog } from "../log";
+import { lighterRoutine } from "./lighterStart";
 import { written } from "./livePlan";
 import type { Lighter, ReviewItem, ReviewServices } from "./reviewTypes";
+import { readTraining } from "./liveSettings";
 import type { LocalStore } from "./store/storeTypes";
-import { isWorkout } from "./workoutRow";
 import {
   exercisesOf,
   held,
@@ -182,22 +183,15 @@ export function liveReview(
   }
 
   async function lighterNow(): Promise<Lighter | null> {
-    const { lighter } = await saved(store);
-    if (!lighter) return null;
-    const { routineId, at } = lighter;
+    const routineId = await lighterRoutine(store);
     const routine = (await routines.list()).find((each) => each.id === routineId);
-    if (!routine) return null;
-    // A workout over midnight has the day of its start
-    const since = dayBefore(momentOf(new Date(at)).day, 1);
-    const isOver = (await store.workoutsSince(since))
-      .filter(isWorkout)
-      .some((done) => done.routineId === routineId && Date.parse(done.finishedAt) > Date.parse(at));
-    return isOver ? null : lighterOf(routine, await body.read(today()));
+    return routine ? lighterOf(routine, await body.read(today())) : null;
   }
 
   return {
     read: async (day) => {
       try {
+        if (!(await readTraining(store)).suggest) return null;
         return await reviewOf(sources, store, day);
       } catch (error) {
         addLog(`[Lifting] Could not work out the weekly review: ${error}`, "ERROR");
