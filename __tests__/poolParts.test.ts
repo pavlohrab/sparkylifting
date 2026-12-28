@@ -95,17 +95,17 @@ describe("fitToLevel", () => {
 });
 
 describe("poolMinutes", () => {
-  it("counts the seconds of staying up three times", () => {
+  it("weights the seconds of staying up as hard work", () => {
     const egg: PoolPart = { part: "egg", repeats: 6, seconds: 30, restSeconds: 30 };
     const minutes = poolMinutes([egg], 120);
-    expect(minutes.quads).toBeCloseTo(9);
-    expect(minutes.glutes).toBeCloseTo(3.6);
+    expect(minutes.quads).toBeCloseTo(3.6);
+    expect(minutes.calves).toBeCloseTo(1.44);
   });
 
   it("takes the time of a distance from the pace", () => {
     const steady: PoolPart = { part: "steady", repeats: 6, meters: 100, restSeconds: 20 };
     const minutes = poolMinutes([steady], 120);
-    expect(minutes.lats).toBeCloseTo(12);
-    expect(minutes.triceps).toBeCloseTo(4.8);
+    expect(minutes.lats).toBeCloseTo(7.2);
+    expect(minutes.triceps).toBeCloseTo(7.2);
   });
 });

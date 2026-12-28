@@ -1,5 +1,6 @@
 import type { Best, Numbers } from "../core/lookingBack";
 import type { SetsChange, StrengthLine, WorkoutEntry } from "../core/pastWorkouts";
+import type { Muscle } from "../catalog/types";
 import type { DonePart } from "../core/swim";
 import type { LastSet } from "../core/planGuide";
 import type { ExerciseMuscles } from "../core/routineTypes";
@@ -28,7 +29,9 @@ export type RecentSets = {
 export type Week = {
   sets: RecentSets[];
   /** The done parts of its swims. */
-  swims: DonePart[];
+  swims: (DonePart & { hard?: boolean })[];
+  /** The weighted minutes of its cardio for each muscle, when there is some. */
+  cardio?: Partial<Record<Muscle, number>>;
   /** There is a swim, in this week or before it. */
   swam: boolean;
   /** There is no workout yet. */

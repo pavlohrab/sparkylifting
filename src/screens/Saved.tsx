@@ -5,9 +5,11 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Svg } from "react-native-svg";
+import { muscles as cardioMinutes } from "../cardio/core/rules/muscles";
 import { momentOf } from "../core/body";
-import { type SavedSummary, summaryOf, workedIn, type Worked } from "../core/saved";
+import { type SavedSummary, summaryOf, workedBy, workedIn, type Worked } from "../core/saved";
 import { addLog } from "../log";
+import { cardioMuscles } from "../services/cardioTired";
 import type { LiftingStackParamList } from "../navigation";
 import { sharePicture } from "../services/sharePicture";
 import { useServices } from "../services/types";
@@ -32,12 +34,13 @@ export function Saved({
   route,
 }: NativeStackScreenProps<LiftingStackParamList, "Saved">) {
   const services = useServices();
-  const { workout, history, exercises } = services;
+  const { workout, history, exercises, cardio } = services;
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const { show } = useToast();
   // Cardio hands over its own summary
   const given = route.params?.summary;
+  const isCardio = given?.sport === "cardio";
   const [sessionId] = useState(() => given?.sessionId ?? workout.saved()?.sessionId);
   const [summary, setSummary] = useState<SavedSummary | "failed" | null>(given ?? null);
   const [next, setNext] = useState("");
@@ -80,6 +83,14 @@ export function Saved({
       },
     );
   }, [sessionId, given, history, exercises, tries]);
+
+  useEffect(() => {
+    if (!sessionId || !isCardio) return;
+    cardio.get(sessionId).then(
+      (entry) => entry && setMuscles(workedBy(cardioMinutes(entry, cardioMuscles))),
+      (error: unknown) => failed("read the muscles of the workout", error),
+    );
+  }, [sessionId, isCardio, cardio]);
 
   // On its own, so that the plan can't hold back the workout
   useEffect(() => {

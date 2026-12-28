@@ -34,7 +34,7 @@ export function Volume({ exercises }: { exercises: RoutineExercise[] }) {
 
 /** A pool has no sets, so it counts minutes. */
 export function PoolVolume({ parts, pace }: { parts: PoolPart[]; pace: number }) {
-  const all = Object.entries(poolMinutes(parts, pace)).map(
+  const all = Object.entries(poolMinutes(parts, pace, { plain: true })).map(
     ([muscle, minutes]) => [muscle as Muscle, Math.max(1, Math.round(minutes))] as [Muscle, number],
   );
   const min = (count: number) => `${count} min`;

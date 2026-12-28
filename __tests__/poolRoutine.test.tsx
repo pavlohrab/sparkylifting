@@ -401,9 +401,9 @@ test("the builder shows the muscles of a pool routine", async () => {
   await go("Add Eggbeater hold");
   await go("Done");
   expect(screen.getByRole("header", { name: "Minutes per muscle" })).toBeTruthy();
-  // 6 times 30 seconds, and hard seconds count three times
+  // 6 times 30 seconds, as plain minutes
   const [first] = PARTS.egg.main;
-  expect(screen.getByLabelText(`${MUSCLE_NAME[first!]}, 9 min`)).toBeTruthy();
+  expect(screen.getByLabelText(`${MUSCLE_NAME[first!]}, 3 min`)).toBeTruthy();
 });
 
 test("after Move down the list scrolls along, so the button stays under the finger", async () => {

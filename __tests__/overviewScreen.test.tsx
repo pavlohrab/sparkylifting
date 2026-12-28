@@ -43,8 +43,9 @@ const workout = (sport: "lift" | "swim", exercises: DoneExercise[], date = TODAY
 
 /** Twelve sets of squats, and nothing for the lats. */
 const lifted = workout("lift", [exercise("barbell-back-squat", sets(12, null, 8))]);
-/** Steady freestyle: main lats and chest, about 13 minutes. */
-const swum = (date = TODAY) => workout("swim", [exercise("pool:steady", sets(6, 100, null))], date);
+/** Steady freestyle: main lats and chest, about 26 minutes. */
+const swum = (date = TODAY) =>
+  workout("swim", [exercise("pool:steady", sets(12, 100, null))], date);
 
 async function draw(rows: ReturnType<typeof workout>[], on = true) {
   const store = mockStore(rows);
@@ -84,7 +85,7 @@ test.each([
 test("the body shows Everything, Lifting or Pool", async () => {
   await draw([lifted, swum()]);
   expect(screen.getByText(/^muscles got \d+ lifting sets or more/)).toBeTruthy();
-  const nothing = fill("front forearms");
+  const nothing = fill("front abs");
   const quads = fill("front quads");
   const lats = fill("back lats");
   expect(quads).not.toBe(nothing);
@@ -105,7 +106,7 @@ test("in dark mode the four levels have four colors", async () => {
       StyleSheet.flatten(screen.getByTestId(`level ${name}`, HIDDEN).props.style).backgroundColor,
   );
   expect(new Set(colors).size).toBe(4);
-  // Chest swam about 13 minutes, and the squats are a lot
+  // Chest swam about 26 minutes, and the squats are a lot
   expect(fill("front chest")).toBe(processColor(colors[2] as string));
   expect(fill("front quads")).toBe(processColor(colors[3] as string));
 });

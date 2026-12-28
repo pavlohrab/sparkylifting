@@ -104,10 +104,15 @@ export type Worked = Partial<Record<Muscle, "main" | "helping">>;
 
 /** A muscle with half as many sets as the most trained one, or more, is a main one. */
 export function worked(exercises: { muscles: ExerciseMuscles | null; sets: number }[]): Worked {
-  const total = Object.entries(setsPerMuscle(exercises));
+  return workedBy(setsPerMuscle(exercises));
+}
+
+/** As `worked`, from an amount for each muscle, such as the minutes of cardio. */
+export function workedBy(amounts: Partial<Record<Muscle, number>>): Worked {
+  const total = Object.entries(amounts);
   const top = Math.max(...total.map(([, sets]) => sets));
   return Object.fromEntries(
-    total.map(([muscle, sets]) => [muscle, sets >= top / 2 ? "main" : "helping"]),
+    total.map(([muscle, amount]) => [muscle, amount >= top / 2 ? "main" : "helping"]),
   );
 }
 

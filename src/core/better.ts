@@ -75,7 +75,7 @@ function poolClash(routine: PoolRoutine, swimmer: Swimmer, today: string): Clash
   const all = affected(body, comeback);
   const waits = waitText(routine, body, comeback) ? loadedBy(routine.waits!, all) : [];
   const closed = isLeft && parts.length > 0 ? [] : rows.flatMap(({ loads }) => loads);
-  const need = needed(poolMinutes(parts, steadyPace(pace)));
+  const need = needed(poolMinutes(parts, steadyPace(pace), { rest: true }));
   return {
     bad: unique([
       ...[...waits, ...closed].flatMap(({ muscles }) => muscles),
@@ -128,7 +128,7 @@ const DAYS_IN_WEEK = 7;
 function hardNeed(routine: Routine): Muscle[] | null {
   if (!isPool(routine)) return needed(setsPerMuscle(routine.exercises));
   if (isShortAndEasy(routine.parts, null)) return null;
-  return needed(poolMinutes(routine.parts, steadyPace(null)));
+  return needed(poolMinutes(routine.parts, steadyPace(null), { rest: true }));
 }
 
 /** Days are 0 for Sunday. `names` are those of the two routines, and `muscles` what both work. */

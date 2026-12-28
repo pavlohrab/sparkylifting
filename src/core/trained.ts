@@ -56,7 +56,8 @@ export function trainingDayOf(
     muscles: muscles.get(done.key) ?? null,
     sets: workingSets(done),
   }));
-  const minutes = sport === "lift" ? {} : poolMinutes(swimParts(exercises), steadyPace(pace));
+  const minutes =
+    sport === "lift" ? {} : poolMinutes(swimParts(exercises), steadyPace(pace), { rest: true });
   return {
     ...{ date, name, sets: setsPerMuscle(items), poolMinutes: minutes },
     hard: feel === "hard",
