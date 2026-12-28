@@ -29,7 +29,7 @@ function setup(deps: CardioDeps = {}) {
     later(2);
     return done.entry;
   }
-  return { store, cardio, today, later, suggested, train };
+  return { store, cardio, clock, today, later, suggested, train };
 }
 
 const MACHINES = ["tread", "ellip", "row", "bike", "climb"] as const;
@@ -87,6 +87,16 @@ test("a pain stops the length from growing", async () => {
   expect(await t.suggested("tread")).toBe(10);
 });
 
+test("an eased workout between two does not break the row or set the length", async () => {
+  const t = setup();
+  await t.train("tread", "easy");
+  const first = (await t.cardio.list())[0]!;
+  await copy(t, first, { uid: "eased", eased: true, planned: 1800, feel: "hard" });
+  expect(await t.suggested("tread")).toBe(10);
+  await t.train("tread", "easy");
+  expect(await t.suggested("tread")).toBe(20);
+});
+
 test("an area that hurts today stops the length from growing", async () => {
   const hurt: string[] = [];
   const t = setup({ facts: async () => ({ hurt }) });
@@ -133,27 +143,107 @@ test("a deleted workout does not bring a tapped length back, also after a pain",
   expect(await t.suggested("tread")).toBe(10);
 });
 
-/* until now a tapped length was only the number */
-const old = (t: ReturnType<typeof setup>, len: object) =>
-  t.store.write([{ kind: "cardio-you", id: "you", value: { len }, ifChange: 0 }]);
+/** A workout as the second phone would send it: written to the store, past the services. */
+async function copy(
+  t: ReturnType<typeof setup>,
+  of: object,
+  over: { uid: string; [key: string]: unknown },
+) {
+  const at = new Date(t.clock.now).toISOString();
+  const value = { ...of, startedAt: at, finishedAt: at, date: t.today(), ...over };
+  await t.store.write([{ kind: "cardio", id: over.uid, value, ifChange: 0 }]);
+  t.later(1);
+}
 
-test("a length saved before is read until the next workout there", async () => {
+test("a tapped length is stored as a plain number", async () => {
   const t = setup();
-  await old(t, { tread: 30 });
+  await t.cardio.setLength("tread", 30);
+  expect((await t.cardio.you()).len).toEqual({ tread: 30 });
+});
+
+test("a workout from the second phone forgets the tapped length for good", async () => {
+  const t = setup();
+  const first = await t.train("tread", "ok");
+  await t.cardio.setLength("tread", 30);
+  t.later(1);
+  await copy(t, first, { uid: "other" });
+  expect(await t.suggested("tread")).toBe(10);
+  const { change } = await t.store.read("cardio", "other");
+  await t.store.write([{ kind: "cardio", id: "other", value: null, ifChange: change }]);
+  expect(await t.suggested("tread")).toBe(10);
+});
+
+test("a workout from the second phone, deleted here before anything was read", async () => {
+  const t = setup();
+  const first = await t.train("tread", "ok");
+  await t.cardio.setLength("tread", 30);
+  t.later(1);
+  await copy(t, first, { uid: "other" });
+  await t.cardio.remove("other");
+  expect(await t.suggested("tread")).toBe(10);
+});
+
+test("an older workout from the second phone leaves the tapped length", async () => {
+  const t = setup();
+  const first = await t.train("tread", "ok");
+  const before = new Date(t.clock.now - 3_600_000).toISOString();
+  await t.cardio.setLength("tread", 30);
+  await copy(t, first, { uid: "other", startedAt: before, finishedAt: before });
+  expect(await t.suggested("tread")).toBe(30);
+});
+
+test("Undo of a deleted workout leaves a length tapped since", async () => {
+  const t = setup();
+  const first = await t.train("tread", "ok");
+  const taken = await t.cardio.remove(first.uid);
+  await t.cardio.setLength("tread", 30);
+  await taken.undo();
+  expect(await t.suggested("tread")).toBe(30);
+});
+
+test("Undo of a deleted workout does not bring the tapped length back", async () => {
+  const t = setup();
+  const first = await t.train("tread", "ok");
+  await t.cardio.setLength("tread", 30);
+  t.later(1);
+  await copy(t, first, { uid: "other" });
+  const taken = await t.cardio.remove("other");
+  await taken.undo();
+  expect(await t.suggested("tread")).toBe(10);
+});
+
+/* a row as the stores before have it */
+const old = async (t: ReturnType<typeof setup>, len: object) => {
+  const { change } = await t.store.read("cardio-you", "you");
+  await t.store.write([{ kind: "cardio-you", id: "you", value: { len }, ifChange: change }]);
+};
+
+test("a length saved with a count holds until the next workout there", async () => {
+  const t = setup();
+  await t.train("tread", "ok");
+  await old(t, { tread: { len: 30, own: 1 } });
   expect(await t.suggested("tread")).toBe(30);
   await t.train("tread", "ok");
   expect((await t.cardio.you()).len).toEqual({});
 });
 
-test.each([
-  [30, 10],
-  [10, 10],
-])("a length of %i saved before never makes a longer one than the last", async (len, min) => {
+test("a length saved with another count is not used", async () => {
+  const t = setup();
+  await t.train("tread", "ok");
+  await old(t, { tread: { len: 30, own: 0 } });
+  expect(await t.suggested("tread")).toBe(10);
+});
+
+/* without a time of the tap it is not known what came after it */
+test.each([30, 10] as const)("a number of %i alone is never longer than the last", async (len) => {
   const t = setup();
   await t.train("tread", "ok", "shoulder");
-  const you = await t.store.read("cardio-you", "you");
-  await t.store.write([
-    { kind: "cardio-you", id: "you", value: { len: { tread: len } }, ifChange: you.change },
-  ]);
-  expect(await t.suggested("tread")).toBe(min);
+  await old(t, { tread: len });
+  expect(await t.suggested("tread")).toBe(10);
+});
+
+test("a number alone on a machine without workouts is taken", async () => {
+  const t = setup();
+  await old(t, { tread: 30 });
+  expect(await t.suggested("tread")).toBe(30);
 });

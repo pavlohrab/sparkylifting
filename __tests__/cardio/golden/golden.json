@@ -1,7 +1,7 @@
 {
  "sources": {
   "sessions.js": "1a836b47c969",
-  "rules.js": "6125b31c822c",
+  "rules.js": "950cb1ba167b",
   "coach.js": "0fd2c81c9454",
   "calories.js": "4d49e87473cc"
  },
@@ -6435,12 +6435,12 @@
   "lighter free bike": "eb2b1db3be4d",
   "lighter free climb": "cb1e7e5a4f11",
   "lighter free run": "9462da74548e",
-  "easyLen tread": "7e562a00f00f",
-  "easyLen ellip": "7193b9d8d194",
-  "easyLen row": "7e562a00f00f",
-  "easyLen bike": "7193b9d8d194",
-  "easyLen climb": "7e562a00f00f",
-  "easyLen run": "28f966877648",
+  "easyLen tread": "5fcce4a822fb",
+  "easyLen ellip": "6bc6282914ff",
+  "easyLen row": "5fcce4a822fb",
+  "easyLen bike": "6bc6282914ff",
+  "easyLen climb": "5fcce4a822fb",
+  "easyLen run": "3fbc31ff43d2",
   "history walk": "b437a5b68cea",
   "history ellip-1": "368111933ef9",
   "history ellip-2": "7f9bf4a68121",

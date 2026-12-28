@@ -22,6 +22,7 @@ export const youOf = (stored: Partial<You> | null): You => ({
   settings: { coach: "min", pausePodcast: false, ...stored?.settings },
   me: { ...ME, ...stored?.me },
   len: stored?.len ?? {},
+  tappedAt: stored?.tappedAt ?? {},
   opened: Array.isArray(stored?.opened) ? stored.opened : [],
   asDone: stored?.asDone ?? {},
   plan: stored?.plan ?? null,

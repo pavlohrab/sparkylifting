@@ -181,8 +181,8 @@ export type Length = 10 | 20 | 30;
 export const LENGTHS: readonly Length[] = [10, 20, 30];
 
 /**
- * The suggested easy length without a plan: the last one, and one longer after "Too easy" twice in a
- * row at that length. Never longer after a pain or a break, or while `hold` says that something limits
+ * The suggested easy length without a plan: the last one without a pain that was not eased, and one
+ * longer after "Too easy" twice in a row at that length. Never longer after a pain or a break, or while `hold` says that something limits
  * the machine.
  */
 export function easyLen(
@@ -192,8 +192,12 @@ export function easyLen(
   hold = false,
 ): Length {
   const all = sorted(log);
-  const own = all.filter(isCardio).filter((e) => e.machine === machine && e.day <= today);
-  const newest = own.at(-1);
+  /* an eased workout can stand in for another machine, so it says nothing about the length. One with
+     a pain neither, but it still breaks the row of two */
+  const own = all
+    .filter(isCardio)
+    .filter((e) => e.machine === machine && e.day <= today && (e.hurt || !e.eased));
+  const newest = [...own].reverse().find((e) => !e.hurt);
   if (!newest) return 10;
   const of = (e: { planned: number }) =>
     LENGTHS.reduce((a, b) => (Math.abs(b * 60 - e.planned) < Math.abs(a * 60 - e.planned) ? b : a));
@@ -202,9 +206,7 @@ export function easyLen(
   const two = own.slice(-2);
   const good =
     two.length === 2 &&
-    two.every(
-      (e) => e.feel === "easy" && !e.hurt && !e.eased && e.done >= 0.8 * e.planned && of(e) === len,
-    ) &&
+    two.every((e) => e.feel === "easy" && !e.hurt && e.done >= 0.8 * e.planned && of(e) === len) &&
     two[1]!.day - two[0]!.day < 10;
   return good ? LENGTHS[Math.min(LENGTHS.indexOf(len) + 1, 2)]! : len;
 }

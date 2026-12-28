@@ -70,7 +70,7 @@ test("the length is a choice that is kept", async () => {
   await draw();
   await press("Treadmill");
   await press("20 min");
-  expect((await cardio.you()).len.tread).toMatchObject({ len: 20 });
+  expect((await cardio.you()).len.tread).toBe(20);
 });
 
 test("the clock is right after time away and the screen opens on the running workout", async () => {
