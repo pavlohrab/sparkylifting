@@ -18,6 +18,7 @@ import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { aboutMinutes } from "./Builder";
 import { counted, Still } from "./BuilderRow";
+import { DueCard } from "./DueCard";
 import { NewRoutine } from "./NewRoutine";
 import { YourPlan } from "./YourPlan";
 
@@ -128,6 +129,7 @@ export function Train() {
         {entries && (
           <View style={styles.inside}>
             <YourPlan />
+            <DueCard />
             {entries === "failed" ? (
               <View style={styles.few}>
                 <Text style={[styles.text, { color: colors.redInk }]}>

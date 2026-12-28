@@ -5,6 +5,7 @@ import { liveConnection } from "./liveConnection";
 import { liveExercises } from "./liveExercises";
 import { liveHistory } from "./liveHistory";
 import { livePlan } from "./livePlan";
+import { liveReminders } from "./liveReminders";
 import { liveRoutines } from "./liveRoutines";
 import { liveSettings } from "./liveSettings";
 import type { LocalStore } from "./store/storeTypes";
@@ -16,12 +17,15 @@ export function LiveServices(p: { store: LocalStore; children: ReactNode }): Rea
   const { store, children } = p;
   const services = useMemo<LiftingServices>(() => {
     const exercises = liveExercises(store);
+    const body = liveBody(store, exercises);
+    const history = liveHistory(store, exercises);
     return {
-      body: liveBody(store, exercises),
+      body,
       connection: liveConnection(store),
       exercises,
-      history: liveHistory(store, exercises),
+      history,
       plan: livePlan(store),
+      reminders: liveReminders(store, history, body),
       routines: liveRoutines(store),
       settings: liveSettings(store),
     };
