@@ -11,8 +11,10 @@ import * as card from "../src/screens/WorkoutExercise";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
 import { mockPlan } from "../src/services/mockPlan";
+import { mockSettings } from "../src/services/mockSettings";
 import { mockWorkout } from "../src/services/mockWorkout";
 import { mockStore } from "../src/services/store/mockStore";
+import type { Effort } from "../src/services/settingsTypes";
 import type { WorkoutServices } from "../src/services/workoutTypes";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
@@ -65,6 +67,7 @@ async function draw(
   routine: Routine,
   body: { injuries?: Injury[] } = {},
   workouts: WorkoutRecord[] = [],
+  effort: Effort = "words",
 ) {
   const store = mockStore();
   await store.write([{ kind: "routine", id: routine.id, value: routine }]);
@@ -74,7 +77,10 @@ async function draw(
   drawScreen(
     Train,
     { Workout, Exercise: () => <Text>How to is open</Text> },
-    { routines: liveRoutines(store), plan: mockPlan({}, store), body: services, workout },
+    {
+      ...{ routines: liveRoutines(store), plan: mockPlan({}, store), body: services, workout },
+      settings: mockSettings({ training: { effort } }),
+    },
   );
   await moment();
 }
@@ -268,4 +274,25 @@ test("the reps you had left are noted on the set, and a second tap takes them ba
   expect(sets()[0]!.rir).toBe(2);
   await press("2 reps left");
   expect(sets()[0]!.rir).toBeNull();
+});
+
+test("with effort after a set off, the number keys ask nothing", async () => {
+  await draw(routineOf(lift(BENCH)), {}, [done(BENCH, 3)], "off");
+  await start();
+  fireEvent.press(screen.getAllByRole("button", { name: /^\d+ reps$/ })[0]!);
+  await moment();
+  expect(screen.getByRole("button", { name: "Hide" })).toBeOnTheScreen();
+  expect(screen.queryByText("Reps you had left")).toBeNull();
+});
+
+test("a number that was typed is noted on the set, also when it is the same", async () => {
+  await draw(routineOf(lift(BENCH)), {}, [done(BENCH, 3)]);
+  await start();
+  fireEvent.press(screen.getAllByRole("button", { name: /^\d+ reps$/ })[0]!);
+  await moment();
+  for (const key of ["1", "0"]) {
+    fireEvent.press(screen.getAllByRole("button", { name: key }).at(-1)!);
+    await moment();
+  }
+  expect(sets()[0]!.typed).toBe(true);
 });

@@ -29,7 +29,7 @@ export function EffortRow(p: {
           <Chip
             key={left}
             label={shown}
-            spoken={isRpe ? `RPE ${10 - left}` : `${shown} reps left`}
+            spoken={isRpe ? `RPE ${10 - left}` : `${shown} ${left === 1 ? "rep" : "reps"} left`}
             on={on}
             onPress={() =>
               p.onChange({

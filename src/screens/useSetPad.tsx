@@ -108,7 +108,8 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
         const session = [now, ...also].reduce((s, one) => {
           // An erased weight isn't passed on, so the later sets get theirs back
           const back = kg && !number && one !== now;
-          return changeSet(s, one.id, back ? { kg: was[one.id] ?? one.kg } : to);
+          const next = back ? { kg: was[one.id] ?? one.kg } : to;
+          return changeSet(s, one.id, { ...next, typed: true });
         }, r.session);
         return { ...r, session };
       });

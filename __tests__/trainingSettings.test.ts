@@ -1,5 +1,6 @@
 import { byId } from "../src/catalog/types";
 import type { InjuryArea } from "../src/core/body";
+import { asLastTime } from "../src/core/targets";
 import { routineExercise } from "../src/core/routineTypes";
 import type { Routine, RoutineExercise } from "../src/core/routineTypes";
 import { changeSet } from "../src/core/running";
@@ -225,6 +226,42 @@ describe("Suggest the next weight", () => {
       });
     }
   }, 60_000);
+
+  it("keeps the full target of a lighter day, so that on again takes it for one", () => {
+    const [lighter, full] = [sets(50, 8), sets(60, 12)];
+    const target = { sets: lighter, full, why: "", from: "day" as const, pains: 0 };
+    expect(asLastTime(BENCH, target, sets(55, 4)).full).toEqual(full);
+  });
+
+  it("leaves a set that was typed with the number of its target", async () => {
+    await history(routine, { [BENCH]: sets(60, 12, 12, 12) });
+    const workouts = await startOn(3, routine);
+    await workouts.change((r) => ({
+      ...r,
+      session: changeSet(r.session, r.session.exercises[0]!.sets[0]!.id, { kg: 62.5, typed: true }),
+    }));
+    await suggest(false);
+    await workouts.suggestChanged(dateOf(3));
+    const now = workouts.running()!.session.exercises[0]!.sets;
+    expect(now.map((set) => set.kg)).toEqual([62.5, 62.5, 62.5]);
+  });
+
+  it("never gives more during a workout when an injury came after the start", async () => {
+    await history(routine, { [BENCH]: sets(60, 12, 12, 12) });
+    const hurtAt = (at: string) =>
+      body().addInjury({ area: "shoulder", side: "left", from: moment(1, at), cleared: null });
+    const added = await hurtAt("12:00");
+    const workouts = await startOn(3, routine);
+    const kgNow = () => workouts.running()!.session.exercises[0]!.sets.map((set) => set.kg);
+    const before = kgNow();
+    expect(Math.max(...before)).toBeLessThan(60);
+    await added.undo();
+    for (const on of [false, true]) {
+      await suggest(on);
+      await workouts.suggestChanged(dateOf(3));
+      kgNow().forEach((kg, i) => expect(kg).toBeLessThanOrEqual(before[i]!));
+    }
+  });
 
   it("changes only the exercises that aren't started during a workout", async () => {
     const two = routineOf(lift(BENCH), lift(PRESS));

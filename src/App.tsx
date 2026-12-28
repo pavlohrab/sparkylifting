@@ -146,8 +146,17 @@ function Screens({ store, linking }: { store: LocalStore; linking: typeof LINKIN
     const waited = new Promise((resolve) => {
       late = setTimeout(resolve, LONGEST_WAIT);
     });
+    const isStarted = liveSettings(store).started();
+    // The theme comes before the screens, or they would show in the other one first
+    const themed = isStarted
+      .then(() => liveSettings(store).training())
+      .then(({ dark }) => {
+        // Without a choice the phone says it
+        if (dark !== null) Appearance.setColorScheme(dark ? "dark" : "light");
+      })
+      .catch((error: unknown) => addLog(`[Lifting] Could not set the theme: ${error}`, "ERROR"));
     // Only `started()` tells who is new, so it has no longest wait
-    Promise.all([liveSettings(store).started(), Promise.race([workout.resume(), waited])]).then(
+    Promise.all([isStarted, Promise.race([workout.resume(), waited]), themed]).then(
       ([hasStarted]) => setStarted(hasStarted),
       (error: unknown) => {
         addLog(`[Lifting] Could not read whether the person is new: ${error}`, "ERROR");
@@ -158,15 +167,6 @@ function Screens({ store, linking }: { store: LocalStore; linking: typeof LINKIN
     return () => clearTimeout(late);
   }, [store, workout]);
   useEffect(() => void liveConnection(store).onStart(), [store]);
-  useEffect(() => {
-    liveSettings(store)
-      .training()
-      .then(({ dark }) => {
-        // Without a choice the phone says it
-        if (dark !== null) Appearance.setColorScheme(dark ? "dark" : "light");
-      })
-      .catch((error: unknown) => addLog(`[Lifting] Could not set the theme: ${error}`, "ERROR"));
-  }, [store]);
   if (started === null) return null;
   if (started === "failed") return <StoreProblem />;
   const theme = {

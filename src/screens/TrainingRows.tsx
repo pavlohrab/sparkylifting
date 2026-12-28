@@ -72,15 +72,18 @@ export function TrainingRows() {
       await settings.setTraining({ dark: !dark });
       Appearance.setColorScheme(dark ? "light" : "dark");
     });
-  const watch = (muscle: Muscle) =>
-    save(() =>
-      reminders.setWatched(
-        week.watched.includes(muscle)
-          ? week.watched.filter((one) => one !== muscle)
-          : [...week.watched, muscle],
-      ),
-    );
-  const goal = (sets: number) => save(() => reminders.setGoal(sets));
+  // Shown before it is saved, so that a quick second tap starts from it
+  const watch = (muscle: Muscle) => {
+    const watched = week.watched.includes(muscle)
+      ? week.watched.filter((one) => one !== muscle)
+      : [...week.watched, muscle];
+    setWeek({ ...week, watched });
+    return save(() => reminders.setWatched(watched));
+  };
+  const goal = (sets: number) => {
+    setWeek({ ...week, goal: sets });
+    return save(() => reminders.setGoal(sets));
+  };
 
   const row = (label: string, value: string, sheet: Open) => (
     <Press

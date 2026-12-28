@@ -246,7 +246,10 @@ export function asLastTime(key: string, target: TargetView, last: TargetSet[]): 
     return set.kg === was.kg && set.reps === was.reps && set.seconds === was.seconds;
   });
   const keepsWhy = isSame || !["rule", "timed", "hold"].includes(target.from);
-  return { ...target, sets, full: again(target.full), why: keepsWhy ? target.why : "" };
+  // A lighter day keeps its full target, or the next one would take it for a full day
+  const isLighterDay = JSON.stringify(target.sets) !== JSON.stringify(target.full);
+  const full = isLighterDay ? target.full : again(target.full);
+  return { ...target, sets, full, why: keepsWhy ? target.why : "" };
 }
 
 /** The last set again when the full one is harder, by its weight or else by its reps or seconds. */

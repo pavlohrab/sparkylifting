@@ -54,3 +54,13 @@ test("Dark theme is switched on", async () => {
   expect(set).toHaveBeenCalledWith("dark");
   expect((await settings.training()).dark).toBe(true);
 });
+
+test("two muscles that are tapped one right after the other are both kept", async () => {
+  await press(/^Muscles to watch/);
+  fireEvent.press(screen.getByRole("button", { name: "Chest" }));
+  fireEvent.press(screen.getByRole("button", { name: "Lats" }));
+  await moment();
+  const { watched } = await reminders.read();
+  expect(watched).not.toContain("chest");
+  expect(watched).not.toContain("lats");
+});
