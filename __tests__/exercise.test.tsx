@@ -82,9 +82,9 @@ describe("the animation", () => {
     expect(styleOf(movement())).toMatchObject({ width: "100%", aspectRatio: 4 / 3 });
   });
 
-  test("is one picture with the name of the exercise", () => {
+  test("is one picture, which doesn't say the name again", () => {
     open("push-up");
-    expect(picture().props.accessibilityLabel).toBe("Push-Up");
+    expect(picture().props.accessibilityLabel).toBe("Animation");
   });
 
   test("stands on its first frame with reduced motion", () => {
@@ -92,7 +92,7 @@ describe("the animation", () => {
     open("push-up");
     expect(movement().props).toMatchObject({ source: animation("push-up"), autoplay: false });
     expect(animate).not.toHaveBeenCalled();
-    expect(picture().props.accessibilityLabel).toBe("Push-Up");
+    expect(picture().props.accessibilityLabel).toBe("Animation");
   });
 
   test("stands still under another page, and plays again after Back", async () => {
@@ -330,22 +330,35 @@ describe("other exercises", () => {
   });
 });
 
-test("the longest name is whole on the page and one line in the bar, at 200% on a small phone", () => {
-  const small = { ...window, width: 320, height: 640, fontScale: 2 };
-  act(() => Dimensions.set({ window: small, screen: small }));
+describe("the longest name on a small phone", () => {
   const longest = CATALOG.toSorted((a, b) => b.name.length - a.name.length)[0]!;
-  open(longest.id);
-  muscles();
-  // For a screen reader the name is said once, by the header that scrolls with the page.
-  expect(screen.getAllByText(longest.name)).toHaveLength(1);
-  expect(screen.getAllByRole("header", { name: longest.name })).toHaveLength(1);
-  const scrolled = within(screen.UNSAFE_getByType(ScrollView));
-  expect(scrolled.getByRole("header", { name: longest.name })).toBeTruthy();
-  const all = screen.getAllByText(/./, { includeHiddenElements: true });
-  const cut = all.filter((text) => text.props.numberOfLines !== undefined);
-  expect(cut.map((text) => [text.props.children, text.props.numberOfLines])).toEqual([
-    [longest.name, 1],
-  ]);
-  expect(scrolled.queryAllByText(longest.name, { includeHiddenElements: true })).toHaveLength(1);
-  for (const text of all) expect(styleOf(text).height).toBeUndefined();
+  const openAt = (fontScale: number) => {
+    const small = { ...window, width: 320, height: 640, fontScale };
+    act(() => Dimensions.set({ window: small, screen: small }));
+    open(longest.id);
+    muscles();
+  };
+  const once = () => {
+    expect(screen.getAllByText(longest.name, { includeHiddenElements: true })).toHaveLength(1);
+    expect(screen.getAllByRole("header", { name: longest.name })).toHaveLength(1);
+    expect(movement().props.accessibilityLabel).toBe("Animation");
+  };
+  const scrolled = () => within(screen.UNSAFE_getByType(ScrollView));
+
+  test.each([1, 1.3])("is in the bar, on at most two lines, at a font scale of %d", (scale) => {
+    openAt(scale);
+    once();
+    expect(screen.getByText(longest.name).props.numberOfLines).toBe(2);
+    expect(scrolled().queryByText(longest.name)).toBeNull();
+  });
+
+  test("is whole, on the page that scrolls, with text of 200%", () => {
+    openAt(2);
+    once();
+    expect(scrolled().getByRole("header", { name: longest.name })).toBeTruthy();
+    for (const text of screen.getAllByText(/./)) {
+      expect(text.props.numberOfLines).toBeUndefined();
+      expect(styleOf(text).height).toBeUndefined();
+    }
+  });
 });

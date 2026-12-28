@@ -2,7 +2,7 @@ import { useIsFocused } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Image } from "expo-image";
 import { type ReactNode, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
-import { AppState, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { equipmentOf, JOINT_PLAIN, MUSCLE_NAME } from "../catalog/labels";
 import { animation, still } from "../catalog/media";
@@ -28,10 +28,13 @@ const TABS = ["How to", "Muscles"] as const;
 /** Versions come first, and leave room for other movements. */
 const VERSIONS = 4;
 const ROWS = 8;
+/** With larger text the name leaves the bar and scrolls with the page. */
+const BAR_SCALE = 1.3;
 
 export function Exercise({ route, navigation }: Props) {
   const { colors } = useTheme();
   const exercise = byId(route.params.id);
+  const large = useWindowDimensions().fontScale > BAR_SCALE;
   const [tab, setTab] = useState<(typeof TABS)[number]>("How to");
   // The page is drawn first, and the rows under it follow.
   const below = useDeferredValue(exercise ?? null, null);
@@ -42,12 +45,14 @@ export function Exercise({ route, navigation }: Props) {
   );
   return (
     <Screen>
-      <BackBar short title={exercise?.name ?? ""} onBack={navigation.goBack} />
+      <BackBar title={large ? "" : exercise?.name} lines={2} onBack={navigation.goBack} />
       {exercise && (
         <ScrollView contentContainerStyle={styles.page}>
-          <Text accessibilityRole="header" style={[styles.name, { color: colors.ink }]}>
-            {exercise.name}
-          </Text>
+          {large && (
+            <Text accessibilityRole="header" style={[styles.name, { color: colors.ink }]}>
+              {exercise.name}
+            </Text>
+          )}
           <Movement exercise={exercise} />
           <Equipment exercise={exercise} />
           <Tabs names={TABS} open={tab} onOpen={setTab} />
@@ -70,7 +75,7 @@ function useInFront() {
 }
 
 /** Only the page on top plays. */
-function Movement({ exercise: { id, name } }: { exercise: CatalogExercise }) {
+function Movement({ exercise: { id } }: { exercise: CatalogExercise }) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const onTop = useIsFocused();
@@ -93,7 +98,7 @@ function Movement({ exercise: { id, name } }: { exercise: CatalogExercise }) {
       autoplay={playing}
       accessible
       accessibilityRole="image"
-      accessibilityLabel={name}
+      accessibilityLabel="Animation"
       style={[styles.movement, { borderColor: colors.line }]}
     />
   );
