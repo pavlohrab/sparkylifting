@@ -21,7 +21,7 @@ type Review = ReturnType<typeof useWeekReview>;
 export function WeekReviewRow({ today }: { today: string }) {
   const { colors } = useTheme();
   const isRunning = !!useRunning();
-  const review = useWeekReview(today);
+  const review = useWeekReview(today, isRunning);
   const [open, setOpen] = useState(false);
   const row = isRunning ? null : rowOf(review.shown, review.waiting);
   if (!row) {
@@ -133,6 +133,7 @@ function Item({ item, review }: { item: ReviewItem; review: Review }) {
         <Button
           kind="main"
           label={buttonOf(item, review.routines)}
+          said={`${buttonOf(item, review.routines)}, ${item.name}`}
           disabled={review.busy}
           onPress={() => void review.take(item)}
         />
@@ -145,11 +146,16 @@ function whyOf(item: ReviewItem): string {
   if (item.kind === "easy")
     return `You reached ${item.reps} reps on every set in your last 2 workouts.`;
   const { best, now, offer } = item;
-  // Without a weight, the numbers alone would not say what they count
-  const unit = best[0]?.kg || now.timed ? "" : " reps";
-  const said = `Your last 3 workouts didn’t go past ${brief(best)}${unit}.`;
+  const said = `Your last 3 workouts didn’t go past ${amounts(best, " seconds")}.`;
   if (offer.kind === "rest") return `${said} You rest ${restSaid(now.restSeconds)}.`;
   return offer.kind === "sets" ? `${said} You do ${counted(now.sets, "set")}.` : said;
+}
+
+/** `brief`, and what the numbers count when no weight says it. */
+function amounts(sets: Parameters<typeof brief>[0], seconds: string): string {
+  const text = brief(sets);
+  if (sets[0]?.kg) return text;
+  return sets[0]?.seconds == null ? `${text} reps` : text.replace(/ s$/, seconds);
 }
 
 function buttonOf({ offer, routineId }: ReviewItem, routines: Routine[]): string {
@@ -188,7 +194,7 @@ function LighterChange(p: { found: Extract<WeekReview, { kind: "lighter" }>; rev
             <View style={styles.grow}>
               <Text style={[styles.name, { color: colors.ink }]}>{called}</Text>
               <Text style={[styles.sub, { color: colors.ink2 }]}>
-                {`${brief(before)}, then ${brief(after)}`}
+                {`${amounts(before, " s")}, then ${amounts(after, " s")}`}
               </Text>
             </View>
           </View>

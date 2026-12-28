@@ -218,9 +218,9 @@ export function liveReview(
       inTurn(() =>
         update((old) => {
           const { [LIGHTER]: answered, ...others } = old.said;
-          // Done closed this week already, and that stays
-          const said = old.closed === mondayOf(today()) || !answered ? old.said : others;
-          return { ...old, lighter: null, said };
+          // Done closed the week of this answer already, and that stays
+          const isClosed = !answered || old.closed === mondayOf(answered);
+          return { ...old, lighter: null, said: isClosed ? old.said : others };
         }),
       ),
     close: (keys, day) =>

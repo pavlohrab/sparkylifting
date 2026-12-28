@@ -17,7 +17,7 @@ import { counted } from "./words";
 /** `text` says what the tap did. */
 export type Made = { text: string; undo(): Promise<void> };
 export type Shown = {
-  /** When it was first shown. */
+  /** The day it was read. With a change made, the day before that change. */
   day: string;
   review: WeekReview;
   /** By the key of the item, or `lighter`. */
@@ -64,7 +64,9 @@ function didText(item: ReviewItem, routines: Routine[]): string {
 function merged(old: Shown | null, fresh: WeekReview | null, today: string): Shown | null {
   if (!old || Object.keys(old.made).length === 0) {
     if (!fresh) return null;
-    return { day: old?.day ?? today, review: fresh, made: {}, gone: old?.gone ?? [] };
+    // Nothing was tapped, so the list is of this week, also when an older one was shown before
+    const gone = old && mondayOf(old.day) === mondayOf(today) ? old.gone : [];
+    return { day: today, review: fresh, made: {}, gone };
   }
   if (old.review.kind !== "changes") return old;
   const now = fresh?.kind === "changes" ? fresh.items : [];
@@ -75,7 +77,8 @@ function merged(old: Shown | null, fresh: WeekReview | null, today: string): Sho
   return { ...old, review: { kind: "changes", items } };
 }
 
-export function useWeekReview(today: string) {
+/** `paused` is for a running workout, which has no row. */
+export function useWeekReview(today: string, paused: boolean) {
   const { review, routines, plan } = useServices();
   const { show } = useToast();
   const focused = useIsFocused();
@@ -118,7 +121,7 @@ export function useWeekReview(today: string) {
   }, [review, routines, today]);
 
   useEffect(() => {
-    if (!focused) return;
+    if (!focused || paused) return;
     let timer: ReturnType<typeof setTimeout>;
     const soon = () => {
       clearTimeout(timer);
@@ -131,7 +134,7 @@ export function useWeekReview(today: string) {
       clearTimeout(timer);
       stops.forEach((stop) => stop());
     };
-  }, [focused, load, routines, plan]);
+  }, [focused, paused, load, routines, plan]);
 
   /** One tap at a time, and all is read again before the next one. */
   const inTurn = async (work: () => Promise<void>, failed: string) => {
@@ -151,16 +154,16 @@ export function useWeekReview(today: string) {
     setBusy(false);
   };
 
-  const made = (key: string, one: Made) => {
+  const change = (next: (shown: Shown) => Partial<Shown>) => {
     const shown = kept.get(review);
-    if (shown) keep({ ...shown, made: { ...shown.made, [key]: one } });
+    if (shown) keep({ ...shown, ...next(shown) });
   };
-  const unmade = (key: string) => {
-    const shown = kept.get(review);
-    if (!shown) return;
-    const others = Object.entries(shown.made).filter(([each]) => each !== key);
-    keep({ ...shown, made: Object.fromEntries(others) });
-  };
+  const made = (key: string, one: Made) =>
+    change((shown) => ({ made: { ...shown.made, [key]: one } }));
+  const unmade = (key: string) =>
+    change((shown) => ({
+      made: Object.fromEntries(Object.entries(shown.made).filter(([each]) => each !== key)),
+    }));
   const NOT_SAVED = "That couldn’t be saved. Try again.";
 
   return {
@@ -172,9 +175,8 @@ export function useWeekReview(today: string) {
           const { undo } = await review.take(item);
           made(item.key, { text: didText(item, await routines.list()), undo });
         } catch (error) {
-          const shown = kept.get(review);
-          if (!String(error).includes("no longer fits") || !shown) throw error;
-          keep({ ...shown, gone: [...shown.gone, item.key] });
+          if (!String(error).includes("no longer fits")) throw error;
+          change((shown) => ({ gone: [...shown.gone, item.key] }));
           show("This change no longer fits.");
         }
       }, NOT_SAVED),

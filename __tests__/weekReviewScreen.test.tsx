@@ -1,3 +1,4 @@
+import { useNavigation } from "@react-navigation/native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { byId } from "../src/catalog/types";
 import { change } from "../src/core/reviewOffer";
@@ -10,6 +11,7 @@ import { mockWorkout } from "../src/services/mockWorkout";
 import type { ReviewItem, ReviewServices, WeekReview } from "../src/services/reviewTypes";
 import type { RoutineServices } from "../src/services/routinesTypes";
 import { mockStore } from "../src/services/store/mockStore";
+import { Press } from "../src/ui/Press";
 import { drawScreen } from "./helpers/drawScreen";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
@@ -123,7 +125,7 @@ test("one change: the row, the reason, the tap, its Undo and Done", async () => 
   ).toBeTruthy();
   expect(await pull()).toEqual(PULL);
 
-  await tap("Do 4 sets");
+  await tap("Do 4 sets, Barbell Bent-Over Row");
   expect(screen.getByText("You do 4 sets in Pull now.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Undo for Barbell Bent-Over Row" })).toBeTruthy();
 
@@ -132,7 +134,7 @@ test("one change: the row, the reason, the tap, its Undo and Done", async () => 
   await tap(/^Weekly review/);
   await tap("Undo for Barbell Bent-Over Row");
   expect(await pull()).toEqual(PULL);
-  await tap("Do 4 sets");
+  await tap("Do 4 sets, Barbell Bent-Over Row");
 
   await done();
   expect(rowButton()).toBeNull();
@@ -154,7 +156,7 @@ test("one set of push-ups moves to the harder step", async () => {
   expect(
     screen.getByText("You reached 20 reps on every set in your last 2 workouts."),
   ).toBeTruthy();
-  await tap("Do 1 set of Decline Push-Up");
+  await tap("Do 1 set of Decline Push-Up, Push-Up");
   expect(
     screen.getByText("You do 1 set of Decline Push-Up and 2 sets of Push-Up in No equipment now."),
   ).toBeTruthy();
@@ -168,10 +170,10 @@ test("a change that no longer fits says so and goes", async () => {
   await draw(review);
   expect(screen.getByText("You can change 2 exercises.")).toBeTruthy();
   await tap(/^Weekly review/);
-  await tap("Do 4 sets");
+  await tap("Do 4 sets, Barbell Bent-Over Row");
   expect(screen.getByText("This change no longer fits.")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Do 4 sets" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Do 1 set of Decline Push-Up" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Do 4 sets/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Do 1 set of Decline Push-Up, Push-Up" })).toBeTruthy();
 });
 
 test("a lighter workout: made, named on the row, and gone after it", async () => {
@@ -235,4 +237,108 @@ test("Train draws its routines before it asks for the review", async () => {
   expect(read).not.toHaveBeenCalled();
   await moment();
   expect(read).toHaveBeenCalled();
+});
+
+test("a read that began before a tap takes no Undo away", async () => {
+  const review = reviewOf(changes(still));
+  const { read, take } = review;
+  let answerOld = () => {};
+  let finishTap = () => {};
+  await draw(review);
+  await tap(/^Weekly review/);
+  // This read began before the tap and says at the end that nothing is left
+  review.read = () => new Promise((done) => (answerOld = () => done(null)));
+  await act(() => routines.save(HOME));
+  await moment();
+  review.read = read;
+  review.take = async (item) => {
+    const done = await take(item);
+    await new Promise<void>((resolve) => (finishTap = resolve));
+    return done;
+  };
+  await tap(/^Do 4 sets/);
+  await act(async () => answerOld());
+  await act(async () => finishTap());
+  await moment();
+  expect(screen.getByRole("button", { name: "Undo for Barbell Bent-Over Row" })).toBeTruthy();
+});
+
+test("behind another screen Train asks nothing, and asks when it is back", async () => {
+  const review = reviewOf(changes(still));
+  const read = jest.spyOn(review, "read");
+  const Under = () => {
+    const { navigate } = useNavigation<{ navigate(name: string): void }>();
+    return (
+      <>
+        <Press label="Away" onPress={() => navigate("License")} style={{}}>
+          {null}
+        </Press>
+        <WeekReviewRow today={TODAY} />
+      </>
+    );
+  };
+  const Over = () => {
+    const { goBack } = useNavigation();
+    return (
+      <Press label="Return" onPress={goBack} style={{}}>
+        {null}
+      </Press>
+    );
+  };
+  drawScreen(Under, { License: Over }, { review, routines });
+  await moment();
+  await tap("Away");
+  read.mockClear();
+  await act(() => routines.save(HOME));
+  await moment();
+  expect(read).not.toHaveBeenCalled();
+  await tap("Return");
+  expect(read).toHaveBeenCalled();
+});
+
+test("a workout that is thrown away: the review is read again", async () => {
+  const workout = mockWorkout();
+  await workout.start(PULL, TODAY, []);
+  const review = reviewOf(changes(still));
+  const read = jest.spyOn(review, "read");
+  await draw(review, { workout });
+  expect(read).not.toHaveBeenCalled();
+  await act(async () => void (await workout.discard()));
+  await moment();
+  expect(screen.getByText("Barbell Bent-Over Row stands still.")).toBeTruthy();
+});
+
+test("Done in a new week closes this week when nothing was tapped last week", async () => {
+  const review = reviewOf(changes(still));
+  const close = jest.spyOn(review, "close");
+  const before = drawScreen(() => <WeekReviewRow today="2026-12-21" />, {}, { review, routines });
+  await moment();
+  before.unmount();
+  await draw(review);
+  await tap(/^Weekly review/);
+  await done();
+  expect(close).toHaveBeenCalledWith([ROW], TODAY);
+});
+
+test("without a weight, the sets say what they count", async () => {
+  const bare = (reps: number | null, seconds: number | null) =>
+    sets.map((set) => ({ ...set, kg: 0, reps, seconds }));
+  const hold: ReviewItem = {
+    ...{ ...easy, kind: "still", hard: false, best: bare(null, 40) },
+    ...{ now: { ...easy.now, timed: true }, offer: { kind: "sets", sets: 4 } },
+  };
+  await draw(reviewOf(changes(hold)));
+  await tap(/^Weekly review/);
+  expect(
+    screen.getByText("Your last 3 workouts didn’t go past 40, 40, 40 seconds. You do 3 sets."),
+  ).toBeTruthy();
+});
+
+test("a lighter workout: the sets without a weight say reps", async () => {
+  if (lighter.kind !== "lighter") throw new Error("not lighter");
+  const bare = sets.map((set) => ({ ...set, kg: 0 }));
+  const lifts = [{ key: ROW, before: bare, after: bare }];
+  await draw(reviewOf({ ...lighter, down: { workouts: 2, lifts } }));
+  await tap(/^Weekly review/);
+  expect(screen.getByText("10, 9, 8 reps, then 10, 9, 8 reps")).toBeTruthy();
 });
