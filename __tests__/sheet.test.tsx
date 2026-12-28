@@ -294,6 +294,20 @@ describe("Sheet", () => {
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
+  test.each([
+    ["480 dp/s down stays open", 480, 0],
+    ["500 dp/s down closes", 500, 1],
+    ["520 dp/s down closes", 520, 1],
+    ["900 dp/s upwards stays open", -900, 0],
+  ])("a short swipe that ends at %s", (_, velocity, times) => {
+    const onClose = jest.fn();
+    render(<Screen onClose={onClose} />);
+    settle();
+    swipe(40, velocity);
+    wait(1000);
+    expect(onClose).toHaveBeenCalledTimes(times);
+  });
+
   test("a swipe that the phone takes over closes nothing", () => {
     const onClose = jest.fn();
     render(<Screen onClose={onClose} />);
