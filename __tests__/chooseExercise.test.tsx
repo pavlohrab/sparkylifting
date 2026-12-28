@@ -345,13 +345,13 @@ describe("your own exercises", () => {
     expect(names()).not.toContain("Wall Hold");
   });
 
-  test("say what is known, and have no page yet", () => {
+  test("say what is known, and have a page", () => {
     expect(row("Landmine Bench Twist").props.accessibilityLabel).toBe(
       "Landmine Bench Twist, Chest, Barbell",
     );
     expect(row("Wall Hold").props.accessibilityLabel).toBe("Wall Hold, No equipment");
     expect(within(row("Wall Hold")).getByText("No equipment")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "How to do Wall Hold" })).toBeNull();
+    expect(screen.getByRole("button", { name: "How to do Wall Hold" })).toBeTruthy();
   });
 });
 

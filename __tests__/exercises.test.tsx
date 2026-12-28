@@ -568,11 +568,12 @@ describe("filters", () => {
 });
 
 describe("nothing found", () => {
-  test("is one line, and no button when no filter is on", () => {
+  test("is one line, and the only button makes the exercise", () => {
     type("zzzz");
     expect(screen.getByText("Nothing found.")).toBeTruthy();
     expect(screen.queryByText("0 exercises")).toBeNull();
-    expect(within(list()).queryAllByRole("button")).toHaveLength(0);
+    expect(within(list()).getAllByRole("button")).toHaveLength(1);
+    expect(within(list()).getByRole("button", { name: "Create “zzzz”" })).toBeTruthy();
   });
 
   test("Clear filters is there with a filter, and keeps what was typed", () => {

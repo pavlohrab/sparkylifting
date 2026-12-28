@@ -334,6 +334,14 @@ describe("a new routine", () => {
   });
 });
 
+describe("an own exercise in a routine", () => {
+  test("opens its page from its picture", async () => {
+    await open({ params: { start: routine([routineExercise(BOARD)]) }, own: [BOARD] });
+    await go(`How to do ${BOARD.name}`);
+    expect(screen.getByText("Page of own-1")).toBeTruthy();
+  });
+});
+
 describe("the exercises", () => {
   test("Undo puts a removed exercise back in its place", async () => {
     await edit();
