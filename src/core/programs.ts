@@ -56,7 +56,8 @@ const RULES = {
       { sets: 3, reps: 8 },
       { sets: 3, reps: 6 },
     ],
-    restartStepKg: { lower: 7.5, upper: 5 },
+    /** On top of the weight where 3 x 10 was missed. More than 0 climbs past what people can do. */
+    restartStepKg: { lower: 0, upper: 0 },
   },
   t3: { sets: 3, reps: 15, repsToGoUp: 25, stepKg: 2.5 },
   w531: {
@@ -205,7 +206,7 @@ function afterMissed(kind: "t1" | "t2", s: ProgramState, body: Body): Advance {
   const kg = Math.min(s.kg, (s.firstKg ?? s.kg) + RULES.t2.restartStepKg[body]);
   return {
     state: { ...s, kg, stage: 0, firstKg: null },
-    why: `Go back to ${first.sets} sets of ${first.reps}, now with ${kg} kg.`,
+    why: `Back to ${first.sets} sets of ${first.reps}, with ${kg} kg.`,
   };
 }
 

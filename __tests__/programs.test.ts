@@ -160,9 +160,9 @@ describe("the medium lift of GZCLP", () => {
   });
 
   test.each([
-    ["legs", LOWER, 65],
-    ["upper body", UPPER, 62.5],
-  ])("after 3 x 8 and 3 x 6 starts again, not above the missed weight, %s", (_, lower, restart) => {
+    ["legs", LOWER],
+    ["upper body", UPPER],
+  ])("after 3 x 8 and 3 x 6 starts again at the last 3 x 10, %s", (_, lower) => {
     const eights = next(MEDIUM, at(60), oneMissed(MEDIUM, at(60)), lower);
     expect(eights).toEqual(at(60, { stage: 1, firstKg: 60 }));
     expect(shape(MEDIUM, eights)).toBe("3 x 8 at 60");
@@ -171,17 +171,17 @@ describe("the medium lift of GZCLP", () => {
     expect(sixes).toEqual({ ...heavier, stage: 2, firstKg: 60 });
     expect(shape(MEDIUM, sixes)).toBe(`3 x 6 at ${heavier.kg}`);
     expect(advance(MEDIUM, sixes, oneMissed(MEDIUM, sixes), lower)).toEqual({
-      state: at(restart),
-      why: `Go back to 3 sets of 10, now with ${restart} kg.`,
+      state: at(60),
+      why: "Back to 3 sets of 10, with 60 kg.",
     });
   });
 
-  test("starts again 7.5 kg up for the legs and 5 kg up for the upper body", () => {
+  test("starts again where 3 x 10 was missed, and never above the weight just missed", () => {
     const sixes = at(80, { stage: 2, firstKg: 60 });
-    expect(next(MEDIUM, sixes, oneMissed(MEDIUM, sixes), LOWER)).toEqual(at(67.5));
-    expect(next(MEDIUM, sixes, oneMissed(MEDIUM, sixes), UPPER)).toEqual(at(65));
-    const same = at(60, { stage: 2, firstKg: 60 });
-    expect(next(MEDIUM, same, oneMissed(MEDIUM, same), LOWER)).toEqual(at(60));
+    expect(next(MEDIUM, sixes, oneMissed(MEDIUM, sixes), LOWER)).toEqual(at(60));
+    expect(next(MEDIUM, sixes, oneMissed(MEDIUM, sixes), UPPER)).toEqual(at(60));
+    const lighter = at(55, { stage: 2, firstKg: 60 });
+    expect(next(MEDIUM, lighter, oneMissed(MEDIUM, lighter), LOWER)).toEqual(at(55));
   });
 
   test("an unfinished lift and a lighter day change nothing", () => {
