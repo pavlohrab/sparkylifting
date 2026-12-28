@@ -148,6 +148,21 @@ export function muscles(e: MuscleSource, lookup?: ExerciseLookup): MuscleMinutes
   return out;
 }
 
+/**
+ * The muscles that a workout is mainly for, with half of the work or more, however short or easy
+ * it was. A walk on the flat has none.
+ */
+export function mainMuscles(given: MuscleSource, lookup?: ExerciseLookup): string[] {
+  const minute = (one: MuscleSource) =>
+    Object.entries(muscles(one, lookup)).flatMap(([m, v]) => (v >= 0.3 ? [m] : []));
+  // "Hard" would count the helping muscles too
+  const e = { ...given, ...("feel" in given && { feel: null }) } as MuscleSource;
+  if (e.kind === "timer") return minute({ ...e, sec: 60, effort: 3 });
+  if (e.kind) return minute({ ...e, done: 60 });
+  const each = stepsOf(e).flatMap((s) => minute({ ...e, steps: [{ ...s, sec: 60, effort: 3 }] }));
+  return [...new Set(each)];
+}
+
 export const hasRun = (e: Entry) =>
   (e.kind === undefined && e.machine === "run") || stepsOf(e).some((s) => s.run);
 

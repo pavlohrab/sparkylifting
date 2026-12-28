@@ -290,3 +290,72 @@ test("a pain from lifting that is over by itself opens the machine again", async
   expect(await hurting(t)).toContain("front-delts");
   expect(await t.cardio.today(today(), "row")).toMatchObject({ session: { machine: "row" } });
 });
+
+describe("one rule for a pain in lifting and cardio", () => {
+  const DAY = 24 * 60;
+  const moment = () => ({ day: today(), at: new Date().toISOString() });
+  const marked = async (t: T) => (await t.body.read(today())).marks.map((m) => m.muscle);
+
+  test("a pain in cardio is marked again after the old one ended by itself", async () => {
+    const t = setup();
+    await t.body.mark(["quads"], "hurt", moment());
+    wait(30 * DAY);
+    expect(await marked(t)).toEqual([]);
+    await doCardio(t, "bike-easy20", "knee");
+    wait(DAY);
+    expect(await marked(t)).toContain("quads");
+  });
+
+  test("a pain that is said again in cardio lasts from then on", async () => {
+    const t = setup();
+    await doCardio(t, "bike-easy20", "knee");
+    wait(19 * DAY);
+    await doCardio(t, "bike-easy20", "knee");
+    wait(3 * DAY);
+    expect(await marked(t)).toContain("quads");
+  });
+
+  test("two good rides without pain end it for the muscles they train", async () => {
+    const t = setup();
+    await doCardio(t, "bike-easy20", "knee");
+    for (let ride = 0; ride < 2; ride++) {
+      wait(DAY);
+      await doCardio(t, "bike-easy20");
+    }
+    expect(await marked(t)).toEqual(["hamstrings"]);
+  });
+
+  test("a walk is too light to end it", async () => {
+    const t = setup();
+    await doCardio(t, "bike-easy20", "knee");
+    for (let walk = 0; walk < 3; walk++) {
+      wait(DAY);
+      await doCardio(t);
+    }
+    expect(await marked(t)).toContain("quads");
+  });
+
+  test("a knee that the workout doesn't keep still gets the way back", async () => {
+    const t = setup();
+    for (let ride = 0; ride < 3; ride++) {
+      await doCardio(t, "bike-easy30");
+      wait(DAY);
+    }
+    const full = async () => {
+      const offer = await t.cardio.today(today(), "bike");
+      return offer.state === "offer" ? offer.min : 0;
+    };
+    const before = await full();
+    await t.cardio.start({ id: "bike-easy30" }, today());
+    wait(10);
+    await t.cardio.hurt("knee", "little");
+    wait(25);
+    const run = (await t.cardio.running())!;
+    await t.cardio.finish(run.running.uid, { feel: null, hurt: "shoulder" });
+    wait(DAY);
+    await t.body.unmark(musclesOf("knee"), moment());
+    await t.body.unmark(musclesOf("shoulder"), moment());
+    wait(DAY);
+    expect(await full()).toBeLessThan(before);
+  });
+});

@@ -31,7 +31,7 @@ import {
 } from "../core";
 import { isArea, momentOf, musclesOf, type Body, type Mark } from "../../core/body";
 import { areasOf } from "../../core/bodyState";
-import { markChanges, withMark } from "../../services/liveBody";
+import { markChanges, saidHurts, withMark } from "../../services/liveBody";
 import { newUuid } from "../../newUuid";
 import * as clock from "./clock";
 import { dayNumber, endOf, entryOf, kcal, stepsUpTo, youOf } from "./record";
@@ -145,9 +145,12 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     if (!where || !isArea(where) || !musclesOf(where).length) {
       return { changes: [] as CardioChange[], marked: before };
     }
-    // A mark that can't be read must not stop a new one
-    const marks = (await store.list<Mark>("mark")).filter((m) => typeof m.from?.day === "string");
     const at = momentOf(new Date(now()));
+    // Without the pains that ended by themselves, so that one of them gets a new mark
+    const open = await deps.marks?.(at.day).catch(() => undefined);
+    // A mark that can't be read must not stop a new one
+    const marks =
+      open ?? (await store.list<Mark>("mark")).filter((m) => typeof m.from?.day === "string");
     const made = withMark(marks, musclesOf(where), "hurt", at, newId);
     const changes: CardioChange[] = markChanges(made).map(({ id, value, ifChange }) => ({
       kind: "mark" as const,
@@ -155,6 +158,15 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       value,
       ifChange,
     }));
+    // A pain that is said again lasts from today, as after a lift
+    for (const muscle of musclesOf(where)) {
+      const older = marks.some(
+        (m) => m.muscle === muscle && m.kind === "hurt" && m.to === null && m.from.day < at.day,
+      );
+      if (older && !made.opened.some((m) => m.muscle === muscle)) {
+        changes.push({ kind: "setting", id: saidHurts(muscle).id, value: at.day });
+      }
+    }
     // So a delete of an earlier workout keeps its mark, also when this one isn't saved
     changes.push({ kind: "cardio-you", id: "pain", value: { at: now() } });
     const marked: Marked = {

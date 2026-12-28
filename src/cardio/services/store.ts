@@ -2,8 +2,8 @@
 import { inBodyTurn } from "../../services/liveBody";
 import type { Kind, LocalStore } from "../../services/store/storeTypes";
 
-/** "mark" is the app's own: a pain goes on the body as after a lift. */
-export type CardioKind = "cardio" | "cardio-running" | "cardio-you" | "mark";
+/** "mark" and "setting" are the app's own: a pain goes on the body as after a lift. */
+export type CardioKind = "cardio" | "cardio-running" | "cardio-you" | "mark" | "setting";
 
 export type CardioChange = {
   kind: CardioKind;

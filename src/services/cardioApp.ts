@@ -3,7 +3,7 @@ import type { Muscle } from "../catalog/types";
 import { liveCardio } from "../cardio/services/live";
 import { cardioStore } from "../cardio/services/store";
 import type { CardioServices, DayFacts, MarkBack, Record_ } from "../cardio/services/types";
-import { dayBefore } from "../core/body";
+import { dayBefore, isArea, musclesOf } from "../core/body";
 import type { Body } from "../core/body";
 import { areasOf, lastOver, stateOf } from "../core/bodyState";
 import { addLog } from "../log";
@@ -34,12 +34,17 @@ export function liveAppCardio(
    */
   async function healed(body: Body): Promise<NonNullable<DayFacts["healed"]>> {
     const records = await store.list<Record_>("cardio");
-    const fromCardio = new Set(records.flatMap((record) => record.marked?.opened ?? []));
+    // Cardio's log has a muscle only when the workout kept the pain there
+    const inLog = (id: string, muscle: Muscle) =>
+      records.some(
+        ({ hurt, marked }) =>
+          !!marked?.opened.includes(id) && isArea(hurt) && musclesOf(hurt).includes(muscle),
+      );
     const out: { area: string; day: number }[] = [];
     for (const entry of body.over) {
       // Not one that was set by mistake, and no soreness
       if (!entry.to || !lastOver(body, null, (other) => other === entry)) continue;
-      if ("muscle" in entry && fromCardio.has(entry.id)) {
+      if ("muscle" in entry && inLog(entry.id, entry.muscle)) {
         const said = await app.body.lastSaid(entry.muscle);
         if (!said || said < entry.from.day) continue;
       }
@@ -109,6 +114,7 @@ export function liveAppCardio(
     },
     {
       facts,
+      marks: async (day) => (await app.body.read(day)).marks,
       exercises: cardioMuscles,
       marksBack: back,
       other: {

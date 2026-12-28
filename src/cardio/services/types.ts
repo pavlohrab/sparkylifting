@@ -38,6 +38,8 @@ export type DayFacts = DayPlace & {
 
 export type CardioDeps = {
   other?: OtherWorkout;
+  /** The marks that still last on a day. */
+  marks?: (day: string) => Promise<Mark[]>;
   facts?: (day: string) => Promise<DayFacts>;
   exercises?: ExerciseLookup;
   /** Gives the marks of a deleted workout back, where nothing else has said the same. */

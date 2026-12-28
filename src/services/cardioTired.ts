@@ -2,10 +2,11 @@
 import { byId, type Muscle } from "../catalog/types";
 // Each file by its name, because a test copies these files one by one and finds no folder
 import { isHard } from "../cardio/core/rules/effort";
-import { notRested } from "../cardio/core/rules/muscles";
+import { mainMuscles, muscles, notRested } from "../cardio/core/rules/muscles";
 import type { ExerciseLookup } from "../cardio/core/types";
 import type { Record_ } from "../cardio/services/types";
 import type { Body } from "../core/body";
+import type { MusclesOf, Training } from "../core/trained";
 
 const LEGS: Muscle[] = ["quads", "hamstrings", "glutes", "calves", "adductors"];
 
@@ -30,4 +31,33 @@ export function withCardio(tired: Body["tired"], stored: unknown[], today: strin
     }
   }
   return all;
+}
+
+/**
+ * The cardio workouts as the end of a pain reads them: a good one is a day without pain for the
+ * muscles that it trains, as a lift is.
+ */
+export function cardioTraining(stored: unknown[]) {
+  const workouts: Training[] = [];
+  const of: [string, NonNullable<ReturnType<MusclesOf["get"]>>][] = [];
+  for (const one of stored as Record_[]) {
+    const { uid, date, startedAt, finishedAt, name, feel, hurt } = one;
+    if (!date || !finishedAt) continue;
+    const read = { ...{ steps: [] }, ...one };
+    // A pain counts for every muscle that worked, a good day only for the main ones
+    const main = (
+      hurt ? Object.keys(muscles(read, cardioMuscles)) : mainMuscles(read, cardioMuscles)
+    ) as Muscle[];
+    const key = `cardio:${uid}`;
+    const done = {
+      ...{ key, planned: 1, left: 0, pain: null, step: null },
+      sets: [{ warmup: false }],
+    };
+    of.push([key, { main, helping: [] }]);
+    workouts.push({
+      ...{ date, startedAt, finishedAt, name, sport: "lift", feel: feel ?? null },
+      ...{ pain: !!hurt, exercises: [done] },
+    });
+  }
+  return { workouts, muscles: of };
 }
