@@ -16,6 +16,7 @@ const SOURCE = "sparkylifting";
 const POOL = "pool:";
 /** Far more than a full plan takes. It is checked before the text is read. */
 const MAX_CHARACTERS = 1_000_000;
+const MAX_SETS = 50;
 
 const key = z.string().trim().min(1).max(40);
 const name = z.string().trim().min(1).max(200);
@@ -41,7 +42,7 @@ const presetExerciseSchema = z.object({
   repGoal: whole(1, 1000),
   incrementType: z.enum(["weight", "reps"]).nullish(),
   incrementValue: z.number().positive().max(100).nullish(),
-  sets: z.array(setSchema).max(50),
+  sets: z.array(setSchema).max(MAX_SETS),
 });
 
 const fileSchema = z
@@ -230,16 +231,30 @@ function poolPart(id: PoolPartId, entry: PresetExercise): PoolPart {
   };
 }
 
-/** A routine is for the gym or for the pool, so one with both becomes two. */
-function routinesOf(preset: FilePreset, known: Map<string, Known>): Routine[] {
-  const exercises: RoutineExercise[] = [];
+/**
+ * A routine is for the gym or for the pool, so one with both becomes two. An exercise is in it
+ * one time, and a part of the pool may come again.
+ */
+function routinesOf(preset: FilePreset, known: Map<string, Known>, notes: string[]): Routine[] {
+  const lifts = new Map<CatalogExercise, RoutineExercise>();
+  const again = new Set<CatalogExercise>();
   const parts: PoolPart[] = [];
   for (const entry of preset.exercises) {
     const found = known.get(entry.exercise);
     if (!found) continue;
     if ("part" in found) parts.push(poolPart(found.part, entry));
-    else exercises.push(liftExercise(found.exercise, entry));
+    else {
+      const next = liftExercise(found.exercise, entry);
+      const first = lifts.get(found.exercise);
+      if (first) again.add(found.exercise);
+      const sets = Math.min((first?.sets ?? 0) + next.sets, MAX_SETS);
+      lifts.set(found.exercise, { ...(first ?? next), sets });
+    }
   }
+  for (const { name } of again) {
+    notes.push(`“${preset.name.slice(0, 60)}” has ${name} more than once, so we add up its sets.`);
+  }
+  const exercises = [...lifts.values()];
   const base = () => ({ id: newUuid(), name: preset.name, folder: null });
   const routines: Routine[] = [];
   if (exercises.length) routines.push({ ...base(), sport: "lift", exercises });
@@ -266,7 +281,7 @@ export function readPlanFile(text: string): PlanFileRead {
 
   const byPreset = new Map<string, Routine[]>();
   for (const preset of file.presets) {
-    const made = routinesOf(preset, known);
+    const made = routinesOf(preset, known, notes);
     if (preset.exercises.some(({ exercise }) => !file.exercises.some((e) => e.key === exercise))) {
       notes.push(`“${preset.name.slice(0, 60)}” lacks an exercise, so ask for the file again.`);
     }

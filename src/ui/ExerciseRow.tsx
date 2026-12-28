@@ -19,7 +19,7 @@ type ExerciseRowProps = {
   right?: ReactNode;
   /** Whether it is chosen. Leave it out for a row that can't be marked. */
   marked?: boolean | undefined;
-  /** Says that it is in the routine already. */
+  /** Says that it is in the routine already, and then it can't be chosen. */
   inRoutine?: boolean | undefined;
   favorite?: boolean | undefined;
   /** For a button of its own that opens the page. */
@@ -44,6 +44,7 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
       label={label.filter(Boolean).join(", ")}
       role={marked === undefined ? "button" : "checkbox"}
       state={marked === undefined ? undefined : { checked: marked }}
+      disabled={p.inRoutine}
       onPress={() => p.onPress(p.exercise)}
       scale={0.98}
       style={{ ...styles.row, ...border, ...(onHowTo && styles.beside) }}
@@ -79,7 +80,7 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
       </View>
       {p.favorite && <Icon name="star" size={18} color={colors.action} filled />}
       {p.right}
-      {marked !== undefined && (
+      {marked !== undefined && !p.inRoutine && (
         <View
           testID="mark"
           style={[
@@ -102,7 +103,8 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
     <View style={[styles.both, border]}>
       {row}
       <Press
-        label={`How to do ${name}`}
+        // The page of an own exercise has no how to.
+        label={known ? `How to do ${name}` : `Open ${name}`}
         onPress={() => onHowTo(p.exercise)}
         scale={0.88}
         style={styles.howTo}

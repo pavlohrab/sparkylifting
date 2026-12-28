@@ -155,6 +155,30 @@ describe("readPlanFile", () => {
     ]);
   });
 
+  it("puts the sets of an exercise that is in a routine twice together, not of a pool part", () => {
+    const sets = Array.from({ length: 30 }, (_, at) => ({ setNumber: at + 1, reps: 5 }));
+    const long = { exercise: "r", sets };
+    const input = file(
+      [ex("r", "cable-seated-row"), ex("e", "pool:easy")],
+      [
+        preset("A", "r", "r", "r"),
+        preset("B", "e", "e"),
+        { key: "C", name: "C", exercises: [long, long] },
+      ],
+    );
+    const { notes, routines } = readPlanFile(input);
+    expect(notes).toEqual([
+      "“A” has Cable Seated Row more than once, so we add up its sets.",
+      "“C” has Cable Seated Row more than once, so we add up its sets.",
+    ]);
+    expect(routines).toMatchObject([
+      { exercises: [{ catalogId: "cable-seated-row", sets: 3 }] },
+      { parts: [{ part: "easy" }, { part: "easy" }] },
+      // A file takes no more, so what we write can be read back
+      { exercises: [{ sets: 50 }] },
+    ]);
+  });
+
   it("says when a routine uses an exercise that the file doesn’t list", () => {
     const input = file([ex("r", "cable-seated-row")], [preset("A", "r", "ghost")]);
     expect(readPlanFile(input).notes).toEqual([

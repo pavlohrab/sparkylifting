@@ -141,7 +141,7 @@ test.each([
   await create();
   if (add) {
     expect(screen.getByRole("checkbox", { name: rowOf(NAME) })).toBeChecked();
-    await press(`How to do ${NAME}`);
+    await press(`Open ${NAME}`);
     expect(screen.getByText("Main: Chest")).toBeTruthy();
     await press("Back");
     await press(add);

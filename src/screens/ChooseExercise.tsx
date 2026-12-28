@@ -66,12 +66,14 @@ export function ChooseExercise({
   );
   const made = useCallback(
     (exercise: Made) => {
+      // Making one with the name of one that is there gives that one.
+      if (has?.includes(exercise.id)) return;
       if (one) return bring([exercise]);
       setMarked((old) =>
         old.some(({ id }) => id === exercise.id) ? old : [...old, madeAsRow(exercise)],
       );
     },
-    [bring, one],
+    [bring, has, one],
   );
   const howTo = useCallback(
     ({ id }: CatalogExercise) => {
