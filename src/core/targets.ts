@@ -2,6 +2,7 @@
  * The target of an exercise from the sets of last time. The rules are those of SparkyFitness, and
  * this is the only file that asks them. We only choose the weight that you can load.
  */
+import { decideAdaptiveAdjustment } from "../sparkyfitness/adaptiveCoaching";
 import { isWarmupOrDropSetType } from "../sparkyfitness/dropSetCalculator";
 import { resolveLiveSetTargets } from "../sparkyfitness/setTargets";
 import type { ExerciseCoachingSignal, ExerciseRecentSessionSet } from "../sparkyfitness/types";
@@ -24,13 +25,18 @@ type Session = ExerciseRecentSessionSet[];
 const ID = "exercise";
 /** Less help is harder, so the rules get this minus the help. Only their direction is used. */
 const HELP_FROM_KG = 1000;
-const MORE_SECONDS = 5;
+const STEP_SECONDS = 5;
+const LEAST_SECONDS = 10;
 
 const times = <T>(count: number, make: (index: number) => T): T[] =>
   Array.from({ length: count }, (_, index) => make(index));
 
 const withWeight = (past: Session[], change: (kg: number | null) => number | null): Session[] =>
   past.map((session) => session.map((set) => ({ ...set, weight: change(set.weight) })));
+
+/** The rules would take 10% off for a pain. That is not decided in this file. */
+const withoutPain = (signal: ExerciseCoachingSignal | null) =>
+  signal && { ...signal, last_pain: null, pain_streak: 0 };
 
 /** What SparkyFitness would do next, for each set of the routine. `past` starts with the last one. */
 function askRules(
@@ -54,8 +60,7 @@ function askRules(
           increment_value: e.stepKg,
         },
       },
-      // The rules would take 10% off for a pain. That is not decided here
-      coachingSignals: { [ID]: signal && { ...signal, last_pain: null, pain_streak: 0 } },
+      coachingSignals: { [ID]: withoutPain(signal) },
     },
     earlier,
   );
@@ -82,6 +87,7 @@ export function baseTarget(
 
   // Without a weight of its own from last time, a set takes the one of the set before it
   let kg = 0;
+  let isHarder = false;
   let isHardest = false;
   const sets = answers.map((answer, i): TargetSet => {
     const weight = previous[i]?.weight ?? null;
@@ -91,10 +97,14 @@ export function baseTarget(
       kg = before;
       if (answer.kg > asked) kg = heavierKg(e, before);
       if (answer.kg < asked) kg = lighterKg(e, before);
-      isHardest = answer.kg > asked && kg === before;
+      isHarder = answer.kg > asked;
+      isHardest = isHarder && kg === before;
     }
     // The reps start again only with a harder weight. After the last step of help there is none
-    return { kg, reps: isHardest ? (repsWithoutWeight[i] ?? null) : answer.reps, seconds: null };
+    if (isHardest) return { kg, reps: repsWithoutWeight[i] ?? null, seconds: null };
+    // In a range such as 5 to 5 the rules start again one rep under it
+    const reps = isHarder ? Math.max(e.repsMin, answer.reps ?? 0) : answer.reps;
+    return { kg, reps, seconds: null };
   });
   const last = previous.map((set) => ({
     kg: set.weight ?? 0,
@@ -105,7 +115,11 @@ export function baseTarget(
 }
 
 /** The target of an exercise that counts seconds, which SparkyFitness has no rule for. */
-export function timedTarget(e: RoutineExercise, last: LoggedSet[]): BaseTarget {
+export function timedTarget(
+  e: RoutineExercise,
+  last: LoggedSet[],
+  signal: ExerciseCoachingSignal | null,
+): BaseTarget {
   const done = last.flatMap(({ kg, reps, seconds, warmup }) =>
     warmup || !seconds ? [] : [{ kg, reps, seconds }],
   );
@@ -113,13 +127,20 @@ export function timedTarget(e: RoutineExercise, last: LoggedSet[]): BaseTarget {
   const isComplete = done.length >= e.sets;
   const isAtTop = isComplete && done.slice(0, e.sets).every((set) => set.seconds >= e.repsMax);
 
+  const { reason } = decideAdaptiveAdjustment(withoutPain(signal));
+
   const sets = times(e.sets, (i): TargetSet => {
     // A set that was missing last time repeats the last one
     const before = done[i] ?? done.at(-1);
     if (!before) return { kg: 0, reps: null, seconds: e.repsMin };
+    if (reason === "too_hard" || reason === "too_hard_repeated") {
+      const less = reason === "too_hard" ? 0 : STEP_SECONDS;
+      const seconds = Math.max(before.seconds - less, Math.min(before.seconds, LEAST_SECONDS));
+      return { kg: before.kg, reps: null, seconds: Math.min(e.repsMax, seconds) };
+    }
     const kg = isAtTop ? heavierKg(e, before.kg) : before.kg;
     if (kg !== before.kg) return { kg, reps: null, seconds: e.repsMin };
-    return { kg, reps: null, seconds: inRange(before.seconds + (isComplete ? MORE_SECONDS : 0)) };
+    return { kg, reps: null, seconds: inRange(before.seconds + (isComplete ? STEP_SECONDS : 0)) };
   });
   return { sets, last: done, why: "", from: "timed" };
 }

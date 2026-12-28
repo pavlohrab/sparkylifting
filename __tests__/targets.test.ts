@@ -141,6 +141,24 @@ describe("baseTarget", () => {
     expect(next(pullUp, 10)).toEqual([...setsOf(5, [8]), ...setsOf(0, [12, 12])]);
   });
 
+  it.each<Row>([
+    ["the weight goes up", bench, 40, [5, 5, 5], {}, 42.5, [5, 5, 5]],
+    ["too easy twice", bench, 40, [5, 4, 4], easyTwice, 42.5, [5, 5, 5]],
+    ["less help", pullUp, 30, [5, 5, 5], {}, 25, [5, 5, 5]],
+    ["not there yet", bench, 40, [3, 3, 3], {}, 40, [4, 4, 4]],
+  ])("never asks for less than 5 reps with a new weight in a range of 5 to 5: %s", (...row) => {
+    const [, e, kg, last, answers, nextKg, nextReps] = row;
+    const fives = { ...e, repsMin: 5, repsMax: 5 };
+    const { sets } = baseTarget(fives, [session(kg, last)], { ...noAnswers, ...answers });
+    expect(sets).toEqual(setsOf(nextKg, nextReps));
+  });
+
+  it("starts a set without a weight at 5 reps too, when the weight before it went up", () => {
+    const past = [[...session(40, [5]), ...session(null, [5, 5])]];
+    const { sets } = baseTarget({ ...bench, repsMin: 5, repsMax: 5 }, past, null);
+    expect(sets).toEqual(setsOf(42.5, [5, 5, 5]));
+  });
+
   it("has as many sets as the routine", () => {
     const past = [session(40, [10, 9, 9])];
     expect(baseTarget({ ...bench, sets: 2 }, past, null).sets).toEqual(setsOf(40, [11, 10]));
@@ -166,7 +184,7 @@ describe("timedTarget", () => {
     ["the top with a set missing", carry, 20, [60, 60], 20, [60, 60, 60]],
     ["the top of a carry without a weight", carry, 0, [60, 60, 60], 0, [60, 60, 60]],
   ])("%s", (_case, e, kg, last, nextKg, nextSeconds) => {
-    expect(timedTarget(e, held(kg, last))).toEqual({
+    expect(timedTarget(e, held(kg, last), null)).toEqual({
       sets: timedSets(nextKg, nextSeconds),
       last: timedSets(kg, last),
       why: "",
@@ -174,15 +192,44 @@ describe("timedTarget", () => {
     });
   });
 
+  it("doesn't let an extra set hold the weight back", () => {
+    const { sets } = timedTarget(carry, held(20, [60, 60, 60, 40]), null);
+    expect(sets).toEqual(timedSets(22, [30, 30, 30]));
+  });
+
   it("starts at the bottom of the range", () => {
     const start = { sets: timedSets(0, [30, 30, 30]), last: [], why: "", from: "timed" };
-    expect(timedTarget(plank, [])).toEqual(start);
-    expect(timedTarget(plank, held(0, [20], true))).toEqual(start);
+    expect(timedTarget(plank, [], null)).toEqual(start);
+    expect(timedTarget(plank, held(0, [20], true), null)).toEqual(start);
+  });
+
+  it.each<[string, RoutineExercise, number, number[], Answers, number[]]>([
+    ["too hard once", plank, 0, [45, 40, 40], hardOnce, [45, 40, 40]],
+    ["too hard twice", plank, 0, [45, 40, 40], hardTwice, [40, 35, 35]],
+    ["too hard once at the top", carry, 20, [60, 60, 60], hardOnce, [60, 60, 60]],
+    ["too hard twice at the top", carry, 20, [60, 60, 60], hardTwice, [55, 55, 55]],
+    ["too hard once under the range", plank, 0, [20, 20, 20], hardOnce, [20, 20, 20]],
+    ["too hard twice at the bottom", plank, 0, [30, 30, 30], hardTwice, [25, 25, 25]],
+    ["too hard twice near 10 seconds", plank, 0, [12, 10, 8], hardTwice, [10, 10, 8]],
+    ["too hard twice with a set missing", plank, 0, [40, 40], hardTwice, [35, 35, 35]],
+    [
+      "an old answer",
+      plank,
+      0,
+      [40, 40, 40],
+      { ...hardTwice, days_since_last_performed: 60 },
+      [45, 45, 45],
+    ],
+    ["too hard once with a pain", plank, 0, [40, 40, 40], { ...hardOnce, ...pain }, [40, 40, 40]],
+    ["pain, which is not ours to answer", plank, 0, [40, 40, 40], pain, [45, 45, 45]],
+  ])("%s", (_case, e, kg, last, answers, next) => {
+    const signal = { ...noAnswers, ...answers };
+    expect(timedTarget(e, held(kg, last), signal).sets).toEqual(timedSets(kg, next));
   });
 
   it("counts a warm-up or a set without seconds as not done", () => {
     const last = [...held(0, [20], true), ...held(0, [40, null, 40])];
-    expect(timedTarget(plank, last)).toMatchObject({
+    expect(timedTarget(plank, last, null)).toMatchObject({
       sets: timedSets(0, [40, 40, 40]),
       last: timedSets(0, [40, 40]),
     });
