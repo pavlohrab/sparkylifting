@@ -389,6 +389,25 @@ test("the link is `deleting` before the delete goes out", async () => {
   expect(during).toMatchObject({ state: "deleting", serverId: "1" });
 });
 
+test("Undo while another preset is removed keeps the preset of that routine", async () => {
+  await save(lift("r1", "Push"));
+  await save(lift("r2", "Pull"));
+  const server = fakeServer();
+  await push(server);
+  await remove("r1");
+  await remove("r2");
+  await drop({
+    ...server,
+    removePreset: async (id) => {
+      await save(lift("r2", "Pull"));
+      return server.removePreset(id);
+    },
+  });
+
+  expect(names(server)).toEqual(["Pull"]);
+  expect(await linkOf("r2")).toMatchObject({ state: "linked", serverId: "2" });
+});
+
 test("a lost answer and then a delete leave no preset", async () => {
   await save(lift("r1", "Push"));
   const server = fakeServer({ presets: [webPreset(7, "Push")] });

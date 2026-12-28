@@ -128,16 +128,19 @@ export async function removeRoutines(
   account: string,
 ): Promise<void> {
   const presets = readOnce(server);
-  for (const { id, change, deleted, link } of await store.waiting(account, KIND)) {
+  for (const { id, deleted, link } of await store.waiting(account, KIND)) {
     if (!deleted || !link) continue;
     await eachOne(id, async () => {
+      // As it is now, because an Undo can come while the ones before it are removed
+      const row = await store.row(KIND, id);
+      if (!row?.deleted) return;
       let { serverId } = link;
       if (link.state === "sending") {
         const made = madeFor(await presets(), id);
         serverId = made ? String(made.id) : null;
       }
       if (serverId !== null) {
-        const deleting: Link = { ...link, serverId, state: "deleting", sentChange: change };
+        const deleting: Link = { ...link, serverId, state: "deleting", sentChange: row.change };
         await saveLink(store, account, id, deleting);
         try {
           await server.removePreset(serverId);
