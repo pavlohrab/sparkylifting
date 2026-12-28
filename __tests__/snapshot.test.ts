@@ -457,6 +457,20 @@ describe("remove and what to repeat", () => {
     expect(await bench()).toEqual(mistake);
   });
 
+  it("does not count a later workout where the exercise follows a program", async () => {
+    const { original, mistake, id } = await typo();
+    const inProgram = {
+      ...ROUTINE,
+      id: "r4",
+      exercises: [{ ...lift(BENCH), program: { kind: "t3" } }],
+    };
+    await train(5, { routine: inProgram as Routine });
+    const { undo } = await service().remove(id);
+    expect(await bench()).toEqual(original);
+    await undo();
+    expect(await bench()).toEqual(mistake);
+  });
+
   it("brings nothing over a later workout that left nothing to repeat", async () => {
     await train(0);
     const id = await train(3, { kg: 200, repeat: [BENCH] });
