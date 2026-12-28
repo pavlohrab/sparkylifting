@@ -1,18 +1,23 @@
 /** The end of a cardio workout: the minutes, the two questions and Save. */
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, StyleSheet, Text, View } from "react-native";
+import { workedBy } from "../../core/saved";
 import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
 import { DiscardMenu } from "../../screens/DiscardMenu";
 import type { Answer } from "../../screens/finishHurt";
+import { MusclesWorked } from "../../screens/FinishMuscles";
 import { FinishQuestions } from "../../screens/FinishQuestions";
 import { PLACES } from "../../screens/places";
+import { cardioMuscles } from "../../services/cardioTired";
 import { useServices } from "../../services/types";
 import { FONT, SIZE, useTheme } from "../../theme";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import type { Feel } from "../core";
+import { muscles } from "../core/rules/muscles";
+import { record } from "../services/clock";
 import type { Record_, RunView } from "../services/types";
 import { Note, Page, Shape } from "./parts";
 
@@ -65,6 +70,19 @@ export function FinishCardio(p: {
   const short = done < 60;
   const chest = running.hurt === "chest-pain";
   const canBack = !run.over;
+  const { machine, id, ex, effort } = running.session;
+  // The clock stands, so no time of now is needed
+  const worked = workedBy(
+    muscles(
+      machine === "timer"
+        ? { kind: "timer", day: 0, ex, effort, sec: done, done }
+        : {
+            ...{ day: 0, machine, id, done, planned: running.planned },
+            ...{ eased: running.eased, steps: record(running, 0).steps },
+          },
+      cardioMuscles,
+    ),
+  );
   const minutes = short ? Math.round(done) : Math.round(done / 60);
   const unit = `${short ? "second" : "minute"}${minutes === 1 ? "" : "s"}`;
   const back = () => {
@@ -143,6 +161,7 @@ export function FinishCardio(p: {
             onAnswer={setAnswer}
           />
         )}
+        {!short && !chest && Object.keys(worked).length > 0 && <MusclesWorked levels={worked} />}
       </Page>
     </>
   );

@@ -162,8 +162,9 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
           .flatMap(({ exercises: done, feel }) =>
             swimParts(done).map((part) => ({ ...part, ...(feel === "hard" && { hard: true }) })),
           ),
-        ...(Object.keys(cardio).length > 0 && { cardio }),
+        ...(records.length > 0 && { cardio }),
         swam: swims.length > 0,
+        lifted: found.some((one) => one.sport === "lift" && one.exercises.length > 0),
         first: !records.length && !found.some(({ exercises: done }) => done.length > 0),
       };
     },

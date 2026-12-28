@@ -126,8 +126,9 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
       ) : (
         <>
           <Text style={[styles.text, { color: colors.ink2 }]}>
-            {view === "delete" ? `${entry.name}, ` : ""}
-            {dayText(entry.date)}, {done} min
+            {view === "delete"
+              ? `${entry.name}, ${dayText(entry.date)}`
+              : `${dayText(entry.date)}, ${done} min`}
           </Text>
           {view === "show" && entry.kind !== "timer" && <Shape steps={entry.steps} />}
         </>

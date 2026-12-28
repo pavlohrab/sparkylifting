@@ -30,10 +30,12 @@ export type Week = {
   sets: RecentSets[];
   /** The done parts of its swims. */
   swims: (DonePart & { hard?: boolean })[];
-  /** The weighted minutes of its cardio for each muscle, when there is some. */
+  /** The weighted minutes of its cardio for each muscle. There with any cardio, also before. */
   cardio?: Partial<Record<Muscle, number>>;
   /** There is a swim, in this week or before it. */
   swam: boolean;
+  /** There is a lift with a done exercise, in this week or before it. */
+  lifted: boolean;
   /** There is no workout yet. */
   first: boolean;
 };

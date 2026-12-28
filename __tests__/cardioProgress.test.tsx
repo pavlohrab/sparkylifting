@@ -9,6 +9,7 @@ import { liveAppCardio } from "../src/services/cardioApp";
 import { liveHistory } from "../src/services/liveHistory";
 import { mockBody } from "../src/services/mockBody";
 import { mockExercises } from "../src/services/mockExercises";
+import { mockSwims } from "../src/services/mockSwims";
 import { mockWorkout } from "../src/services/mockWorkout";
 import { mockStore } from "../src/services/store/mockStore";
 import { drawScreen, moment } from "./helpers/drawScreen";
@@ -49,6 +50,9 @@ const lift: WorkoutRecord = {
   ],
 };
 const liftRow = { kind: "workout" as const, id: lift.id, value: lift };
+/** A day before this week. */
+const LONG_AGO = dayBefore(TODAY, 14);
+const oldLift = { ...liftRow, value: { ...lift, date: LONG_AGO } };
 
 async function draw(records: (typeof walk)[], rows: (typeof liftRow)[] = []) {
   const store = mockStore(rows);
@@ -58,7 +62,9 @@ async function draw(records: (typeof walk)[], rows: (typeof liftRow)[] = []) {
   const body = mockBody();
   const workout = mockWorkout(store, body);
   const cardio = liveAppCardio(store, { body, workout });
-  drawScreen(Progress, {}, { body, workout, cardio, history: liveHistory(store, mockExercises()) });
+  const swims = mockSwims({ on: true }, store, body, workout);
+  const history = liveHistory(store, mockExercises());
+  drawScreen(Progress, {}, { body, workout, cardio, swims, history });
   await moment();
   return { store, cardio };
 }
@@ -76,6 +82,33 @@ test("someone with only cardio sees its muscles, without sets", async () => {
   expect(fill("front quads")).not.toBe(fill("front forearms"));
   expect(button("Everything")).toBeNull();
   expect(screen.queryByText("Sets this week")).toBeNull();
+  expect(screen.queryByText(/muscles got/)).toBeNull();
+});
+
+test("a new week does not take the lifting sets from someone who does cardio too", async () => {
+  await draw([run], [oldLift]);
+  expect(button("Lifting")).not.toBeNull();
+  expect(screen.getByText("Sets this week")).toBeTruthy();
+});
+
+test("cardio of an earlier week keeps Progress about cardio", async () => {
+  await draw([{ ...run, date: LONG_AGO, day: Date.parse(LONG_AGO) / 86_400_000 }]);
+  expect(screen.queryByText("Sets this week")).toBeNull();
+  expect(screen.queryByText(/muscles got/)).toBeNull();
+});
+
+test("someone who swims and does cardio has no Lifting chip", async () => {
+  const set = { ...lift.exercises[0]!.sets[0]!, kg: 0, reps: null, meters: 100 };
+  const swim: WorkoutRecord = {
+    ...{ ...lift, id: "swim", sport: "swim" },
+    exercises: [{ ...lift.exercises[0]!, key: "pool:steady", sets: [set] }],
+  };
+  await draw([run], [{ ...liftRow, id: "swim", value: swim }]);
+  expect(button("Pool")).not.toBeNull();
+  expect(button("Lifting")).toBeNull();
+  expect(screen.getByText(/^A wave means/)).toBeTruthy();
+  await press("Cardio");
+  expect(screen.queryByText(/^A wave means/)).toBeNull();
 });
 
 test("with lifting and cardio the body shows Everything, Lifting or Cardio", async () => {

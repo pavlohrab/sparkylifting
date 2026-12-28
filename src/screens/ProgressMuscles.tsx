@@ -65,14 +65,16 @@ export function ProgressMuscles({
   const both = pace !== null || week.cardio !== undefined;
   const there: Record<Shown, boolean> = {
     all: true,
-    lift: pace !== null || Object.keys(got).length > 0,
+    // Without cardio a swimmer keeps the choice of before
+    lift: week.lifted || (week.cardio === undefined && pace !== null),
     pool: pace !== null,
     cardio: week.cardio !== undefined,
   };
   const choices = CHOICES.filter(([key]) => there[key]);
   const view = there[chosen] ? chosen : "all";
   // Cardio has no sets
-  const noSets = view === "cardio" || (week.cardio !== undefined && !there.lift && !there.pool);
+  const onlyCardio = week.cardio !== undefined && !there.lift && !there.pool;
+  const noSets = view === "cardio" || onlyCardio;
   const levels = useMemo<BodyLevels>(
     () =>
       Object.fromEntries(
@@ -105,12 +107,16 @@ export function ProgressMuscles({
   return (
     <>
       <View style={[styles.stage, { backgroundColor: colors.now }]}>
-        <Text style={[styles.hit, { color: colors.onNow }]}>
-          {hit} of {counted.length}
-        </Text>
-        <Text style={sub}>
-          muscles got {ENOUGH} {both ? "lifting sets" : "sets"} or more this week
-        </Text>
+        {!onlyCardio && (
+          <>
+            <Text style={[styles.hit, { color: colors.onNow }]}>
+              {hit} of {counted.length}
+            </Text>
+            <Text style={sub}>
+              muscles got {ENOUGH} {both ? "lifting sets" : "sets"} or more this week
+            </Text>
+          </>
+        )}
         {choices.length > 2 && (
           <View style={styles.choices}>
             {choices.map(([key, name]) => (
@@ -143,7 +149,7 @@ export function ProgressMuscles({
             </>
           )}
         </View>
-        {waves && (
+        {waves && !noSets && (
           <View style={styles.wave}>
             <Wave color={colors.onNow2} />
             <Text style={[...sub, styles.words]}>
