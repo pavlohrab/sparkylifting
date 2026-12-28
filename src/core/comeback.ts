@@ -16,8 +16,8 @@ export type Comeback = StageNow & {
   /** null after a long break. */
   injuryId: string | null;
   /**
-   * The good swims since the last pain or the last time the stage was changed by hand, the oldest
-   * first. When a stage is taken back, the ones after it go too.
+   * The good swims since the last time the stage was changed by hand, the oldest first. When a
+   * stage is taken back, the ones after it go too, and a pain keeps only the stages before this one.
    */
   counted: Counted[];
   /** The first day you can swim again. It stays when that day is over. */
@@ -157,10 +157,11 @@ export function afterSwim(c: Comeback, swim: ComebackSwim, today: string): Comeb
     threwLast: swim.threw ? c.throwStep : earlier,
   };
   if (swim.hurt !== null) {
+    const stage = stageBy(c.stage, -1);
     return {
       ...next,
-      stage: stageBy(c.stage, -1),
-      counted: [],
+      stage,
+      counted: c.counted.filter((counted) => counted.stage < stage),
       restUntil: restFor(c, REST_AFTER_PAIN, today),
       half: c.stage === 1,
     };
@@ -184,22 +185,30 @@ export function dayAfter(c: Comeback, soreJoint: boolean, today: string): Comeba
   // With two swims on that day only one counted, and it isn't always the last one
   const counted = c.counted.find(({ day }) => day === c.lastSwim?.day);
   return {
-    ...(counted ? uncount(c, counted.swimId) : c),
+    ...(counted ? uncount(c, counted.swimId, []) : c),
     lastSwim: null,
     soreOn: today,
     restUntil: restFor(c, REST_AFTER_SORE, today),
   };
 }
 
-/** Takes a swim back that is deleted or was sore, with the step up when it finished its stage. */
-export function uncount(c: Comeback, swimId: string): Comeback {
+/**
+ * Takes a swim back that is deleted or was sore, with the step up when it finished its stage.
+ * `others`: the swims of this comeback that are still in the log. Another one on the day of a
+ * deleted swim is still the one swim of that day, and we still ask about it.
+ */
+export function uncount(
+  c: Comeback,
+  swimId: string,
+  others: { swimId: string; day: string }[],
+): Comeback {
   const at = c.counted.findIndex((swim) => swim.swimId === swimId);
   const taken = c.counted[at];
   const left = c.counted.filter((_, i) => i !== at);
   const next: Comeback = { ...c, counted: left };
   if (c.lastSwim?.swimId === swimId) {
     const { day } = c.lastSwim;
-    const other = left.find((swim) => swim.day === day);
+    const other = others.find((swim) => swim.day === day && swim.swimId !== swimId);
     next.lastSwim = other ? { swimId: other.swimId, day } : null;
   }
   if (!taken) return next;

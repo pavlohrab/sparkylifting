@@ -126,7 +126,7 @@ describe("a pain", () => {
     expect(now(good)).toEqual([1, 1]);
     expect(good.half).toBe(false);
     // Without that good swim it is half again
-    expect(uncount(good, "b")).toMatchObject({ stage: 1, half: true, counted: [] });
+    expect(uncount(good, "b", [])).toMatchObject({ stage: 1, half: true, counted: [] });
     expect(dayAfter(good, true, "2026-12-31")).toMatchObject({ half: true, counted: [] });
   });
 
@@ -178,11 +178,11 @@ describe("uncount", () => {
   const third = afterSwim(at(2, 3), swim("up"), DAY);
 
   it("goes back to the stage that the swim finished, also from a later one", () => {
-    expect(now(uncount(third, "up"))).toEqual([2, 3]);
+    expect(now(uncount(third, "up", []))).toEqual([2, 3]);
     let later = third;
     for (const day of [2, 3, 4, 5, 6]) later = afterSwim(later, swim(`t${day}`), `2027-01-0${day}`);
     expect(now(later)).toEqual([4, 1]);
-    const back = uncount(later, "up");
+    const back = uncount(later, "up", []);
     expect(now(back)).toEqual([2, 3]);
     // The later swims don't count when stage 3 comes again
     expect(now(afterSwim(back, swim("new"), "2027-01-07"))).toEqual([3, 0]);
@@ -195,23 +195,52 @@ describe("uncount", () => {
     last = afterSwim(last, swim("a"), "2026-12-28");
     last = afterSwim(last, swim("b"), "2026-12-29");
     expect(now(last)).toEqual([5, 2]);
-    expect(now(uncount(last, "up"))).toEqual([5, 3]);
+    expect(now(uncount(last, "up", []))).toEqual([5, 3]);
   });
 
   it("changes nothing in the stage for an earlier swim that didn't finish it", () => {
-    expect(now(uncount(afterSwim(third, swim("t"), NEXT), "s1"))).toEqual([3, 1]);
+    expect(now(uncount(afterSwim(third, swim("t"), NEXT), "s1", []))).toEqual([3, 1]);
   });
 
   it("takes one from the stage, and nothing for a swim that didn't count", () => {
-    expect(now(uncount(at(2, 2), "s2"))).toEqual([2, 1]);
-    expect(uncount(at(2, 2), "x")).toEqual(at(2, 2));
+    expect(now(uncount(at(2, 2), "s2", []))).toEqual([2, 1]);
+    expect(uncount(at(2, 2), "x", [])).toEqual(at(2, 2));
   });
 
   it("doesn't ask about a deleted swim, but still about the other one of that day", () => {
     const one = afterSwim(at(2), swim("a"), DAY);
-    expect(uncount(one, "a").lastSwim).toBeNull();
+    expect(uncount(one, "a", []).lastSwim).toBeNull();
     const two = afterSwim(one, swim("b"), DAY);
-    expect(uncount(two, "b").lastSwim).toEqual({ swimId: "a", day: DAY });
+    const a = { swimId: "a", day: DAY };
+    expect(uncount(two, "b", [a]).lastSwim).toEqual(a);
+  });
+
+  it("still knows the other swim of that day when it isn't counted", () => {
+    const a = { swimId: "a", day: DAY };
+    const good = moveStage(afterSwim(afterSwim(at(2), swim("a"), DAY), swim("b"), DAY), 1);
+    const hard = afterSwim(afterSwim(at(3), swim("a", { feel: "hard" }), DAY), swim("b"), DAY);
+    for (const two of [good, hard]) {
+      const back = uncount(two, "b", [a]);
+      expect(beforeSwim(back, NEXT)).toEqual({ kind: "ask-day-after" });
+      expect(now(afterSwim(back, swim("c"), DAY))).toEqual([3, 0]);
+    }
+  });
+
+  it("goes back to an earlier stage also after a pain, and never up", () => {
+    const hurt = afterSwim(
+      afterSwim(third, swim("t"), NEXT),
+      swim("p", { hurt: "Shoulder" }),
+      "2026-12-29",
+    );
+    expect(now(hurt)).toEqual([2, 0]);
+    expect(now(uncount(hurt, "up", []))).toEqual([2, 0]);
+    let climbed = at(1, 3);
+    for (const day of [1, 2, 3, 4, 5])
+      climbed = afterSwim(climbed, swim(`u${day}`), `2027-01-0${day}`);
+    expect(now(climbed)).toEqual([3, 0]);
+    const lower = afterSwim(climbed, swim("p", { hurt: "Shoulder" }), "2027-01-06");
+    expect(now(lower)).toEqual([2, 0]);
+    expect(now(uncount(lower, "u1", []))).toEqual([1, 3]);
   });
 });
 
