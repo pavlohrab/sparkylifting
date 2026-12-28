@@ -357,10 +357,18 @@ describe("buildRoutine", () => {
     expect(exercises.at(-1)?.primary).toContain("abs");
   });
 
+  test("chooses no pull-up, chin-up or dip, because many people can't do one yet", () => {
+    const hard = ["pull-up", "chin-up", "chest-dip", "triceps-dip"];
+    const used = everyRoutine().flatMap(({ exercises }) => ids(exercises));
+    expect(used.filter((id) => hard.includes(id))).toEqual([]);
+    expect(ids(buildRoutine(["lats"], 45, "gym").exercises)).toContain("lat-pulldown");
+  });
+
   test("a muscle that helped in a movement gets another movement next", () => {
-    const { exercises } = buildRoutine(["chest", "triceps"], 45, "gym");
-    expect(ids(exercises)).toContain("triceps-dip");
-    expect(ids(exercises)).not.toContain("chest-dip");
+    // The shoulder press trains the triceps too, so another press is not what they need next
+    const { exercises } = buildRoutine(["side-delts", "triceps"], 45, "gym");
+    expect(ids(exercises)).toContain("cable-overhead-triceps-extension");
+    expect(ids(exercises)).not.toContain("bench-dip");
   });
 
   test("legs get another lift before an exercise for the trunk", () => {

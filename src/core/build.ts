@@ -19,9 +19,16 @@ const MOST_DEADLIFTS = 1;
 const MOST_LUNGES = 1;
 const MOST_PRESSES = 3;
 
+/** Many people can't do one of these yet, so only the person adds them, by hand. */
+const NOT_CHOSEN = ["pull-up", "chin-up", "chest-dip", "triceps-dip"];
+
 /** Only common exercises that a beginner can do, the most common first. */
 const COMMON = CATALOG.filter(
-  ({ id, rank, category }) => rank > 0 && category === "strength" && biomech(id).level !== "expert",
+  ({ id, rank, category }) =>
+    rank > 0 &&
+    category === "strength" &&
+    biomech(id).level !== "expert" &&
+    !NOT_CHOSEN.includes(id),
 ).sort((a, b) => b.rank - a.rank);
 
 const BACK_SQUAT = "barbell-back-squat";
