@@ -75,14 +75,14 @@ export function StartWeights(p: {
       }
     >
       <Text style={[styles.text, { color: colors.ink2 }]}>
-        Set the most you can lift for 5 good reps. The lowest is 20 kg, the empty bar.
+        Set the most you can lift for 5 good reps. The lowest is 20 kg, the empty bar. Your starting
+        weights will feel light.
       </Text>
       {p.lifts.map(({ id, name }) => {
         const kg = kgOf(id);
         const to = (next: number) => set(id, Math.min(MOST_KG, Math.max(EMPTY_BAR_KG, next)));
         return (
-          <View key={id}>
-            <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
+          <View key={id} style={styles.lift}>
             <Stepper
               label={name}
               value={`${kg}`}
@@ -166,5 +166,5 @@ export function StartProgram({
 const styles = StyleSheet.create({
   footer: { gap: 8 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text, marginBottom: 4 },
-  name: { fontFamily: FONT.bold, fontSize: SIZE.h3, marginTop: 12 },
+  lift: { marginTop: 12 },
 });

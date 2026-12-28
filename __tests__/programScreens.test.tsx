@@ -106,6 +106,7 @@ test("GZCLP asks what you lift for five reps, and Back keeps the old plan", asyn
   const before = await plan.read();
   await openPlan(/^GZCLP/);
   expect(screen.getByText("What can you lift 5 times?")).toBeTruthy();
+  expect(screen.getByText(/Your starting weights will feel light\./)).toBeTruthy();
   // The best set of five or more, and the empty bar without one
   expect(screen.getByText(/^62\.5/)).toBeTruthy();
   expect(screen.getAllByText(/^20( |$)/)).toHaveLength(3);
@@ -163,6 +164,15 @@ test("a plan with a program isn't used without the best of five", async () => {
   const gzclp = READY_PLANS.find(({ id }) => id === "gzclp")!;
   await expect(mockPlan({}, store).use(gzclp, today(), {})).rejects.toThrow("best of five");
   expect(await rows("routine")).toEqual([]);
+});
+
+test("a lift without a start says where to start its program", async () => {
+  await setUp();
+  const lift = { ...routineExercise(byId(BENCH)!), program: { kind: "t1" as const } };
+  const { why } = await livePrograms(store).target("r1", lift);
+  expect(why).toBe(
+    "The program hasn’t started. Edit the routine, tap this exercise and then tap Start the program.",
+  );
 });
 
 const routine = (program: "t1" | "w531" = "t1"): Routine => ({

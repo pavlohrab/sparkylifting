@@ -91,7 +91,8 @@ export function livePrograms(store: LocalStore): ProgramServices {
       const done = history.findLast(({ sets }) => sets.length > 0)?.sets ?? [];
       const last = done.map(({ kg, reps, seconds }): TargetSet => ({ kg, reps, seconds }));
       // Without a start the lift has no program to follow, so it repeats the last time
-      const why = "The program hasn’t started. Edit the routine and tap Start the program.";
+      const why =
+        "The program hasn’t started. Edit the routine, tap this exercise and then tap Start the program.";
       if (!saved && last.length > 0) return { sets: last, last, why, from: "program" };
 
       const ofRoutine = liftDays(
