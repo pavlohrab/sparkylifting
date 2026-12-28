@@ -133,6 +133,34 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       return { changes, result: undefined };
     });
 
+  /** Puts the rows of a pain back, and the running workout as it was, at the time of now. */
+  async function takingBack(written: CardioChange[]): Promise<Undo> {
+    const rows = await Promise.all(
+      written.map(async ({ kind, id }) => ({ kind, id, before: await store.read(kind, id) })),
+    );
+    return {
+      undo: () =>
+        onBody(async () => {
+          const changes: CardioChange[] = [];
+          for (const { kind, id, before } of rows) {
+            const row = await store.read(kind, id);
+            if (kind === RUN.kind) {
+              const r = row.value as Running | null;
+              const old = before.value as Running | null;
+              if (!r || !old || r.uid !== old.uid) continue;
+              const since = r.since === null ? null : now();
+              const value = { ...old, at: clock.position(r, now()), since, atFinish: r.atFinish };
+              changes.push({ kind, id, value, ifChange: row.change });
+            } else if (row.change === before.change + 1) {
+              // Not what something else has written since
+              changes.push({ kind, id, value: before.value, ifChange: row.change });
+            }
+          }
+          return { changes, result: undefined };
+        }),
+    };
+  }
+
   const list = async () =>
     (await store.list<Record_>("cardio"))
       // One of a watch gives no level, no length and no step of a plan
@@ -512,24 +540,29 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     goOn: () => changeRunning((r) => clock.goingOn(r, now())),
     skip: () => changeRunning((r) => (r.over ? r : clock.skipped(r, now()))),
     change: (by) => changeRunning((r) => (r.over ? r : clock.notched(r, by, now()))),
-    hurt: (where, how) =>
+    hurt: (where, how, keep) =>
       again(() =>
         onBody<"eased" | "stop">(async () => {
+          const done = async (changes: CardioChange[], result: "eased" | "stop") => {
+            // Read before the write, which comes next
+            if (keep) keep(await takingBack(changes));
+            return { changes, result };
+          };
           const [{ value: r, change }, mine] = await Promise.all([readRunning(), readYou()]);
           const next = told(mine.you, where);
           // A pain is never lost, also when the workout is gone
           const { changes, marked } = await marking(where, r?.marked);
           if (next !== mine.you) changes.push(youChange(next, mine.change));
-          if (!r) return { changes, result: "stop" };
+          if (!r) return done(changes, "stop");
           // A stopped workout stays as it was stopped
           if (r.over) {
             changes.push({ ...RUN, value: { ...r, marked }, ifChange: change });
-            return { changes, result: "stop" };
+            return done(changes, "stop");
           }
           const easy = how === "little" ? clock.eased(r, where, now()) : null;
           const value = easy ?? { ...clock.paused(r, now()), hurt: where, over: how === "worse" };
           changes.push({ ...RUN, value: { ...value, marked }, ifChange: change });
-          return { changes, result: easy ? "eased" : "stop" };
+          return done(changes, easy ? "eased" : "stop");
         }),
       ),
     chestPain: () =>

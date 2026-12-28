@@ -229,7 +229,12 @@ export interface CardioServices {
   /** -1 is easier, 1 is harder. */
   change(by: -1 | 1): Promise<void>;
   /** Marked on the body at once. "stop": not even an easy version, so only finishing is left. */
-  hurt(area: string, how: "little" | "worse"): Promise<"eased" | "stop">;
+  hurt(
+    area: string,
+    how: "little" | "worse",
+    /** Gets how to take this pain back. The workout is then as it was before it. */
+    keep?: (undo: Undo) => void,
+  ): Promise<"eased" | "stop">;
   chestPain(): Promise<void>;
   /** Keeps what was answered on Finish with the running workout. */
   say(said: Said): Promise<void>;

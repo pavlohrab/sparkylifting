@@ -1,4 +1,5 @@
 /** "Easier" and "Go on easier" never raise a number, on every machine and from every kind of part. */
+import { settings } from "../src/cardio/core/rules/settings";
 import { SESSIONS } from "../src/cardio/core/sessions";
 import type { Me, Session } from "../src/cardio/core/types";
 import { eased, moves, notched } from "../src/cardio/services/clock";
@@ -75,4 +76,14 @@ test("at the lowest speed nothing goes down, so nothing is promised", () => {
   const now = running(walk, { easy: 1.5, steady: 1.5 }, 180);
   expect(moves(now, eased(now, "knee", 0)!).down).toEqual([]);
   expect(moves(now, notched(now, -1, 0)).down).toEqual([]);
+});
+
+test("a pain makes no later part faster than Easier had left it", () => {
+  let now = running(SESSIONS["tread-steady-46m"]!, {}, 798);
+  for (const by of [1, -1, -1] as const) now = notched(now, by, 0);
+  const speeds = (r: Running) =>
+    r.steps.flatMap((s) => Array<number>(s.sec).fill(settings(s, r.me).speed ?? 0));
+  const before = speeds(now);
+  const after = speeds(eased(now, "arm", 0)!);
+  expect(after.filter((v, sec) => v > before[sec]!)).toEqual([]);
 });

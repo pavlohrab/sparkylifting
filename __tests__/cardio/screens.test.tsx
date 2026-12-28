@@ -127,7 +127,7 @@ test("it hurts marks the place and goes on easier", async () => {
   await press("It hurts");
   await press("Shoulder");
   await press("Go on easier");
-  expect(hurt).toHaveBeenCalledWith("shoulder", "little");
+  expect(hurt).toHaveBeenCalledWith("shoulder", "little", expect.any(Function));
   expect((await cardio.running())?.paused).toBe(false);
 });
 
@@ -623,13 +623,56 @@ test("a second tap on a place does not make the workout easier again", async () 
   expect((await cardio.running())!.running.steps).toEqual(steps);
 });
 
-test("where the machine is closed for the place, only finishing is left", async () => {
+test("where the machine is closed for the place, the tap does not end the workout", async () => {
   await toPaused(90_000);
   await press("It hurts");
   await press("Head");
   await wait();
+  expect((await cardio.running())?.running).toMatchObject({ hurt: "head", over: false });
+  expect(screen.queryByRole("button", { name: /^Go on/ })).toBeNull();
+  await press("Close");
+  await wait();
+  expect((await cardio.running())?.paused).toBe(true);
+  expect((await cardio.running())?.over).toBe(false);
+});
+
+test("where the machine is closed, the button of the sheet finishes", async () => {
+  await toPaused(90_000);
+  await press("It hurts");
+  await press("Head");
+  await press("Finish");
+  await wait();
   expect((await cardio.running())?.over).toBe(true);
   expect(screen.getByRole("button", { name: "Save workout" })).toBeOnTheScreen();
+});
+
+test.each(["Head", "Knee"])("Undo takes back %s and the workout goes on", async (place) => {
+  await toPaused(90_000);
+  const before = (await cardio.running())!.running;
+  await press("It hurts");
+  await press(place);
+  await press("Undo");
+  await wait();
+  const after = (await cardio.running())!;
+  expect(after.paused).toBe(false);
+  expect(after.running).toMatchObject({ hurt: null, eased: false, over: false });
+  expect(after.running.steps).toEqual(before.steps);
+  expect(after.running.session.name).toBe(before.session.name);
+  expect((await cardio.you()).lost).toEqual([]);
+});
+
+test("Undo takes back the last place only, and a second tap on a place adds nothing", async () => {
+  await toPaused(90_000);
+  await press("It hurts");
+  await press("Knee");
+  await press("Knee");
+  await press("Head");
+  await press("Undo");
+  expect((await cardio.running())?.running.hurt).toBe("knee");
+  expect((await cardio.running())?.paused).toBe(true);
+  await press("Undo");
+  await wait();
+  expect((await cardio.running())?.running.hurt).toBeNull();
 });
 
 test("Finish asks where at once, and keeps every place", async () => {
