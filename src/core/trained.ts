@@ -7,7 +7,7 @@ import type { Muscle } from "../catalog/types";
 import { dayBefore } from "./body";
 import type { Body, Throws } from "./body";
 import { PARTS } from "./poolParts";
-import type { PoolPartId } from "./poolTypes";
+import { poolPartOf } from "./poolSession";
 import type { TrainingDay } from "./rested";
 import type { ExerciseMuscles } from "./routineTypes";
 import { setsPerMuscle } from "./volume";
@@ -84,8 +84,11 @@ function wentWell({ feel, pain, exercises }: Training): boolean {
   );
 }
 
-const isThrow = (key: string): boolean =>
-  Object.hasOwn(PARTS, key) && PARTS[key as PoolPartId].loads.includes("throw");
+/** The key of a part in the pool is its `sourceId`. */
+function isThrow(key: string): boolean {
+  const part = poolPartOf(key);
+  return part !== null && PARTS[part].loads.includes("throw");
+}
 
 /** An old row can miss the step, and a broken one can have any value. */
 const isStep = (step: unknown): step is Throws["step"] =>

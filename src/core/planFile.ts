@@ -8,6 +8,7 @@ import { newUuid } from "../newUuid";
 import { isHelp } from "./assisted";
 import { onlyPairs } from "./draft";
 import { PARTS } from "./poolParts";
+import { poolPartOf } from "./poolSession";
 import type { PoolPart, PoolPartId } from "./poolTypes";
 import { MOST_SETS, routineExercise, type Routine, type RoutineExercise } from "./routineTypes";
 import type { Plan } from "./week";
@@ -160,8 +161,6 @@ const fold = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-const isPart = (id: string): id is PoolPartId => Object.hasOwn(PARTS, id);
-
 // A name before an alias, and no alias that two exercises share. A search for each of 200
 // unknown names would stop the app for seconds, so this is one look in a table.
 const BY_ALIAS = new Map<string, CatalogExercise | null>();
@@ -185,8 +184,8 @@ function byName(wanted: string): Known | undefined {
 function find({ name, source, sourceId }: FileExercise): Known | undefined {
   if (sourceId && (!source || source === SOURCE)) {
     if (sourceId.startsWith(POOL)) {
-      const id = sourceId.slice(POOL.length);
-      if (isPart(id)) return { part: id };
+      const part = poolPartOf(sourceId);
+      if (part) return { part };
     } else {
       const exercise = byId(sourceId);
       if (exercise) return { exercise };

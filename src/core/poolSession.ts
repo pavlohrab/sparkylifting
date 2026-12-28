@@ -71,7 +71,8 @@ export function toPoolSession(
   return entries;
 }
 
-function partOf(sourceId: string): PoolPartId | null {
+/** The part that an id of `poolExercise` stands for, in a swim or in water polo. */
+export function poolPartOf(sourceId: string): PoolPartId | null {
   const id = /^pool:([^:]+)(:polo)?$/.exec(sourceId)?.[1];
   return id !== undefined && Object.hasOwn(PARTS, id) ? (id as PoolPartId) : null;
 }
@@ -89,7 +90,7 @@ const doseOf = ({
  */
 export function fromPoolSession(entries: PoolEntry[]): DonePart[] {
   return entries.flatMap(({ exercise, sets }) => {
-    const part = partOf(exercise.sourceId);
+    const part = poolPartOf(exercise.sourceId);
     const parts: DonePart[] = [];
     if (!part) return parts;
     for (const set of sets) {
