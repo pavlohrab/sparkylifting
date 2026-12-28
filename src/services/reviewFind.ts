@@ -90,13 +90,19 @@ export async function workouts({ workout }: Sources, store: LocalStore): Promise
   );
 }
 
-/** The keys of what `prepare` leaves out, makes lighter or holds today. */
+/**
+ * The keys of what `prepare` leaves out or makes lighter today, and of what hurt the last time. A
+ * muscle that is only tired or sore gives a `hold`, which doesn't count, or a person who trains on
+ * Sunday would never hear about it on Monday.
+ */
 export async function held(
   { workout }: Sources,
   routine: Routine,
   day: string,
 ): Promise<Set<string>> {
-  return new Set((await workout.prepare(routine, day, [])).changes.map(({ key }) => key));
+  const { changes, targets } = await workout.prepare(routine, day, []);
+  const hurt = Object.keys(targets).filter((key) => targets[key]!.pains > 0);
+  return new Set([...changes.filter(({ kind }) => kind !== "hold").map(({ key }) => key), ...hurt]);
 }
 
 /** Whether what the offer brings in is as planned today. */

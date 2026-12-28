@@ -147,6 +147,7 @@ describe("the review of one exercise", () => {
     const friday = "2026-12-25";
     await save([pull], [...still([ROW]), tuesday(52.5)]);
     expect(await read(friday)).toBeNull();
+    expect(addLog).not.toHaveBeenCalled();
     await store.write([{ kind: "workout", id: tuesday(50).id, value: tuesday(50) }]);
     expect(keys(await read(friday))).toEqual([ROW]);
   });
@@ -220,6 +221,44 @@ describe("the review of one exercise", () => {
     expect(await read()).toBeNull();
   });
 
+  it.each(["sore", "tired"])("still speaks of a muscle that is only %s", async (state) => {
+    // Trained on Sunday, so the lats aren't rested on Monday
+    const dates = ["2026-12-06", "2026-12-13", "2026-12-20", "2026-12-27"];
+    await save([pull], still([ROW], state === "tired" ? dates : WEEKS));
+    const day = state === "tired" ? NEXT_MONDAY : TODAY;
+    const { review, workouts, body } = services(day);
+    if (state === "sore") await body.mark(["lats"], "sore", { day, at: `${day}T08:00:00.000Z` });
+    expect((await workouts.prepare(pull, day, [])).changes).toMatchObject([{ kind: "hold" }]);
+    const [item] = itemsOf(await review.read(day));
+    expect(item?.key).toBe(ROW);
+    await review.take(item!);
+  });
+
+  it("offers a harder step while the chest is only sore, but none that hurt", async () => {
+    const push = routineOf("push", lift(PUSH_UP));
+    const top = (date: string) => workout("push", date, { [PUSH_UP]: [0, 12, 12, 12] });
+    await save([push], [top("2026-12-12"), top("2026-12-19")]);
+    await services().body.mark(["chest"], "sore", { day: TODAY, at: `${TODAY}T08:00:00.000Z` });
+    const [item] = itemsOf(await read());
+    expect(item?.offer.kind).toBe("harder");
+    const to = item!.offer.kind === "harder" ? item!.offer.to : "";
+    // It hurt at more reps than are asked for now, so nothing gets lighter
+    const old = workout("other", "2026-10-03", { [to]: [0, 30] });
+    old.pain = true;
+    old.exercises[0]!.pain = { after: 0, bar: [{ kg: 0, reps: 30, seconds: null }] };
+    await store.write([{ kind: "workout", id: old.id, value: old }]);
+    expect(await read()).toBeNull();
+  });
+
+  it("gives nothing for a weight that a pain makes lighter", async () => {
+    await save([pull], still([ROW]));
+    const now = { day: TODAY, at: `${TODAY}T08:00:00.000Z` };
+    await services().body.mark(["biceps"], "hurt", now);
+    const { workouts } = services();
+    expect((await workouts.prepare(pull, TODAY, [])).changes).toMatchObject([{ kind: "light" }]);
+    expect(await read()).toBeNull();
+  });
+
   it("offers no harder step that hurt the last time", async () => {
     const push = routineOf("push", lift(PUSH_UP));
     const top = (date: string) => workout("push", date, { [PUSH_UP]: [0, 12, 12, 12] });
@@ -282,6 +321,22 @@ describe("a tap on a change", () => {
     expect(await all()).toEqual(before);
   });
 
+  it("brings all of it back when the first change is undone first", async () => {
+    const decline = "decline-push-up";
+    const push = routineOf("push", lift(PUSH_UP), lift(decline));
+    const top = (date: string) =>
+      workout("push", date, { [PUSH_UP]: [0, 12, 12, 12], [decline]: [0, 12, 12, 12] });
+    await save([push], [top("2026-12-12"), top("2026-12-19")]);
+    const { review } = services();
+    const before = await all();
+    const first = await review.take(itemsOf(await review.read(TODAY))[0]!);
+    const second = await review.take(itemsOf(await review.read(TODAY))[0]!);
+    expect(await all()).not.toEqual(before);
+    await first.undo();
+    await second.undo();
+    expect(await all()).toEqual(before);
+  });
+
   it("does not let a fourth one in", async () => {
     await save([four], still([ROW, BENCH, SQUAT, PRESS]));
     const { review } = services();
@@ -309,6 +364,74 @@ describe("a tap on a change", () => {
     await body.mark(["lats"], "hurt", { day: TODAY, at: `${TODAY}T09:00:00.000Z` });
     await expect(review.take(item!)).rejects.toThrow();
     expect(await all()).toEqual(before);
+  });
+
+  it.each([
+    ["has unsaved changes", () => services().routines.keepDraft(pull)],
+    ["was deleted", () => services().routines.remove("pull")],
+    ["was changed", () => services().routines.save(routineOf("pull", lift(ROW, { sets: 4 })))],
+    [
+      "got better since",
+      () => {
+        const better = workout("pull", TODAY, { [ROW]: [55, 10, 9, 8] });
+        return store.write([{ kind: "workout", id: better.id, value: better }]);
+      },
+    ],
+  ])("changes nothing when the routine %s since the review was read", async (_, since) => {
+    await save([pull], still([ROW]));
+    const { review } = services();
+    const [item] = itemsOf(await review.read(TODAY));
+    await since();
+    const before = await all();
+    await expect(review.take(item!)).rejects.toThrow();
+    expect(await all()).toEqual(before);
+  });
+
+  it("takes a change after the routine got another name", async () => {
+    await save([pull], still([ROW]));
+    const { review, routines } = services();
+    const [item] = itemsOf(await review.read(TODAY));
+    await routines.save({ ...pull, name: "Back" });
+    await review.take(item!);
+    expect(await routines.list()).toMatchObject([
+      { name: "Back", exercises: [{ restSeconds: 120 }] },
+    ]);
+  });
+
+  it("keeps the fourth quiet after Done", async () => {
+    await save([four], still([ROW, BENCH, SQUAT, PRESS]));
+    const { review } = services();
+    await review.close(keys(await review.read(TODAY)), TODAY);
+    expect(await review.read(TODAY)).toBeNull();
+  });
+
+  it("stays quiet after Done, also about what comes free later that week", async () => {
+    const other = routineOf("arms", lift(BENCH));
+    await save([pull, other], [...still([ROW]), ...still([BENCH], WEEKS, "arms")]);
+    const { review, routines } = services();
+    await routines.keepDraft(other);
+    await review.close(keys(await review.read(TODAY)), TODAY);
+    await routines.dropDraft("arms");
+    expect(await review.read(TODAY)).toBeNull();
+  });
+
+  it("offers no more sets after a hard workout since Sunday", async () => {
+    const long = routineOf("pull", lift(ROW, { restSeconds: 120 }));
+    const hard = workout("pull", "2026-12-22", { [ROW]: ROWS[3]! }, "hard");
+    await save([long], [...still([ROW]), hard]);
+    expect(itemsOf(await read("2026-12-25"))[0]?.offer.kind).toBe("swap");
+  });
+
+  it("keeps an edit that was saved since, at Undo", async () => {
+    await save([pull], still([ROW]));
+    const { review, routines } = services();
+    const taken = await review.take(itemsOf(await review.read(TODAY))[0]!);
+    const [saved] = await routines.list();
+    await routines.save({ ...saved!, name: "Back" });
+    await taken.undo();
+    expect(await routines.list()).toMatchObject([
+      { name: "Back", exercises: [{ restSeconds: 90 }] },
+    ]);
   });
 
   it("keeps unsaved changes that came since, also at Undo", async () => {
@@ -442,6 +565,13 @@ describe("which workout gets lighter", () => {
     expect(await read()).toMatchObject({ kind: "lighter", routineId: "pull", sets: 6, of: 9 });
   });
 
+  it("passes over a workout where the body leaves out what went down", async () => {
+    await save(THREE, downs);
+    await nextIs("pull");
+    await services().body.mark(["lats"], "hurt", { day: TODAY, at: `${TODAY}T08:00:00.000Z` });
+    expect(await read()).toMatchObject({ kind: "lighter", routineId: "legs" });
+  });
+
   it("is gone when a better workout came since Sunday", async () => {
     await save(THREE, [...downs, workout("pull", "2026-12-22", { [PULLDOWN]: [55, 10, 10, 10] })]);
     expect((await read())?.kind).not.toBe("lighter");
@@ -472,6 +602,15 @@ describe("a lighter workout", () => {
     expect(await review.read(TODAY)).toBeNull();
   });
 
+  it("is the whole review, also with another exercise that stands still", async () => {
+    await save(THREE, [...downs, ...still([PRESS], WEEKS, "push")]);
+    const { review } = services();
+    const found = await review.read(TODAY);
+    if (found?.kind !== "lighter") throw new Error("not lighter");
+    await review.makeLighter(found);
+    expect(await review.read(TODAY)).toBeNull();
+  });
+
   it("is over with the next finished workout of its routine", async () => {
     const { review } = await made();
     const other = workout("push", "2026-12-24", { [PRESS]: [30, 8] });
@@ -489,6 +628,13 @@ describe("a lighter workout", () => {
     await taken.undo();
     expect(await review.lighter()).toBeNull();
     expect(await review.read(TODAY)).toMatchObject(PULL_LIGHTER);
+  });
+
+  it("is null with a line in the log when it can't be read", async () => {
+    const { review } = await made();
+    store.workoutsSince = () => Promise.reject(new Error("broken"));
+    expect(await review.lighter()).toBeNull();
+    expect(addLog).toHaveBeenCalledWith(expect.stringContaining("review"), "ERROR");
   });
 
   it("is gone when its routine is deleted or has no set to lose", async () => {

@@ -26,6 +26,9 @@ import {
 } from "./reviewFind";
 import type { Saved, Sources } from "./reviewFind";
 
+type Made = Pick<ReviewItem, "key" | "offer">;
+type Log = { base: Routine; made: Made[]; after: string };
+
 /** The last write of each store. Two services on one share their turns. */
 const lastWrites = new WeakMap<LocalStore, Promise<unknown>>();
 
@@ -38,6 +41,11 @@ export function liveReview(
   const today = () => momentOf(new Date(now())).day;
   /** The Undo of each answer of this app start, for a second tap. */
   const taken = new Map<string, { what: string; undo(): Promise<void> }>();
+  /**
+   * The changes that each routine got and still has, and the routine before and after them. An Undo
+   * in any order makes the others again on `base`.
+   */
+  const logs = new Map<string, Log>();
 
   function inTurn<T>(work: () => Promise<T>): Promise<T> {
     const run = (lastWrites.get(store) ?? Promise.resolve()).then(work);
@@ -64,12 +72,22 @@ export function liveReview(
     return old === undefined ? rest : { ...rest, [key]: old };
   }
 
-  /** The routine and its unsaved changes, both without the change. */
-  async function changeBack(id: string, undo: (r: Routine) => Routine): Promise<void> {
+  /**
+   * The routine and its unsaved changes, both without the change. `undo` alone is for a routine that
+   * was edited since, because it keeps the edits.
+   */
+  async function changeBack(id: string, mine: Made, undo: (r: Routine) => Routine): Promise<void> {
     const routine = (await routines.list()).find((each) => each.id === id);
     if (!routine) return;
     const draft = (await routines.drafts()).find((each) => each.id === id);
-    await routines.save(undo(routine));
+    const log = logs.get(id);
+    const isAsLeft = log?.made.includes(mine) && log.after === JSON.stringify(routine);
+    const made = isAsLeft ? log!.made.filter((each) => each !== mine) : null;
+    const back = made
+      ? made.reduce((r, { key, offer }) => change(r, key, offer).routine, log!.base)
+      : undo(routine);
+    await routines.save(back);
+    if (made) logs.set(id, { base: log!.base, made, after: JSON.stringify(back) });
     // `save` forgets the draft
     if (draft) await routines.keepDraft(undo(draft));
   }
@@ -116,11 +134,19 @@ export function liveReview(
       await forget();
       throw error;
     }
+    const mine = { key, offer };
+    const log = logs.get(routineId);
+    const goesOn = log?.after === JSON.stringify(routine);
+    logs.set(routineId, {
+      base: goesOn ? log!.base : routine,
+      made: goesOn ? [...log!.made, mine] : [mine],
+      after: JSON.stringify(done.routine),
+    });
     let isUndone = false;
     const undo = () =>
       inTurn(async () => {
         if (isUndone) return;
-        await changeBack(routineId, done.undo);
+        await changeBack(routineId, mine, done.undo);
         await forget();
         isUndone = true;
         taken.delete(key);
@@ -155,6 +181,20 @@ export function liveReview(
     return { undo };
   }
 
+  async function lighterNow(): Promise<Lighter | null> {
+    const { lighter } = await saved(store);
+    if (!lighter) return null;
+    const { routineId, at } = lighter;
+    const routine = (await routines.list()).find((each) => each.id === routineId);
+    if (!routine) return null;
+    // A workout over midnight has the day of its start
+    const since = dayBefore(momentOf(new Date(at)).day, 1);
+    const isOver = (await store.workoutsSince(since))
+      .filter(isWorkout)
+      .some((done) => done.routineId === routineId && Date.parse(done.finishedAt) > Date.parse(at));
+    return isOver ? null : lighterOf(routine, await body.read(today()));
+  }
+
   return {
     read: async (day) => {
       try {
@@ -167,19 +207,12 @@ export function liveReview(
     take: (item) => inTurn(() => takeNow(item)),
     makeLighter: (lighter) => inTurn(() => makeLighterNow(lighter)),
     lighter: async () => {
-      const { lighter } = await saved(store);
-      if (!lighter) return null;
-      const { routineId, at } = lighter;
-      const routine = (await routines.list()).find((each) => each.id === routineId);
-      if (!routine) return null;
-      // A workout over midnight has the day of its start
-      const since = dayBefore(momentOf(new Date(at)).day, 1);
-      const isOver = (await store.workoutsSince(since))
-        .filter(isWorkout)
-        .some(
-          (done) => done.routineId === routineId && Date.parse(done.finishedAt) > Date.parse(at),
-        );
-      return isOver ? null : lighterOf(routine, await body.read(today()));
+      try {
+        return await lighterNow();
+      } catch (error) {
+        addLog(`[Lifting] Could not read the weekly review: ${error}`, "ERROR");
+        return null;
+      }
     },
     close: (keys, day) =>
       inTurn(() =>
