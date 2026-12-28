@@ -5,11 +5,18 @@
  */
 import { endOf, entryOf, kcal } from "../cardio/services/record";
 import type { Record_ } from "../cardio/services/types";
+import type { WorkoutRecord } from "../core/workoutTypes";
 import type { Link, LocalStore } from "../services/store/storeTypes";
 import { keyOf, kmOf } from "./cardioValues";
 import { exerciseIds } from "./exercises";
 import { forgetGone, isExerciseGone, passRefusal, statusOf } from "./refusals";
-import type { CreatePresetSessionRequest, ExerciseSessionResponse } from "./serverTypes";
+import { asSent, theirFeedback } from "./keepTheirs";
+import type { SentExercise } from "./keepTheirs";
+import type {
+  CreatePresetSessionRequest,
+  ExerciseSessionResponse,
+  PresetSessionResponse,
+} from "./serverTypes";
 import type { SyncServer } from "./syncTypes";
 
 const DETAIL = { provider_name: "SparkyLifting", detail_type: "cardio" };
@@ -71,6 +78,38 @@ const feedbackOf = (e: Record_) => ({
   exercises: e.hurt ? [{ exercise_entry_id: e.uid, difficulty: null, pain: true }] : [],
 });
 
+type Sent = ReturnType<typeof toSession>["exercises"][number];
+type There = PresetSessionResponse["exercises"][number] & Pick<SentExercise, "notes">;
+
+/** What was added to it on the web goes back, because an edit replaces all of it. */
+function withWeb(there: PresetSessionResponse, mine: Sent): SentExercise[] {
+  const setsOf = (e: There) =>
+    e.sets.map((s) => ({
+      ...asSent(s),
+      completed_at: s.completed_at ? new Date(s.completed_at).toISOString() : null,
+    }));
+  const exercises = (there.exercises as There[]).map((e): SentExercise => {
+    if (e.id === mine.id) {
+      const [set, ...more] = setsOf(e);
+      return { ...mine, notes: e.notes ?? null, sets: [{ ...set, ...mine.sets[0]! }, ...more] };
+    }
+    const { id, exercise_id, superset_group, duration_minutes, calories_burned, notes } = e;
+    return {
+      ...{ id, exercise_id, superset_group, duration_minutes, notes: notes ?? null },
+      ...(typeof calories_burned === "number" ? { calories_burned } : {}),
+      sets: setsOf(e),
+    };
+  });
+  if (!exercises.some((e) => e.id === mine.id)) exercises.push(mine);
+  return exercises.map((e, i) => ({ ...e, sort_order: i }));
+}
+
+/** Whether the server's copy, from an earlier try, isn't what the phone has now. */
+function isStale(there: PresetSessionResponse, e: Record_): boolean {
+  const sent = cardioOf(there);
+  return !!sent && (sent.done !== e.done || sent.feel !== e.feel || kmOf(sent) !== kmOf(e));
+}
+
 /**
  * As for a lift: the link is `sending` before the create and `linked` only after the feedback, and
  * our id makes a second create give the same workout.
@@ -96,28 +135,34 @@ async function send(
         },
       ],
     );
-  const update = () => {
-    const { name, entry_date, finished_at, exercises, activity_details } = body;
+  /** Over the copy that is there, as for a lift. Its name and day are not edited on the phone. */
+  const update = (there: PresetSessionResponse) => {
+    const { finished_at, exercises, activity_details } = body;
     return server.updateWorkout(e.uid, {
-      name,
-      entry_date,
+      name: there.name,
+      entry_date: there.entry_date?.slice(0, 10) ?? body.entry_date,
       finished_at,
-      exercises,
+      exercises: withWeb(there, exercises[0]!),
       activity_details,
     });
   };
   const isThere = link?.state === "linked";
   let answer;
   try {
-    if (isThere) answer = await update();
+    if (isThere) answer = await update(await server.getWorkout(e.uid));
     else {
       await save("sending", e.uid);
       answer = await server.createWorkout(body);
-      // An earlier try can have left an older one there
-      if (link) answer = await update();
+      // An earlier try can have left an older one there, also one whose link a copy took away
+      if (link || isStale(answer, e)) answer = await update(answer);
     }
     const feedback = feedbackOf(e);
-    if (isThere || feedback.session) await server.feedback(e.uid, feedback);
+    if (isThere) {
+      const pain = e.hurt ? { after: 0, bar: [] } : null;
+      const phone = { exercises: [{ entryId: e.uid, pain }] } as unknown as WorkoutRecord;
+      const there = await server.readFeedback(e.uid);
+      await server.feedback(e.uid, theirFeedback(phone, feedback, there, answer.exercises));
+    } else if (feedback.session) await server.feedback(e.uid, feedback);
   } catch (error) {
     // Deleted on the web, or the id is another person's
     const status = statusOf(error);
