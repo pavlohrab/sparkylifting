@@ -55,6 +55,7 @@ const healed = (area: InjuryArea, stage: Stage, more: Partial<StageNow> = {}): S
     healed: true,
     begun: true,
     onlyThrows: false,
+    swum: false,
   };
   return { ...swimmer(), rows: [row] };
 };
@@ -258,6 +259,7 @@ describe("the stages", () => {
       healed: false,
       begun: true,
       onlyThrows: false,
+      swum: false,
     });
     const state = { ...swimmer(both, knee), rows: [row(knee), row(at("shoulder", 3))] };
     const ids = idsOf(swimNow(planOf(ALL), state));
