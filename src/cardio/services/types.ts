@@ -57,7 +57,7 @@ export type You = {
   /** The last chest pain. It is written the moment it is tapped. */
   warning: Stamp | null;
   doctor: Stamp | null;
-  /** Pains without a muscle to mark (head, other) of workouts that were thrown away. */
+  /** Pains without a muscle to mark (head, other), written the moment they are told. */
   lost: { area: string; day: number }[];
 };
 
@@ -88,6 +88,8 @@ export type RunStep = Step & {
 
 export type Running = {
   uid: string;
+  /** The workout that was asked for, which "Do as planned" belongs to. */
+  asked?: string;
   startedAt: string;
   session: Session;
   steps: RunStep[];
@@ -132,6 +134,8 @@ export type Offer =
       eased: boolean;
       /** "Do as planned" would change what is done. */
       can: boolean;
+      /** An injury changed it, so the screen says "Do it anyway" and asks first. */
+      injury: boolean;
     };
 
 export type StartWhat =
