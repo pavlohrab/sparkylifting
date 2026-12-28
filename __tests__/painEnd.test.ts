@@ -11,7 +11,9 @@ const hurt = (muscle: Muscle, day = "2026-12-01", id = `m-${muscle}-${day}`): Ma
   ...{ id, muscle, kind: "hurt" as const, from: at(day), to: null },
 });
 const BENCH = "barbell-bench-press";
-const muscles = new Map([[BENCH, { main: ["chest" as Muscle], helping: ["front-delts" as Muscle] }]]);
+const muscles = new Map([
+  [BENCH, { main: ["chest" as Muscle], helping: ["front-delts" as Muscle] }],
+]);
 const work = (day: string, over: Partial<Training> = {}, pain = false): Training => ({
   ...{ date: day, startedAt: at(day).at, finishedAt: at(day, 11).at, name: "Upper" },
   ...{ sport: "lift", feel: "ok", pain: false, ...over },
