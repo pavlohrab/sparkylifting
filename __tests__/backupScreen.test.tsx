@@ -9,6 +9,7 @@ import type { Db } from "../src/services/store/db";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import type { Running } from "../src/services/workoutTypes";
+import type { Server } from "../src/sync/http";
 import { drawScreen, moment } from "./helpers/drawScreen";
 import { createRawTestDb } from "./helpers/testDb";
 
@@ -18,6 +19,12 @@ jest.mock("expo-splash-screen", () => ({
 }));
 jest.mock("expo-navigation-bar", () => ({ setStyle: jest.fn() }));
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+
+const mockServer = jest.fn(async (): Promise<Server | null> => null);
+jest.mock("../src/sync/http", () => ({
+  ...jest.requireActual("../src/sync/http"),
+  savedServer: () => mockServer(),
+}));
 
 let mockDb: Db;
 jest.mock("../src/services/store/openFile", () => ({
@@ -170,7 +177,7 @@ describe("in the app", () => {
     mockFiles.clear();
     mockShare.mockClear();
     db = createRawTestDb();
-    mockDb = db;
+    mockDb = { ...db };
     store = await openStore(db);
     await store.write([
       { kind: "setting", id: "started", value: true },
@@ -210,6 +217,39 @@ describe("in the app", () => {
     );
     expect(screen.getByRole("button", { name: "Train", selected: true })).toBeTruthy();
     expect(mockFiles.has("file:///cache/picked.json")).toBe(false);
+  });
+
+  test("Save a copy leaves out the address and the key of the saved server", async () => {
+    const server = { address: "https://fitness.example", key: "made-up-key-123" };
+    await store.write([{ kind: "routine", id: "r", value: { note: Object.values(server) } }]);
+    mockServer.mockResolvedValue(server);
+    await press("Save a copy");
+    mockServer.mockResolvedValue(null);
+    const [text] = [...mockFiles.values()];
+    expect(text).toContain('"note"');
+    expect(text).not.toContain("fitness.example");
+    expect(text).not.toContain(server.key);
+  });
+
+  test("a copy that can't be brought back is said, and the old data stays", async () => {
+    await press("Save a copy");
+    const [text] = [...mockFiles.values()];
+    mockFiles.set("picked", text!);
+    mockPick.mockResolvedValue({ assets: [{ uri: "picked" }] });
+    await store.write([{ kind: "workout", id: "w2", value: { id: "w2", date: "2026-01-06" } }]);
+    const before = await store.rows();
+    await press("Bring a copy back");
+    mockDb.transaction = async (task) => {
+      mockDb.transaction = db.transaction;
+      return db.transaction(async (tx) => {
+        await task(tx);
+        throw new Error("cut off");
+      });
+    };
+    await press("Replace");
+    await moment();
+    expect(toast().getByText("The copy couldn't be brought back. Try again.")).toBeTruthy();
+    expect(await store.rows()).toEqual(before);
   });
 
   test("a copy with nonsense in every kind doesn't stop the app", async () => {

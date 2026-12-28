@@ -2,6 +2,7 @@ import { getDocumentAsync } from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
 import { momentOf } from "../core/body";
+import { savedServer } from "../sync/http";
 import type { BackupServices } from "./backupTypes";
 import { readBackup, replaceAll, writeBackup } from "./store/backup";
 import { openDb } from "./store/openFile";
@@ -21,7 +22,7 @@ export function liveBackup(
 ): BackupServices {
   return {
     save: async () => {
-      const text = await writeBackup(store);
+      const text = await writeBackup(store, await savedServer());
       const copies = folder();
       if (copies.exists) copies.delete();
       copies.create();

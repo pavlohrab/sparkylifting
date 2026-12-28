@@ -95,7 +95,7 @@ describe("a copy and back", () => {
     const before = await dump(db);
     expect(before.rows).toHaveLength(8 + KINDS.length);
     expect(before.links).toHaveLength(2);
-    const text = await writeBackup(store);
+    const text = await writeBackup(store, null);
 
     const other = await openStore(phone);
     await other.write(
@@ -107,7 +107,7 @@ describe("a copy and back", () => {
     expect(await dump(phone)).toEqual(before);
     expect(await other.rows()).toEqual(await store.rows());
     expect(await other.links()).toEqual(await store.links());
-    expect(await writeBackup(other)).toBe(text);
+    expect(await writeBackup(other, null)).toBe(text);
   });
 
   it("keeps rows and links that can't be read, as they were", async () => {
@@ -120,14 +120,14 @@ describe("a copy and back", () => {
     expect(lost).toHaveLength(3);
 
     const other = await openStore(phone);
-    await replaceAll(phone, read(await writeBackup(store)));
+    await replaceAll(phone, read(await writeBackup(store, null)));
     expect(await dump(phone)).toEqual(before);
     expect(await other.unreadable()).toEqual(lost);
     expect((await other.waiting("ann", "routine")).map(({ id }) => id)).toEqual(["pull"]);
   });
 
   it("counts as a write of workouts, so nothing old is calculated from", async () => {
-    const text = await writeBackup(await fill());
+    const text = await writeBackup(await fill(), null);
     const other = await openStore(phone);
     const before = other.workoutWrites();
     await replaceAll(phone, read(text));
@@ -164,14 +164,53 @@ describe("what stays on the phone", () => {
     await db.run("INSERT INTO store_rows VALUES ('running', 'lost', '{\"Going on', 1, 1)");
     await db.run("UPDATE store_rows SET value = '\"account-77' WHERE id = 'account'");
 
-    const text = await writeBackup(store);
+    const text = await writeBackup(store, null);
     for (const word of ["Going on", '"running"', "account-77", "https://", "fitness.example", KEY])
       expect(text).not.toContain(word);
     expect(read(text).rows).toHaveLength(8 + KINDS.length);
   });
 
+  it("is also the server's address and key in a link, a note and what can't be read", async () => {
+    const store = await fill();
+    const server = { address: `${ADDRESS}:8443/fit`, key: KEY };
+    const picture = "/uploads/exercises/7/a.jpg";
+    const original = {
+      description: `Coach plan\nfitness.example:8443/fit, ${KEY}`,
+      exercises: [
+        { image_url: `${ADDRESS}:8443/fit${picture}` },
+        { image_url: `https://old.example/api${picture}` },
+        { image_url: "https://pictures.example/a.jpg" },
+      ],
+    };
+    const note = { note: `Plan: HTTPS://Fitness.example:8443/fit/plan and myfitness.example` };
+    await store.write(
+      [{ kind: "routine", id: "noted", value: note }],
+      [{ account: "ann", kind: "routine", id: "noted", link: link("9", original) }],
+    );
+    const lost = `{"at":"${ADDRESS}:8443","key":"${KEY}`;
+    await db.run("INSERT INTO store_rows VALUES ('routine', 'lost', ?, 1, 1)", [lost]);
+
+    const text = await writeBackup(store, server);
+    for (const word of ["old.example", "8443", KEY]) expect(text).not.toContain(word);
+    expect(text).not.toMatch(/\bfitness\.example/i);
+    const backup = read(text);
+    expect(backup.rows).toHaveLength(9 + KINDS.length);
+    expect(backup.unreadable).toMatchObject([{ id: "lost", text: '{"at":"","key":"' }]);
+    expect(backup.links.find(({ id }) => id === "noted")?.link?.original).toEqual({
+      description: "Coach plan\n, ",
+      exercises: [
+        { image_url: picture },
+        { image_url: `/api${picture}` },
+        { image_url: "https://pictures.example/a.jpg" },
+      ],
+    });
+    expect(backup.rows.find(({ id }) => id === "noted")?.value).toEqual({
+      note: "Plan: /plan and myfitness.example",
+    });
+  });
+
   it("is not replaced by a copy, also when somebody wrote one into it", async () => {
-    const backup = read(await writeBackup(await fill()));
+    const backup = read(await writeBackup(await fill(), null));
     const add = (kind: Kind, id: string, value: unknown): Row => {
       return { kind, id, value, shape: 1, change: 1, deleted: false };
     };
@@ -234,12 +273,17 @@ describe("a copy of an older version", () => {
     ]);
     // And the next version of the app tries it again.
     const next: Steps = { ...V2, sql: [...V2.sql, []] };
-    const again = read(await writeBackup(other, picky), next);
+    const again = read(await writeBackup(other, null, picky), next);
     expect(again.unreadable).toEqual([]);
     expect(again.rows.find(({ id }) => id === "workout-b")).toMatchObject({
       value: addNote(old.rows[3]!.value),
       shape: 2,
     });
+  });
+
+  it("loses nothing, because no step in SQL changes a value", () => {
+    const later = STEPS.sql.slice(1).flat().join("\n");
+    expect(later).not.toMatch(/\b(UPDATE|DELETE|INSERT|REPLACE)\b/i);
   });
 
   it("isn't written into a file of another version", async () => {
@@ -255,7 +299,7 @@ describe("a file that we can't take", () => {
   });
 
   it("is half a copy, at any length", async () => {
-    const text = await writeBackup(await fill());
+    const text = await writeBackup(await fill(), null);
     for (let end = 0; end < text.length; end += 7)
       expect(readBackup(text.slice(0, end))).toEqual({ problem: "broken" });
   });
@@ -314,7 +358,7 @@ describe("a file that we can't take", () => {
 
 describe("while everything is replaced", () => {
   it("a write of the store waits", async () => {
-    const backup = read(await writeBackup(await fill()));
+    const backup = read(await writeBackup(await fill(), null));
     const other = await openStore(phone);
     const order: string[] = [];
     await Promise.all([
@@ -328,7 +372,7 @@ describe("while everything is replaced", () => {
   });
 
   it("a failure at any statement keeps the old file", async () => {
-    const backup = read(await writeBackup(await fill()));
+    const backup = read(await writeBackup(await fill(), null));
     const other = await openStore(phone);
     await other.write(
       [{ kind: "workout", id: "mine", value: { date: "2026-02-01" } }],

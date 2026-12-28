@@ -1,3 +1,4 @@
+import type { Server } from "../../sync/http";
 import type { Db, SqlParam } from "./db";
 import { countWorkoutWrite, inTurn, newestShape, reshaped } from "./openStore";
 import { STEPS } from "./steps";
@@ -25,8 +26,34 @@ function isOfPhone(kind: Kind, id: string, text: string): boolean {
   return /\b(account|address|server|key|token)\b/i.test(id) || /https?:\/\//i.test(text);
 }
 
-/** The JSON of a copy. */
-export async function writeBackup(store: LocalStore, steps: Steps = STEPS): Promise<string> {
+/** The start of an address, up to a picture that SparkyFitness keeps itself. */
+const OWN_PICTURE =
+  /https?:\/\/(?:(?!https?:)[^\s"\\])+?(?=(?:\/api)?\/uploads\/(?:exercise|gym_machine))/gi;
+
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * JSON without the address and the key of the person's server. Its answers can have the address, as
+ * in the picture of an exercise. The path stays, because the server knows it without the address.
+ */
+function withoutServer(json: string, server: Server | null): string {
+  // Also of a server that the person has disconnected.
+  const text = json.replace(OWN_PICTURE, "");
+  if (!server) return text;
+  const [, host = "", folder = ""] = /^https:\/\/([^/]+)(.*)$/.exec(server.address) ?? [];
+  // Without https:// only a name with a dot, because `fit` is also a word. In JSON a new line is \n.
+  const start = host.includes(".") ? "(?:https?://|(?<![\\w-])|(?<=\\\\[nrt]))" : "https?://";
+  const end = "(?![\\w-])";
+  const address = new RegExp(`${start}${literal(host)}${end}(?:${literal(folder)}${end})?`, "gi");
+  return text.replace(address, "").replaceAll(JSON.stringify(server.key).slice(1, -1), "");
+}
+
+/** The JSON of a copy. `server`: the saved one, which stays out of every text. */
+export async function writeBackup(
+  store: LocalStore,
+  server: Server | null,
+  steps: Steps = STEPS,
+): Promise<string> {
   const [rows, links, unreadable] = await Promise.all([
     store.rows(),
     store.links(),
@@ -39,7 +66,7 @@ export async function writeBackup(store: LocalStore, steps: Steps = STEPS): Prom
     links,
     unreadable: unreadable.filter(({ kind, id, text, link }) => link || !isOfPhone(kind, id, text)),
   };
-  return JSON.stringify(backup);
+  return withoutServer(JSON.stringify(backup), server);
 }
 
 type Fields = Record<string, unknown>;
