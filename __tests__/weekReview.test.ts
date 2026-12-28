@@ -12,6 +12,7 @@ import { liveBody } from "../src/services/liveBody";
 import { livePlan } from "../src/services/livePlan";
 import { liveReview } from "../src/services/liveReview";
 import { liveRoutines } from "../src/services/liveRoutines";
+import { liveSettings } from "../src/services/liveSettings";
 import { liveWorkout } from "../src/services/liveWorkout";
 import { mockExercises } from "../src/services/mockExercises";
 import type { RestAlarm } from "../src/services/restAlarm";
@@ -102,7 +103,7 @@ function services(at = TODAY) {
   const routines = liveRoutines(store);
   const reminders = {
     due: async () => due.map((muscle) => ({ muscle, sets: 0 })),
-    read: async () => ({ goal: 10, notification: false }),
+    read: async () => ({ goal: 10, notification: false, watched: [] }),
   };
   const review = liveReview(
     store,
@@ -131,6 +132,14 @@ const keys = (r: WeekReview | null) => itemsOf(r).map(({ key }) => key);
 const pull = routineOf("pull", lift(ROW));
 
 describe("the review of one exercise", () => {
+  it("isn't there while Suggest the next weight is off", async () => {
+    await save([pull], still([ROW]));
+    await liveSettings(store).setTraining({ suggest: false });
+    expect(await read()).toBeNull();
+    await liveSettings(store).setTraining({ suggest: true });
+    expect(itemsOf(await read())).toHaveLength(1);
+  });
+
   it("has a row that stood still up to Sunday, with its routine and one change", async () => {
     await save([pull], still([ROW]));
     expect(itemsOf(await read())).toMatchObject([

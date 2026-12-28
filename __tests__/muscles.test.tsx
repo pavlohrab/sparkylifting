@@ -5,6 +5,7 @@ import type { DoneExercise, WorkoutRecord } from "../src/core/workoutTypes";
 import { Progress } from "../src/screens/Progress";
 import { liveHistory } from "../src/services/liveHistory";
 import { mockExercises } from "../src/services/mockExercises";
+import { mockReminders } from "../src/services/mockReminders";
 import { mockStore } from "../src/services/store/mockStore";
 import { openFile } from "../src/services/store/openFile";
 import { openStore } from "../src/services/store/openStore";
@@ -151,4 +152,15 @@ test("tapping a muscle opens Exercises with that filter, and back returns", asyn
   act(() => void listeners.toReversed().some((listener) => listener()));
   await moment();
   expect(screen.getByRole("button", { name: "Progress", selected: true })).toBeTruthy();
+});
+
+test("Progress counts the muscles that you watch", async () => {
+  const reminders = mockReminders();
+  await reminders.setWatched(["chest", "lats"]);
+  const value = workout("one", "2026-12-28", [bench(set(), set())]);
+  const store = mockStore([{ kind: "workout", id: value.id, value }]);
+  const history = liveHistory(store, mockExercises({ own }));
+  drawScreen(Progress, {}, { history, reminders });
+  await moment();
+  expect(screen.getByText("0 of 2")).toBeOnTheScreen();
 });
