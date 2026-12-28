@@ -41,6 +41,11 @@ export type DoneExercise = {
   asked: TargetSet[] | null;
   /** The sets before anything about that day changed them. `null` as for `asked`. */
   full: TargetSet[] | null;
+  /**
+   * For a throw in the pool, its throwing step, or null when it wasn't one of the five steps. A throw
+   * without this field counts for nothing.
+   */
+  step?: 1 | 2 | 3 | 4 | 5 | null;
   /** Only finished sets. It is empty only when the exercise hurt. */
   sets: DoneSet[];
 };

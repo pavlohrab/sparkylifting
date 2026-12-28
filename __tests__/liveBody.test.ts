@@ -214,7 +214,14 @@ describe.each([
     const got = await body.read(today);
     got.marks[0]!.from.day = "2026-01-01";
     got.marks.length = 0;
-    got.workouts.push({ startedAt: "", finishedAt: "", day: "", sport: "lift", good: true });
+    got.workouts.push({
+      startedAt: "",
+      finishedAt: "",
+      day: "",
+      sport: "lift",
+      good: true,
+      throws: null,
+    });
     expect(shorts(await body.read(today)).marks).toEqual(["chest hurt 27"]);
     expect((await body.read(today)).workouts).toEqual([]);
   });
