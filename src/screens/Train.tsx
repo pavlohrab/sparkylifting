@@ -1,7 +1,7 @@
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import type { Routine } from "../core/routineTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -60,6 +60,13 @@ export function Train() {
   const [menu, setMenu] = useState<Entry | null>(null);
   const running = useRunning();
   const { start, leftOut, close } = useStart();
+  const page = useRef<ScrollViewInstance>(null);
+  const runningId = running?.session.id;
+
+  // The way back to it is on top, and a start can be far down the list
+  useEffect(() => {
+    if (runningId) page.current?.scrollTo({ y: 0, animated: false });
+  }, [runningId]);
 
   // The builder keeps every letter, so this reads nothing while it is in front
   useEffect(() => {
@@ -116,7 +123,7 @@ export function Train() {
 
   return (
     <Screen top="now">
-      <ScrollView>
+      <ScrollView ref={page}>
         <View style={[styles.head, { backgroundColor: colors.now }]}>
           <View style={styles.bands}>
             <Bands height={114} />

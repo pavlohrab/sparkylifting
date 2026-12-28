@@ -10,7 +10,7 @@ import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { newUuid } from "../newUuid";
 import { useServices } from "../services/types";
-import type { Running } from "../services/workoutTypes";
+import type { DayView, Running, WorkoutServices } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
@@ -45,13 +45,56 @@ function canDoAsPlanned({ day, asPlanned }: Running, exercise: LiveExercise): bo
   );
 }
 
+/**
+ * The open sets get the full target. What is done stays. It is outside the component, because the
+ * React compiler can't compile one that has this `try` in it.
+ */
+async function doAsPlanned(
+  workout: WorkoutServices,
+  day: DayView,
+  exercise: RoutineExercise,
+  show: (text: string) => void,
+) {
+  const key = keyOf(exercise);
+  try {
+    const today = momentOf(new Date()).day;
+    const only = { ...day.routine, sport: "lift" as const, exercises: [exercise] };
+    const full = await workout.prepare(only, today, [key]);
+    const target = full.targets[key];
+    const item = full.items[0];
+    if (!target || !item) return;
+    await workout.change((r) => {
+      const live = r.session.exercises.find((e) => e.key === key);
+      const working = live?.sets.filter((set) => !set.warmup) ?? [];
+      const next = working.reduce((s, set, place) => {
+        const to = target.sets[place] ?? target.sets.at(-1);
+        if (set.completedAt !== null || !to) return s;
+        return changeSet(s, set.id, { kg: to.kg, reps: to.reps, seconds: to.seconds });
+      }, r.session);
+      return {
+        ...r,
+        session: next,
+        asPlanned: [...r.asPlanned, key],
+        day: {
+          ...r.day,
+          items: r.day.items.map((one) => (one.key === key ? item : one)),
+          targets: { ...r.day.targets, [key]: target },
+          changes: [...r.day.changes.filter((one) => one.key !== key), ...full.changes],
+        },
+      };
+    });
+  } catch (error) {
+    addLog(`[Lifting] Could not set the planned weight: ${error}`, "ERROR");
+    show("The weight couldn’t be changed. Try again.");
+  }
+}
+
 export function Workout() {
   const { colors } = useTheme();
   const { workout } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const running = useRunning();
-  const seconds = useSecondsSince(running?.session.startedAt);
   const [why, setWhy] = useState<Why | null>(null);
   const [listing, setListing] = useState(false);
   useKeepAwake();
@@ -79,48 +122,12 @@ export function Workout() {
       return { ...r, session: next };
     });
 
-  /** The open sets get the full target. What is done stays. */
-  const doAsPlanned = async (exercise: RoutineExercise) => {
-    const key = keyOf(exercise);
-    try {
-      const today = momentOf(new Date()).day;
-      const only = { ...day.routine, sport: "lift" as const, exercises: [exercise] };
-      const full = await workout.prepare(only, today, [key]);
-      const target = full.targets[key];
-      const item = full.items[0];
-      if (!target || !item) return;
-      await workout.change((r) => {
-        const live = r.session.exercises.find((e) => e.key === key);
-        const working = live?.sets.filter((set) => !set.warmup) ?? [];
-        const next = working.reduce((s, set, place) => {
-          const to = target.sets[place] ?? target.sets.at(-1);
-          if (set.completedAt !== null || !to) return s;
-          return changeSet(s, set.id, { kg: to.kg, reps: to.reps, seconds: to.seconds });
-        }, r.session);
-        return {
-          ...r,
-          session: next,
-          asPlanned: [...r.asPlanned, key],
-          day: {
-            ...r.day,
-            items: r.day.items.map((one) => (one.key === key ? item : one)),
-            targets: { ...r.day.targets, [key]: target },
-            changes: [...r.day.changes.filter((one) => one.key !== key), ...full.changes],
-          },
-        };
-      });
-    } catch (error) {
-      addLog(`[Lifting] Could not set the planned weight: ${error}`, "ERROR");
-      show("The weight couldn’t be changed. Try again.");
-    }
-  };
-
   return (
     <Screen>
       <BackBar title={session.name} icon="chevron-down" onBack={navigation.goBack} />
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.stats}>
-          <Stat name="Time" value={clock(seconds)} />
+          <Time startedAt={session.startedAt} />
           <Stat name="Sets" value={`${done} of ${sets.length}`} />
         </View>
         {day.changes.length > 0 && (
@@ -135,12 +142,13 @@ export function Workout() {
               exercise={exercise}
               planned={asRoutine}
               reason={reason}
-              nextId={nextId}
+              // Only the card that has it, so a tick doesn't redraw the rows of the others
+              nextId={exercise.sets.some((set) => set.id === nextId) ? nextId : undefined}
               onOpen={() => navigation.navigate("Exercise", { id: exercise.key })}
               onWhy={() => asRoutine && setWhy({ exercise: asRoutine, reason })}
               onAsPlanned={
                 asRoutine && canDoAsPlanned(running, exercise)
-                  ? () => void doAsPlanned(asRoutine)
+                  ? () => void doAsPlanned(workout, day, asRoutine, show)
                   : undefined
               }
               onTick={onTick}
@@ -163,6 +171,11 @@ export function Workout() {
       </Sheet>
     </Screen>
   );
+}
+
+/** On its own, so that a new second doesn't redraw the list. */
+function Time({ startedAt }: { startedAt: string }) {
+  return <Stat name="Time" value={clock(useSecondsSince(startedAt))} />;
 }
 
 function Stat({ name, value }: { name: string; value: string }) {

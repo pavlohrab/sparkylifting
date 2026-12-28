@@ -1,11 +1,13 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { Text } from "react-native";
-import { byId } from "../src/catalog/types";
+import { ScrollView, Text } from "react-native";
+import { byId, CATALOG } from "../src/catalog/types";
 import { type Injury, momentOf } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { Train } from "../src/screens/Train";
+import { WhySheet } from "../src/screens/WhySheet";
 import { Workout } from "../src/screens/Workout";
+import * as card from "../src/screens/WorkoutExercise";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
 import { mockPlan } from "../src/services/mockPlan";
@@ -208,4 +210,51 @@ test("the screen follows a change from somewhere else", async () => {
   await start();
   await act(() => workout.discard());
   expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+test("Back takes touches on 48", async () => {
+  await draw(routineOf(lift(BENCH)));
+  await start();
+  const { hitSlop, style } = screen.getByRole("button", { name: "Back" }).props;
+  const { height, width } = Object.assign({}, ...[style].flat(9));
+  expect(height + hitSlop.top + hitSlop.bottom).toBeGreaterThanOrEqual(48);
+  expect(width + hitSlop.left + hitSlop.right).toBeGreaterThanOrEqual(48);
+});
+
+test("Do as planned is under the sets, so they don't move with the last tick", async () => {
+  await draw(routineOf(lift(BENCH)), {}, [done(BENCH, 90)]);
+  await start();
+  const drawn = JSON.stringify(screen.toJSON());
+  expect(drawn.indexOf("Do Barbell Bench Press as planned")).toBeGreaterThan(
+    drawn.indexOf("Barbell Bench Press, set 3 done"),
+  );
+});
+
+test("a new second doesn't redraw the exercises", async () => {
+  await draw(routineOf(lift(BENCH), lift(INCLINE)));
+  await start();
+  const drawn = jest.spyOn(card, "WorkoutExercise");
+  await act(() => new Promise((next) => setTimeout(next, 2100)));
+  expect(drawn).not.toHaveBeenCalled();
+  drawn.mockRestore();
+});
+
+test("Train is at the top after a start, where the way back is", async () => {
+  const { prototype } = ScrollView as unknown as { prototype: { scrollTo(to: object): void } };
+  const scrolled = jest.spyOn(prototype, "scrollTo");
+  await draw(routineOf(lift(BENCH)));
+  await start();
+  expect(scrolled).toHaveBeenCalledWith({ y: 0, animated: false });
+  scrolled.mockRestore();
+});
+
+test("How it works talks of seconds for a weight that is held", () => {
+  const held = CATALOG.find(
+    ({ metrics }) => !metrics.includes("reps") && metrics.includes("weight"),
+  )!;
+  const exercise = routineExercise(held);
+  const Sheets = () => <WhySheet why={{ exercise, reason: "Why." }} onClose={() => {}} />;
+  drawScreen(Sheets);
+  expect(screen.getByText(/seconds\. Then the weight goes up/)).toBeOnTheScreen();
+  expect(screen.queryByText(/reps/)).toBeNull();
 });

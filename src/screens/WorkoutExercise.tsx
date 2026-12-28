@@ -55,15 +55,6 @@ export function WorkoutExercise(p: Props) {
           <Text style={[styles.reason, { color: colors.ink }]}>{p.reason}</Text>
         </Press>
       )}
-      {p.onAsPlanned && (
-        <Press
-          label={`Do ${name} as planned`}
-          onPress={p.onAsPlanned}
-          style={{ ...styles.planned, backgroundColor: colors.soft }}
-        >
-          <Text style={[styles.button, { color: colors.ink }]}>Do as planned</Text>
-        </Press>
-      )}
       <SetTable exercise={exercise} nextId={p.nextId} onTick={p.onTick} />
       <View style={styles.add}>
         {/* The name is for a screen reader, which hears one button for each exercise */}
@@ -71,6 +62,16 @@ export function WorkoutExercise(p: Props) {
           <Icon name="plus" size={18} />
           <Text style={[styles.button, { color: colors.ink }]}>Add set</Text>
         </Press>
+        {/* Under the sets, so that they don't move when it goes away with the last tick */}
+        {p.onAsPlanned && (
+          <Press
+            label={`Do ${name} as planned`}
+            onPress={p.onAsPlanned}
+            style={{ ...styles.planned, backgroundColor: colors.soft }}
+          >
+            <Text style={[styles.button, { color: colors.ink }]}>Do as planned</Text>
+          </Press>
+        )}
       </View>
     </View>
   );
@@ -93,13 +94,12 @@ const styles = StyleSheet.create({
   },
   reason: { flex: 1, fontFamily: FONT.medium, fontSize: 15 },
   planned: {
-    alignSelf: "flex-start",
     justifyContent: "center",
     minHeight: SIZE.button,
     paddingHorizontal: 18,
     borderRadius: SIZE.buttonRadius,
   },
   button: { fontFamily: FONT.bold, fontSize: SIZE.text },
-  add: { flexDirection: "row" },
+  add: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8 },
   addSet: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: SIZE.button },
 });
