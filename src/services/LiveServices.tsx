@@ -27,6 +27,7 @@ export function LiveServices(p: {
     const exercises = liveExercises(store);
     const body = liveBody(store, exercises);
     const history = liveHistory(store, exercises);
+    const workout = liveWorkout(store, body);
     return {
       backup: liveBackup(store, openAgain),
       body,
@@ -37,8 +38,8 @@ export function LiveServices(p: {
       reminders: liveReminders(store, history, body),
       routines: liveRoutines(store),
       settings: liveSettings(store),
-      swims: liveSwims(store, body),
-      workout: liveWorkout(store, body),
+      swims: liveSwims(store, body, workout),
+      workout,
     };
   }, [store, openAgain]);
   return <ServicesContext.Provider value={services}>{children}</ServicesContext.Provider>;

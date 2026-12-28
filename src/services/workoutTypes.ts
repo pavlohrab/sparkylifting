@@ -3,8 +3,9 @@ import type { BodyState } from "../core/bodyState";
 import type { Sport } from "../core/poolTypes";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
 import type { LiveSession } from "../core/running";
+import type { SwimPlan } from "../core/swimNow";
 import type { Change, DayItem, TargetView } from "../core/targetTypes";
-import type { PainSaid } from "../core/workoutTypes";
+import type { FinishAnswers, PainSaid } from "../core/workoutTypes";
 
 /** A routine as it is today. */
 export type DayView = {
@@ -30,6 +31,13 @@ export type AddResult =
   /** The body leaves it out, and nothing has changed. `item` has the reason and the question. */
   | { state: "left-out"; item: DayItem };
 
+export type FinishResult = {
+  /** The id of the `WorkoutRecord`. */
+  sessionId: string;
+  /** By the key of the exercise, what comes next time. One that is left out has no sets. */
+  targets: Record<string, TargetView>;
+};
+
 /** The workout that is going on, as it is in its row. */
 export type Running = {
   session: LiveSession;
@@ -50,6 +58,11 @@ export type Running = {
   planned: Record<string, number>;
   /** What the person marked during the workout, once for each exercise. */
   hurt: SaidNow[];
+  /**
+   * The swim as it is written, with the finished rows in `done`. `null` for a lift, and a row from
+   * before swims has none. What is swum is never in the row: `SwimServices.running` works it out.
+   */
+  pool?: SwimPlan | null;
 };
 
 /**
@@ -79,6 +92,11 @@ export interface WorkoutServices {
   prepare(r: Routine, today: string, asPlanned: string[]): Promise<DayView>;
   /** Throws for a swim, and when it can't be saved. Nothing has started then. */
   start(r: Routine, today: string, asPlanned: string[]): Promise<StartResult>;
+  /**
+   * Writes this as the running one, or says what runs. `start` uses it too, and a swim starts with it.
+   * Throws when it can't be saved.
+   */
+  begin(r: Running): Promise<StartResult>;
   /** The same object until something changes. A set with 0 kg can have a weight we don't know. */
   running(): Running | null;
   /**
@@ -95,6 +113,13 @@ export interface WorkoutServices {
     today: string,
     stillUnsaved?: () => void,
   ): Promise<{ saved: boolean; undo(): Promise<void> }>;
+  /**
+   * Saves the workout, what to repeat and the marks in one write, and ends it. A second call gives
+   * the first result. Throws when it can't be saved, and the workout goes on then.
+   */
+  finish(a: FinishAnswers, today: string): Promise<FinishResult>;
+  /** The result of the last `finish`, or `null`. */
+  saved(): FinishResult | null;
   /**
    * Throws when the row can't be deleted, and the workout goes on then. What hurt stays in a row of
    * the kind `lost-pain`.
