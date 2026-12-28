@@ -74,6 +74,7 @@ test.each([
 ])("%s Progress stays as it was", async (_, rows, on) => {
   await draw(rows, on);
   expect(screen.getByText("10+ sets", HIDDEN)).toBeTruthy();
+  expect(screen.getByText(/^muscles got \d+ sets or more/)).toBeTruthy();
   expect(choice()).toBeNull();
   expect(screen.queryByText("A little", HIDDEN)).toBeNull();
   expect(screen.queryByText(WAVE)).toBeNull();
@@ -82,6 +83,7 @@ test.each([
 
 test("the body shows Everything, Lifting or Pool", async () => {
   await draw([lifted, swum()]);
+  expect(screen.getByText(/^muscles got \d+ lifting sets or more/)).toBeTruthy();
   const nothing = fill("front forearms");
   const quads = fill("front quads");
   const lats = fill("back lats");

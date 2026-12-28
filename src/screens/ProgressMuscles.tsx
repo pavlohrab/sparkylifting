@@ -96,7 +96,9 @@ export function ProgressMuscles({
         <Text style={[styles.hit, { color: colors.onNow }]}>
           {hit} of {counted.length}
         </Text>
-        <Text style={sub}>muscles got {ENOUGH} sets or more this week</Text>
+        <Text style={sub}>
+          muscles got {ENOUGH} {both ? "lifting sets" : "sets"} or more this week
+        </Text>
         {both && (
           <View style={styles.choices}>
             {CHOICES.map(([key, name]) => (
