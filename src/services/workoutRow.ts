@@ -1,4 +1,4 @@
-import type { DoneExercise, WorkoutRecord } from "../core/workoutTypes";
+import type { DoneExercise, DoneSet, WorkoutRecord } from "../core/workoutTypes";
 
 const SPORTS: unknown[] = ["lift", "swim", "polo"] satisfies WorkoutRecord["sport"][];
 const FEELS: unknown[] = ["easy", "ok", "hard", null] satisfies WorkoutRecord["feel"][];
@@ -30,3 +30,19 @@ export function isWorkout(value: unknown): value is WorkoutRecord {
     workout.exercises.every(isExercise)
   );
 }
+
+const isAmount = (value: unknown) => value === null || typeof value === "number";
+
+const isSet = (value: unknown) => {
+  const set = value as DoneSet | null;
+  return typeof set?.kg === "number" && isAmount(set.reps) && isAmount(set.seconds);
+};
+
+const isSets = (value: unknown) => Array.isArray(value) && value.every(isSet);
+
+/** Whether a workout also has what the next weight needs: its sets and those that were asked for. */
+export const hasTargets = ({ exercises }: WorkoutRecord): boolean =>
+  exercises.every(
+    ({ asked, full, sets }) =>
+      isSets(sets) && (asked === null || isSets(asked)) && (full === null || isSets(full)),
+  );

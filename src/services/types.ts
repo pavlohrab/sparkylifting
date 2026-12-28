@@ -6,6 +6,7 @@ import type { HistoryServices } from "./historyTypes";
 import type { PlanServices } from "./planTypes";
 import type { RoutineServices } from "./routinesTypes";
 import type { SettingsServices } from "./settingsTypes";
+import type { WorkoutServices } from "./workoutTypes";
 
 /** All that the screens can ask for, one key for each domain. */
 export interface LiftingServices {
@@ -16,6 +17,7 @@ export interface LiftingServices {
   plan: PlanServices;
   routines: RoutineServices;
   settings: SettingsServices;
+  workout: WorkoutServices;
 }
 
 export const ServicesContext = createContext<LiftingServices | null>(null);
