@@ -16,12 +16,13 @@ export type Backup = {
 };
 
 /**
- * What belongs to this phone: the running workout, the account, and any setting that looks like an
- * address or a key. No copy has it, and no copy replaces it.
+ * What belongs to this phone: the running workout, the account, the Health Connect switch and what
+ * was written there, and any setting that looks like an address or a key. No copy has it, and no copy replaces it.
  */
 function isOfPhone(kind: Kind, id: string, text: string): boolean {
   if (kind === "running") return true;
   if (kind !== "setting") return false;
+  if (id === "health" || id.startsWith("health:")) return true;
   return /\b(account|address|server|key|token)\b/i.test(id) || /https?:\/\//i.test(text);
 }
 
