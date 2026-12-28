@@ -116,11 +116,12 @@ export function PoolFigure({
   const clock = useSharedValue(0);
   const [film, setFilm] = useState<{ of: string; slots: Slot[] }>();
   const of = `${part} ${!!lowHands} ${!!alone}`;
-  const playing = run && film?.of === of ? film.slots : undefined;
+  const made = film?.of === of;
+  const playing = run && made ? film.slots : undefined;
 
   // The frames are made after the first paint and a few at a time, so that a tap never waits.
   useEffect(() => {
-    if (!run) return;
+    if (!run || made) return;
     const length = Math.round(ms / FRAME);
     const frames: Item[][] = [];
     const make = () => {
@@ -132,22 +133,25 @@ export function PoolFigure({
         later = setTimeout(make, 0);
         return;
       }
-      clock.set(0);
-      clock.set(withRepeat(withTiming(length, { duration: ms, easing: Easing.linear }), -1, false));
       setFilm({ of, slots: slots(frames) });
     };
     let later = setTimeout(make, 0);
-    return () => {
-      clearTimeout(later);
-      cancelAnimation(clock);
-    };
-  }, [run, of, part, lowHands, alone, ms, clock]);
+    return () => clearTimeout(later);
+  }, [run, made, of, part, lowHands, alone, ms]);
+
+  useEffect(() => {
+    if (!playing) return;
+    const length = playing[0]!.d.length;
+    clock.set(0);
+    clock.set(withRepeat(withTiming(length, { duration: ms, easing: Easing.linear }), -1, false));
+    return () => cancelAnimation(clock);
+  }, [playing, ms, clock]);
 
   return (
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={`${PARTS[part].name}, ${run ? "animated" : "drawing"}`}
+      accessibilityLabel={PARTS[part].name}
       style={[
         styles.box,
         large ? styles.large : styles.small,
