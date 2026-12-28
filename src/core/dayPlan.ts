@@ -2,12 +2,13 @@
  * What a routine is like today with your body as it is: what is left out, what is lighter, and why.
  * Nothing here changes the routine or its targets.
  */
+import { MUSCLE_NAME } from "../catalog/labels";
 import { byId } from "../catalog/types";
 import type { Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
-import { musclesOf, partOf } from "./body";
-import type { Body, InjuryArea } from "./body";
-import { sidesOf } from "./bodyState";
+import { daysBetween, musclesOf, NO_BODY, partOf } from "./body";
+import type { Body, Injury, InjuryArea, Mark } from "./body";
+import { lastOver, sidesOf } from "./bodyState";
 import type { BodyState } from "./bodyState";
 import {
   BACK_LIGHT,
@@ -127,9 +128,25 @@ function decide({ catalogId, muscles }: Lift, body: Body): Decision | null {
   return helper ? { kind: "light", ...helper } : null;
 }
 
+/** The body as if this pain or injury were the only thing wrong. */
+const onlyWith = (entry: Mark | Injury): Body =>
+  "muscle" in entry ? { ...NO_BODY, marks: [entry] } : { ...NO_BODY, injuries: [entry] };
+
+const keyOf = ({ catalogId, ownId }: Lift): string => catalogId ?? ownId ?? "";
+
+/**
+ * 5. The first time back: the last pain or injury that is over, that changed this exercise on its
+ * own, and that the exercise wasn't trained after. `null` while something open decides.
+ */
+export function firstTimeBack(e: Lift, body: Body): Mark | Injury | null {
+  if (decide(e, body)) return null;
+  const trainedAt = body.trained[keyOf(e)] ?? null;
+  return lastOver(body, trainedAt, (entry) => decide(e, onlyWith(entry)) !== null);
+}
+
 /** The state that decides about this exercise, `null` when it goes as planned. */
 export function stateToday(e: Lift, body: Body, today: string): BodyState {
-  return decide(e, body)?.state ?? null;
+  return decide(e, body)?.state ?? (firstTimeBack(e, body) ? "back" : null);
 }
 
 /** Without known muscles it is never left out. */
@@ -157,9 +174,55 @@ function placeOf({ state, muscle }: Bad, body: Body): string {
   return state === "injury" && injury ? injuredPlace(injury.area, body) : `your ${partOf(muscle)}`;
 }
 
+/** Until this many days after the end, a pain or an injury "has just healed". */
+const JUST_HEALED_DAYS = 21;
+
+/** The left and the right of the area are both over, and this exercise wasn't trained since. */
+function areBothBack(e: Lift, { area }: Injury, body: Body): boolean {
+  const trainedAt = body.trained[keyOf(e)] ?? null;
+  const sides = ["left", "right"] as const;
+  return sides.every((side) =>
+    lastOver(
+      body,
+      trainedAt,
+      (entry) => "area" in entry && entry.area === area && entry.side === side,
+    ),
+  );
+}
+
+/**
+ * What healed, such as "your legs", "your back" or "your left knee". While another muscle of the
+ * same part still hurts, only the muscle that healed, such as "your quads".
+ */
+function healedPlace(e: Lift, entry: Mark | Injury, bad: Bad, body: Body): string {
+  if ("area" in entry && areBothBack(e, entry, body)) return `your ${entry.area}s`;
+  const place = placeOf(bad, onlyWith(entry));
+  const muscle = "muscle" in entry ? entry.muscle : bad.muscle;
+  const part = partOf(muscle);
+  // An injury with a name of its own, such as a knee, isn't the whole part
+  if ("area" in entry && entry.area !== part) return place;
+  const stillBad = [
+    ...body.marks.filter(({ kind }) => kind === "hurt").map((mark) => mark.muscle),
+    ...body.injuries.flatMap(({ area }) => musclesOf(area)),
+  ];
+  const isPartBad = stillBad.some((other) => partOf(other) === part);
+  return isPartBad ? `your ${MUSCLE_NAME[muscle].toLowerCase()}` : place;
+}
+
+/** The start of the sentence for the first time back. */
+function backBecause(e: Lift, entry: Mark | Injury, bad: Bad, body: Body, today: string): string {
+  const place = healedPlace(e, entry, bad, body);
+  const isLongAgo = entry.to && daysBetween(entry.to.day, today) > JUST_HEALED_DAYS;
+  // A pain that became a soreness hasn't healed yet
+  const isSore = "muscle" in entry && body.marks.some(({ muscle }) => muscle === entry.muscle);
+  if (isLongAgo || isSore) return `It is your first time since ${place} hurt`;
+  return `${place.replace("your", "Your")} ${isMany(place) ? "have" : "has"} just healed`;
+}
+
 const KEEP_LIGHT = "Keep it light";
 const ALSO_WORKS = "This also works";
 const STOP = "Stop if it hurts.";
+const BAR_HURTS = "the bar hurts your arm";
 
 /**
  * The whole sentence for a lighter day with these weights. `because` is its start, from the
@@ -171,10 +234,14 @@ export function lightWhy(
   sets: TargetSet[] | null,
 ): string {
   if (because === KEEP_LIGHT) return `${KEEP_LIGHT}. ${STOP}`;
-  if (e.stepKg === 0)
-    return `${because}. ${e.timed ? "Hold it shorter" : "Do fewer reps"}, and stop if it hurts.`;
+  // With the bar it is two sentences already
+  const ending = (what: string) =>
+    because.includes(BAR_HURTS)
+      ? `${because}, so ${what.toLowerCase()}.`
+      : `${because}. ${what}, and stop if it hurts.`;
+  if (e.stepKg === 0) return ending(e.timed ? "Hold it shorter" : "Do fewer reps");
   const weights = [...new Set(sets?.map(({ kg }) => kg).filter((kg) => kg > 0))];
-  if (weights.length === 0) return `${because}. Start light, and stop if it hurts.`;
+  if (weights.length === 0) return ending("Start light");
   const heaviest = Math.max(...weights);
   // What has just healed doesn't need the warning
   const stop = because.startsWith(ALSO_WORKS) ? ` ${STOP}` : "";
@@ -204,19 +271,26 @@ function outOf(decision: Decision, body: Body): Pick<DayItem, "why" | "ask"> {
 /** What replaces a bar on the back. Both work the quads and the glutes, so they go together. */
 const INSTEAD = byId("leg-press");
 
+const turnsBadArm = ({ catalogId }: Lift, body: Body): boolean =>
+  !!catalogId && BAR_ON_BACK.includes(catalogId) && badOf(SHOULDER, body) !== null;
+const canTakeInstead = (body: Body): boolean => !!INSTEAD && !badOf(INSTEAD.primary, body);
+
+/** For the first time back with a bar on the back and a bad shoulder. It stands before the rest. */
+const barHurts = (body: Body): string =>
+  canTakeInstead(body) ? `If ${BAR_HURTS}, take the leg press.` : `Stop if ${BAR_HURTS}.`;
+
 /**
  * For an exercise as planned. It only says something when we can't check it, or when a bar on the
  * back turns the arm of a bad shoulder. Less weight wouldn't change that.
  */
-function plannedWhy({ catalogId, muscles }: RoutineExercise, body: Body): string {
-  if (catalogId && BAR_ON_BACK.includes(catalogId) && badOf(SHOULDER, body)) {
-    const instead =
-      INSTEAD && !badOf(INSTEAD.primary, body)
-        ? "If that hurts, take a goblet squat or the leg press."
-        : "Stop if that hurts.";
+function plannedWhy(e: RoutineExercise, body: Body): string {
+  if (turnsBadArm(e, body)) {
+    const instead = canTakeInstead(body)
+      ? "If that hurts, take a goblet squat or the leg press."
+      : "Stop if that hurts.";
     return `The bar turns your arm back. ${instead}`;
   }
-  if (muscles || body.injuries.length === 0) return "";
+  if (e.muscles || body.injuries.length === 0) return "";
   const areas = [...new Set(body.injuries.map(({ area }) => area))];
   const places = listOf(areas.map((area) => injuredPlace(area, body)));
   return `We don't know which muscles this uses. Check if it loads ${places}.`;
@@ -228,11 +302,13 @@ const lighterSet = (e: RoutineExercise, { orMore: _, ...set }: TargetSet): Targe
   kg: lighterKg(e, set.kg),
 });
 
-function itemOf(e: RoutineExercise, key: string, body: Body, target: TargetSet[]): DayItem {
-  const decision = decide(e, body);
+function itemOf(e: RoutineExercise, body: Body, today: string, target: TargetSet[]): DayItem {
+  const open = decide(e, body);
+  const back = firstTimeBack(e, body);
+  const decision = open ?? (back && decide(e, onlyWith(back)));
   const item: DayItem = {
-    key,
-    kind: decision?.kind ?? "planned",
+    key: keyOf(e),
+    kind: "planned",
     muscle: decision?.muscle ?? null,
     why: "",
     because: null,
@@ -240,10 +316,14 @@ function itemOf(e: RoutineExercise, key: string, body: Body, target: TargetSet[]
     ask: null,
   };
   if (!decision) return { ...item, why: plannedWhy(e, body) };
-  if (decision.kind === "out") return { ...item, ...outOf(decision, body) };
-  const because = decision.care ? KEEP_LIGHT : `${ALSO_WORKS} ${placeOf(decision, body)}`;
+  if (open?.kind === "out") return { ...item, kind: "out", ...outOf(open, body) };
+  let because = `${ALSO_WORKS} ${placeOf(decision, body)}`;
+  if (back) {
+    because = backBecause(e, back, decision, body, today);
+    if (turnsBadArm(e, body)) because = `${barHurts(body)} ${because}`;
+  } else if (decision.care) because = KEEP_LIGHT;
   const sets = e.stepKg === 0 ? null : target.map((set) => lighterSet(e, set));
-  return { ...item, because, sets, why: lightWhy(because, e, sets) };
+  return { ...item, kind: "light", because, sets, why: lightWhy(because, e, sets) };
 }
 
 /**
@@ -262,8 +342,8 @@ export function dayPlan(
   const items: DayItem[] = [];
   const changes: Change[] = [];
   for (const e of r.exercises) {
-    const key = e.catalogId ?? e.ownId ?? "";
-    const item = itemOf(e, key, body, targets[key] ?? []);
+    const key = keyOf(e);
+    const item = itemOf(e, body, today, targets[key] ?? []);
     items.push(item);
     if (item.kind !== "planned")
       changes.push({ key, name: e.name, kind: item.kind, why: item.why });
