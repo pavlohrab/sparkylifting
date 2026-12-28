@@ -54,8 +54,6 @@ type Opened = {
   /** The saved one, or an empty one. What differs from it can get lost. */
   before: LiftRoutine;
   isSaved: boolean;
-  /** The draft of the store is this routine. */
-  drafted: boolean;
   folders: string[];
 };
 
@@ -90,24 +88,21 @@ async function read(
   routines: RoutineServices,
   { routineId, start }: NonNullable<Props["route"]["params"]>,
 ): Promise<Opened> {
-  const [all, draft] = await Promise.all([routines.list(), routines.draft()]);
+  const [all, drafts] = await Promise.all([routines.list(), routines.drafts()]);
   const folders = all.flatMap(({ folder }) => folder ?? []);
-  const saved = all.find(({ id }) => id === routineId);
-  if (isLift(saved)) {
-    const drafted = isLift(draft) && draft.id === saved.id;
-    return { routine: drafted ? draft : saved, before: saved, isSaved: true, drafted, folders };
-  }
-  const empty = (id: string): LiftRoutine => ({
-    id,
+  const id = routineId ?? start?.id;
+  const draft = drafts.filter(isLift).find((each) => each.id === id);
+  const saved = all.find((each) => each.id === id);
+  if (isLift(saved)) return { routine: draft ?? saved, before: saved, isSaved: true, folders };
+  const before: LiftRoutine = {
+    id: draft?.id ?? start?.id ?? newUuid(),
     name: "",
     folder: null,
     sport: "lift",
     exercises: [],
-  });
-  const isNew = isLift(draft) && !all.some(({ id }) => id === draft.id);
-  const drafted = isNew && draft.id === (routineId ?? start?.id ?? draft.id);
-  const routine = drafted ? draft : isLift(start) ? start : empty(newUuid());
-  return { routine, before: empty(routine.id), isSaved: false, drafted, folders };
+  };
+  const routine = draft ?? (isLift(start) ? start : before);
+  return { routine, before, isSaved: false, folders };
 }
 
 export function Builder(props: Props) {
@@ -165,7 +160,6 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
   /** How the screen goes, once nothing holds it any more. */
   const [leave, setLeave] = useState<(() => void) | null>(null);
   const now = useRef(routine);
-  const drafted = useRef(opened.drafted);
   /** While it saves, deletes or leaves, and after that. */
   const busy = useRef(false);
   const waiting = useRef<(() => void) | null>(null);
@@ -179,7 +173,6 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
     (part: Partial<LiftRoutine>) => {
       if (busy.current) return;
       now.current = { ...now.current, ...part };
-      drafted.current = true;
       setRoutine(now.current);
       routines.keepDraft(now.current).catch((error: unknown) => failed("keep the draft", error));
     },
@@ -210,12 +203,10 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
     setSheet(null);
     setLeave(() => how);
   };
-  const dropDraft = async () => {
-    if (!drafted.current) return;
-    await routines.keepDraft(null).catch((error: unknown) => failed("forget the draft", error));
-  };
+  const dropDraft = () =>
+    routines.dropDraft(before.id).catch((error: unknown) => failed("forget the draft", error));
 
-  // Gone without a question, so an old draft must not stand before a newer routine later
+  // Gone without a question, so nothing is left to go on with
   const gone = useEffectEvent(() => {
     if (busy.current) return;
     busy.current = true;
@@ -257,27 +248,20 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
   const remove = async () => {
     if (busy.current) return;
     busy.current = true;
-    const last = now.current;
     let undo: () => Promise<void>;
     try {
-      ({ undo } = await routines.remove(last.id));
+      ({ undo } = await routines.remove(before.id));
     } catch (error) {
       failed("delete the routine", error);
       busy.current = false;
       show("The routine couldn’t be deleted. Try again.");
       return;
     }
-    await dropDraft();
-    const putBack = async () => {
-      await undo();
-      // Its unsaved changes too, unless another routine has the draft by now
-      if (!same(last, before) && !(await routines.draft())) await routines.keepDraft(last);
-    };
     goAway(() => {
       navigation.goBack();
       show("Routine deleted.", {
         undo: () =>
-          void putBack().catch((error: unknown) => {
+          void undo().catch((error: unknown) => {
             failed("bring the routine back", error);
             show("The routine couldn’t be brought back.");
           }),

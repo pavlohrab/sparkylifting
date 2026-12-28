@@ -12,7 +12,7 @@ export type LiftingStackParamList = {
   /** `start`: a routine that isn't saved yet. `added`: what ChooseExercise brings back, used once. */
   Builder: { routineId?: string; start?: Routine; added?: RoutineExercise[] } | undefined;
   /** `one`: a tap chooses, for a swap. */
-  ChooseExercise: { returnTo: "Builder" | "Workout"; one?: boolean };
+  ChooseExercise: { returnTo: "Builder" | "Workout"; one?: boolean; has?: string[] };
 };
 
 export type LiftingTabParamList = {

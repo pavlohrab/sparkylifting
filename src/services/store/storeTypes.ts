@@ -2,6 +2,7 @@ export type Kind =
   | "setting"
   | "own-exercise"
   | "routine"
+  | "draft"
   | "plan"
   | "workout"
   | "running"
