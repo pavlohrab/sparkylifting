@@ -3,10 +3,12 @@
  * hold, and the next one keeps it as what there was before. So a hold goes back only when no later
  * finish decided it, and otherwise the one from before goes into the snapshot of that later finish.
  */
-import { bySnapshotAge } from "../core/snapshot";
+import { sameSets } from "../core/history";
+import { bySnapshotAge, isSnapshot } from "../core/snapshot";
 import type { FinishSnapshot } from "../core/snapshot";
 import type { Hold } from "../core/targets";
 import type { WorkoutRecord } from "../core/workoutTypes";
+import { toTarget } from "./finishRecord";
 import type { Change, Kind, LocalStore } from "./store/storeTypes";
 import { isRepeat, isWorkout } from "./workoutRow";
 
@@ -104,4 +106,36 @@ export async function fill(
       step(store, "snapshot", s.sessionId, withHolds(s, values)),
     ),
   ]);
+}
+
+/** The last working sets of the exercise in the workout, as something to repeat. */
+const doneIn = ({ exercises }: WorkoutRecord, key: string) =>
+  exercises
+    .filter((e) => e.key === key)
+    .map(({ sets }) => sets.filter((set) => !set.warmup).map(toTarget))
+    .findLast((sets) => sets.length > 0) ?? [];
+
+/**
+ * A repeat that the finish of `before` left has its sets, so it follows their correction to `after`.
+ */
+export async function repeatFollows(
+  store: LocalStore,
+  before: WorkoutRecord,
+  after: WorkoutRecord,
+): Promise<Step[]> {
+  const all = (await store.list<unknown>("snapshot")).filter(isSnapshot);
+  const own = all.find((s) => s.sessionId === before.id);
+  if (!own) return [];
+  const slots = await slotsAfter(store, all, own, before);
+  const corrected = ({ key, value }: Slot): Kept => {
+    const done = doneIn(after, key);
+    if (!isRepeat(value) || JSON.stringify(done) === JSON.stringify(doneIn(before, key))) {
+      return value;
+    }
+    // Without a set there is nothing to repeat, and what was there before this finish is back
+    if (done.length === 0) return own.holds?.[key] ?? null;
+    return { sets: sameSets(done, Math.max(value.sets.length, done.length)), reason: "repeat" };
+  };
+  const values = new Map(slots.map((slot) => [slot.key, corrected(slot)]));
+  return (await fill(store, slots, (key) => values.get(key))).filter((s) => s !== null);
 }

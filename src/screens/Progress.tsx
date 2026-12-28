@@ -18,11 +18,15 @@ import { MuscleTile } from "../ui/MuscleTile";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Stepper } from "../ui/Stepper";
+import { Tabs } from "../ui/Tabs";
+import { PastWorkouts } from "./PastWorkouts";
+import { Strength } from "./Strength";
 
 /** At least so many a week, as Iversen 2021 recommends. */
 const ENOUGH = 4;
 /** Far enough back to hold every workout. */
 const ALL_DAYS = 36_500;
+const PARTS = ["Muscles", "Strength", "Workouts"] as const;
 
 /** `first`: there is no workout yet. */
 type Week = { sets: RecentSets[]; first: boolean };
@@ -41,22 +45,27 @@ export function Progress() {
   const { history, reminders } = useServices();
   const [goal, setGoal] = useState<number | null>(null);
   const [week, setWeek] = useState<Week | null>(null);
-  useFocusEffect(
-    useCallback(() => {
-      let gone = false;
-      readWeek(history).then(
-        (read) => !gone && setWeek(read),
-        (error: unknown) => addLog(`[Lifting] Could not read the week: ${String(error)}`, "ERROR"),
-      );
-      reminders.read().then(
-        (read) => !gone && setGoal(read.goal),
-        (error: unknown) => addLog(`[Lifting] Could not read the goal: ${String(error)}`, "ERROR"),
-      );
-      return () => {
-        gone = true;
-      };
-    }, [history, reminders]),
-  );
+  const [part, setPart] = useState<(typeof PARTS)[number]>("Muscles");
+  const load = useCallback(() => {
+    let gone = false;
+    readWeek(history).then(
+      (read) => !gone && setWeek(read),
+      (error: unknown) => addLog(`[Lifting] Could not read the week: ${String(error)}`, "ERROR"),
+    );
+    reminders.read().then(
+      (read) => !gone && setGoal(read.goal),
+      (error: unknown) => addLog(`[Lifting] Could not read the goal: ${String(error)}`, "ERROR"),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [history, reminders]);
+  useFocusEffect(load);
+  // A workout can be deleted or changed in Workouts, so it is read again
+  const openPart = (next: (typeof PARTS)[number]) => {
+    setPart(next);
+    load();
+  };
   const change = (next: number) => {
     setGoal(next);
     reminders
@@ -76,9 +85,17 @@ export function Progress() {
           Progress
         </Text>
         <ToBody />
-        {week &&
-          goal !== null &&
-          (week.first ? <Nothing /> : <Muscles sets={week.sets} goal={goal} onGoal={change} />)}
+        {week && !week.first && (
+          <View style={styles.tabs}>
+            <Tabs names={PARTS} open={part} onOpen={openPart} />
+          </View>
+        )}
+        {week?.first && <Nothing />}
+        {week && !week.first && part === "Muscles" && goal !== null && (
+          <Muscles sets={week.sets} goal={goal} onGoal={change} />
+        )}
+        {week && !week.first && part === "Strength" && <Strength />}
+        {week && !week.first && part === "Workouts" && <PastWorkouts />}
       </ScrollView>
     </Screen>
   );
@@ -204,6 +221,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   rowText: { flex: 1, fontFamily: FONT.bold, fontSize: 18 },
+  tabs: { marginBottom: 12 },
   nothing: { gap: 14, alignItems: "flex-start" },
   ghost: { alignSelf: "stretch", opacity: 0.8 },
   stage: { padding: 16, borderRadius: 24 },
