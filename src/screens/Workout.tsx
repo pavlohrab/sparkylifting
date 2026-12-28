@@ -229,14 +229,21 @@ export function Workout() {
             {day.changes.length > 0 && (
               <Button kind="soft" label="Changed for today" onPress={() => setListing(true)} />
             )}
-            {session.exercises.map((exercise) => {
+            {session.exercises.map((exercise, place) => {
               const asRoutine = planned.find((e) => keyOf(e) === exercise.key);
               // Never after a pain
               const orMore = running.hurt.some((one) => one.key === exercise.key)
                 ? undefined
                 : day.targets[exercise.key]?.sets.map((set) => !!set.orMore);
               const hint = orMore?.includes(true) ? openSetHint(asRoutine) : "";
-              const reason = reasonFor(running, exercise.key) || hint;
+              const said = reasonFor(running, exercise.key) || hint;
+              // The hint of the first time is the same for many exercises. Once is enough
+              const isSaid =
+                said.startsWith("This is your first time") &&
+                session.exercises
+                  .slice(0, place)
+                  .some((one) => reasonFor(running, one.key) === said);
+              const reason = isSaid ? "" : said;
               return (
                 <WorkoutExercise
                   key={exercise.entryId}

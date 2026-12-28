@@ -1,7 +1,7 @@
 /** Training and Appearance in Settings. */
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
-import { Appearance, StyleSheet, Text, View } from "react-native";
+import { Appearance, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { MUSCLE_NAME } from "../catalog/labels";
 import type { Muscle } from "../catalog/types";
 import { momentOf } from "../core/body";
@@ -37,6 +37,7 @@ export function TrainingRows() {
   const { colors, dark } = useTheme();
   const { settings, reminders, workout } = useServices();
   const { show } = useToast();
+  const { fontScale } = useWindowDimensions();
   const [training, setTraining] = useState<Training | null>(null);
   const [week, setWeek] = useState<ReminderSettings | null>(null);
   const [open, setOpen] = useState<Open>(null);
@@ -91,7 +92,10 @@ export function TrainingRows() {
       onPress={() => setOpen(sheet)}
       style={{ ...styles.row, borderColor: colors.line }}
     >
-      <Text style={[styles.label, { color: colors.ink }]}>{label}</Text>
+      {/* Wide enough for its longest word, or else the value goes to the next line */}
+      <Text style={[styles.label, { flexBasis: ROOM * fontScale, color: colors.ink }]}>
+        {label}
+      </Text>
       <Text style={[styles.value, { color: colors.ink2 }]}>{value}</Text>
     </Press>
   );
@@ -193,6 +197,8 @@ export function TrainingRows() {
     </View>
   );
 }
+
+const ROOM = 8 * SIZE.text;
 
 const styles = StyleSheet.create({
   sections: { gap: 18 },

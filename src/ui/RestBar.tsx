@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type LiveSession, restLeft } from "../core/running";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -43,6 +43,9 @@ export function RestBar({ session, slim, onChange, onSkip, onEnd }: Props) {
   const { colors, dark } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const left = useRestLeft(session);
+  const { width, fontScale } = useWindowDimensions();
+  // Large text on a narrow screen. The words would push the sets off it
+  const tight = width / fontScale < NARROW;
   const [height, setHeight] = useState(0);
   useToastAbove(left > 0 ? height : 0);
   const end = useEffectEvent(onEnd);
@@ -61,14 +64,15 @@ export function RestBar({ session, slim, onChange, onSkip, onEnd }: Props) {
       style={[
         styles.bar,
         { backgroundColor: colors.timer, paddingBottom: 12 + bottom },
+        tight && styles.tight,
         slim && styles.slim,
       ]}
     >
-      <View style={slim ? styles.grow : styles.words}>
+      <View style={slim || tight ? styles.grow : styles.words}>
         <Text maxFontSizeMultiplier={slim ? 1.3 : undefined} style={[styles.clock, { color: ink }]}>
           {restClock(left)}
         </Text>
-        {!slim && (
+        {!slim && !tight && (
           <Text style={[styles.next, { color: ink }]}>{`Rest, then ${nextAfter(session)}`}</Text>
         )}
       </View>
@@ -113,6 +117,9 @@ function Choice(p: {
   );
 }
 
+/** dp of width for each step of the text size. 320 at 200% has 160. */
+const NARROW = 240;
+
 const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
@@ -123,6 +130,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingHorizontal: SIZE.gutter,
   },
+  tight: { paddingHorizontal: 8 },
   // The pad under it has the room at the bottom of the phone
   slim: { paddingTop: 4, paddingBottom: 6 },
   grow: { flexGrow: 1 },

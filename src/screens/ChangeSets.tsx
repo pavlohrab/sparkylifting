@@ -124,7 +124,8 @@ export function Field(p: {
     <View style={styles.field}>
       <TextInput
         accessibilityLabel={p.label}
-        inputMode="decimal"
+        // Reps, seconds and meters are whole numbers
+        keyboardType={p.unit.startsWith("kg") ? "decimal-pad" : "number-pad"}
         autoComplete="off"
         selectTextOnFocus
         value={p.value}
