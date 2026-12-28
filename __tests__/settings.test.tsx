@@ -69,7 +69,7 @@ const scrollersWith = (text: string | RegExp) =>
 const styleOf = (element: { props: { style?: unknown } }) =>
   StyleSheet.flatten(element.props.style as object) as Record<string, unknown>;
 
-test("the tab Settings comes after Train and has the gear", () => {
+test("the tab Settings comes last and has the gear", () => {
   const tab = screen.getByRole("button", { name: "Settings", selected: true });
   const paths = within(tab)
     .UNSAFE_getAllByType(Path)
@@ -77,7 +77,7 @@ test("the tab Settings comes after Train and has the gear", () => {
   // The library draws the icon twice, for the open tab and for the closed one.
   expect([...new Set(paths)]).toEqual(ICONS.settings.filter((shape) => typeof shape === "string"));
   expect(within(tab).UNSAFE_getAllByType(Circle)).not.toHaveLength(0);
-  expect(words().endsWith("Train\nSettings")).toBe(true);
+  expect(words().endsWith("Train\nExercises\nSettings")).toBe(true);
 }, 15_000);
 
 test("About names what comes from others, with authors, licenses and our changes, and no more", () => {
@@ -95,6 +95,7 @@ test("About names what comes from others, with authors, licenses and our changes
       SPARKY_LICENSE,
       "We use its rules for the next weight.",
       "Train",
+      "Exercises",
       "Settings",
     ].join("\n"),
   );

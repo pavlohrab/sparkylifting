@@ -214,7 +214,8 @@ describe("the first Train", () => {
     expect(screen.getByRole("header", { name: "How do you want to start?" })).toBeTruthy();
     const rows = ROWS.map(([title]) => screen.getByRole("button", { name: title }));
     const settings = screen.getByRole("button", { name: "Settings" });
-    expect(screen.getAllByRole("button")).toEqual([...rows, openTab(), settings]);
+    const exercises = screen.getByRole("button", { name: "Exercises" });
+    expect(screen.getAllByRole("button")).toEqual([...rows, openTab(), exercises, settings]);
     rows.forEach((row, i) => {
       expect(row).toBeDisabled();
       expect(styleOf(row).opacity).toBe(0.45);
@@ -231,6 +232,7 @@ describe("the first Train", () => {
         "How do you want to start?",
         ...ROWS.map(([title]) => title),
         "Train",
+        "Exercises",
         "Settings",
       ].join("\n"),
     );
