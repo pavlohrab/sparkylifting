@@ -1,6 +1,6 @@
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import type { RoutineExercise } from "../core/routineTypes";
+import { MOST_SETS, type RoutineExercise } from "../core/routineTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "../ui/Press";
 import { Stepper } from "../ui/Stepper";
@@ -9,7 +9,7 @@ import { clock, timeSaid } from "./words";
 
 /** From this text size on, everything in the open part stands under each other. */
 const LARGE_TEXT = 1.3;
-const SETS = { least: 1, most: 20, step: 1 };
+const SETS = { least: 1, most: MOST_SETS, step: 1 };
 const REST = { least: 0, most: 600, step: 15 };
 const REPS = { least: 1, most: 100, step: 1 };
 const SECONDS = { least: 5, most: 3600, step: 5 };

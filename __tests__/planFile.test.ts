@@ -168,14 +168,34 @@ describe("readPlanFile", () => {
     );
     const { notes, routines } = readPlanFile(input);
     expect(notes).toEqual([
-      "“A” has Cable Seated Row more than once, so we add up its sets.",
-      "“C” has Cable Seated Row more than once, so we add up its sets.",
+      "“A” has Cable Seated Row more than once, so we add up its sets, up to 20.",
+      "“C” has Cable Seated Row more than once, so we add up its sets, up to 20.",
     ]);
     expect(routines).toMatchObject([
       { exercises: [{ catalogId: "cable-seated-row", sets: 3 }] },
       { parts: [{ part: "easy" }, { part: "easy" }] },
-      // A file takes no more, so what we write can be read back
-      { exercises: [{ sets: 50 }] },
+      // No more than a person can set
+      { exercises: [{ sets: 20 }] },
+    ]);
+  });
+
+  it("leaves no partner of a superset alone when it joins two", () => {
+    const input = file(
+      [ex("r", "cable-seated-row"), ex("p", "side-plank")],
+      [
+        {
+          key: "A",
+          name: "A",
+          exercises: [
+            { exercise: "r", sets: [] },
+            { exercise: "p", sets: [], supersetGroup: 1 },
+            { exercise: "r", sets: [], supersetGroup: 1 },
+          ],
+        },
+      ],
+    );
+    expect(readPlanFile(input).routines).toMatchObject([
+      { exercises: [{ supersetGroup: null }, { supersetGroup: null }] },
     ]);
   });
 

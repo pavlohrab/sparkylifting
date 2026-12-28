@@ -6,9 +6,10 @@ import { z } from "zod";
 import { byId, CATALOG, type CatalogExercise } from "../catalog/types";
 import { newUuid } from "../newUuid";
 import { isHelp } from "./assisted";
+import { onlyPairs } from "./draft";
 import { PARTS } from "./poolParts";
 import type { PoolPart, PoolPartId } from "./poolTypes";
-import { routineExercise, type Routine, type RoutineExercise } from "./routineTypes";
+import { MOST_SETS, routineExercise, type Routine, type RoutineExercise } from "./routineTypes";
 import type { Plan } from "./week";
 
 const FORMAT = "sparkyfitness.workout-program";
@@ -16,7 +17,6 @@ const SOURCE = "sparkylifting";
 const POOL = "pool:";
 /** Far more than a full plan takes. It is checked before the text is read. */
 const MAX_CHARACTERS = 1_000_000;
-const MAX_SETS = 50;
 
 const key = z.string().trim().min(1).max(40);
 const name = z.string().trim().min(1).max(200);
@@ -42,7 +42,7 @@ const presetExerciseSchema = z.object({
   repGoal: whole(1, 1000),
   incrementType: z.enum(["weight", "reps"]).nullish(),
   incrementValue: z.number().positive().max(100).nullish(),
-  sets: z.array(setSchema).max(MAX_SETS),
+  sets: z.array(setSchema).max(50),
 });
 
 const fileSchema = z
@@ -247,14 +247,18 @@ function routinesOf(preset: FilePreset, known: Map<string, Known>, notes: string
       const next = liftExercise(found.exercise, entry);
       const first = lifts.get(found.exercise);
       if (first) again.add(found.exercise);
-      const sets = Math.min((first?.sets ?? 0) + next.sets, MAX_SETS);
+      const sets = first ? Math.min(first.sets + next.sets, MOST_SETS) : next.sets;
       lifts.set(found.exercise, { ...(first ?? next), sets });
     }
   }
   for (const { name } of again) {
-    notes.push(`“${preset.name.slice(0, 60)}” has ${name} more than once, so we add up its sets.`);
+    notes.push(
+      `“${preset.name.slice(0, 60)}” has ${name} more than once, so we add up its sets, up to ${MOST_SETS}.`,
+    );
   }
-  const exercises = [...lifts.values()];
+  // Joining two can leave the partner of a superset alone
+  const joined = [...lifts.values()];
+  const exercises = again.size ? onlyPairs(joined) : joined;
   const base = () => ({ id: newUuid(), name: preset.name, folder: null });
   const routines: Routine[] = [];
   if (exercises.length) routines.push({ ...base(), sport: "lift", exercises });
