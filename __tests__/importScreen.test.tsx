@@ -107,7 +107,7 @@ const go = async (name: string | RegExp) => {
 const type = (label: string, text: string) =>
   fireEvent.changeText(screen.getByLabelText(label), text);
 const check = async (text: string) => {
-  type("Your plan", text);
+  type("Paste the plan", text);
   await go("Check the plan");
 };
 
@@ -137,7 +137,7 @@ test("a text that is no plan stays, with what to do under it", async () => {
   await draw();
   await check("hello");
   expect(screen.getByText(/Copy everything from the first/)).toBeTruthy();
-  expect(screen.getByLabelText("Your plan").props.value).toBe("hello");
+  expect(screen.getByLabelText("Paste the plan").props.value).toBe("hello");
 });
 
 test("the preview shows the days, the note, what is left out and what loads an injury", async () => {
@@ -176,4 +176,20 @@ test("a swim in the file asks how far you can swim before it is used", async () 
   await go("Use this plan");
   expect(await settings.swimLevel()).toBe(100);
   expect((await plan.read())?.order).toHaveLength(1);
+});
+
+test("the swim question stands above the routines", async () => {
+  await draw();
+  await check(file([["easy", "pool:easy"]]));
+  expect(screen.getAllByRole("header").map(({ props }) => props.children)).toEqual([
+    "Winter",
+    "How far can you swim without stopping?",
+    "Day of easy",
+  ]);
+});
+
+test("a dose of jumps reads as it does in a swim", async () => {
+  await draw();
+  await check(file([["jump", "pool:jump"]]));
+  expect(screen.getByText("8 jumps")).toBeTruthy();
 });

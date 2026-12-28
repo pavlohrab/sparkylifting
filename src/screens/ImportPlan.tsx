@@ -18,8 +18,9 @@ import { outBecause } from "../core/dayPlan";
 import { aboutMe, planGuide } from "../core/planGuide";
 import { type PlanFileRead, readPlanFile, writePlanFile } from "../core/planFile";
 import { loadsArea, PARTS, type SwimLevel } from "../core/poolParts";
-import type { PoolPart, PoolPartId } from "../core/poolTypes";
+import type { PoolPartId } from "../core/poolTypes";
 import type { Routine } from "../core/routineTypes";
+import { doseText } from "../core/swim";
 import type { Plan } from "../core/week";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -159,12 +160,12 @@ export function ImportPlan() {
       >
         {read ? (
           <>
-            <Preview read={read} body={body} today={today} />
             {swims && <LevelQuestion level={level} onChoose={setLevel} />}
+            <Preview read={read} body={body} today={today} />
           </>
         ) : (
           <>
-            <Field label="Your plan" value={text} onChangeText={setText} short />
+            <Field label="Paste the plan" value={text} onChangeText={setText} short />
             {problems.map((problem) => (
               <Words key={problem} text={problem} color="redInk" />
             ))}
@@ -229,9 +230,6 @@ function partPlace(part: PoolPartId, body: Body): string | null {
   return `your ${other || !side ? "" : `${side} `}${area === "other" ? "injury" : area}`;
 }
 
-const partText = ({ repeats, meters, seconds, reps }: PoolPart) =>
-  `${repeats} × ${[meters && `${meters} m`, seconds && `${seconds} s`, reps].filter(Boolean).join(", ")}`;
-
 function Preview({ read, body, today }: { read: PlanFileRead; body: Body | null; today: string }) {
   const { colors } = useTheme();
   const { routines, plan, notes } = read;
@@ -251,7 +249,7 @@ function Preview({ read, body, today }: { read: PlanFileRead; body: Body | null;
         const rows =
           routine.sport === "lift"
             ? routine.exercises.map((each) => [each.name, setsText(each)])
-            : routine.parts.map((each) => [PARTS[each.part].name, partText(each)]);
+            : routine.parts.map((each) => [PARTS[each.part].name, doseText(each)]);
         const days = daysOf(routine.id);
         return (
           <View key={routine.id}>

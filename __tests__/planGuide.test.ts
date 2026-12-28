@@ -78,3 +78,8 @@ test("the last sets are the first working set of the newest workout", () => {
   ];
   expect(lastSetsOf(all)).toEqual([{ catalogId: "cable-seated-row", kg: 45, reps: 8 }]);
 });
+
+// A step of 0 makes the whole file fail, so an AI has to know what to write for no weight
+test("the instructions say what to do when no weight is added", () => {
+  expect(planGuide("")).toContain('Leave "incrementValue" out when no weight is added.');
+});

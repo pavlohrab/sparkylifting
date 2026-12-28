@@ -126,6 +126,7 @@ Rules for the file
 - "sourceId" comes from the lists below. Never invent one. Pool parts start with "pool:".
 - A routine is for the gym or for the pool, never both.
 - Gym sets need "reps" (the bottom of the range) and "restTime" in seconds. "repRangeMin" and "repGoal" are the bottom and the top of the range. "incrementValue" is the weight step in kg.
+- Leave "incrementValue" out when no weight is added.
 - Leave "weight" out. The app asks for it.
 - Exercises that you hold use "duration" in seconds in place of reps.
 - Pool sets use "distance" in km (25 m is 0.025), "duration" in seconds or "reps", as listed. Every set of a part is the same.
