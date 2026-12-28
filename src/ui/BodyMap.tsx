@@ -166,7 +166,7 @@ function levelOf({ side, muscle }: Region, levels: BodyLevels): Level | undefine
   return LEVELS.find((level) => here.some((each) => levels[each] === level));
 }
 
-function sentence({ left, right }: SidedLevels): string {
+export function sentence({ left, right }: SidedLevels): string {
   const parts = LEVELS.flatMap((level) => {
     const names = MUSCLES.flatMap((muscle) => {
       const name = MUSCLE_NAME[muscle].toLowerCase();
@@ -242,24 +242,46 @@ function Buttons({
   );
 }
 
-/**
- * The front and the back of a body, as wide as its place. `levels` colors both halves alike, and
- * `sides` each half by itself.
- */
-export const BodyMap = memo(function BodyMap({
-  onPress,
-  ...given
-}: ({ levels: BodyLevels; sides?: never } | { sides: SidedLevels; levels?: never }) & {
-  onPress?: OnPress;
-}) {
+/** `levels` colors both halves alike, and `sides` each half by itself. */
+type Given = { levels: BodyLevels; sides?: never } | { sides: SidedLevels; levels?: never };
+
+/** The paths of both figures, also for a drawing of another screen. It is `FIGURE` large. */
+export function Figure({ levels, sides }: Given) {
   const { colors } = useTheme();
-  const [width, setWidth] = useState(0);
   const line = { stroke: colors.bodyLine, strokeWidth: 0.8 };
-  const sided = given.sides ?? { left: given.levels, right: given.levels };
-  const paint = (region: Region, levels: BodyLevels) => {
-    const level = levelOf(region, levels);
+  const paint = (region: Region, on: BodyLevels) => {
+    const level = levelOf(region, on);
     return colors[level ? PAINT[level] : "body"];
   };
+  return (
+    <>
+      {[BODY.front.outline, BODY.front.rest, BODY.back.outline, BODY.back.rest].map((d) => (
+        <Path key={d} d={d} fill={colors.body} {...line} />
+      ))}
+      {REGIONS.flatMap((region) => {
+        const name = `${region.side} ${region.muscle}`;
+        if (!sides) {
+          const fill = paint(region, levels);
+          return <Path key={name} testID={name} d={region.d} fill={fill} {...line} />;
+        }
+        return HALVES.map((half) => (
+          <Path
+            key={`${name} ${half}`}
+            testID={`${name} ${half}`}
+            d={halfOf(region, half)}
+            fill={paint(region, sides[half])}
+            {...line}
+          />
+        ));
+      })}
+    </>
+  );
+}
+
+/** The front and the back of a body, as wide as its place. */
+export const BodyMap = memo(function BodyMap({ onPress, ...given }: Given & { onPress?: OnPress }) {
+  const [width, setWidth] = useState(0);
+  const sided = given.sides ?? { left: given.levels, right: given.levels };
   return (
     <View
       testID="body"
@@ -268,25 +290,7 @@ export const BodyMap = memo(function BodyMap({
     >
       <View accessible accessibilityRole="image" accessibilityLabel={sentence(sided)}>
         <Svg width="100%" height="100%" viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
-          {[BODY.front.outline, BODY.front.rest, BODY.back.outline, BODY.back.rest].map((d) => (
-            <Path key={d} d={d} fill={colors.body} {...line} />
-          ))}
-          {REGIONS.flatMap((region) => {
-            const name = `${region.side} ${region.muscle}`;
-            if (!given.sides) {
-              const fill = paint(region, given.levels);
-              return <Path key={name} testID={name} d={region.d} fill={fill} {...line} />;
-            }
-            return HALVES.map((half) => (
-              <Path
-                key={`${name} ${half}`}
-                testID={`${name} ${half}`}
-                d={halfOf(region, half)}
-                fill={paint(region, sided[half])}
-                {...line}
-              />
-            ));
-          })}
+          <Figure {...given} />
         </Svg>
       </View>
       {onPress && width > 0 && <Buttons levels={sided} width={width} onPress={onPress} />}

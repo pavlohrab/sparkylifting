@@ -1,0 +1,130 @@
+/**
+ * What the screen after a save shows of a workout, and its picture. Nothing about a pain is in it,
+ * and nothing that wasn't done.
+ */
+import { byId, type Muscle } from "../catalog/types";
+import { isHelp } from "./assisted";
+import { gearOf, type GearKind } from "./gear";
+import { PARTS } from "./poolParts";
+import type { PoolPartId, Sport } from "./poolTypes";
+import type { ExerciseMuscles } from "./routineTypes";
+import { setsPerMuscle, workoutKg } from "./volume";
+import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
+
+export type SavedSummary = {
+  sessionId: string;
+  sport: Sport;
+  name: string;
+  date: string;
+  big: { value: number; unit: string };
+  facts: { label: string; value: string }[];
+  equipment: GearKind[];
+  parts: PoolPartId[];
+  /** What comes next in the plan, or empty. */
+  next: string;
+};
+
+const MONTHS =
+  "January February March April May June July August September October November December".split(
+    " ",
+  );
+
+const working = ({ sets }: DoneExercise) => sets.filter(({ warmup }) => !warmup);
+
+/** "3 × 40 kg" when the sets were the same, and else the most of them. */
+function setsSaid(key: string, sets: DoneSet[]): string {
+  const same = (values: number[]) => values.every((value) => value === values[0]);
+  const said = (values: number[], unit: string, help = false) => {
+    if (same(values)) return `${sets.length} × ${values[0]} ${unit}`;
+    const most = help ? Math.min(...values) : Math.max(...values);
+    return `${sets.length} sets, ${help ? "down" : "up"} to ${most} ${unit}`;
+  };
+  const weights = sets.map(({ kg }) => kg);
+  if (weights.some((kg) => kg > 0)) {
+    return isHelp(key) ? said(weights, "kg of help", true) : said(weights, "kg");
+  }
+  for (const [unit, amounts] of [
+    ["reps", sets.map(({ reps }) => reps)],
+    ["s", sets.map(({ seconds }) => seconds)],
+  ] as const) {
+    const known = amounts.filter((amount) => amount !== null);
+    if (known.length === sets.length) return said(known, unit);
+  }
+  return `${sets.length} ${sets.length === 1 ? "set" : "sets"}`;
+}
+
+export function summaryOf(record: WorkoutRecord, next: string): SavedSummary {
+  const { id, sport, name, date, startedAt, finishedAt } = record;
+  const done = record.exercises.filter((exercise) => working(exercise).length > 0);
+  const [, month, day] = date.split("-").map(Number);
+  const minutes = Math.max(1, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 60000));
+  const summary: SavedSummary = {
+    ...{ sessionId: id, sport, name, next },
+    date: `${day} ${MONTHS[(month ?? 1) - 1]}`,
+    big: { value: 0, unit: "" },
+    facts: [{ label: "Time", value: `${minutes} min` }],
+    equipment: [],
+    parts: [],
+  };
+
+  if (sport !== "lift") {
+    summary.parts = [...new Set(done.map(({ key }) => key))].filter((key): key is PoolPartId =>
+      Object.hasOwn(PARTS, key),
+    );
+    const meters = done.flatMap(working).reduce((sum, set) => sum + (set.meters ?? 0), 0);
+    const count = summary.parts.length;
+    summary.big = meters
+      ? { value: meters, unit: "m swum" }
+      : { value: count, unit: count === 1 ? "part done" : "parts done" };
+    return summary;
+  }
+
+  const sets = done.reduce((sum, exercise) => sum + working(exercise).length, 0);
+  const kg = workoutKg(done);
+  if (kg > 0) {
+    summary.big = { value: kg, unit: "kg lifted" };
+    summary.facts.push({ label: "Sets", value: `${sets}` });
+  } else {
+    summary.big = { value: sets, unit: sets === 1 ? "set done" : "sets done" };
+  }
+  summary.facts.push(
+    ...done.map((exercise) => ({
+      label: exercise.name,
+      value: setsSaid(exercise.key, working(exercise)),
+    })),
+  );
+  const gear = done.flatMap(({ key }) => {
+    const exercise = byId(key);
+    return (exercise && gearOf(exercise)) ?? [];
+  });
+  summary.equipment = [...new Set(gear)];
+  return summary;
+}
+
+export type Worked = Partial<Record<Muscle, "main" | "helping">>;
+
+/** A muscle with half as many sets as the most trained one, or more, is a main one. */
+export function worked(exercises: { muscles: ExerciseMuscles | null; sets: number }[]): Worked {
+  const total = Object.entries(setsPerMuscle(exercises));
+  const top = Math.max(...total.map(([, sets]) => sets));
+  return Object.fromEntries(
+    total.map(([muscle, sets]) => [muscle, sets >= top / 2 ? "main" : "helping"]),
+  );
+}
+
+/** Of the working sets of a saved workout. */
+export async function workedIn(
+  { exercises }: WorkoutRecord,
+  muscles: (key: string) => Promise<ExerciseMuscles | null>,
+): Promise<Worked> {
+  return worked(
+    await Promise.all(
+      exercises
+        .filter((done) => working(done).length > 0)
+        .map(async (done) => ({
+          muscles: await muscles(done.key),
+          sets: working(done).length,
+        })),
+    ),
+  );
+}

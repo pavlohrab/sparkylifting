@@ -1,9 +1,11 @@
 /**
  * How much was trained: the sets for each muscle and the weight lifted.
  */
-import type { Muscle } from "../catalog/types";
+import { byId, type Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
+import { gearOf } from "./gear";
 import type { ExerciseMuscles } from "./routineTypes";
+import type { LoggedSet } from "./targetTypes";
 
 /** A set counts in full for a main muscle and in part for a helping one, as in SparkyFitness. */
 const MAIN_SHARE = 1;
@@ -39,4 +41,32 @@ export function kgLifted(
     .filter(({ warmup, done }) => done && !warmup)
     .reduce((sum, { kg, reps }) => sum + Math.round(kg * 100) * reps, 0);
   return (hundredths * (perHand ? 2 : 1)) / 100;
+}
+
+/** Exercises with one dumbbell, or with one that isn't lifted by each hand. */
+const ONE_DUMBBELL =
+  /goblet|pullover|overhead-triceps|squat-to|plie|sumo|glute-bridge|hip-thrust|waiter|leg-raise|leg-curl/;
+
+/** Two dumbbells, so the weight of a set counts twice. An own exercise counts once. */
+function isPair(key: string): boolean {
+  const exercise = byId(key);
+  return (
+    !!exercise &&
+    exercise.laterality === "bilateral" &&
+    gearOf(exercise) === "dumbbell" &&
+    !ONE_DUMBBELL.test(key)
+  );
+}
+
+type Done = { key: string; sets: Pick<LoggedSet, "kg" | "reps" | "warmup">[] };
+
+/** The kg lifted of a finished workout. Every screen that shows it takes it from here. */
+export function workoutKg(exercises: Done[]): number {
+  const hundredths = exercises.reduce((total, { key, sets }) => {
+    const finished = sets.map(({ kg, reps, warmup }) => ({
+      ...{ kg, reps: reps ?? 0, warmup, done: true },
+    }));
+    return total + Math.round(kgLifted(finished, isPair(key), key) * 100);
+  }, 0);
+  return hundredths / 100;
 }

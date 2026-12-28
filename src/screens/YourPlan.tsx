@@ -8,7 +8,7 @@ import { dayPlan } from "../core/dayPlan";
 import { isPool, type PoolRoutine, type Routine, type RoutineExercise } from "../core/routineTypes";
 import { doseText } from "../core/swim";
 import type { DayItem } from "../core/targetTypes";
-import { nextRoutine, type Plan } from "../core/week";
+import type { Plan } from "../core/week";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { useServices } from "../services/types";
@@ -17,9 +17,9 @@ import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { aboutMinutes } from "./BuilderVolume";
 import { placeOf, planOf, sizeText } from "./poolWords";
+import { upNext } from "./upNext";
 import { useBody } from "./useBody";
 
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const TODAY_SAYS: Partial<Record<DayItem["kind"], string>> = { out: "Not today", light: "Lighter" };
 
 /** "3 × 8–12", and seconds with "s". */
@@ -45,7 +45,8 @@ function planLine(plan: Plan, routines: Routine[]): string {
 
 export function YourPlan() {
   const { colors } = useTheme();
-  const { plan: plans, routines, swims } = useServices();
+  const services = useServices();
+  const { plan: plans, routines, swims } = services;
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const focused = useIsFocused();
   const body = useBody();
@@ -56,25 +57,12 @@ export function YourPlan() {
     if (!focused) return;
     let last = 0;
     const readAll = async (): Promise<Read> => {
-      const [plan, all, choice, { on }] = await Promise.all([
-        plans.read(),
-        routines.list(),
-        plans.choice(today),
-        swims.settings(),
-      ]);
-      // With swimming off, a pool routine is as if it weren't there
-      const saved = on ? all : all.filter(({ sport }) => sport === "lift");
-      if (!plan) return { line: "", next: null };
-      // A fixed day that is done today counts even when the plan starts later
-      const history = await plans.done(plan.start < today ? plan.start : today);
-      const found = nextRoutine(plan, history, today, choice, saved);
-      const routine = saved.find(({ id }) => id === found?.routineId);
+      const found = await upNext(services, today);
+      if (!found) return { line: "", next: null };
+      const { plan, saved } = found;
       let next: Next | null = null;
-      if (found && routine) {
-        const { weekday } = found;
-        const isToday = weekday === new Date(`${today}T00:00:00Z`).getUTCDay();
-        const when = weekday === null ? "next" : isToday ? "today" : `on ${DAYS[weekday]}`;
-        const title = `${routine.name} is ${when}`;
+      if (found.next) {
+        const { routine, title } = found.next;
         next = isPool(routine) ? { title, routine, ...(await swim(routine)) } : { title, routine };
       }
       return { line: planLine(plan, saved), next };
@@ -105,7 +93,7 @@ export function YourPlan() {
       last = -1;
       stops.forEach((stop) => stop());
     };
-  }, [focused, plans, routines, swims, today]);
+  }, [focused, services, plans, routines, swims, today]);
 
   // Without a plan, the way to the ready-made ones is in New routine
   if (!read?.line) return null;
