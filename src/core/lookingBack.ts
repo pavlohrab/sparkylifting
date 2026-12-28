@@ -4,7 +4,15 @@
  */
 import { isHelp } from "./assisted";
 import { dayBefore } from "./body";
-import { bestKgOf, entriesOf, firstDayShown, mondayOf, oldestFirst, WEEKS } from "./pastWorkouts";
+import {
+  bestKgOf,
+  entriesOf,
+  firstDayShown,
+  metersOf,
+  mondayOf,
+  oldestFirst,
+  WEEKS,
+} from "./pastWorkouts";
 import { workoutKg } from "./volume";
 import type { DoneExercise, WorkoutRecord } from "./workoutTypes";
 
@@ -24,8 +32,8 @@ export type Numbers = {
   weeksInRow: number;
   workouts: number;
   sets: number;
-  /** This week and the seven before it, the oldest first. */
-  weeks: { monday: string; kg: number }[];
+  /** This week and the seven before it, the oldest first. `meters`: swimming and water polo. */
+  weeks: { monday: string; kg: number; meters: number }[];
 };
 
 /** Of the sets that have this weight. */
@@ -85,9 +93,8 @@ export function newBests(all: WorkoutRecord[], today: string): Best[] {
   return [...found.values()].reverse();
 }
 
-/** `pages` pages of the list, with what stands above it. `swims`: of swimming and water polo only. */
-export function pastOf(every: WorkoutRecord[], pages: number, today: string, swims = false) {
-  const all = swims ? every.filter((w) => w.sport !== "lift") : every;
+/** `pages` pages of the list, with what stands above it. */
+export function pastOf(all: WorkoutRecord[], pages: number, today: string) {
   const from = firstDayShown(today);
   const days = new Set(all.map((w) => w.date).filter((date) => date >= from && date <= today));
   return {
@@ -116,14 +123,16 @@ export function numbersOf(all: WorkoutRecord[], today: string): Numbers {
   const first = firstDayShown(today);
   // In hundredths of a kg, as `workoutKg`
   const kg = new Map<string, number>();
+  const meters = new Map<string, number>();
   for (const w of past) {
     if (w.date < first) continue;
     const week = mondayOf(w.date);
     kg.set(week, (kg.get(week) ?? 0) + Math.round(workoutKg(w.exercises) * 100));
+    if (w.sport !== "lift") meters.set(week, (meters.get(week) ?? 0) + metersOf(w.exercises));
   }
   const weeks = Array.from({ length: WEEKS }, (_, i) => {
     const day = dayBefore(first, -7 * i);
-    return { monday: day, kg: (kg.get(day) ?? 0) / 100 };
+    return { monday: day, kg: (kg.get(day) ?? 0) / 100, meters: meters.get(day) ?? 0 };
   });
   return { weeksInRow, workouts: ofWeek.length, sets, weeks };
 }

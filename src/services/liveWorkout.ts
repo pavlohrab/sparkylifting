@@ -21,14 +21,8 @@ import { isEasierAfter, liftDays, painsInRow } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
 import { isRepeatOver } from "../core/repeatEnds";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
-import {
-  addExercise,
-  changeSet,
-  removeExercise,
-  removeSet,
-  restLeft,
-  stopRest,
-} from "../core/running";
+import { addExercise, changeSet, removeExercise, restLeft, stopRest } from "../core/running";
+import { withoutOpen } from "../core/takeOut";
 import type { LiveExercise, LiveSession, LiveSet } from "../core/running";
 import {
   asLastTime,
@@ -476,7 +470,7 @@ export function liveWorkout(
         if (from && from.key !== key) {
           await services.change((r) => ({ ...r, session: withoutOpen(r.session, from) }));
         }
-        return { state: "added" };
+        return { state: "added", ...(from && { before }) };
       }
       if (old !== null && !from) throw new Error(`No exercise ${old} in the running workout`);
 
@@ -487,6 +481,8 @@ export function liveWorkout(
         supersetGroup: from?.supersetGroup ?? null,
       };
       const routine: Routine = { ...liftOf(before.day.routine), exercises: [e] };
+      // Sets that the person took out of the old one are still planned in its place
+      const taken = from && open ? takenFrom(before, from) : 0;
       const bodyBefore = await body.read(today);
       const one = await services.prepare(routine, today, isAsPlanned ? [key] : []);
       const all = await known();
@@ -511,10 +507,10 @@ export function liveWorkout(
           day: withOne(r.day, one, key),
           states: { ...r.states, [key]: state },
           // One that was left out at the start keeps the number of its routine
-          planned: { [key]: e.sets, ...r.planned },
+          planned: { [key]: e.sets + taken, ...r.planned },
         };
       });
-      return { state: "added" };
+      return { state: "added", ...(from && { before }) };
     }
   }
 
@@ -676,10 +672,10 @@ export function liveWorkout(
       const day = await services.prepare(r.day.routine, today, r.asPlanned);
       await services.change((now) => retarget(now, day));
     },
-    change: async (f) => {
+    change: async (f, back) => {
       if (!current) return;
       const before = current;
-      current = withPainKept(before, f(before));
+      current = withPainKept(before, f(before), back);
       // In the queue before anyone hears of it, so a discard comes after it
       const saving = inTurn(() => saveOrRetry());
       const endsAt = current.session.rest?.endsAt ?? null;
@@ -864,10 +860,11 @@ function withCorrected(r: Running): Running {
 }
 
 /** A set that comes into an exercise that hurt is never as heavy as the one that hurt. */
-function withPainKept(before: Running, changed: Running): Running {
+function withPainKept(before: Running, changed: Running, back: string[] = []): Running {
   if (changed.hurt.length === 0 || changed.session === before.session) return changed;
   const after = withCorrected(changed);
-  const old = new Set(before.session.exercises.flatMap(({ sets }) => sets.map(({ id }) => id)));
+  const had = before.session.exercises.flatMap(({ sets }) => sets.map(({ id }) => id));
+  const old = new Set([...had, ...back]);
   const added = after.hurt
     .filter(({ key }) => workingSets(after.session, key).some(({ id }) => !old.has(id)))
     .flatMap(({ key }) => lowered(after, key, [], dayOf(after)))
@@ -1025,12 +1022,6 @@ function sessionOf(
 }
 
 /** Only the ticked sets of this exercise stay. Without one, the whole exercise goes. */
-function withoutOpen(s: LiveSession, { entryId, sets }: LiveExercise): LiveSession {
-  const open = sets.filter((set) => set.completedAt === null);
-  if (open.length === sets.length) return removeExercise(s, entryId);
-  return open.reduce((rest, { id }) => removeSet(rest, id), s);
-}
-
 function liftOf(routine: Routine): Extract<Routine, { sport: "lift" }> {
   if (routine.sport !== "lift") throw new Error("Only a workout of lifts gets another exercise");
   return routine;
@@ -1053,6 +1044,14 @@ function withOne(day: DayView, one: DayView, key: string): DayView {
     changes: [...day.changes.filter((change) => change.key !== key), ...one.changes],
     targets: { ...day.targets, ...one.targets },
   };
+}
+
+/** How many sets the person took out of `from`. A program has its own number of sets. */
+function takenFrom({ day, planned }: Running, from: LiveExercise): number {
+  const target = day.targets[from.key];
+  const isProgram = liftOf(day.routine).exercises.some((e) => keyOf(e) === from.key && e.program);
+  const had = isProgram ? target?.sets.length : (planned[from.key] ?? 0) - (target?.left ?? 0);
+  return Math.max(0, (had ?? 0) - from.sets.filter((set) => !set.warmup).length);
 }
 
 /** What was really done the last time, also on a lighter day. Without warm-ups. */

@@ -80,7 +80,7 @@ export function PastWorkouts() {
   );
 }
 
-export function Row({ entry, onPress }: { entry: WorkoutEntry; onPress: (id: string) => void }) {
+function Row({ entry, onPress }: { entry: WorkoutEntry; onPress: (id: string) => void }) {
   const { colors } = useTheme();
   const said = `${dayText(entry.date)}, ${factsOf(entry)}`;
   return (

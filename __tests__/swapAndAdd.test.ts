@@ -108,7 +108,7 @@ describe("a swap", () => {
     await tickFirst(lifting, BENCH);
     const ticked = find(lifting, BENCH).sets[0];
 
-    expect(await lifting.swap(BENCH, lift(DUMBBELL), TODAY, false)).toEqual(ADDED);
+    expect(await lifting.swap(BENCH, lift(DUMBBELL), TODAY, false)).toMatchObject(ADDED);
     expect(keysOf(lifting)).toEqual([BENCH, DUMBBELL, PLANK]);
     expect(find(lifting, BENCH).sets).toEqual([ticked]);
     const { sets } = find(lifting, DUMBBELL);
@@ -156,7 +156,7 @@ describe("a swap", () => {
   it("to one that is there only takes the old one out", async () => {
     const lifting = await started(lift(BENCH), lift(DUMBBELL), lift(PLANK));
     const there = find(lifting, DUMBBELL);
-    expect(await lifting.swap(BENCH, lift(DUMBBELL), TODAY, false)).toEqual(ADDED);
+    expect(await lifting.swap(BENCH, lift(DUMBBELL), TODAY, false)).toMatchObject(ADDED);
     expect(exercisesOf(lifting)).toEqual([there, find(lifting, PLANK)]);
   });
 
@@ -164,7 +164,7 @@ describe("a swap", () => {
     const lifting = await started(lift(BENCH), lift(DUMBBELL));
     await tickFirst(lifting, BENCH);
     const there = find(lifting, DUMBBELL);
-    expect(await lifting.swap(BENCH, lift(DUMBBELL), TODAY, false)).toEqual(ADDED);
+    expect(await lifting.swap(BENCH, lift(DUMBBELL), TODAY, false)).toMatchObject(ADDED);
     expect(keysOf(lifting)).toEqual([BENCH, DUMBBELL]);
     expect(find(lifting, BENCH).sets).toHaveLength(1);
     expect(find(lifting, DUMBBELL)).toEqual(there);
@@ -173,7 +173,7 @@ describe("a swap", () => {
   it("to itself changes nothing", async () => {
     const lifting = await started(lift(BENCH));
     const before = lifting.running();
-    expect(await lifting.swap(BENCH, lift(BENCH), TODAY, false)).toEqual(ADDED);
+    expect(await lifting.swap(BENCH, lift(BENCH), TODAY, false)).toMatchObject(ADDED);
     expect(lifting.running()).toBe(before);
   });
 
@@ -181,7 +181,7 @@ describe("a swap", () => {
     const lifting = await started(lift(BENCH), lift(PLANK));
     for (let i = 0; i < count; i++) await tickFirst(lifting, BENCH);
     const swap = () => lifting.swap(BENCH, lift(DUMBBELL), TODAY, false);
-    expect(await Promise.all([swap(), swap()])).toEqual([ADDED, ADDED]);
+    expect(await Promise.all([swap(), swap()])).toMatchObject([ADDED, ADDED]);
     expect(keysOf(lifting)).toEqual([...(count ? [BENCH] : []), DUMBBELL, PLANK]);
     expect(find(lifting, DUMBBELL).sets).toHaveLength(3 - count);
   });
@@ -190,7 +190,7 @@ describe("a swap", () => {
     const lifting = await started(lift(BENCH));
     const swapping = lifting.swap(BENCH, lift(DUMBBELL), TODAY, false);
     await tickFirst(lifting, BENCH);
-    expect(await swapping).toEqual(ADDED);
+    expect(await swapping).toMatchObject(ADDED);
     expect(exercisesOf(lifting).map((e) => [e.key, e.sets.length])).toEqual([
       [BENCH, 1],
       [DUMBBELL, 2],
@@ -289,7 +289,7 @@ describe("the body", () => {
     expect(lifting.running()).toEqual(before);
     expect(await savedRow()).toEqual(before);
 
-    expect(await call(lifting, true)).toEqual(ADDED);
+    expect(await call(lifting, true)).toMatchObject(ADDED);
     expect(keysOf(lifting)).toContain(PRESS);
     const row = await savedRow();
     expect(row?.asPlanned).toEqual([PRESS]);
@@ -349,7 +349,7 @@ it("an own exercise can be added and swapped in", async () => {
   expect(find(lifting, "own-1").name).toBe("My press");
   await lifting.discard();
   const second = await started(lift(BENCH));
-  expect(await second.swap(BENCH, own, TODAY, false)).toEqual(ADDED);
+  expect(await second.swap(BENCH, own, TODAY, false)).toMatchObject(ADDED);
   expect(keysOf(second)).toEqual(["own-1"]);
   expect((await savedRow())?.day.targets).toHaveProperty("own-1");
 });
