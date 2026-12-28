@@ -114,7 +114,8 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
       </View>
     ),
   }[view];
-  const km = entry.watch && entry.km ? `, ${entry.km} km` : "";
+  // Says why it has no Change and no Delete
+  const from = entry.watch ? `${entry.km ? `, ${entry.km} km` : ""}, from SparkyFitness` : "";
   const title = { show: entry.name, delete: "Delete this workout?", change: "Change minutes" }[
     view
   ];
@@ -129,7 +130,7 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
           <Text style={[styles.text, { color: colors.ink2 }]}>
             {view === "delete"
               ? `${entry.name}, ${dayText(entry.date)}`
-              : `${dayText(entry.date)}, ${done} min${km}`}
+              : `${dayText(entry.date)}, ${done} min${from}`}
           </Text>
           {view === "show" && !entry.watch && entry.kind !== "timer" && (
             <Shape steps={entry.steps} />

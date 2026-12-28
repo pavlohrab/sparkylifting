@@ -292,7 +292,7 @@ export async function pullWorkouts(
         if (CARDIO) fresh.push(s);
         else skipped += 1;
       } else if (!(await isCardio(s, theirs))) fresh.push(s);
-      else if (!CARDIO || !isWorkoutOfWatch(s)) skipped += 1;
+      else if (!CARDIO || !isWorkoutOfWatch(s, today)) skipped += 1;
       // Older ones that were skipped before come in by pieces, below
       else if (!isQuick || before.walks === true || page === 1) fresh.push(s);
     }
@@ -343,7 +343,7 @@ export async function pullWorkouts(
     for (let read = 0; read < PIECE && walks !== true; read += 1, page += 1) {
       const { sessions, pagination } = await server.history(page);
       for (const s of sessions) {
-        if (s.type !== "individual" || isOurCardio(s) || !isWorkoutOfWatch(s)) continue;
+        if (s.type !== "individual" || isOurCardio(s) || !isWorkoutOfWatch(s, today)) continue;
         if (!(await isKnown(store, account, s.id)) && (await isCardio(s, theirs))) {
           await bringWatch(s);
         }

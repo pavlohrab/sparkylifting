@@ -77,7 +77,10 @@ function noteOf({ key, name, sets }: DoneExercise): string | null {
 // sport, no record for calories, and an end that is always after the start.
 
 /** The UTC offset `timezone` has at `instant`, as Health Connect's { totalSeconds }. */
-const zoneOffsetAt = (instant: Date, timezone: string): { totalSeconds: number } | undefined => {
+export const zoneOffsetAt = (
+  instant: Date,
+  timezone: string,
+): { totalSeconds: number } | undefined => {
   try {
     const parts = Object.fromEntries(
       new Intl.DateTimeFormat("en-US", {

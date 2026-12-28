@@ -190,7 +190,7 @@ test("its page shows day, minutes and distance, with nothing to change", async (
   const Page = () => <CardioSheet uid={session.id} onClose={() => {}} onDone={() => {}} />;
   await drawScreen(Page, {}, { cardio: cardioOf(phone) });
   await moment();
-  expect(await screen.findByText(/30 min, 2\.5 km/)).toBeTruthy();
+  expect(await screen.findByText(/30 min, 2\.5 km, from SparkyFitness/)).toBeTruthy();
   expect(screen.queryByText("Change minutes")).toBeNull();
   expect(screen.queryByText("Delete workout")).toBeNull();
 });
