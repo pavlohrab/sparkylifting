@@ -11,17 +11,15 @@ export type Answer = SaidAtFinish["answer"];
 
 export function tapExercise({ chosen }: Answer, key: string): Answer {
   const { [key]: old, ...rest } = chosen;
-  return { no: false, chosen: old === undefined ? { ...chosen, [key]: null } : rest };
+  // A pain stays also when nobody says its place. "other" marks no muscle.
+  return { chosen: old === undefined ? { ...chosen, [key]: "other" } : rest };
 }
 
-/** What was said in the workout stands, and every chosen one needs its place. */
-export function hurtOf({ hurt }: Running, { no, chosen }: Answer): FinishAnswers["hurt"] {
+/** What was said in the workout stands. */
+export function hurtOf({ hurt }: Running, { chosen }: Answer): FinishAnswers["hurt"] {
   const all = [...hurt.map(({ key, area }) => ({ key, area })), ...chosenHurt(chosen)];
-  if (all.length > 0) return all;
-  return no ? "no" : null;
+  return all.length > 0 ? all : null;
 }
-
-export const isWhole = ({ chosen }: Answer): boolean => Object.values(chosen).every(Boolean);
 
 /** The body with what is chosen here, as it will be after the finish. */
 export function withChosen(body: Body, { chosen }: Answer): Body {

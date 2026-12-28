@@ -152,46 +152,46 @@ const injure = () => store.write([{ kind: "injury", id: shoulder.id, value: shou
 const hurtsBench = () => act(async () => void (await workout.hurts(BENCH, "shoulder", today())));
 const answers = () => finish.mock.calls.at(-1)![0];
 
+/** The one line about a pain, which opens the exercises and places. */
+const openPain = () => tap("Did something hurt?");
+
 describe("Did something hurt?", () => {
-  it("has no answer from the start", async () => {
+  it("shows exercises and places only after a tap on the line", async () => {
     await draw();
-    expect(["No", bench, press, "Something else"].map(isOn)).toEqual([false, false, false, false]);
+    expect(screen.queryByRole("button", { name: bench })).toBeNull();
+    await openPain();
+    expect([bench, press, "Something else"].map(isOn)).toEqual([false, false, false]);
+    expect(screen.queryByRole("button", { name: "No" })).toBeNull();
   });
 
   it("has the exercise that hurt in the workout chosen already, and it stays", async () => {
     await start();
     await hurtsBench();
     await openFinish();
-    expect([isOn("No"), isOn(bench)]).toEqual([false, true]);
+    await openPain();
+    expect(isOn(bench)).toBe(true);
     await tap(bench);
-    await tap("No");
-    expect([isOn("No"), isOn(bench)]).toEqual([false, true]);
+    expect(isOn(bench)).toBe(true);
     await tap("Save workout");
     expect(answers().hurt).toEqual([{ key: BENCH, area: "shoulder" }]);
   });
 
-  it("is waited for with a left shoulder injury", async () => {
+  it("isn't waited for, also with a left shoulder injury", async () => {
     await start();
     await injure();
     await tickAll(BENCH);
     await openFinish();
-    expect(isOff("Save workout")).toBe(true);
-    await tap("No");
     expect(isOff("Save workout")).toBe(false);
-  });
-
-  it("isn't waited for without an injury", async () => {
-    await draw();
-    expect(isOff("Save workout")).toBe(false);
+    await tap("Save workout");
+    expect(answers().hurt).toBeNull();
   });
 
   it("takes two exercises, each with its place", async () => {
     await draw();
+    await openPain();
     await tap(bench);
     await tap(press);
-    expect(isOff("Save workout")).toBe(true);
     await tap("Shoulder", 0);
-    expect(isOff("Save workout")).toBe(true);
     await tap("Knee", 1);
     await tap("Save workout");
     expect(answers().hurt).toEqual([
@@ -200,13 +200,40 @@ describe("Did something hurt?", () => {
     ]);
   });
 
-  it("leaves out the overhead press at once, and the next Finish asks anew", async () => {
+  it("keeps a pain whose place nobody said, also after a stop of the app", async () => {
     await draw();
+    await openPain();
+    await tap(bench);
+    await tap("Something else");
+    expect(isOff("Save workout")).toBe(false);
+    await restart();
+    await tap("Save workout");
+    expect(answers().hurt).toEqual([
+      { key: BENCH, area: "other" },
+      { key: null, area: "other" },
+    ]);
+    const [, saved] = await store.list<WorkoutRecord>("workout");
+    expect(saved!.pain).toBe(true);
+    expect(saved!.exercises[0]!.pain).not.toBeNull();
+  });
+
+  it("keeps a pain whose place nobody said when the workout is thrown away", async () => {
+    await draw();
+    await openPain();
+    await tap(bench);
+    await act(() => workout.discard());
+    const lost = await store.list<WorkoutRecord>("lost-pain");
+    expect(lost[0]!.exercises.map((e) => e.key)).toEqual([BENCH]);
+  });
+
+  it("makes the overhead press lighter at once, and the next Finish asks anew", async () => {
+    await draw();
+    await openPain();
     await tap(bench);
     await tap("Shoulder");
     await tap("Save workout");
     const next = await workout.prepare(routine, today(), []);
-    expect(next.items[1]!.kind).toBe("out");
+    expect(next.items[1]!.kind).toBe("light");
 
     await tap("Saved is open");
     await act(async () => void (await workout.start(routine, today(), [PRESS])));
@@ -217,15 +244,18 @@ describe("Did something hurt?", () => {
 
   it("keeps what was chosen after a look back at the workout", async () => {
     await draw();
+    await openPain();
     await tap(bench);
     await tap("Shoulder");
     await tap("Back");
     await tap("Finish");
+    // What will be saved is on the screen
     expect([isOn(bench), isOn("Shoulder")]).toEqual([true, true]);
   });
 
   it("keeps a chosen exercise that was then swapped out, so its place can be said", async () => {
     await draw();
+    await openPain();
     await tap(bench);
     await tap("Back");
     await act(() =>
@@ -236,18 +266,18 @@ describe("Did something hurt?", () => {
     );
     await tickAll(PRESS);
     await tap("Finish");
+    await openPain();
     await tap("Shoulder");
     await tap("Save workout");
     expect(finish.mock.calls[0]![0].hurt).toEqual([{ key: BENCH, area: "shoulder" }]);
   });
 
-  it("says what a chosen place does", async () => {
-    const MARK = /We mark it on your body and leave out or lighten what loads it/;
+  it("says nothing about a doctor or what a place does", async () => {
     await draw();
+    await openPain();
     await tap(bench);
-    expect(screen.queryByText(MARK)).toBeNull();
     await tap("Shoulder");
-    expect(screen.getByText(MARK)).toBeTruthy();
+    expect(screen.queryByText(/doctor|physiotherapist|We mark it/)).toBeNull();
   });
 
   it("says to take it easy after Too hard", async () => {
@@ -261,6 +291,7 @@ describe("Did something hurt?", () => {
 
   it("saves a pain that was no exercise", async () => {
     await draw();
+    await openPain();
     await tap("Something else");
     await tap("Knee");
     await tap("Save workout");
@@ -274,11 +305,14 @@ describe("After a stop of the app", () => {
     await tap("Too hard");
     await restart();
     expect(isOn("Too hard")).toBe(true);
+    await openPain();
     await tap(press);
     await restart();
+    await openPain();
     expect(isOn(press)).toBe(true);
     await tap("Shoulder");
     await restart();
+    await openPain();
     expect([isOn(press), isOn("Shoulder")]).toEqual([true, true]);
     await tap("Save workout");
     expect(answers()).toEqual({
@@ -286,15 +320,12 @@ describe("After a stop of the app", () => {
     });
   });
 
-  it("keeps No and what to repeat", async () => {
+  it("keeps what to repeat", async () => {
     await draw();
-    await tap("No");
-    await restart();
-    expect(isOn("No")).toBe(true);
     await tap(/Repeat today/);
     await restart();
     await tap("Save workout");
-    expect(answers()).toEqual({ feel: null, hurt: "no", repeat: [BENCH] });
+    expect(answers()).toEqual({ feel: null, hurt: null, repeat: [BENCH] });
   });
 
   it("draws no equipment above what was done", async () => {
@@ -372,7 +403,6 @@ describe("Next time", () => {
     await tickAll(BENCH);
     await openFinish();
     const shown = shownSets();
-    await tap("No");
     await tap("Save workout");
     const { targets } = await finish.mock.results.at(-1)!.value;
     const sets = targets[BENCH].sets as { kg: number; reps: number }[];
@@ -382,9 +412,10 @@ describe("Next time", () => {
   it("says the lighter weight at once when a pain is chosen", async () => {
     await draw();
     expect(shownSets()[0]).toMatch(/^40 kg ×/);
+    await openPain();
     await tap(bench);
-    // Without its place we can't say what comes, so nothing heavy stays on the screen
-    expect(shownSets()).toEqual([]);
+    // Lighter before its place is said
+    expect(shownSets()).toEqual(["35 kg × 11, 11, 11"]);
     await tap("Shoulder");
     expect(shownSets()).toEqual(["35 kg × 11, 11, 11"]);
     expect(screen.getByText(/It hurt, so next time it is lighter: 35 kg\./)).toBeTruthy();
@@ -401,6 +432,7 @@ describe("Next time", () => {
       return new Promise((done) => late.push(() => done(targets)));
     });
     await openFinish();
+    await openPain();
     await tap(bench);
     await tap("Shoulder");
     await act(async () => late.forEach((answer) => answer()));
@@ -450,6 +482,7 @@ describe("Next time", () => {
 
   it("offers no repeat for an exercise that hurt", async () => {
     await draw();
+    await openPain();
     await tap(bench);
     expect(screen.queryByRole("button", { name: "Repeat today’s sets" })).toBeNull();
   });

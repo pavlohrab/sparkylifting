@@ -277,9 +277,7 @@ describe("the target that comes", () => {
     await history(routine, { [BENCH]: sets(60, 12, 12, 12) });
     const { result } = await train(3, routine, hurtIn("shoulder"));
     expect(kgs(result.targets[BENCH])).toEqual([55, 55, 55]);
-    expect(result.targets[BENCH]!.why).toBe(
-      "It hurt, so next time it is lighter: 55 kg. If it hurts again, swap it.",
-    );
+    expect(result.targets[BENCH]!.why).toBe("It hurt, so next time it is lighter: 55 kg.");
     goTo(4);
     await body().unmark(SHOULDER, moment(4));
     let told = kgs(result.targets[BENCH]);
@@ -361,11 +359,13 @@ describe("the target that comes", () => {
     expect(result.targets["plank"]!.why).toBe("Hold it shorter next time, because it hurt.");
   });
 
-  it("leaves out what a pain in the chest leaves out", async () => {
+  it("gets lighter next time after a pain in the chest", async () => {
     await history(routine, { [BENCH]: sets(60, 12, 12, 12) });
     const { result } = await train(3, routine, hurtIn("chest"));
-    expect(result.targets[BENCH]!.sets).toEqual([]);
-    expect(result.targets[BENCH]!.why).toBe("Not next time, because of your chest.");
+    expect(result.targets[BENCH]).toMatchObject({
+      sets: [{ kg: 55 }, { kg: 55 }, { kg: 55 }],
+      why: "It hurt, so next time it is lighter: 55 kg.",
+    });
   });
 });
 

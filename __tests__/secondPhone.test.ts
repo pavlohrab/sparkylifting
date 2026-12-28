@@ -139,7 +139,8 @@ test("after the pain was added on the new phone, the press is the old phone's", 
 
   const on = async (store: LocalStore) => numbers(await targetsOn(store, 9, UPPER), PRESS);
   expect(await on(phone)).toEqual(await on(old));
-  expect((await on(phone)).map(({ kg }) => kg)).toEqual([32.5, 32.5, 32.5]);
+  // One step under the 30 kg of last time, because it loads the shoulder
+  expect((await on(phone)).map(({ kg }) => kg)).toEqual([27.5, 27.5, 27.5]);
 });
 
 test("after the injury was added on the new phone, the bench is the old phone's", async () => {

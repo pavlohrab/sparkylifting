@@ -23,7 +23,7 @@ import { Note, Page, Shape } from "./parts";
 
 /** What was answered so far. The parent keeps it, so that Back and Finish again lose nothing. */
 export type Said = { feel: Feel | null; answer: Answer };
-export const NOTHING_SAID: Said = { feel: null, answer: { no: false, chosen: {} } };
+export const NOTHING_SAID: Said = { feel: null, answer: { chosen: {} } };
 
 export function FinishCardio(p: {
   said: Said;

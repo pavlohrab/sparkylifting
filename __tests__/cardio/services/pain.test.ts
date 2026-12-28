@@ -147,3 +147,12 @@ test("a pain told when no workout is left, or in under a minute, is marked all t
   ).toEqual({ state: "short" });
   expect(await hurtMarks(t)).toContain("front-delts");
 });
+
+test("something else on Finish leaves the knee that was said in the pause", async () => {
+  const t = setup();
+  await t.open().start({ id: "tread-walk-10m" }, DAY);
+  t.wait(3);
+  await t.open().hurt("knee", "little");
+  await t.open().finish("c1", { hurt: "other" });
+  expect((await t.open().list())[0]!.hurt).toBe("knee");
+});

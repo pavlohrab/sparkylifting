@@ -27,19 +27,6 @@ const MODES: [Kind, string][] = [
   ["hurt", "It hurts here"],
 ];
 const MARKED: Record<Kind, string> = { sore: "sore", hurt: "hurts" };
-const WHAT: [string, string][] = [
-  ["Sore", "We don’t add weight for it. A hard day doesn’t count against you."],
-  [
-    "Hurts",
-    "We leave out what trains it, make what it helps with lighter and stop reminding you about it. It stays until you say that it is gone.",
-  ],
-  [
-    "Not rested yet",
-    "We suggest another routine if one fits. If you train it anyway, we don’t add weight.",
-  ],
-  ["Injury", "The same for as long as it takes, in everything you train."],
-];
-
 type Read = { body: Body; today: string; unreadable: number } | "failed" | null;
 
 export function YourBody() {
@@ -233,21 +220,11 @@ function Below({ body, onInjuries }: { body: Body; onInjuries: () => void }) {
     : "Something that needs weeks, not days.";
   return (
     <>
-      {kinds.includes("hurt") ? (
+      {kinds.includes("sore") && !kinds.includes("hurt") && (
         <Text style={[styles.text, ink]}>
-          <Text style={styles.strong}>Leave out what hurts. </Text>
-          <Text>
-            If it hurts for more than a week or comes back, have it checked. Dark urine, or pain and
-            weakness much worse than you expect, needs a doctor today.
-          </Text>
+          <Text style={styles.strong}>Sore is fine. </Text>
+          Start light and see how it goes.
         </Text>
-      ) : (
-        kinds.includes("sore") && (
-          <Text style={[styles.text, ink]}>
-            <Text style={styles.strong}>Sore is fine. </Text>
-            Start light and see how it goes.
-          </Text>
-        )
       )}
       {[...tired].map(([part, { daysLeft, from }]) => (
         <View key={part} style={styles.row}>
@@ -276,20 +253,6 @@ function Below({ body, onInjuries }: { body: Body; onInjuries: () => void }) {
         </View>
         <Icon name="chevron-right" />
       </Press>
-      <Text accessibilityRole="header" style={[styles.heading, ink]}>
-        What it changes
-      </Text>
-      {WHAT.map(([name, text]) => (
-        <View key={name}>
-          <Text style={[styles.strong, styles.text, ink]}>{name}</Text>
-          <Text style={[styles.sub, ink2]}>{text}</Text>
-        </View>
-      ))}
-      <Text style={[styles.sub, ink2]}>
-        This is a rule of thumb. We count one day after a little work, two after a normal hard day
-        and three after a lot, or when you couldn’t finish. People differ a lot, so how you feel
-        counts more.
-      </Text>
     </>
   );
 }

@@ -3,6 +3,8 @@ import type { Muscle } from "../catalog/types";
 import { dayBefore, daysBetween, isArea } from "../core/body";
 import type { Injury, Mark, Moment } from "../core/body";
 import { SORE_DAYS } from "../core/bodyState";
+import { endedMarks } from "../core/painEnd";
+import type { SaidDays } from "../core/painEnd";
 import { notRested } from "../core/rested";
 import { firstDayAfter, trainedIn, trainingDayOf, trainingOf } from "../core/trained";
 import type { MusclesOf, Training } from "../core/trained";
@@ -126,9 +128,6 @@ const lastTrainings = new WeakMap<
 /** The row with what `seenUnreadable` was told about. */
 const SEEN = { kind: "setting", id: "seen-unreadable-body" } as const;
 
-/** The row with the day of the last "Yes, still". */
-const STILL_HURTS = { kind: "setting", id: "still-hurts" } as const;
-
 /** The row with the day on which "It hurts" was last said about the muscle. */
 export const saidHurts = (muscle: Muscle) =>
   ({ kind: "setting", id: `said-hurts-${muscle}` }) as const;
@@ -190,10 +189,10 @@ export function liveBody(
   }
 
   /** Leaves out a muscle that was changed later. */
-  async function takeBack({ opened, closed }: Marks): Promise<void> {
+  async function takeBack({ opened, closed }: Marks, today: string): Promise<void> {
     const marks = [...opened, ...closed];
     for (;;) {
-      const open = await openOnes("mark");
+      const open = await stillOpen(today);
       const changes: Change[] = [];
       for (const muscle of new Set(marks.map((mark) => mark.muscle))) {
         const own = marks.filter((mark) => mark.muscle === muscle);
@@ -212,16 +211,16 @@ export function liveBody(
     }
   }
 
-  const changeMarks = (make: (marks: Mark[]) => Marks) =>
+  const changeMarks = (make: (marks: Mark[]) => Marks, today: string) =>
     inTurn(async () => {
       for (;;) {
-        const open = await openOnes("mark");
+        const open = await stillOpen(today);
         const changed = make(open.map(({ value }) => value));
         const changes = markChanges(changed).map((one) => ({
           ...one,
           ifChange: open.find(({ value }) => value.id === one.id)?.change ?? 0,
         }));
-        if (await written(changes)) return { undo: () => inTurn(() => takeBack(changed)) };
+        if (await written(changes)) return { undo: () => inTurn(() => takeBack(changed, today)) };
       }
     });
 
@@ -298,6 +297,33 @@ export function liveBody(
 
   const firstOf = (today: string, days: number) => dayBefore(today, days - 1);
 
+  /** The open marks of pains that are over by now, and the workouts since `since` or them. */
+  async function followPains(marks: Mark[], since: string, today: string) {
+    const pains = marks.filter(({ kind, to }) => kind === "hurt" && to === null);
+    const first = [since, ...pains.map(({ from }) => from.day)].sort()[0]!;
+    const workouts = await trainingsSince(first);
+    const muscles = await musclesIn(workouts);
+    const said: SaidDays = {};
+    for (const { muscle } of pains) {
+      const day = await store.get<unknown>("setting", saidHurts(muscle).id);
+      if (typeof day === "string") said[muscle] = day;
+    }
+    return { workouts, muscles, ended: endedMarks(pains, workouts, muscles, said, today) };
+  }
+
+  /** The open marks as `openOnes`, without the pains that are over. */
+  async function stillOpen(today: string) {
+    const open = await openOnes("mark");
+    // Without a pain no workout has to be read
+    if (!open.some(({ value }) => value.kind === "hurt")) return open;
+    const { ended } = await followPains(
+      open.map(({ value }) => value),
+      today,
+      today,
+    );
+    return open.filter(({ value }) => !ended.some(({ id }) => id === value.id));
+  }
+
   return {
     on: (other) => liveBody(other, exercises, newId),
     lostWorkouts: async (today) => {
@@ -308,13 +334,15 @@ export function liveBody(
       return recent.some((value) => !isWorkout(value));
     },
     read: async (today) => {
-      const marks = (await all("mark")).sort(oldestFirst);
+      const stored = (await all("mark")).sort(oldestFirst);
       const injuries = (await all("injury")).sort(oldestFirst);
-      const over = [...marks, ...injuries].filter(({ to }) => to !== null).sort(oldestFirst);
+      const closed = [...stored, ...injuries].filter(({ to }) => to !== null);
       const tiredFrom = firstOf(today, TIRED_DAYS);
-      const healedFrom = firstDayAfter(over) ?? tiredFrom;
-      const workouts = await trainingsSince(healedFrom < tiredFrom ? healedFrom : tiredFrom);
-      const muscles = await musclesIn(workouts);
+      const healedFrom = firstDayAfter(closed) ?? tiredFrom;
+      const since = healedFrom < tiredFrom ? healedFrom : tiredFrom;
+      const { workouts, muscles, ended } = await followPains(stored, since, today);
+      const marks = stored.map((mark) => ended.find(({ id }) => id === mark.id) ?? mark);
+      const over = [...marks, ...injuries].filter(({ to }) => to !== null).sort(oldestFirst);
       const swimPace = await pace();
       const days = workouts
         .filter(({ date }) => date >= tiredFrom)
@@ -330,17 +358,20 @@ export function liveBody(
     mark: (muscles, kind, now) => {
       // As they are now, because the caller may go on changing them
       const [of, at] = structuredClone([muscles, now] as const);
-      return changeMarks((marks) => withMark(marks, of, kind, at, () => newId("mark")));
+      return changeMarks((marks) => withMark(marks, of, kind, at, () => newId("mark")), at.day);
     },
     unmark: (muscles, now) => {
       const [of, at] = structuredClone([muscles, now] as const);
-      return changeMarks((marks) => ({
-        opened: [],
-        closed: closing(
-          marks.filter(({ muscle }) => of.includes(muscle)),
-          at,
-        ),
-      }));
+      return changeMarks(
+        (marks) => ({
+          opened: [],
+          closed: closing(
+            marks.filter(({ muscle }) => of.includes(muscle)),
+            at,
+          ),
+        }),
+        at.day,
+      );
     },
     addInjury: ({ area, side, cleared, from }) => {
       const injury: Injury = {
@@ -412,14 +443,6 @@ export function liveBody(
           return [{ kind: "injury", id, value: { ...row.value, to: null }, ifChange: row.change }];
         },
       );
-    },
-    stillHurts: (today) =>
-      inTurn(async () => {
-        await store.write([{ ...STILL_HURTS, value: today }]);
-      }),
-    lastAnswer: async () => {
-      const day = await store.get<unknown>(STILL_HURTS.kind, STILL_HURTS.id);
-      return typeof day === "string" ? day : null;
     },
     lastSaid: async (muscle) => {
       const { kind, id } = saidHurts(muscle);

@@ -22,7 +22,7 @@ const folders = ["a", "t"].map((name) => path.join(assets, name));
 const present = [path.join(project, "src/catalog/mediaFiles.ts"), ...folders].every((file) =>
   fs.existsSync(file),
 );
-const MISSING = "The exercise media are missing. Run node scripts/build-media.mjs.";
+const MISSING = "The exercise media are missing. Run scripts/get-media.sh.";
 // A fresh clone has no media, and its test run stays green.
 if (!present) console.warn(MISSING);
 const describeMedia = present ? describe : describe.skip;

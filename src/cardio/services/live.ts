@@ -188,7 +188,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     const you = { ...stored, plan: stored.plan && PROGRAMS[stored.plan.id] ? stored.plan : null };
     const { warning, doctor } = you;
     const warned = !!warning && !(doctor && doctor.at > warning.at);
-    const open = marks.filter((m) => m.to === null);
+    const open = (facts?.marks ?? marks).filter((m) => m.to === null);
     const marked: string[] = areasOf({ injuries: [], marks: open } as unknown as Body);
     const pains = [
       ...log.flatMap((e) => (e.hurt ? [{ area: e.hurt as string, day: e.day }] : [])),
@@ -562,7 +562,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           }
           const date = momentOf(new Date(r.startedAt)).day;
           // Chest pain is never written over by what hurt
-          const hurt = r.hurt === "chest-pain" ? r.hurt : (said.hurt ?? r.hurt);
+          // Something else without a place doesn't write over the place that was said in the pause
+          const later = said.hurt === "other" ? (r.hurt ?? said.hurt) : (said.hurt ?? r.hurt);
+          const hurt = r.hurt === "chest-pain" ? r.hurt : later;
           // Before `finishedAt`, so that the pain that is said here doesn't count as a later one
           const pain = await marking(said.hurt ?? null, r.marked);
           const common = {

@@ -1,4 +1,5 @@
 /** What the screens of cardio ask for, and what they get. */
+import type { Mark } from "../../core/body";
 import type {
   CardioEntry,
   CoachLevel,
@@ -26,11 +27,13 @@ export interface OtherWorkout {
 
 /** What the main app knows about the body and the week. All of it may be missing. */
 export type DayFacts = DayPlace & {
-  /** Areas that hurt or are injured. The marks of a pain cardio reads itself. */
+  /** Areas that are injured. */
   hurt?: string[];
   /** Which of them are injuries. */
   injured?: string[];
   healed?: Today["healed"];
+  /** The marks that are open on this day. A pain can be over without a change in the store. */
+  marks?: Mark[];
 };
 
 export type CardioDeps = {

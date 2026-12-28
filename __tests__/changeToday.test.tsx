@@ -252,11 +252,8 @@ test("an overhead press for an empty workout starts only after the question", as
   expect(keys()).toEqual([PRESS]);
 });
 
-test("for a chest that hurts, Do as planned doesn't ask again", async () => {
+test("a chest that hurts asks nothing before the start", async () => {
   await draw(routineOf(BENCH), { marks: [chest] });
   await chooseFirst("Barbell Bench Press");
-  expect(screen.getByText("Not today. It loads your chest.")).toBeOnTheScreen();
-  expect(running()).toBeUndefined();
-  await press("Do as planned");
   expect(keys()).toEqual([BENCH]);
 });

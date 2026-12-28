@@ -191,15 +191,10 @@ test.each(NETWORKS)("a workout with %s", async (_, isConnected, hangs) => {
   );
   const next = (await app.workouts.prepare(ROUTINE, "2026-01-08", [])).targets;
   expect(next).toEqual(targets);
-  // Lighter after the pain, and the other two as they were done
-  expect(next[BENCH]!.sets.every(({ kg }) => kg < 40)).toBe(true);
-  for (const [key, index] of [
-    [PRESS, 1],
-    [CURL, 2],
-  ] as const) {
-    const done = saved.exercises[index]!.sets.map(({ kg, reps }) => [kg, reps]);
-    expect(next[key]!.sets.map(({ kg, reps }) => [kg, reps])).toEqual(done);
-  }
+  // Lighter after the pain, also the press that loads the shoulder, and the curl as it was done
+  for (const key of [BENCH, PRESS]) expect(next[key]!.sets.every(({ kg }) => kg! < 40)).toBe(true);
+  const done = saved.exercises[2]!.sets.map(({ kg, reps }) => [kg, reps]);
+  expect(next[CURL]!.sets.map(({ kg, reps }) => [kg, reps])).toEqual(done);
   // A request with no answer runs into its time limit
   await settle(40_000);
   app.stop();

@@ -581,7 +581,7 @@ export function liveWorkout(
         const isKept = suggest || !!e.program;
         const next = isKept ? ruled : asLastTime(key, ruled, start.base.last);
         const hurtsNow = isHurtOn(current, key, today) && next.from === "pain" && !item.because;
-        const target = hurtsNow ? { ...next, why: nowWhy(e, next.full, next.sets) } : next;
+        const target = hurtsNow ? hurting(next, nowWhy(e, next.full, next.sets)) : next;
         const shown = asShown(item, target);
         const kind = changeOf(item, target);
         targets[key] = target;
@@ -848,7 +848,7 @@ function lighterNow(r: Running, key: string, past: LiftDay[], today: string): Ru
     open.map(({ to }) => to),
   );
   const pains = painsInRow([...past, runningDay(r, key)], today);
-  const targets = { ...r.day.targets, [key]: { ...target, why, from: "pain" as const, pains } };
+  const targets = { ...r.day.targets, [key]: hurting({ ...target, from: "pain", pains }, why) };
   return { ...r, session: withSets(r.session, open), day: { ...r.day, targets } };
 }
 
@@ -908,6 +908,13 @@ function takenBack(now: Running, before: Running, next: Running, said: SaidNow):
   };
 }
 
+const SKIP_IT = "Skip it or swap it today.";
+
+/** The target with the reason for what hurts now. */
+function hurting({ stays: _, ...target }: TargetView, why: string): TargetView {
+  return { ...target, why, ...(why === SKIP_IT && { stays: true }) };
+}
+
 /** The line above the sets while it hurts. */
 function nowWhy(e: RoutineExercise, before: TargetSet[], sets: TargetSet[]): string {
   const isOther = (field: "kg" | "reps" | "seconds") =>
@@ -919,7 +926,7 @@ function nowWhy(e: RoutineExercise, before: TargetSet[], sets: TargetSet[]): str
   }
   if (isOther("seconds")) return "Shorter today, because it hurts.";
   if (isOther("reps")) return "Fewer reps today, because it hurts.";
-  return "Skip it or swap it today.";
+  return SKIP_IT;
 }
 
 /** Whether a row has what a running workout needs to go on. */

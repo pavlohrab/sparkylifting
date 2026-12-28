@@ -605,13 +605,13 @@ describe("a workout that is thrown away", () => {
     ]);
   });
 
-  it("keeps a pain that was said at Finish and has its place", async () => {
+  it("keeps each pain that was said at Finish, also one without its place", async () => {
     const lifting = await started(lift(BENCH), lift(PLANK));
     await lifting.change((r) => ({
       ...r,
       atFinish: {
         ...{ feel: "hard", repeat: [] },
-        answer: { no: false, chosen: { [BENCH]: "shoulder", [PLANK]: null, "": "knee" } },
+        answer: { chosen: { [BENCH]: "shoulder", [PLANK]: null, "": "knee" } },
       },
     }));
     const write = jest.spyOn(store, "write");
@@ -620,7 +620,7 @@ describe("a workout that is thrown away", () => {
 
     const [lost] = await store.list<WorkoutRecord>("lost-pain");
     expect(lost).toMatchObject({ pain: true, feel: null });
-    expect(lost!.exercises.map(({ key }) => key)).toEqual([BENCH]);
+    expect(lost!.exercises.map(({ key }) => key)).toEqual([BENCH, PLANK]);
     expect(lost!.exercises[0]).toMatchObject({ sets: [], pain: { after: 0 } });
     expect(lost!.exercises[0]!.pain!.bar.length).toBeGreaterThan(0);
     expect(await hurtMuscles()).toEqual(
@@ -632,7 +632,7 @@ describe("a workout that is thrown away", () => {
     const lifting = await started(lift(BENCH));
     await lifting.change((r) => ({
       ...r,
-      atFinish: { feel: null, repeat: [], answer: { no: false, chosen: { "": "knee" } } },
+      atFinish: { feel: null, repeat: [], answer: { chosen: { "": "knee" } } },
     }));
     await lifting.discard();
     expect(await store.list("lost-pain")).toMatchObject([{ pain: true, exercises: [] }]);

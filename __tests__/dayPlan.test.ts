@@ -85,6 +85,11 @@ type Row = [
   expected: Partial<Omit<DayItem, "sets">> & { kg?: number[] | null },
 ];
 const three = (kg: number) => [kg, kg, kg];
+/** An injury leaves it out, and a pain alone only makes it lighter. */
+function expectBad(e: RoutineExercise, on: Body, isOut = on.injuries.length > 0) {
+  expect(leftOut(e, on)).toBe(isOut);
+  expect(planOf(e, on).item.kind).toBe(isOut ? "out" : "light");
+}
 const ASK_LEFT = "This loads your left shoulder. Do it anyway?";
 const ASK_BACK = "This loads your back. Do it anyway?";
 const bench = lift("barbell-bench-press");
@@ -192,14 +197,22 @@ const ROWS: Row[] = [
     LEFT_AND_PAIN,
     lift("band-external-rotation"),
     three(0),
-    { kind: "out", ask: null, why: "Your shoulders hurt, so we leave it out today." },
+    {
+      kind: "light",
+      ask: null,
+      why: "Your shoulders hurt. Do fewer reps, and stop if it hurts.",
+    },
   ],
   [
     "left shoulder injury and pain, scapular push-up",
     LEFT_AND_PAIN,
     lift("scapular-push-up"),
     three(0),
-    { kind: "out", ask: null, why: "Your shoulders hurt, so we leave it out today." },
+    {
+      kind: "light",
+      ask: null,
+      why: "Your shoulders hurt. Do fewer reps, and stop if it hurts.",
+    },
   ],
   [
     "shoulder and back injury, prone Y-T-W raise",
@@ -272,14 +285,14 @@ const ROWS: Row[] = [
     hurts("traps"),
     lift("barbell-romanian-deadlift"),
     three(60),
-    { kind: "out", ask: null, why: "Your back hurts, so we leave it out today." },
+    { kind: "light", ask: null, why: "Your back hurts, so do 52.5 kg today. Stop if it hurts." },
   ],
   [
     "chest hurts, bench press",
     hurts("chest"),
     bench,
     three(40),
-    { kind: "out", ask: null, why: "Your chest hurts, so we leave it out today." },
+    { kind: "light", ask: null, why: "Your chest hurts, so do 35 kg today. Stop if it hurts." },
   ],
   [
     "front delts hurt, bench press",
@@ -297,7 +310,7 @@ const ROWS: Row[] = [
     hurts("rotator-cuff"),
     lift("triceps-dip"),
     three(0),
-    { kind: "out", ask: null, muscle: "rotator-cuff" },
+    { kind: "light", ask: null, muscle: "rotator-cuff" },
   ],
   [
     "triceps sore, bench press",
@@ -411,7 +424,10 @@ describe("dayPlan", () => {
   });
 
   it("holds a plank shorter", () => {
-    expect(planOf(lift("plank"), hurts("abs")).item.kind).toBe("out");
+    expect(planOf(lift("plank"), hurts("abs")).item).toMatchObject({
+      kind: "light",
+      why: "Your abs hurt. Hold it shorter, and stop if it hurts.",
+    });
     const plank = lift("plank", { muscles: { main: ["glutes"], helping: ["abs"] } });
     expect(planOf(plank, hurts("abs")).item).toMatchObject({
       sets: null,
@@ -501,7 +517,7 @@ describe("a bad shoulder and the exercises where the data doesn't name it", () =
     });
 
   it.each(SHOULDER_BODIES)("%s: both lists count", (_name, on) => {
-    expect(kinds(SHOULDER_OUT, on, ["out"])).toEqual([]);
+    expect(kinds(SHOULDER_OUT, on, on.injuries.length ? ["out"] : ["light"])).toEqual([]);
     expect(kinds(SHOULDER_LIGHT, on, ["light"])).toEqual([]);
   });
 
@@ -516,7 +532,7 @@ describe("a bad shoulder and the exercises where the data doesn't name it", () =
     ...["clap-push-up", "kipping-pull-up", "pec-deck-fly", "dumbbell-fly", "ring-chest-fly"],
     ...["cable-standing-chest-fly", "suspension-chest-fly", "dumbbell-floor-fly"],
   ])("leaves out %s with an injury and with any shoulder muscle that hurts", (id) => {
-    for (const [, on] of SHOULDER_BODIES) expect(leftOut(lift(id), on)).toBe(true);
+    for (const [, on] of SHOULDER_BODIES) expectBad(lift(id), on);
     expect(planOf(lift(id), LEFT).item.ask).toBe(ASK_LEFT);
     expect(planOf(lift(id), hurts("rotator-cuff")).item.ask).toBeNull();
     expect(leftOut(lift(id), hurts("calves"))).toBe(false);
@@ -640,7 +656,7 @@ describe("a bad back", () => {
   it.each(["kettlebell-windmill", "kettlebell-double-windmill", "kettlebell-bent-press"])(
     "leaves out %s",
     (id) => {
-      for (const [, on] of BACK_BODIES) expect(leftOut(lift(id), on)).toBe(true);
+      for (const [, on] of BACK_BODIES) expectBad(lift(id), on);
       expect(planOf(lift(id), BACK).item.ask).toBe(ASK_BACK);
     },
   );
@@ -671,8 +687,8 @@ describe("an injured knee", () => {
 
   it("leaves them out when a main muscle hurts, or the back or the hip is injured too", () => {
     const romanian = lift("barbell-romanian-deadlift");
-    expect(leftOut(romanian, hurts("hamstrings"))).toBe(true);
-    expect(leftOut(romanian, body({ ...KNEE, marks: [mark("hurt", "hamstrings")] }))).toBe(true);
+    expectBad(romanian, hurts("hamstrings"));
+    expectBad(romanian, body({ ...KNEE, marks: [mark("hurt", "hamstrings")] }), false);
     for (const area of ["back", "hip"] as const)
       expect(leftOut(romanian, body({ injuries: [...KNEE.injuries, injury(area)] }))).toBe(true);
   });
@@ -708,7 +724,7 @@ describe("forearms that hurt, for an elbow or a wrist", () => {
   });
 
   it("leaves out a farmer's walk, where the forearms are a main muscle", () => {
-    expect(leftOut(lift("dumbbell-farmers-walk"), FOREARMS)).toBe(true);
+    expectBad(lift("dumbbell-farmers-walk"), FOREARMS);
   });
 
   it("does the same for an own exercise with the biceps", () => {
@@ -768,7 +784,7 @@ describe("what a sore shoulder or wrist makes lighter", () => {
     "band-shoulder-pass-through",
   ])("leaves out %s with a bad shoulder", (id) => {
     for (const on of [LEFT, ...musclesOf("shoulder").map((muscle) => hurts(muscle))])
-      expect(leftOut(lift(id), on)).toBe(true);
+      expectBad(lift(id), on);
     expect(planOf(lift(id), LEFT).item.ask).toBe(ASK_LEFT);
   });
 
@@ -802,8 +818,8 @@ describe("what a sore shoulder or wrist makes lighter", () => {
   });
 
   it.each(["dumbbell-farmers-walk", "dumbbell-hammer-curl"])(
-    "still leaves out %s when the forearms hurt",
-    (id) => expect(leftOut(lift(id), FOREARMS)).toBe(true),
+    "only makes %s lighter when the forearms hurt",
+    (id) => expectBad(lift(id), FOREARMS),
   );
 
   it("still leaves out the floor fly with a bad shoulder", () => {
@@ -826,7 +842,7 @@ describe("what is too heavy for a bad place, and what stays", () => {
     ...["medicine-ball-rotational-throw", "dumbbell-incline-y-raise", "band-y-raise"],
   ])("leaves out %s with a bad shoulder", (id) => {
     for (const on of [LEFT, ...musclesOf("shoulder").map((muscle) => hurts(muscle))])
-      expect(leftOut(lift(id), on)).toBe(true);
+      expectBad(lift(id), on);
   });
 
   it.each(["kneeling-plank", "band-press-sit-up"])("makes %s lighter with a bad shoulder", (id) =>
@@ -871,8 +887,8 @@ describe("what is too heavy for a bad place, and what stays", () => {
 
   it("names no squat or leg press that is left out itself", () => {
     const on = body({ ...LEFT, marks: [mark("hurt", "quads")] });
-    expect(leftOut(lift("dumbbell-goblet-squat"), on)).toBe(true);
-    expect(leftOut(lift("leg-press"), on)).toBe(true);
+    expectBad(lift("dumbbell-goblet-squat"), on, false);
+    expectBad(lift("leg-press"), on, false);
     expect(planOf(lift("barbell-good-morning"), on).item).toMatchObject({
       kind: "planned",
       why: "The bar turns your arm back. Stop if that hurts.",
@@ -903,7 +919,7 @@ describe("every exercise with every single injury and pain", () => {
     ...MUSCLES.map((muscle) => ({ on: hurts(muscle), bad: [muscle] })),
   ];
 
-  it("leaves out what loads the place, and never makes a weight harder", () => {
+  it("leaves out what an injury loads, and never makes a weight harder", () => {
     const next = random(23);
     const wrong: string[] = [];
     let checked = 0;
@@ -921,7 +937,7 @@ describe("every exercise with every single injury and pain", () => {
         const problems = [
           leftOut(exercise, on) !== (item.kind === "out") && "leftOut differs",
           loadsIt &&
-            item.kind !== (isCare || bendsLittle ? "light" : "out") &&
+            item.kind !== (isCare || bendsLittle || !on.injuries.length ? "light" : "out") &&
             "a main muscle stays",
           helps && item.kind === "planned" && "a helping muscle stays",
           item.kind === "planned" &&

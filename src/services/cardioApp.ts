@@ -62,6 +62,7 @@ export function liveAppCardio(
       hurt: injured,
       injured,
       healed: await healed(body),
+      marks: body.marks,
       legs: legsOn(day),
       legsPrev: legsOn(dayBefore(day, 1)),
       sore: LEGS.some((m) => stateOf(m, body, day) === "sore"),

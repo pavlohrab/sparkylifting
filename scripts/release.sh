@@ -18,7 +18,7 @@ command -v node > /dev/null || need "Missing Node.js. Install Node.js 24."
 
 # Git ignores the media, so a fresh clone has none and Metro could not bundle the app.
 if [ ! -f src/catalog/mediaFiles.ts ] || [ ! -d assets/a ] || [ ! -d assets/t ]; then
-  echo "The exercise media are missing. Run node scripts/build-media.mjs." >&2
+  echo "The exercise media are missing. Run scripts/get-media.sh." >&2
   exit 1
 fi
 

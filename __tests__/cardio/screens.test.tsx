@@ -140,7 +140,8 @@ test("it hurts and Finish goes to the finish screen", async () => {
   await press("Finish");
   await wait();
   expect(screen.getByRole("button", { name: "Save workout" })).toBeOnTheScreen();
-  // It was said already, so it stands and is not asked again
+  await press("Did something hurt?");
+  // It was said already, so it stands
   expect(screen.getByRole("button", { name: "Knee" })).toBeSelected();
   expect((await cardio.running())?.running.hurt).toBe("knee");
 });
@@ -165,6 +166,7 @@ test("Save keeps the workout without an answer about pain, once", async () => {
   await press("Finish");
   expect(screen.getByText("Muscles you worked")).toBeOnTheScreen();
   expect(screen.getByRole("image").props.accessibilityLabel).toMatch(/quads|calves/i);
+  await press("Did something hurt?");
   await press("Something else");
   fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
   fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
@@ -483,6 +485,7 @@ test("how it felt and where it hurt are saved", async () => {
   await toPaused(90_000);
   await press("Finish");
   await press("Too hard");
+  await press("Did something hurt?");
   await press("Something else");
   await press("Knee");
   await press("Save workout");

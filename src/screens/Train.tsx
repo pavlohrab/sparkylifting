@@ -24,7 +24,6 @@ import { readCardio } from "./cardioEntries";
 import { useTaps } from "./ChangeSheets";
 import { NewRoutine } from "./NewRoutine";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
-import { StillHurts } from "./StillHurts";
 import { TodayCard } from "./TodayCard";
 import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
 import { ShortSheet, TodayStarts } from "./TrainToday";
@@ -210,7 +209,6 @@ export function Train() {
         </View>
         {entries && (
           <View style={styles.inside}>
-            <StillHurts onAnswer={wait} onChange={() => setTries((n) => n + 1)} />
             <YourPlan
               key={`plan-${tries}`}
               asPlanned={asPlanned}

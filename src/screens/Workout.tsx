@@ -40,6 +40,7 @@ import { useToast } from "../ui/Toast";
 import { ChangedToday } from "./ChangedToday";
 import { ChangeSheets } from "./ChangeSheets";
 import { DiscardMenu } from "./DiscardMenu";
+import { lighterToday } from "./painWords";
 import { useMine } from "./useMine";
 import { useRunning, useSecondsSince } from "./useRunning";
 import { useSetPad } from "./useSetPad";
@@ -59,7 +60,7 @@ function reasonFor({ day }: Running, key: string): string {
   const item = day.items.find((one) => one.key === key);
   const target = day.targets[key];
   // From the third time on, this is what to say about it, also in the middle of the workout
-  const why = seeWhy(target?.pains ?? 0) ?? target?.why ?? "";
+  const why = seeWhy(target?.pains ?? 0) ?? lighterToday(target, item) ?? target?.why ?? "";
   // A warning on a planned exercise is only in its item. It comes first
   if (item?.kind !== "planned") return why;
   return [item.why, why].filter(Boolean).join(" ");

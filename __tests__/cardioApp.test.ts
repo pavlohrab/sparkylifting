@@ -1,5 +1,6 @@
 /** Cardio with the rest of the app: the copy, one workout at a time, the body. */
 import { createRawTestDb } from "./helpers/testDb";
+import { musclesOf } from "../src/core/body";
 import type { Mark } from "../src/core/body";
 import type { Routine } from "../src/core/routineTypes";
 import { liveAppCardio } from "../src/services/cardioApp";
@@ -273,4 +274,19 @@ describe("the body", () => {
     wait(DAY);
     expect(await bike(t)).toBeLessThan(full);
   });
+});
+
+test("a pain from lifting that is over by itself opens the machine again", async () => {
+  const t = setup();
+  const at = { day: today(), at: new Date().toISOString() };
+  await t.body.mark(musclesOf("shoulder"), "hurt", at);
+  const line = "Your shoulder hurts, so no rowing today.";
+  expect(await t.cardio.today(today(), "row")).toMatchObject({
+    session: { machine: "tread" },
+    line,
+  });
+  wait(23 * 24 * 60);
+  // Nothing was written, so the mark is still open in the store
+  expect(await hurting(t)).toContain("front-delts");
+  expect(await t.cardio.today(today(), "row")).toMatchObject({ session: { machine: "row" } });
 });

@@ -96,7 +96,6 @@ export type Running = {
 export type SaidAtFinish = {
   feel: Feel | null;
   answer: {
-    no: boolean;
     /** What hurt, by the key of the exercise, with its place once it is chosen. */
     chosen: Record<string, InjuryArea | null>;
   };
