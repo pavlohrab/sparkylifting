@@ -1,5 +1,5 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { DefaultTheme, NavigationContainer } from "@react-navigation/native";
+import { DefaultTheme, NavigationContainer, useIsFocused } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as NavigationBar from "expo-navigation-bar";
 import * as SplashScreen from "expo-splash-screen";
@@ -19,7 +19,7 @@ import { StoreGate } from "./StoreGate";
 import { FONT, useTheme } from "./theme";
 import { Icon } from "./ui/Icon";
 import { BehindSheet, SheetHost } from "./ui/Sheet";
-import { ToastProvider } from "./ui/Toast";
+import { ToastProvider, useToastAbove } from "./ui/Toast";
 
 const Stack = createNativeStackNavigator<LiftingStackParamList>();
 const Tab = createBottomTabNavigator<LiftingTabParamList>();
@@ -106,14 +106,16 @@ function Tabs() {
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
+  // The bar has a fixed height, so it grows with the text here.
+  const bar = 52 + 19 * Math.min(fontScale, TAB_GROWS) + bottom;
+  useToastAbove(useIsFocused() ? bar : 0, true);
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
         tabBarInactiveTintColor: colors.ink2,
         tabBarLabelPosition: "below-icon",
-        // The bar has a fixed height, so it grows with the text here.
-        tabBarStyle: { height: 52 + 19 * Math.min(fontScale, TAB_GROWS) + bottom },
+        tabBarStyle: { height: bar },
         tabBarIconStyle: styles.tabIcon,
         // The label of the library sets a fontWeight.
         tabBarLabel: ({ color, children }) => (

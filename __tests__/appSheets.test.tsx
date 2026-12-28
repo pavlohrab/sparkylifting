@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { BackHandler, Linking, StyleSheet } from "react-native";
+import { BackHandler, Dimensions, Linking, StyleSheet } from "react-native";
 import { App } from "../src/App";
 import { openFile } from "../src/services/store/openFile";
 import { openStore } from "../src/services/store/openStore";
@@ -45,21 +45,33 @@ jest.mock("../src/screens/Train", () => {
     const navigation = useNavigation();
     const toast = useToast();
     const [started, setStarted] = useState("unknown");
+    const [more, setMore] = useState(false);
     const ask = async () => setStarted(String(await settings.started()));
     return (
       <>
         <Text onPress={ask}>{`Started: ${started}`}</Text>
         <Text onPress={() => navigation.navigate("Workout")}>Go</Text>
         <Text onPress={() => toast.show("Set removed")}>Remove</Text>
+        <Text onPress={() => setMore(true)}>More</Text>
+        <Sheet
+          title="One set"
+          open={more}
+          onClose={() => setMore(false)}
+          footer={<Text>Save</Text>}
+        >
+          <Text>12 reps</Text>
+        </Sheet>
       </>
     );
   }
   return {
     Train: function Train() {
       const [open, setOpen] = useState(false);
+      const toast = useToast();
       return (
         <>
           <Text onPress={() => setOpen(true)}>Open</Text>
+          <Text onPress={() => toast.show("Plan saved")}>Save plan</Text>
           <Sheet
             title="Your plan"
             open={open}
@@ -110,6 +122,9 @@ const styleOf = (element: { props: { style?: unknown } }) =>
 const down = () => styleOf(screen.getByTestId("sheet", all)).now().transform[0].translateY;
 const layout = (id: string, height: number) =>
   fireEvent(screen.getByTestId(id, all), "layout", { nativeEvent: { layout: { height } } });
+const toastAt = () => styleOf(screen.getByTestId("toast", all)).bottom;
+/** The bar of the tabs, with no inset below it. */
+const bar = () => 52 + 19 * Math.min(Dimensions.get("window").fontScale, 1.2);
 const behind = () =>
   screen
     .UNSAFE_getByType(BehindSheet)
@@ -193,4 +208,50 @@ test("the workout notification puts the sheet of Train away until Back", async (
   expect(screen.queryByText(/^screen:/)).toBeNull();
   expect(screen.getByText("Your plan")).toBeTruthy();
   expect(down()).toBeCloseTo(0);
+});
+
+test("a toast is above the bar of the tabs", async () => {
+  pressBack();
+  await wait(300);
+  fireEvent.press(screen.getByText("Save plan"));
+  await wait(50);
+  expect(toastAt()).toBeCloseTo(bar() + 12);
+});
+
+test("a toast on a screen without tabs is at the bottom of the screen", async () => {
+  fireEvent.press(screen.getByText("Remove"));
+  act(() => openLink({ url: "sparkylifting://workout" }));
+  await wait(300);
+  expect(screen.getByText("screen: Workout")).toBeTruthy();
+  expect(toastAt()).toBe(12);
+});
+
+test("the footer still wins when the bar of the tabs changes its height", async () => {
+  const window = Dimensions.get("window");
+  const fontScale = window.fontScale === 1 ? 1.1 : 1;
+  act(() => Dimensions.set({ window: { ...window, fontScale } }));
+  try {
+    fireEvent.press(screen.getByText("Remove"));
+    await wait(50);
+    expect(toastAt()).toBe(FOOT + 12);
+  } finally {
+    act(() => Dimensions.set({ window }));
+  }
+});
+
+test("a toast stays above the footer after Back closed one sheet of two", async () => {
+  fireEvent.press(screen.getByText("More"));
+  await wait(50);
+  const last = (id: string) => screen.getAllByTestId(id, all).at(-1)!;
+  const size = (height: number) => ({ nativeEvent: { layout: { height } } });
+  fireEvent(last("sheet"), "layout", size(HEIGHT));
+  fireEvent(last("foot"), "layout", size(FOOT + 30));
+  await wait(1000);
+  fireEvent.press(screen.getByText("Save plan", all));
+  await wait(50);
+  expect(toastAt()).toBe(FOOT + 30 + 12);
+  expect(pressBack()).toBe(true);
+  await wait(300);
+  expect(screen.getAllByTestId("sheet", all)).toHaveLength(1);
+  expect(toastAt()).toBe(FOOT + 12);
 });

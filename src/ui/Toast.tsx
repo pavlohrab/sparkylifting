@@ -24,19 +24,22 @@ type Show = (text: string, options?: { undo?: () => void }) => void;
 const TIME = 4500;
 const ToastContext = createContext<{ show: Show } | null>(null);
 
-/** The heights that open sheets keep free for their footers. The last one is on top. */
+/** The heights kept free below the toast, by footers and the bar of the tabs. The last one wins. */
 const AboveContext = createContext<((change: (old: Foot[]) => Foot[]) => void) | null>(null);
 type Foot = { height: number };
 
-/** Lifts the toast above a footer of this height, for as long as it isn't 0. */
-export function useToastAbove(height: number) {
+/**
+ * Lifts the toast above a footer of this height, for as long as it isn't 0. With `under`, every
+ * other footer wins over this one.
+ */
+export function useToastAbove(height: number, under = false) {
   const change = useContext(AboveContext);
   useEffect(() => {
     if (!change || !height) return;
     const foot = { height };
-    change((old) => [...old, foot]);
+    change((old) => (under ? [foot, ...old] : [...old, foot]));
     return () => change((old) => old.filter((other) => other !== foot));
-  }, [change, height]);
+  }, [change, height, under]);
 }
 
 export function useToast(): { show: Show } {
