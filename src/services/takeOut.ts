@@ -52,12 +52,15 @@ export async function swapOut(
   const back = undoer(workout, before, old.key, (now, was) => swapBack(now, was, entryId, newKey));
   const undo = () => {
     back();
-    // Why the new one is as it is today goes with it
+    // Why the new one is as it is today goes with it, and how many sets it was to have
     void workout.change((r) =>
       r.session.id !== before.session.id || r.session.exercises.some((e) => e.key === newKey)
         ? r
         : {
             ...r,
+            planned: Object.fromEntries(
+              Object.entries(r.planned).filter(([key]) => key !== newKey || key in before.planned),
+            ),
             day: {
               ...r.day,
               changes: [

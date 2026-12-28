@@ -135,6 +135,37 @@ describe("Undo of a swap", () => {
     for (const set of open) expect(set.kg).toBeLessThan(60);
   });
 
+  it("puts a weight that was typed after a pain back as it was typed", async () => {
+    await start([BENCH]);
+    for (const set of liveOf(BENCH).sets) await typeKg(set.id, 60);
+    await workout.hurts(BENCH, "shoulder", today());
+    await typeKg(liveOf(BENCH).sets[1]!.id, 57.5);
+    const before = liveOf(BENCH).sets;
+    (await swapBench()).undo!();
+    expect(liveOf(BENCH).sets).toEqual(before);
+  });
+
+  it("takes the line about the new exercise away with it", async () => {
+    await start([BENCH]);
+    const result = await swapBench();
+    const line = { key: OTHER.id, name: OTHER.name, why: "Lighter today." };
+    await workout.change((r) => ({
+      ...r,
+      day: { ...r.day, changes: [line as (typeof r.day.changes)[number]] },
+    }));
+    result.undo!();
+    expect(workout.running()!.day.changes).toEqual([]);
+  });
+
+  it("counts all the sets of the new exercise when it is added later", async () => {
+    await start([BENCH]);
+    for (const set of liveOf(BENCH).sets.slice(0, 2)) await tickSet(set.id);
+    (await swapBench()).undo!();
+    await workout.add(lift(OTHER.id), today(), false);
+    expect(liveOf(OTHER.id).sets).toHaveLength(3);
+    expect(workout.running()!.planned[OTHER.id]).toBe(3);
+  });
+
   it("is in the toast after a swap on the screen", async () => {
     await draw([BENCH]);
     const before = live();
