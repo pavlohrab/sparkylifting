@@ -4,6 +4,8 @@
 import { CATALOG } from "../catalog/types";
 import type { CatalogExercise, Muscle, Pattern } from "../catalog/types";
 import { biomech } from "./biomech";
+import type { Body } from "./body";
+import { leftOut } from "./dayPlan";
 import { routineExercise } from "./routineTypes";
 import { inEquipmentGroup } from "./search";
 import { routineMinutes } from "./shorten";
@@ -53,6 +55,10 @@ const LIMITS: [kind: (exercise: CatalogExercise) => boolean, most: number][] = [
   [isLunge, MOST_LUNGES],
   [isPress, MOST_PRESSES],
 ];
+
+/** Whether we can suggest the exercise to this body. */
+export const fitsBody = ({ id, primary, secondary }: CatalogExercise, body: Body): boolean =>
+  !leftOut({ catalogId: id, muscles: { main: primary, helping: secondary } }, body);
 
 /** A sumo deadlift has the quads as a main muscle, but nobody chooses it for them. */
 export const trains = ({ primary, pattern }: CatalogExercise, muscle: Muscle): boolean =>

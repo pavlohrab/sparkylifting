@@ -4,11 +4,13 @@
  */
 import { byId } from "../catalog/types";
 import type { CatalogExercise, Muscle, Pattern } from "../catalog/types";
+import type { Body } from "./body";
 import {
   BACK_SQUAT,
   BIG_LIFT,
   CHOSEN,
   COMMON,
+  fitsBody,
   fitsKit,
   goesWith,
   isHeavyDeadlift,
@@ -130,9 +132,14 @@ const BIG_LIFT_SHARE = 0.6;
  * the last part of the time is for exercises of one joint. It is for a gym, so nothing here goes
  * without equipment. The time can stay open, and the caller may give it to more sets.
  */
-export function today(area: TodayArea, minutes: number, onlyCompound: boolean): CatalogExercise[] {
+export function today(
+  area: TodayArea,
+  minutes: number,
+  onlyCompound: boolean,
+  body: Body,
+): CatalogExercise[] {
   const { movements, small } = AREAS[area];
-  const loaded = CHOSEN.filter(({ equipment }) => equipment.length > 0);
+  const loaded = CHOSEN.filter((each) => each.equipment.length > 0 && fitsBody(each, body));
   const picked: CatalogExercise[] = [];
   const add = (fits: (exercise: CatalogExercise) => boolean): void => {
     const next = loaded.find(
@@ -166,7 +173,12 @@ const RANK_SCORE = 0.4;
  * comes first, then a lift for `watched` muscles that nothing in it trains. A pull-up can be one of
  * them, because the person chooses here.
  */
-export function suggest(ids: string[], watched: Muscle[], count: number): CatalogExercise[] {
+export function suggest(
+  ids: string[],
+  watched: Muscle[],
+  count: number,
+  body: Body,
+): CatalogExercise[] {
   const routine = ids.map(byId).filter((each) => each !== undefined);
   const trained = new Set(routine.flatMap(({ primary, secondary }) => [...primary, ...secondary]));
   const score = ({ primary, secondary, rank }: CatalogExercise): number => {
@@ -176,7 +188,7 @@ export function suggest(ids: string[], watched: Muscle[], count: number): Catalo
     return added.length * NEW_MUSCLE_SCORE + rank * RANK_SCORE;
   };
   const lifts = COMMON.filter(
-    (each) => each.mechanic === "compound" && placeOf(each) === BIG_LIFT,
+    (each) => each.mechanic === "compound" && placeOf(each) === BIG_LIFT && fitsBody(each, body),
   ).sort((a, b) => score(b) - score(a));
 
   const found: CatalogExercise[] = [];

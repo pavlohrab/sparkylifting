@@ -16,6 +16,7 @@ import { Sheet } from "../ui/Sheet";
 import { Tabs } from "../ui/Tabs";
 import { WATCHED } from "./Builder";
 import { Still } from "./BuilderRow";
+import { useBody } from "./useBody";
 
 /** Without a routine it starts with an empty one. `note` says which muscles got no exercise. */
 type OnStart = (start?: Routine, note?: string) => void;
@@ -253,7 +254,11 @@ function Compound({ open, onClose, onBack, onStart }: QuestionProps) {
   const { colors } = useTheme();
   const [area, setArea] = useState<keyof typeof AREAS>("Whole body");
   const [time, setTime] = useState<keyof typeof MINUTES>("45 min");
-  const lifts = useMemo(() => today(AREAS[area], MINUTES[time], true), [area, time]);
+  const body = useBody(open);
+  const lifts = useMemo(
+    () => (body ? today(AREAS[area], MINUTES[time], true, body) : []),
+    [area, time, body],
+  );
   return (
     <Sheet
       title="Compound lifts"
@@ -264,6 +269,7 @@ function Compound({ open, onClose, onBack, onStart }: QuestionProps) {
         <Button
           kind="main"
           label="Make the routine"
+          disabled={!lifts.length}
           onPress={() => onStart(made(area, lifts.map(routineExercise)))}
         />
       }
