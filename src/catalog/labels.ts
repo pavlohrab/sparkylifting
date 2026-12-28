@@ -1,4 +1,5 @@
 /** What the app calls the things in the catalog. */
+import type { JointAction } from "../core/biomech";
 import type { CatalogExercise, Muscle, Pattern } from "./types";
 
 export const MUSCLE_NAME: Record<Muscle, string> = {
@@ -66,6 +67,36 @@ export const PATTERN_NAME: Record<Pattern, string> = {
   "anti-extension": "Anti-Extension",
   "anti-rotation": "Anti-Rotation",
   "anti-lateral-flexion": "Anti-Lateral Flexion",
+};
+
+/** What a joint does, in plain words. */
+export const JOINT_PLAIN: Record<JointAction, string> = {
+  "Shoulder flexion": "Upper arm goes forward and up",
+  "Shoulder extension": "Upper arm goes down and back",
+  "Shoulder abduction": "Upper arm goes up to the side",
+  "Shoulder adduction": "Upper arm comes down from the side",
+  "Shoulder horizontal adduction": "Upper arm comes in across the chest",
+  "Shoulder horizontal abduction": "Upper arm opens out to the side",
+  "Shoulder internal rotation": "Upper arm turns in",
+  "Shoulder external rotation": "Upper arm turns out",
+  "Elbow flexion": "Elbow bends",
+  "Elbow extension": "Elbow straightens",
+  "Wrist flexion": "Wrist bends toward the palm",
+  "Wrist extension": "Wrist bends toward the back of the hand",
+  "Shoulder blades together": "Shoulders pull back",
+  "Shoulder blades up": "Shoulders go up",
+  "Hip extension": "Hip straightens",
+  "Hip flexion": "Hip bends",
+  "Hip abduction": "Leg goes out to the side",
+  "Hip adduction": "Leg comes in from the side",
+  "Knee extension": "Knee straightens",
+  "Knee flexion": "Knee bends",
+  "Ankle plantar flexion": "Foot points down",
+  "Ankle dorsiflexion": "Toes come up toward the shin",
+  "Spine flexion": "Back rounds",
+  "Spine extension": "Back bends backward",
+  "Spine rotation": "Upper body turns",
+  "Spine side bending": "Upper body bends to the side",
 };
 
 /** Those that don't read as their id. */

@@ -1,0 +1,287 @@
+import { createNavigationContainerRef, NavigationContainer } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { Image } from "expo-image";
+import { Dimensions, StyleSheet, View } from "react-native";
+import * as Reanimated from "react-native-reanimated";
+import { equipmentOf, JOINT_PLAIN } from "../src/catalog/labels";
+import { animation, still } from "../src/catalog/media";
+import { byId, CATALOG } from "../src/catalog/types";
+import { biomech } from "../src/core/biomech";
+import { gearOf } from "../src/core/gear";
+import * as Similar from "../src/core/similar";
+import type { LiftingStackParamList } from "../src/navigation";
+import { Exercise } from "../src/screens/Exercise";
+
+const Stack = createNativeStackNavigator<LiftingStackParamList>();
+const NOT_CHECKED = "Our estimate, not checked.";
+const window = Dimensions.get("window");
+const animate = jest.spyOn(Image.prototype, "startAnimating");
+const stop = jest.spyOn(Image.prototype, "stopAnimating");
+
+function open(id: string) {
+  const ref = createNavigationContainerRef<LiftingStackParamList>();
+  render(
+    <NavigationContainer ref={ref}>
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="Exercise" component={Exercise} initialParams={{ id }} />
+        <Stack.Screen name="Workout" component={View} />
+      </Stack.Navigator>
+    </NavigationContainer>,
+  );
+  return ref;
+}
+
+const settle = () => act(() => new Promise((done) => setTimeout(done, 50)));
+const go = async (name: string | RegExp) => {
+  fireEvent.press(screen.getByRole("button", { name }));
+  await settle();
+};
+const tab = (name: string) => screen.getByRole("tab", { name });
+const muscles = () => fireEvent.press(tab("Muscles"));
+const title = (name: string) => screen.queryByRole("header", { name });
+const picture = () => screen.getByRole("image", { name: /./ });
+const movement = () => screen.UNSAFE_getAllByProps({ testID: "movement" })[0]!;
+/** The names of the rows, from the top. */
+const rows = () =>
+  screen
+    .getAllByRole("button")
+    .map((row) => String(row.props.accessibilityLabel))
+    .filter((label) => label !== "Back");
+const styleOf = (element: { props: { style?: unknown } }) =>
+  StyleSheet.flatten(element.props.style as object) as Record<string, any>;
+
+beforeEach(() => {
+  animate.mockReset().mockResolvedValue();
+  stop.mockReset().mockResolvedValue();
+});
+
+afterEach(() => {
+  jest.spyOn(Reanimated, "useReducedMotion").mockRestore();
+  act(() => Dimensions.set({ window, screen: window }));
+});
+
+describe("the animation", () => {
+  test("plays in a place of a fixed size, with the still until it is loaded", () => {
+    open("push-up");
+    expect(movement().props).toMatchObject({
+      source: animation("push-up"),
+      placeholder: still("push-up"),
+      placeholderContentFit: "contain",
+      contentFit: "contain",
+      autoplay: true,
+    });
+    expect(styleOf(movement())).toMatchObject({ width: "100%", aspectRatio: 4 / 3 });
+  });
+
+  test("is one picture with the name of the exercise", () => {
+    open("push-up");
+    expect(picture().props.accessibilityLabel).toBe("Push-Up");
+  });
+
+  test("is the still with reduced motion", () => {
+    jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+    open("push-up");
+    expect(movement().props.source).toEqual(still("push-up"));
+    expect(picture().props.accessibilityLabel).toBe("Push-Up");
+  });
+
+  test("stands still under another page, and plays again after Back", async () => {
+    const ref = open("push-up");
+    await settle();
+    stop.mockClear();
+    act(() => ref.navigate("Workout"));
+    await settle();
+    expect(movement().props.autoplay).toBe(false);
+    expect(stop).toHaveBeenCalledTimes(1);
+    animate.mockClear();
+    act(() => ref.goBack());
+    await settle();
+    expect(movement().props.autoplay).toBe(true);
+    expect(animate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the equipment", () => {
+  test("is drawn, with its name beside it", () => {
+    open("barbell-bench-press");
+    expect(screen.getByTestId("gear-bar", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText("Barbell, Bench")).toBeTruthy();
+  });
+
+  test("without equipment and without a drawing there are only the words", () => {
+    const none = CATALOG.find((each) => !each.equipment.length && !gearOf(each))!;
+    open(none.id);
+    expect(equipmentOf(none)).toBe("No equipment");
+    expect(screen.getByText("No equipment")).toBeTruthy();
+    expect(screen.queryByTestId(/^gear-/, { includeHiddenElements: true })).toBeNull();
+  });
+});
+
+describe("the tabs", () => {
+  test("How to is open first and has the steps, numbered and in order", () => {
+    open("barbell-bench-press");
+    expect(tab("How to")).toBeSelected();
+    expect(tab("Muscles")).not.toBeSelected();
+    const { steps } = byId("barbell-bench-press")!;
+    expect(steps).toHaveLength(4);
+    const shown = screen.getAllByTestId("step").map((step) =>
+      within(step)
+        .getAllByText(/./)
+        .map((text) => text.props.children),
+    );
+    expect(shown).toEqual(steps.map((step, i) => [`${i + 1}.`, step]));
+  });
+
+  test("they switch, and the body is drawn only when Muscles is open", () => {
+    open("barbell-bench-press");
+    expect(screen.queryByTestId("body")).toBeNull();
+    muscles();
+    expect(tab("Muscles")).toBeSelected();
+    expect(screen.getByTestId("body")).toBeTruthy();
+    expect(screen.queryAllByTestId("step")).toHaveLength(0);
+    fireEvent.press(tab("How to"));
+    expect(screen.queryByTestId("body")).toBeNull();
+    expect(screen.getAllByTestId("step")).toHaveLength(4);
+  });
+
+  test("there are two, each at least 44 high, and nothing for what isn't there yet", () => {
+    open("barbell-bench-press");
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((each) => each.props.accessibilityLabel)).toEqual(["How to", "Muscles"]);
+    for (const each of tabs) expect(styleOf(each).minHeight).toBeGreaterThanOrEqual(44);
+    expect(screen.queryByText(/history|routine|favorite/i)).toBeNull();
+  });
+});
+
+describe("Muscles", () => {
+  test("has the main and the helping muscles as words", () => {
+    open("push-up");
+    muscles();
+    expect(screen.getByText("Main: Chest")).toBeTruthy();
+    expect(screen.getByText("Helping: Front Delts, Triceps")).toBeTruthy();
+    expect(screen.getByRole("image", { name: /^Main: chest\. Helping:/ })).toBeTruthy();
+  });
+
+  test("leaves Helping out when no muscle helps", () => {
+    open(CATALOG.find((each) => each.primary.length && !each.secondary.length)!.id);
+    muscles();
+    expect(screen.getByText(/^Main: /)).toBeTruthy();
+    expect(screen.queryByText(/^Helping/)).toBeNull();
+  });
+
+  test("a reviewed exercise says in plain words what the joints do, with the name beside it", () => {
+    open("leg-extension");
+    muscles();
+    expect(screen.getByText("Knee straightens")).toBeTruthy();
+    expect(screen.getByText("Knee extension")).toBeTruthy();
+    expect(screen.queryByText(NOT_CHECKED)).toBeNull();
+  });
+
+  test("one that isn't reviewed says so in one line", () => {
+    const { id } = CATALOG.find((each) => {
+      const { joints, status } = biomech(each.id);
+      return joints.length > 0 && status === "derived";
+    })!;
+    open(id);
+    muscles();
+    for (const joint of biomech(id).joints) expect(screen.getByText(joint)).toBeTruthy();
+    expect(screen.getAllByText(NOT_CHECKED)).toHaveLength(1);
+  });
+
+  test("without joint actions there is no list and no line about it", () => {
+    open(CATALOG.find(({ id }) => !biomech(id).joints.length)!.id);
+    muscles();
+    expect(title("Joints")).toBeNull();
+    expect(screen.queryByText(NOT_CHECKED)).toBeNull();
+  });
+
+  test("every joint action of the catalog has a plain sentence of its own", () => {
+    const joints = [...new Set(CATALOG.flatMap(({ id }) => biomech(id).joints))];
+    const anatomy = /flexion|extension|adduction|abduction|rotation|plantar|dorsi/i;
+    for (const joint of joints) {
+      expect(JOINT_PLAIN[joint]).toMatch(/^[A-Z][a-z ]+$/);
+      expect(JOINT_PLAIN[joint]).not.toMatch(anatomy);
+    }
+    expect(new Set(joints.map((joint) => JOINT_PLAIN[joint])).size).toBe(joints.length);
+    expect(Object.keys(JOINT_PLAIN).toSorted()).toEqual(joints.toSorted());
+  });
+});
+
+describe("other exercises", () => {
+  test("the push-up has one easier and one harder", () => {
+    open("push-up");
+    expect(title("Easier and harder")).toBeTruthy();
+    expect(rows().slice(0, 2)).toEqual(["Easier, Kneeling Push-Up", "Harder, Decline Push-Up"]);
+  });
+
+  test("the start of a ladder has only a harder one", () => {
+    open("wall-push-up");
+    expect(rows()[0]).toBe("Harder, Incline Push-Up");
+    expect(screen.queryByText("Easier")).toBeNull();
+  });
+
+  test("an exercise without a ladder has no such section", () => {
+    open("barbell-bench-press");
+    expect(title("Easier and harder")).toBeNull();
+    expect(title("Similar")).toBeTruthy();
+  });
+
+  test("Similar has the versions first, then others, and each exercise once", () => {
+    open("push-up");
+    const names = rows().map((label) => label.replace(/^(Easier|Harder), /, "").split(",")[0]);
+    expect(names[2]).toBe("Band Push-Up");
+    expect(names).toContain("Barbell Bench Press");
+    expect(names.indexOf("Barbell Bench Press")).toBeGreaterThan(names.indexOf("Ring Push-Up"));
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).not.toContain("Push-Up");
+  });
+
+  test("without similar ones there is no section", () => {
+    open("sleeper-stretch");
+    expect(title("Similar")).toBeNull();
+    expect(rows()).toEqual([]);
+  });
+
+  test("the page is drawn before it looks for similar ones", () => {
+    const drawn: boolean[] = [];
+    const real = Similar.similar;
+    const spy = jest.spyOn(Similar, "similar").mockImplementation((...args) => {
+      // The animation starts in an effect, so after the first drawing.
+      drawn.push(animate.mock.calls.length > 0);
+      return real(...args);
+    });
+    open("push-up");
+    spy.mockRestore();
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(drawn).not.toContain(false);
+  });
+
+  test("one opens its page, and Back returns to the page before, as it was", async () => {
+    open("push-up");
+    muscles();
+    await go(/^Barbell Bench Press,/);
+    expect(title("Barbell Bench Press")).toBeTruthy();
+    expect(tab("How to")).toBeSelected();
+    await go(/^Dumbbell Bench Press,/);
+    expect(title("Dumbbell Bench Press")).toBeTruthy();
+    await go("Back");
+    expect(title("Barbell Bench Press")).toBeTruthy();
+    await go("Back");
+    expect(title("Push-Up")).toBeTruthy();
+    expect(tab("Muscles")).toBeSelected();
+  });
+});
+
+test("the longest name is whole, with text of 200% on a small phone", () => {
+  const small = { ...window, width: 320, height: 640, fontScale: 2 };
+  act(() => Dimensions.set({ window: small, screen: small }));
+  const longest = CATALOG.toSorted((a, b) => b.name.length - a.name.length)[0]!;
+  open(longest.id);
+  muscles();
+  expect(title(longest.name)).toBeTruthy();
+  for (const text of screen.getAllByText(/./)) {
+    expect(text.props.numberOfLines).toBeUndefined();
+    expect(styleOf(text).height).toBeUndefined();
+  }
+});

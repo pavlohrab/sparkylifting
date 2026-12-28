@@ -13,6 +13,8 @@ type ExerciseRowProps = {
   onPress: (exercise: CatalogExercise) => void;
   /** Its words are green in the name. */
   typed?: string;
+  /** Stands above the name, in place of the muscles and the equipment. */
+  over?: string;
   right?: ReactNode;
 };
 
@@ -21,9 +23,10 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
   const { id, name } = p.exercise;
   const muscles = musclesOf(p.exercise);
   const equipment = equipmentOf(p.exercise);
+  const sub = [styles.sub, { color: colors.ink2 }];
   return (
     <Press
-      label={`${name}, ${muscles}, ${equipment}`}
+      label={p.over ? `${p.over}, ${name}` : `${name}, ${muscles}, ${equipment}`}
       onPress={() => p.onPress(p.exercise)}
       scale={0.98}
       style={{ ...styles.row, borderColor: colors.line }}
@@ -36,6 +39,7 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
         style={[styles.still, { borderColor: colors.line }]}
       />
       <View style={styles.text}>
+        {p.over && <Text style={sub}>{p.over}</Text>}
         <Text style={[styles.name, { color: colors.ink }]}>
           {inParts(name, p.typed).map((part, i) =>
             i % 2 ? (
@@ -47,7 +51,7 @@ export const ExerciseRow = memo(function ExerciseRow(p: ExerciseRowProps) {
             ),
           )}
         </Text>
-        <Text style={[styles.sub, { color: colors.ink2 }]}>{`${muscles} · ${equipment}`}</Text>
+        {!p.over && <Text style={sub}>{`${muscles} · ${equipment}`}</Text>}
       </View>
       {p.right}
     </Press>

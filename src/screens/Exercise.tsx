@@ -1,17 +1,235 @@
+import { useIsFocused } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { byId } from "../catalog/types";
+import { Image } from "expo-image";
+import { type ReactNode, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
+import { equipmentOf, JOINT_PLAIN, MUSCLE_NAME } from "../catalog/labels";
+import { animation, still } from "../catalog/media";
+import { byId, type CatalogExercise, type Muscle } from "../catalog/types";
+import { biomech } from "../core/biomech";
+import { gearOf } from "../core/gear";
+import { similar } from "../core/similar";
+import { ladder, variations } from "../core/variations";
 import type { LiftingStackParamList } from "../navigation";
+import { type ColorName, FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
+import { type BodyLevels, BodyMap } from "../ui/BodyMap";
+import { ExerciseRow } from "../ui/ExerciseRow";
+import { Gear } from "../ui/Gear";
+import { Icon } from "../ui/Icon";
 import { Screen } from "../ui/Screen";
+import { Tabs } from "../ui/Tabs";
 
-/** Only the name for now. */
-export function Exercise({
-  route,
-  navigation,
-}: NativeStackScreenProps<LiftingStackParamList, "Exercise">) {
+type Props = NativeStackScreenProps<LiftingStackParamList, "Exercise">;
+type Open = (exercise: CatalogExercise) => void;
+
+const TABS = ["How to", "Muscles"] as const;
+/** The rest of a big family stays in the search. */
+const VERSIONS = 8;
+
+export function Exercise({ route, navigation }: Props) {
+  const exercise = byId(route.params.id);
+  const [tab, setTab] = useState<(typeof TABS)[number]>("How to");
+  // The page is drawn first, and the rows under it follow.
+  const below = useDeferredValue(exercise ?? null, null);
+  // A page of its own for each, so that Back leads to the one before.
+  const open = useCallback<Open>(({ id }) => navigation.push("Exercise", { id }), [navigation]);
   return (
     <Screen>
-      <BackBar title={byId(route.params.id)?.name ?? ""} onBack={navigation.goBack} />
+      <BackBar title={exercise?.name ?? ""} onBack={navigation.goBack} />
+      {exercise && (
+        <ScrollView contentContainerStyle={styles.page}>
+          <Movement exercise={exercise} />
+          <Equipment exercise={exercise} />
+          <Tabs names={TABS} open={tab} onOpen={setTab} />
+          {tab === "How to" ? <Steps steps={exercise.steps} /> : <Muscles exercise={exercise} />}
+          {below && <Others exercise={below} onOpen={open} />}
+        </ScrollView>
+      )}
     </Screen>
   );
 }
+
+/** Only the page on top plays. */
+function Movement({ exercise: { id, name } }: { exercise: CatalogExercise }) {
+  const { colors } = useTheme();
+  const reduced = useReducedMotion();
+  const playing = useIsFocused() && !reduced;
+  const image = useRef<Image>(null);
+  useEffect(() => {
+    // `autoplay` counts only while the file loads. A page that closes has no picture anymore.
+    const done = playing ? image.current?.startAnimating() : image.current?.stopAnimating();
+    done?.catch(() => {});
+  }, [playing]);
+  return (
+    <Image
+      ref={image}
+      testID="movement"
+      source={reduced ? still(id) : animation(id)}
+      placeholder={still(id)}
+      placeholderContentFit="contain"
+      contentFit="contain"
+      autoplay={playing}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={name}
+      style={[styles.movement, { borderColor: colors.line }]}
+    />
+  );
+}
+
+function Equipment({ exercise }: { exercise: CatalogExercise }) {
+  const { colors } = useTheme();
+  const kind = gearOf(exercise);
+  return (
+    <View style={styles.equipment}>
+      {kind && <Gear kind={kind} />}
+      <Text style={[styles.equipmentName, { color: colors.ink }]}>{equipmentOf(exercise)}</Text>
+    </View>
+  );
+}
+
+function Steps({ steps }: { steps: string[] }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.steps}>
+      {steps.map((step, i) => (
+        <View key={i} testID="step" accessible style={styles.step}>
+          <Text style={[styles.number, { color: colors.ink }]}>{`${i + 1}.`}</Text>
+          <Text style={[styles.stepText, { color: colors.ink }]}>{step}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Muscles({ exercise: { id, primary, secondary } }: { exercise: CatalogExercise }) {
+  const { colors } = useTheme();
+  const { joints, status } = biomech(id);
+  const levels: BodyLevels = {};
+  for (const muscle of secondary) levels[muscle] = "helping";
+  for (const muscle of primary) levels[muscle] = "main";
+  return (
+    <View style={styles.muscles}>
+      <BodyMap levels={levels} />
+      <View style={styles.key}>
+        <KeyLine color="red" name="Main" muscles={primary} />
+        <KeyLine color="orange" name="Helping" muscles={secondary} />
+      </View>
+      {joints.length > 0 && (
+        <Section title="Joints">
+          {joints.map((joint) => (
+            <View key={joint} accessible style={[styles.joint, { borderColor: colors.line }]}>
+              <Text style={[styles.plain, { color: colors.ink }]}>{JOINT_PLAIN[joint]}</Text>
+              <Text style={[styles.small, { color: colors.ink2 }]}>{joint}</Text>
+            </View>
+          ))}
+          {status === "derived" && (
+            <Text style={[styles.small, styles.estimate, { color: colors.ink2 }]}>
+              Our estimate, not checked.
+            </Text>
+          )}
+        </Section>
+      )}
+    </View>
+  );
+}
+
+function KeyLine({ color, name, muscles }: { color: ColorName; name: string; muscles: Muscle[] }) {
+  const { colors } = useTheme();
+  if (!muscles.length) return null;
+  return (
+    <View style={styles.keyLine}>
+      <View style={[styles.dot, { backgroundColor: colors[color] }]} />
+      <Text style={[styles.keyText, { color: colors.ink }]}>
+        {`${name}: ${muscles.map((muscle) => MUSCLE_NAME[muscle]).join(", ")}`}
+      </Text>
+    </View>
+  );
+}
+
+function Others({ exercise: { id }, onOpen }: { exercise: CatalogExercise; onOpen: Open }) {
+  const { easier, harder } = ladder(id);
+  const steps = [
+    { over: "Easier", exercise: easier && byId(easier) },
+    { over: "Harder", exercise: harder && byId(harder) },
+  ].flatMap(({ over, exercise }) => (exercise ? [{ over, exercise }] : []));
+  const versions = variations(id).filter((other) => other !== easier && other !== harder);
+  const ids = new Set([...versions.slice(0, VERSIONS), ...similar(id).map((other) => other.id)]);
+  const alike = [...ids]
+    .filter((other) => other !== easier && other !== harder)
+    .flatMap((other) => byId(other) ?? []);
+  const right = <Icon name="chevron-right" size={18} />;
+  return (
+    <>
+      {steps.length > 0 && (
+        <Section title="Easier and harder">
+          {steps.map(({ over, exercise }) => (
+            <ExerciseRow
+              key={over}
+              over={over}
+              exercise={exercise}
+              onPress={onOpen}
+              right={right}
+            />
+          ))}
+        </Section>
+      )}
+      {alike.length > 0 && (
+        <Section title="Similar">
+          {alike.map((exercise) => (
+            <ExerciseRow key={exercise.id} exercise={exercise} onPress={onOpen} right={right} />
+          ))}
+        </Section>
+      )}
+    </>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
+  // The pictures are drawn on white, also in dark.
+  movement: {
+    width: "100%",
+    aspectRatio: 4 / 3,
+    borderWidth: 1,
+    borderRadius: SIZE.sheetRadius,
+    backgroundColor: "#fff",
+  },
+  equipment: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: SIZE.touch,
+    marginVertical: 12,
+  },
+  equipmentName: { flex: 1, fontFamily: FONT.semibold, fontSize: SIZE.h3 },
+  steps: { gap: 10, paddingTop: 14 },
+  step: { flexDirection: "row", gap: 8 },
+  number: { minWidth: 20, fontFamily: FONT.bold, fontSize: SIZE.text },
+  stepText: { flex: 1, fontFamily: FONT.medium, fontSize: SIZE.text },
+  muscles: { paddingTop: 14 },
+  key: { gap: 6, marginTop: 10 },
+  keyLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+  dot: { width: 12, height: 12, borderRadius: 4 },
+  keyText: { flex: 1, fontFamily: FONT.semibold, fontSize: SIZE.text },
+  section: { marginTop: 26 },
+  heading: { marginBottom: 4, fontFamily: FONT.bold, fontSize: SIZE.h2 },
+  joint: { paddingVertical: 10, borderBottomWidth: 1 },
+  plain: { fontFamily: FONT.semibold, fontSize: SIZE.h3 },
+  small: { fontFamily: FONT.medium, fontSize: SIZE.small },
+  estimate: { marginTop: 10 },
+});
