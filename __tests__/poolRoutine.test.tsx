@@ -1,13 +1,20 @@
 import { fireEvent, screen, within } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
+import { MUSCLE_NAME } from "../src/catalog/labels";
 import type { Body } from "../src/core/body";
 import { EGG_HANDS_LOW, fitToLevel, PARTS } from "../src/core/poolParts";
+import { lacking } from "../src/core/poolPlace";
+import { READY, readyRoutine } from "../src/core/poolReady";
 import type { PoolPart } from "../src/core/poolTypes";
 import type { Routine } from "../src/core/routineTypes";
+import { swum } from "../src/core/swimNow";
 import { PoolRoutine } from "../src/screens/PoolRoutine";
+import { planOf } from "../src/screens/poolWords";
 import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
+import { mockPlan } from "../src/services/mockPlan";
+import type { PlanServices } from "../src/services/planTypes";
 import { mockSwims } from "../src/services/mockSwims";
 import type { RoutineServices } from "../src/services/routinesTypes";
 import { mockStore } from "../src/services/store/mockStore";
@@ -35,6 +42,7 @@ const pool = (name: string, parts: PoolPart[], more: Partial<Routine> = {}): Rou
   ({ id: name, name, folder: null, sport: "swim", parts, ...more }) as Routine;
 
 let routines: RoutineServices;
+let plans: PlanServices;
 const start = async (
   saved: Routine[] = [],
   { body, ...settings }: Partial<SwimSettings> & { body?: Partial<Body> } = {},
@@ -44,7 +52,8 @@ const start = async (
   for (const each of saved) await routines.save(each);
   const bodies = mockBody(body);
   const swims = mockSwims({ on: true, level: 400, ...settings }, store, bodies);
-  drawScreen(Train, { PoolRoutine }, { routines, swims, body: bodies });
+  plans = mockPlan({}, store);
+  drawScreen(Train, { PoolRoutine }, { routines, swims, body: bodies, plan: plans });
   await moment();
 };
 const go = async (name: string | RegExp) => {
@@ -54,6 +63,7 @@ const go = async (name: string | RegExp) => {
 const make = async (sport: "Swimming" | "Water polo") => {
   await go("New routine");
   await go(sport);
+  await go("Start with an empty routine");
 };
 const names = () => screen.queryAllByTestId("name").map(({ props }) => props.children);
 const row = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, .*\\d`) });
@@ -95,9 +105,11 @@ test("with swimming off, Train shows nothing of the pool", async () => {
 
 test("the level is asked before the first routine", async () => {
   await start([], { level: null });
-  await make("Swimming");
-  expect(screen.queryByRole("button", { name: "Add parts" })).toBeNull();
+  await go("New routine");
+  await go("Swimming");
+  expect(screen.queryByRole("button", { name: /^All strokes/ })).toBeNull();
   await go("100 m");
+  await go("Start with an empty routine");
   await go("Add parts");
   await go("Add Steady freestyle");
   await go("Done");
@@ -252,4 +264,163 @@ test("at a low level Add parts has each part once", async () => {
   await make("Swimming");
   await go("Add parts");
   expect(screen.getAllByRole("button", { name: "Add Medley" })).toHaveLength(1);
+});
+
+const labelOf = (name: string) =>
+  screen.getByRole("button", { name: new RegExp(`^${name}, `) }).props.accessibilityLabel as string;
+
+test("a ready-made swim shows what is left today, and opens with all its parts", async () => {
+  await start();
+  await go("New routine");
+  await go("Swimming");
+  const full = labelOf("All strokes");
+  await start([], { body: INJURED });
+  await go("New routine");
+  await go("Swimming");
+  const label = labelOf("All strokes");
+  expect(label).not.toBe(full);
+  await go(/^All strokes, /);
+  expect(screen.getByText(label.replace("All strokes, ", ""))).toBeTruthy();
+  await go("Save");
+  const ids = ["easy", "back", "breast", "fly", "steady", "easy"] as const;
+  expect(await routines.list()).toMatchObject([
+    {
+      name: "All strokes",
+      folder: "Swimming",
+      place: "team",
+      parts: ids.map((id) => PARTS[id].usual),
+    },
+  ]);
+});
+
+test("a ready-made water polo routine for a public pool is saved for a public pool", async () => {
+  await start([], { level: 100 });
+  await go("New routine");
+  await go("Water polo");
+  await go(/^Water polo fitness, /);
+  await go("Save");
+  const ids = ["easy", "sprint", "turn", "break", "easy"] as const;
+  expect(await routines.list()).toMatchObject([
+    { sport: "polo", place: "alone", parts: ids.map((id) => fitToLevel(PARTS[id].usual, 100)) },
+  ]);
+});
+
+// The corner is what a public pool has, so eggbeater work and jumps can be done at its edge
+test("a ready-made routine shows nothing that a public pool doesn't have", async () => {
+  const swims = mockSwims({ on: true, level: 400 });
+  const lacks: string[] = [];
+  for (const ready of READY) {
+    const { parts } = readyRoutine(ready, 400, "id", "Water polo");
+    const rows = await swims.show(planOf(parts, "alone"), "2026-12-28");
+    for (const now of swum(rows)) {
+      const missing = lacking(now.part, { place: "alone", noBall: false, corner: true });
+      if (missing.length) lacks.push(`${ready.name}: ${now.part} needs ${missing}`);
+    }
+  }
+  expect(lacks).toEqual([]);
+  expect(READY.filter(({ place }) => place === "alone").map(({ name }) => name)).toEqual([
+    "Water polo fitness",
+    "Water polo legs",
+    "Speed and power",
+  ]);
+});
+
+const drawingIn = (name: string) =>
+  within(screen.getByRole("button", { name: new RegExp(`^${name}, `) })).UNSAFE_getByType(
+    PoolFigure,
+  ).props;
+
+test("a ready-made routine is drawn with a part that is swum today, as the pool has it", async () => {
+  await start([], { body: INJURED });
+  await go("New routine");
+  await go("Water polo");
+  // Its first part is the press with a partner, and the shoulder gets the eggbeater instead
+  expect(drawingIn("With a partner")).toMatchObject({ part: "egg", lowHands: true, alone: false });
+  expect(drawingIn("Speed and power")).toMatchObject({ part: "egg", alone: true });
+});
+
+test("Train draws a routine for a public pool without the goal", async () => {
+  await start([pool("Corner", [PARTS.kside.usual], { sport: "polo", place: "alone" })]);
+  const [drawn] = screen.UNSAFE_getAllByType(PoolFigure);
+  expect(drawn!.props).toMatchObject({ part: "kside", alone: true });
+});
+
+const inPlan = () => screen.getByRole("switch", { name: "In your plan" });
+const flipPlan = async () => {
+  fireEvent.press(inPlan());
+  await moment();
+};
+const makePlanned = async () => {
+  await make("Swimming");
+  await go("Add parts");
+  await go("Add Steady freestyle");
+  await go("Done");
+  typeName("Long swim");
+  await flipPlan();
+  await go("Save");
+};
+
+test("a pool routine can be put in your plan", async () => {
+  await start();
+  await makePlanned();
+  const [saved] = await routines.list();
+  expect((await plans.read())?.order).toEqual([saved!.id]);
+});
+
+test("Your plan shows the next workout when it is a pool routine, and opens it", async () => {
+  await start();
+  await makePlanned();
+  const card = screen.getByRole("button", {
+    name: /^Long swim is next, .*Steady freestyle 6 × 100 m/,
+  });
+  fireEvent.press(card);
+  await moment();
+  expect(screen.getByRole("header", { name: "Edit swim routine" })).toBeTruthy();
+  expect(inPlan().props.accessibilityState).toMatchObject({ checked: true });
+});
+
+test("a pool routine can be taken out of your plan, and leaving first asks", async () => {
+  await start();
+  await makePlanned();
+  await go(/^Long swim, /);
+  await flipPlan();
+  await go("Close");
+  expect(screen.getByRole("button", { name: "Keep editing" })).toBeTruthy();
+  await go("Keep editing");
+  await go("Save");
+  expect((await plans.read())?.order).toEqual([]);
+});
+
+test("the builder shows the muscles of a pool routine", async () => {
+  await start();
+  await make("Water polo");
+  expect(screen.queryByRole("header", { name: "Minutes per muscle" })).toBeNull();
+  await go("Add parts");
+  await go("Add Eggbeater hold");
+  await go("Done");
+  expect(screen.getByRole("header", { name: "Minutes per muscle" })).toBeTruthy();
+  // 6 times 30 seconds, and hard seconds count three times
+  const [first] = PARTS.egg.main;
+  expect(screen.getByLabelText(`${MUSCLE_NAME[first!]}, 9 min`)).toBeTruthy();
+});
+
+test("after Move down the list scrolls along, so the button stays under the finger", async () => {
+  const scroll = jest.spyOn(ScrollView.prototype as any, "scrollTo").mockClear();
+  await start();
+  await make("Swimming");
+  await go("Add parts");
+  await go("Add Easy freestyle");
+  await go("Add Backstroke");
+  await go("Done");
+  fireEvent.press(row("Easy freestyle"));
+  let y = 0;
+  screen.getAllByTestId("name").forEach((one, index) => {
+    const height = index === 0 ? 300 : 74;
+    fireEvent(one, "layout", { nativeEvent: { layout: { x: 0, y, width: 380, height } } });
+    y += height;
+  });
+  await go("Move down");
+  // Backstroke is above it now, and 74 high
+  expect(scroll.mock.calls).toEqual([[{ y: 74, animated: false }]]);
+  scroll.mockRestore();
 });

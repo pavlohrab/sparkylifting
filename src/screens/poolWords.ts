@@ -2,10 +2,10 @@
 import type { SwimLevel } from "../core/poolParts";
 import { partText } from "../core/poolParts";
 import { type Need, type Place, publicForm } from "../core/poolPlace";
-import type { PoolPart, Sport } from "../core/poolTypes";
+import type { PoolPart, PoolPartId, Sport } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
 import { doseText } from "../core/swim";
-import { placesOf, swimSize, type Swimmer, type SwimRow } from "../core/swimNow";
+import { placesOf, swimSize, type Swimmer, type SwimRow, swum } from "../core/swimNow";
 import { affected } from "../core/poolSubstitute";
 import type { SwimServices } from "../services/swimsTypes";
 
@@ -85,6 +85,17 @@ export const howOf = (row: SwimRow | undefined, written: PoolPart, how: string):
 /** An injured shoulder or arm keeps the hands in the drawings low. */
 export const hasLowHands = ({ body, comeback }: Swimmer): boolean =>
   affected(body, comeback).some(({ area }) => area === "shoulder" || area === "arm");
+
+export type Drawing = { part: PoolPartId; lowHands: boolean; alone: boolean };
+
+/** The picture of a routine: a part that is swum today, or `null` when nothing is left. */
+export function drawingOf(rows: SwimRow[], swimmer: Swimmer, place: Place): Drawing | null {
+  const left = swum(rows);
+  // Not the easy swim that most of them start with
+  const main = left.find(({ part }) => part !== "easy") ?? left[0];
+  if (!main) return null;
+  return { part: main.part, lowHands: hasLowHands(swimmer), alone: place === "alone" };
+}
 
 /** "1 length each", or an empty text when it doesn't end at a wall. */
 export function lengthsText({ repeats, meters, seconds }: PoolPart, poolMeters: number): string {

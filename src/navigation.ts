@@ -15,7 +15,7 @@ export type LiftingStackParamList = {
    */
   Builder:
     { routineId?: string; start?: Routine; note?: string; added?: RoutineExercise[] } | undefined;
-  PoolRoutine: { routineId?: string; sport: PoolRoutine["sport"] };
+  PoolRoutine: { routineId?: string; sport: PoolRoutine["sport"]; start?: PoolRoutine };
   /** `one`: a tap chooses, for a swap. `has`: catalog and own ids that are in the routine. */
   ChooseExercise: { returnTo: "Builder" | "Workout"; one?: boolean; has?: string[] };
   License: { title: string; text: string };

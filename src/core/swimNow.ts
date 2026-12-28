@@ -325,14 +325,17 @@ function shortEnough(
   return null;
 }
 
+/** In the middle when nobody knows the pace. */
+export const steadyPace = (pace: number | null): number =>
+  pace ?? UNKNOWN_PACE.reduce((sum, each) => sum + each, 0) / UNKNOWN_PACE.length;
+
 /** The meters and the time of what is swum, with the rests. */
 export function swimSize(
   rows: SwimRow[],
   pace: number | null,
 ): { meters: number; minutes: number } {
   const parts = swum(rows);
-  // In the middle when nobody knows the pace
-  const steady = pace ?? UNKNOWN_PACE.reduce((sum, each) => sum + each, 0) / UNKNOWN_PACE.length;
+  const steady = steadyPace(pace);
   const seconds = parts.map((part) => secondsOf(part, steady) + part.repeats * part.restSeconds);
   return {
     meters: parts.reduce((sum, { repeats, meters = 0 }) => sum + repeats * meters, 0),

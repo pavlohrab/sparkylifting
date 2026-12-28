@@ -1,13 +1,13 @@
 /** The builder of a swim or a water polo routine, and what it becomes today. */
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import { isPool, type PoolRoutine as Pool } from "../core/routineTypes";
-import type { Swimmer, SwimRow } from "../core/swimNow";
+import { steadyPace, swum, type Swimmer, type SwimRow } from "../core/swimNow";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { newUuid } from "../newUuid";
@@ -15,8 +15,10 @@ import { useServices } from "../services/types";
 import { FONT, SIZE, SPORT_COLOR, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
+import { SwitchRow } from "../ui/SwitchRow";
 import { useToast } from "../ui/Toast";
 import { AddParts } from "./AddParts";
+import { PoolVolume } from "./BuilderVolume";
 import { BuilderFrame, type Opened, Opening, Problem, useEditor } from "./BuilderFrame";
 import { LevelGate } from "./LevelGate";
 import { Choice } from "./NewRoutine";
@@ -31,6 +33,7 @@ import {
   sizeText,
   SPORT_NAME,
 } from "./poolWords";
+import { useFollow } from "./useFollow";
 
 type Props = NativeStackScreenProps<LiftingStackParamList, "PoolRoutine">;
 type Read = { swimmer: Swimmer; rows: SwimRow[] };
@@ -40,7 +43,7 @@ const PLACE_NAMES = Object.keys(PLACES) as (keyof typeof PLACES)[];
 const TITLE = { swim: "swim routine", polo: "water polo routine" };
 
 export function PoolRoutine(props: Props) {
-  const { sport, routineId } = props.route.params;
+  const { sport, routineId, start } = props.route.params;
   const empty = (): Pool => ({
     id: newUuid(),
     name: "",
@@ -52,7 +55,7 @@ export function PoolRoutine(props: Props) {
   return (
     <Screen>
       <Opening
-        first={routineId === undefined ? {} : { routineId }}
+        first={routineId === undefined ? (start ? { start } : {}) : { routineId }}
         isOne={isPool}
         empty={empty}
         onClose={props.navigation.goBack}
@@ -64,15 +67,19 @@ export function PoolRoutine(props: Props) {
 }
 
 function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
-  const editor = useEditor(navigation, opened);
+  const inPlan = useInPlan(opened.routine.id);
+  const editor = useEditor(navigation, opened, inPlan);
   const { routine, isSaved, now, change } = editor;
   const { sport, parts } = routine;
+  const follow = useFollow(editor.scroll, parts);
   return (
     <BuilderFrame
       editor={editor}
       title={`${isSaved ? "Edit" : "New"} ${TITLE[sport]}`}
       canSave={parts.length > 0}
       folders={Object.values(SPORT_NAME)}
+      onScroll={follow.onScroll}
+      room={follow.room}
       line={<View testID="sport" style={[styles.sport, { backgroundColor: SPORT_COLOR[sport] }]} />}
     >
       <View style={styles.inside}>
@@ -80,14 +87,45 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
           <Parts
             sport={sport}
             parts={parts}
+            follow={follow}
             place={placeOf(routine)}
             onPlace={(place) => change({ place })}
             onParts={(next) => change({ parts: next(now.current.parts) })}
           />
         </LevelGate>
+        <SwitchRow label="In your plan" on={inPlan.on} onPress={inPlan.flip} />
       </View>
     </BuilderFrame>
   );
+}
+
+/** For a plan that is made here. */
+const DAYS_A_WEEK = 3;
+
+/** Whether the routine is in your plan. A change counts once the routine is saved. */
+function useInPlan(id: string) {
+  const { plan: plans } = useServices();
+  const [was, setWas] = useState(false);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  useEffect(() => {
+    plans.read().then(
+      (plan) => setWas(!!plan?.order.includes(id)),
+      (error: unknown) => addLog(`[Lifting] Could not read your plan: ${error}`, "ERROR"),
+    );
+  }, [plans, id]);
+  const on = chosen ?? was;
+  const save = async () => {
+    const plan = (await plans.read()) ?? {
+      start: momentOf(new Date()).day,
+      order: [],
+      daysPerWeek: DAYS_A_WEEK,
+      mode: "in-order" as const,
+      weekday: {},
+    };
+    const others = plan.order.filter((each) => each !== id);
+    await plans.write({ ...plan, order: on ? [...others, id] : others });
+  };
+  return { on, changed: on !== was, flip: () => setChosen(!on), save };
 }
 
 /** What the plan becomes today, read again after each change. `null` until the first answer. */
@@ -124,6 +162,7 @@ function useToday(parts: PoolPart[], place: Place) {
 function Parts(p: {
   sport: Pool["sport"];
   parts: PoolPart[];
+  follow: ReturnType<typeof useFollow>;
   place: Place;
   onPlace: (place: Place) => void;
   /** Gets the parts as they are by then. */
@@ -135,6 +174,8 @@ function Parts(p: {
   const { read, retry } = useToday(parts, place);
   const [openRow, setOpenRow] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
+  /** Of the rows, by their key. */
+  const heights = useRef(new Map<string, number>());
   if (!read) {
     return (
       retry && (
@@ -151,8 +192,14 @@ function Parts(p: {
   const lowHands = hasLowHands(swimmer);
   const formed = (part: PoolPart) => formOf(part, place, poolMeters, level);
 
+  const openOnly = (index: number | null) => {
+    setOpenRow(index);
+    p.follow.reset();
+  };
   const move = (index: number, by: -1 | 1) => {
     const part = parts[index]!;
+    // It goes past its neighbor
+    p.follow.move(by * (heights.current.get(keys[index + by]!) ?? 0));
     onParts((old) => old.toSpliced(index, 1).toSpliced(index + by, 0, old[index]!));
     setOpenRow(index + by);
     AccessibilityInfo.announceForAccessibility(
@@ -162,10 +209,10 @@ function Parts(p: {
   const remove = (index: number) => {
     const part = parts[index]!;
     onParts((old) => old.toSpliced(index, 1));
-    setOpenRow(null);
+    openOnly(null);
     show(`${formed(part).name} removed.`, {
       undo: () => {
-        setOpenRow(null);
+        openOnly(null);
         onParts((old) => old.toSpliced(index, 0, part));
       },
     });
@@ -182,6 +229,9 @@ function Parts(p: {
         chosen={PLACE_NAMES.find((name) => PLACES[name] === place)!}
         onChoose={(name) => p.onPlace(PLACES[name])}
       />
+      {swum(rows).length > 0 && parts.length > 0 && (
+        <PoolVolume parts={swum(rows)} pace={steadyPace(pace)} />
+      )}
       <View>
         {parts.map((part, index) => (
           <PoolPartRow
@@ -196,12 +246,13 @@ function Parts(p: {
             open={openRow === index}
             onToggle={() => {
               Keyboard.dismiss();
-              setOpenRow(openRow === index ? null : index);
+              openOnly(openRow === index ? null : index);
             }}
             onChange={(next) => onParts((old) => old.with(index, next(old[index]!)))}
             onUp={index > 0 ? () => move(index, -1) : null}
             onDown={index < parts.length - 1 ? () => move(index, 1) : null}
             onRemove={() => remove(index)}
+            onPlace={({ height }) => heights.current.set(keys[index]!, height)}
           />
         ))}
       </View>
@@ -212,7 +263,7 @@ function Parts(p: {
         onPress={() => {
           Keyboard.dismiss();
           // Its drawing would go on under the sheet
-          setOpenRow(null);
+          openOnly(null);
           setAdding(true);
         }}
       />

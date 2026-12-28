@@ -1,13 +1,6 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  Keyboard,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, Keyboard, StyleSheet, Text, View } from "react-native";
 import { MUSCLE_NAME, musclesOf } from "../catalog/labels";
 import type { CatalogExercise, Muscle } from "../catalog/types";
 import { suggest } from "../core/build";
@@ -29,6 +22,7 @@ import { BuilderFrame, type Opened, Opening, useEditor } from "./BuilderFrame";
 import { BuilderRow, Still } from "./BuilderRow";
 import { useBody } from "./useBody";
 import { aboutMinutes, Volume } from "./BuilderVolume";
+import { useFollow } from "./useFollow";
 import { SwapSheet } from "./SwapSheet";
 
 export { aboutMinutes } from "./BuilderVolume";
@@ -90,22 +84,9 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
   const showRow = useRef<number | null>(null);
   /** Of the rows, by their key. */
   const heights = useRef(new Map<string, number>());
-  const scrolled = useRef(0);
-  /** Where the list goes with a row that just moved. */
-  const follow = useRef<number | null>(null);
-  /** Room for that at the ends of the list, until a row is opened, closed or removed. */
-  const [room, setRoom] = useState({ paddingTop: 0, minHeight: 0 });
-  const screen = useWindowDimensions().height;
   const { exercises } = routine;
   const keys = keysOf(exercises);
-
-  // The list scrolls along, so the button stays under the finger for the next tap
-  useLayoutEffect(() => {
-    if (follow.current === null) return;
-    scrolled.current = follow.current;
-    follow.current = null;
-    scroll.current?.scrollTo({ y: scrolled.current, animated: false });
-  }, [exercises, scroll]);
+  const follow = useFollow(scroll, exercises);
 
   const setExercises = (list: RoutineExercise[]) => change({ exercises: list });
 
@@ -123,7 +104,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
 
   const openOnly = (index: number | null) => {
     setOpenRow(index);
-    setRoom({ paddingTop: 0, minHeight: 0 });
+    follow.reset();
   };
   const removeAt = (index: number) => {
     const old = now.current.exercises;
@@ -199,9 +180,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
     const list = moveExercise(old, index, by);
     const at = list.indexOf(exercise);
     const moved = topOf(list, at) - topOf(old, index);
-    const y = scrolled.current - room.paddingTop + moved;
-    follow.current = Math.max(0, y);
-    setRoom({ paddingTop: Math.max(0, -y), minHeight: screen + follow.current });
+    follow.move(moved);
     setExercises(list);
     setOpenRow(at);
     AccessibilityInfo.announceForAccessibility(`${exercise.name}, ${at + 1} of ${list.length}`);
@@ -242,8 +221,8 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
       title={editor.isSaved ? "Edit routine" : "New routine"}
       canSave={exercises.length > 0}
       folders={FOLDERS}
-      onScroll={(y) => (scrolled.current = y)}
-      room={room}
+      onScroll={follow.onScroll}
+      room={follow.room}
       after={
         <SwapSheet
           exercise={swapping === null ? null : (exercises[swapping] ?? null)}

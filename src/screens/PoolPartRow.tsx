@@ -78,6 +78,7 @@ export function PoolPartRow(p: {
   onUp: (() => void) | null;
   onDown: (() => void) | null;
   onRemove: () => void;
+  onPlace: (place: { y: number; height: number }) => void;
 }) {
   const { colors } = useTheme();
   const { place, poolMeters, level, open } = p;
@@ -139,6 +140,7 @@ export function PoolPartRow(p: {
       onPicture={p.onToggle}
       open={open}
       onToggle={p.onToggle}
+      onPlace={p.onPlace}
     >
       {open && (
         <View style={styles.open}>
