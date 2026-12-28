@@ -118,6 +118,11 @@ export interface WorkoutServices {
    * the first result. Throws when it can't be saved, and the workout goes on then.
    */
   finish(a: FinishAnswers, today: string): Promise<FinishResult>;
+  /**
+   * Deletes a finished workout, of every sport. For the newest one, everything that its finish
+   * changed goes back too. A second call gives the same Undo. Throws when it can't be saved.
+   */
+  remove(sessionId: string): Promise<{ undo(): Promise<void> }>;
   /** The result of the last `finish`, or `null`. */
   saved(): FinishResult | null;
   /**
