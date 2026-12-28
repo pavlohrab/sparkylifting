@@ -7,7 +7,7 @@ import { isHelp } from "./assisted";
 import { daysBetween } from "./body";
 import { lightWhy } from "./dayPlan";
 import { easier, lighterKg, nearEmptyBar, samePart } from "./loads";
-import { allDone, daysUntil, hardest, painCap, painsInRow } from "./painCap";
+import { allDone, daysUntil, hardest, painCap, painsInRow, workoutsOf } from "./painCap";
 import type { Cap, Capped, LiftDay } from "./painCap";
 import type { DayItem, TargetSet, TargetView } from "./targetTypes";
 
@@ -81,18 +81,6 @@ export function lightAgain(history: LiftDay[], today: string): LightAgain | null
 
   const away = last === null ? 0 : daysBetween(last, today);
   return away >= LONG_BREAK_DAYS ? { kind: "break", weeks: Math.floor(away / 7) } : again;
-}
-
-/** The days that have a set. An exercise can come twice in one workout, and that is one time. */
-function workoutsOf(history: LiftDay[]): [LiftDay, ...LiftDay[]][] {
-  const workouts: [LiftDay, ...LiftDay[]][] = [];
-  for (const day of history) {
-    if (day.sets.length === 0) continue;
-    const last = workouts.at(-1);
-    if (last?.[0].at === day.at) last.push(day);
-    else workouts.push([day]);
-  }
-  return workouts;
 }
 
 /** The body made the weight of this day lighter. */
