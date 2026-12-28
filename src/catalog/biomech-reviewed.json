@@ -1,11 +1,4 @@
 {
-  "barbell-bench-press": {
-    "joints": ["Shoulder horizontal adduction", "Elbow extension"],
-    "plane": "transverse",
-    "force": "push",
-    "position": "Lying",
-    "level": "beginner"
-  },
   "barbell-back-squat": {
     "joints": ["Knee extension", "Hip extension"],
     "plane": "sagittal",
@@ -188,38 +181,12 @@
     "position": "Seated",
     "level": null
   },
-  "cable-face-pull": {
-    "joints": [
-      "Shoulder horizontal abduction",
-      "Shoulder external rotation",
-      "Elbow flexion",
-      "Shoulder blades together"
-    ],
-    "plane": "transverse",
-    "force": "pull",
-    "position": null,
-    "level": null
-  },
   "dumbbell-reverse-fly": {
     "joints": ["Shoulder horizontal abduction"],
     "plane": "transverse",
     "force": "pull",
     "position": "Standing",
     "level": "intermediate"
-  },
-  "barbell-hip-thrust": {
-    "joints": ["Hip extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Seated",
-    "level": "intermediate"
-  },
-  "machine-hip-thrust": {
-    "joints": ["Hip extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": null,
-    "level": null
   },
   "dumbbell-goblet-squat": {
     "joints": ["Knee extension", "Hip extension"],
@@ -229,20 +196,6 @@
     "level": "beginner"
   },
   "dumbbell-bulgarian-split-squat": {
-    "joints": ["Knee extension", "Hip extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Standing",
-    "level": null
-  },
-  "dumbbell-walking-lunge": {
-    "joints": ["Knee extension", "Hip extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Standing",
-    "level": null
-  },
-  "dumbbell-forward-lunge": {
     "joints": ["Knee extension", "Hip extension"],
     "plane": "sagittal",
     "force": "push",
@@ -347,26 +300,12 @@
     "position": "Standing",
     "level": null
   },
-  "barbell-lying-triceps-extension": {
-    "joints": ["Elbow extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Lying",
-    "level": "intermediate"
-  },
   "dumbbell-overhead-triceps-extension": {
     "joints": ["Elbow extension"],
     "plane": "sagittal",
     "force": "push",
     "position": "Standing",
     "level": null
-  },
-  "barbell-close-grip-bench-press": {
-    "joints": ["Shoulder flexion", "Elbow extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Lying",
-    "level": "beginner"
   },
   "triceps-dip": {
     "joints": ["Shoulder flexion", "Elbow extension"],
@@ -409,13 +348,6 @@
     "force": "pull",
     "position": "Standing",
     "level": "beginner"
-  },
-  "glute-bridge": {
-    "joints": ["Hip extension"],
-    "plane": "sagittal",
-    "force": "push",
-    "position": "Lying",
-    "level": null
   },
   "bodyweight-squat": {
     "joints": ["Knee extension", "Hip extension"],
@@ -472,20 +404,6 @@
     "force": "pull",
     "position": "Seated",
     "level": "intermediate"
-  },
-  "dead-bug": {
-    "joints": [],
-    "plane": null,
-    "force": null,
-    "position": "Lying",
-    "level": "beginner"
-  },
-  "cable-pallof-press": {
-    "joints": [],
-    "plane": null,
-    "force": null,
-    "position": "Standing",
-    "level": null
   },
   "back-extension": {
     "joints": ["Hip extension"],
