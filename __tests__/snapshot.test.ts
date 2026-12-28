@@ -270,6 +270,19 @@ describe("remove", () => {
     expect((await holds()).bench).toEqual(original);
   });
 
+  it("leaves the pain of an earlier day, which Train asks about, and Undo does too", async () => {
+    await body().mark(["front-delts"], "sore", moment(0));
+    const id = await train(0, hurtIn("shoulder"));
+    const marks = await store.list<Mark>("mark");
+    goTo(1, "08:00");
+    const { undo } = await service().remove(id);
+    expect(await ids()).toEqual([]);
+    expect(await store.list<Mark>("mark")).toEqual(marks);
+    await undo();
+    expect(await store.list<Mark>("mark")).toEqual(marks);
+    expect(await ids()).toEqual([id]);
+  });
+
   it("keeps a mark that a pain in the running workout says too", async () => {
     const id = await train(0, hurtIn("shoulder"));
     const workouts = service();
@@ -281,10 +294,10 @@ describe("remove", () => {
 
   it("keeps a mark that a later thrown away workout hurt again", async () => {
     const id = await train(0, hurtIn("shoulder"));
-    goTo(1);
+    goTo(0, "15:00");
     const workouts = service();
-    await workouts.start(ROUTINE, dateOf(1), []);
-    await workouts.hurts(BENCH, "shoulder", dateOf(1));
+    await workouts.start(ROUTINE, dateOf(0), []);
+    await workouts.hurts(BENCH, "shoulder", dateOf(0));
     await workouts.discard();
     await workouts.remove(id);
     expect(await openMarks()).toHaveLength(SHOULDER.length);
@@ -342,6 +355,16 @@ describe("remove", () => {
     expect(await store.get("routine", "s1")).toEqual({ ...pool, parts: parts(4) });
     await undo();
     expect(await store.get("routine", "s1")).toEqual(pool);
+  });
+
+  it("does not let a late Undo put a repeat over what a newer workout left", async () => {
+    await train(0);
+    const id = await train(1, { kg: 60, repeat: [BENCH] });
+    const { undo } = await service().remove(id);
+    await train(2, { kg: 40, feel: "hard" });
+    await undo();
+    expect((await holds()).bench).toBeNull();
+    expect(await ids()).toHaveLength(3);
   });
 
   it("keeps what was changed between remove and Undo", async () => {

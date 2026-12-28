@@ -3,7 +3,7 @@
  * one, what its finish changed goes back in the same write. Whenever it isn't clear that a mark
  * comes only from this workout, it stays.
  */
-import { musclesOf } from "../core/body";
+import { momentOf, musclesOf } from "../core/body";
 import type { Mark } from "../core/body";
 import type { Muscle } from "../catalog/types";
 import { hadPain } from "../core/painCap";
@@ -62,7 +62,10 @@ async function step(
   return { kind, id, value, ifChange: row?.change ?? 0, before };
 }
 
-/** The marks as they were before the finish. `running` is the workout that goes on. */
+/**
+ * The marks as they were before the finish. `running` is the workout that goes on. A pain stays
+ * from the next day on, because Train asks about it then and "Yes, still" changes no mark.
+ */
 async function marksBack(
   store: LocalStore,
   snapshot: FinishSnapshot,
@@ -85,12 +88,14 @@ async function marksBack(
       [area, ...areasBefore].flatMap(musclesOf),
     ),
   );
+  const today = momentOf(new Date()).day;
   const all = await store.list<Mark>("mark");
   const gone = all.filter(
     (mark) =>
       marks.opened.includes(mark.id) &&
       mark.to === null &&
       mark.from.at === finishedAt &&
+      mark.from.day === today &&
       !later &&
       !stillHurts.has(mark.muscle),
   );
@@ -162,6 +167,24 @@ async function removal(
   return [workout, await step(store, "snapshot", id, null), ...rest].filter((s) => s !== null);
 }
 
+/**
+ * The exercises that were done in a workout that was finished here after the one of `old`. What it
+ * left to repeat counts, also when it left nothing and so wrote no row.
+ */
+async function doneSince(store: LocalStore, old: unknown): Promise<Set<string>> {
+  if (!isSnapshot(old)) return new Set();
+  const later = (await store.list<unknown>("snapshot"))
+    .filter(isSnapshot)
+    .filter((s) => bySnapshotAge(s, old) > 0);
+  const workouts = await Promise.all(later.map((s) => store.get("workout", s.sessionId)));
+  return new Set(
+    workouts
+      .filter(isWorkout)
+      .flatMap(({ exercises }) => exercises.filter(({ sets }) => sets.length > 0))
+      .map(({ key }) => key),
+  );
+}
+
 /** Writes each old value again, where nothing has changed it since. */
 async function putBack(store: LocalStore, [workout, ...rest]: Step[]): Promise<void> {
   for (let tries = 0; tries < TRIES; tries++) {
@@ -171,7 +194,9 @@ async function putBack(store: LocalStore, [workout, ...rest]: Step[]): Promise<v
     const changes: Change[] = [
       { kind: "workout", id: row.id, value: workout!.before, ifChange: row.change },
     ];
+    const done = await doneSince(store, rest.find((s) => s.kind === "snapshot")?.before);
     for (const { kind, id, before, ifChange } of rest) {
+      if (kind === "hold" && done.has(id)) continue;
       const now = await store.row(kind, id);
       if (now?.change === ifChange + 1) {
         changes.push({ kind, id, value: before, ifChange: now.change });
