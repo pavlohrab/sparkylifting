@@ -144,6 +144,7 @@ export function NewRoutine(p: {
   onStart: OnStart;
   onPlans: () => void;
   onImport: () => void;
+  onImportHevy: () => void;
   /** Left out while swimming is off. */
   onPool?: ((sport: PoolRoutine["sport"], start?: PoolRoutine) => void) | undefined;
   onCardio: (machine: Machine) => void;
@@ -197,6 +198,14 @@ export function NewRoutine(p: {
             onPress={() => {
               close();
               p.onImport();
+            }}
+          />
+          <Way
+            icon="copy"
+            title="Import from Hevy"
+            onPress={() => {
+              close();
+              p.onImportHevy();
             }}
           />
           <Way icon="plus" title="Start with an empty routine" onPress={() => start()} />

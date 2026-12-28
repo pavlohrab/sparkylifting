@@ -171,6 +171,19 @@ test("what was said at Finish is still there after going back", async () => {
   expect(workout.running()?.atFinish?.feel).toBe("hard");
 });
 
+test("Finish says that the parts without a tick won't be saved", async () => {
+  await draw(false);
+  await swims.tick(0, 2, momentOf(new Date()).day);
+  await press("Finish");
+  expect(has("2 parts aren’t ticked and won’t be saved.")).toBe(true);
+});
+
+test("with every part ticked Finish says nothing of open ones", async () => {
+  await draw();
+  await press("Finish");
+  expect(has(/won’t be saved/)).toBe(false);
+});
+
 test("with nothing ticked there is no save, and the swim can be discarded", async () => {
   await draw(false);
   await press("Finish");

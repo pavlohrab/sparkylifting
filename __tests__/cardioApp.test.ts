@@ -234,6 +234,28 @@ describe("the body", () => {
     });
   });
 
+  test("a routine that an injury moves to another machine isn't called after the routine", async () => {
+    const t = setup();
+    await t.body.addInjury({
+      ...{ area: "shoulder", side: "right", cleared: null },
+      from: { day: today(), at: new Date().toISOString() },
+    });
+    await t.cardio.start({ machine: "row", name: "My row" }, today());
+    const { session } = (await t.cardio.running())!.running;
+    expect(session.machine).toBe("tread");
+    expect(session.name).not.toBe("My row");
+  });
+
+  test("the name of a routine stays after a little hurt", async () => {
+    const t = setup();
+    await t.cardio.start({ machine: "tread", name: "My run" }, today());
+    wait(2);
+    await t.cardio.hurt("knee", "little");
+    const { running } = (await t.cardio.running())!;
+    expect(running.eased).toBe(true);
+    expect(running.session.name).toBe("My run");
+  });
+
   const moment = () => ({ day: today(), at: new Date().toISOString() });
   const DAY = 24 * 60;
   const bike = async (t: T) => {

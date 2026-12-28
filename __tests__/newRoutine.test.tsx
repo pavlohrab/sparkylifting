@@ -1,4 +1,5 @@
 import type { ViewStyle } from "react-native";
+import { ImportHevy } from "../src/screens/ImportHevy";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { BackHandler, Dimensions, StyleSheet, Text } from "react-native";
 import { byId } from "../src/catalog/types";
@@ -52,7 +53,11 @@ const start = async (given: Parameters<typeof mockRoutines>[0] = {}, body?: Part
   await draw(body);
 };
 const draw = async (body?: Partial<Body>) => {
-  const others = { Builder, ChooseExercise: () => <Text>Choose</Text> };
+  const others = {
+    Builder,
+    ChooseExercise: () => <Text>Choose</Text>,
+    ImportHevy,
+  };
   drawScreen(Train, others, { routines, body: mockBody(body) });
   await moment();
 };
@@ -103,7 +108,7 @@ describe("New routine", () => {
     await go(way);
   };
 
-  test("has five ways to start, and says nothing of SparkyFitness", async () => {
+  test("has six ways to start, and says nothing of SparkyFitness", async () => {
     await start();
     await go("New routine");
     const ways = within(screen.getByTestId("ways")).getAllByRole("button");
@@ -112,9 +117,17 @@ describe("New routine", () => {
       "Choose muscles and time",
       "Cardio",
       "Import a plan",
+      "Import from Hevy",
       "Start with an empty routine",
     ]);
     expect(words().join("\n")).not.toMatch(/SparkyFitness/);
+  });
+
+  test("Import from Hevy opens its screen, and Back returns to Train", async () => {
+    await open("Import from Hevy");
+    expect(screen.getByText("Import from Hevy")).toBeTruthy();
+    await go("Back");
+    expect(screen.getByText(EMPTY)).toBeTruthy();
   });
 
   test("Choose muscles and time opens the builder with the built routine", async () => {

@@ -145,6 +145,9 @@ export function YourPlan(p: {
   const changes = next && ("view" in next ? next.planned.changes : next.changes);
   const isKept = (change: Change) =>
     !!lift && keptKeys(kept[lift.routine.id], [change], lift.stamp).length > 0;
+  // Weights that only stay the same aren't lighter, and the note at the exercise says it
+  const isLighter = (lift ? lift.view.changes : changes)?.some(({ kind }) => kind !== "hold");
+  const listLabel = isLighter ? "Lighter today" : changes?.some(isKept) ? "As planned today" : null;
   return (
     <View style={styles.all}>
       {next && "rows" in next && (
@@ -178,13 +181,7 @@ export function YourPlan(p: {
           onPress={() => navigation.navigate("Builder", { routineId: lift.routine.id })}
         />
       )}
-      {!!changes?.length && (
-        <Button
-          kind="soft"
-          label={lift && !lift.view.changes.length ? "As planned today" : "Lighter today"}
-          onPress={() => setListing(true)}
-        />
-      )}
+      {listLabel && <Button kind="soft" label={listLabel} onPress={() => setListing(true)} />}
       <ChangedToday
         open={listing && !!changes?.length}
         onClose={() => setListing(false)}

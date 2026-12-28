@@ -182,7 +182,7 @@ function lastRow(times: LiftDay[], e: RoutineExercise): LiftDay[] {
   return times.slice(Math.max(0, start));
 }
 
-const isRecent = ({ date }: LiftDay, today: string): boolean =>
+export const isRecent = ({ date }: Pick<LiftDay, "date">, today: string): boolean =>
   daysBetween(date, today) <= RECENT_DAYS;
 
 // ---- Better or worse

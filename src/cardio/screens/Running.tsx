@@ -131,6 +131,17 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
     setPlace(null);
   };
   const ink = { color: colors.ink };
+  const timeLeft = (
+    <View accessible style={styles.time}>
+      <Text
+        maxFontSizeMultiplier={1.2}
+        style={[styles.left, { fontSize: width <= 380 ? 54 : 64 }, ink]}
+      >
+        {clockText(run.left)}
+      </Text>
+      <Text style={[styles.unit, { color: colors.ink2 }]}>left</Text>
+    </View>
+  );
   return (
     <>
       <BackBar
@@ -155,6 +166,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
               {session.machine !== "timer" && (
                 <Text style={[styles.unit, ink]}>{now.charAt(0).toUpperCase() + now.slice(1)}</Text>
               )}
+              {timeLeft}
             </>
           ) : (
             <>
@@ -175,15 +187,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
                   .filter(Boolean)
                   .join(", ")}
               </Text>
-              <View accessible style={styles.time}>
-                <Text
-                  maxFontSizeMultiplier={1.2}
-                  style={[styles.left, { fontSize: width <= 380 ? 54 : 64 }, ink]}
-                >
-                  {clockText(run.left)}
-                </Text>
-                <Text style={[styles.unit, { color: colors.ink2 }]}>left</Text>
-              </View>
+              {timeLeft}
               <Text style={[styles.next, ink]}>{next}</Text>
             </>
           )}

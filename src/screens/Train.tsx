@@ -164,7 +164,8 @@ export function Train() {
       if (isTooSoon()) return;
       if (routine.sport !== "cardio") return void start(routine);
       const { machine, workout, name } = routine;
-      void starting.startCardio(workout ? { id: workout } : { machine }, name);
+      const what = workout ? { id: workout } : { machine };
+      void starting.startCardio(isEmptyName(name) ? what : { ...what, name }, name);
     };
   };
   const remove = async ({ routine, isSaved }: Entry) => {
@@ -289,6 +290,7 @@ export function Train() {
         onClose={() => setMaking(false)}
         onPlans={() => navigation.navigate("Plans", { readyOnly: true })}
         onImport={() => navigation.navigate("ImportPlan")}
+        onImportHevy={() => navigation.navigate("ImportHevy")}
         onCardio={(machine) => navigation.navigate("CardioRoutine", { machine })}
         onPool={
           swimming

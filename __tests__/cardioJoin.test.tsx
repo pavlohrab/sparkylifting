@@ -150,6 +150,14 @@ test("from Train to a running workout, back to Train, and again by the bar to Fi
   expect(bar()).toBeNull();
 });
 
+test("paused cardio keeps the time left", async () => {
+  await draw();
+  await toRunning();
+  await press("Pause");
+  expect(screen.getByText("Paused")).toBeTruthy();
+  expect(screen.getByText("left")).toBeTruthy();
+});
+
 test("what was said at Finish stands after Back to the workout", async () => {
   const { cardio } = await draw();
   await toRunning();

@@ -182,6 +182,8 @@ test("a swim opened in Workouts shows its parts and muscles", async () => {
   expect(screen.getByText("6 × 30 s")).toBeTruthy();
   expect(screen.getByText("Not done")).toBeTruthy();
   expect(screen.getByLabelText(/Quads/i)).toBeTruthy();
+  // As on Saved
+  expect(screen.getByLabelText(/Helping: /)).toBeTruthy();
 });
 
 test("repeats and meters of a swim are changed like sets, with Undo", async () => {

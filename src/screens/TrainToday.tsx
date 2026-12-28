@@ -137,6 +137,7 @@ function TodaySheet(p: {
   return (
     <Sheet
       title="Something else today"
+      tall={tabs.length > 1}
       open={p.open}
       onClose={p.onClose}
       footer={
