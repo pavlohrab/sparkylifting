@@ -209,4 +209,68 @@ describe("the body", () => {
       line: "Your knee is injured, so no rowing today.",
     });
   });
+
+  const moment = () => ({ day: today(), at: new Date().toISOString() });
+  const DAY = 24 * 60;
+  const bike = async (t: T) => {
+    const offer = await t.cardio.today(today(), "bike");
+    return "min" in offer! ? offer.min : 0;
+  };
+  /* a few rides, so that the machine isn't new */
+  async function rider() {
+    const t = setup();
+    await doCardio(t, "bike-easy20");
+    wait(DAY);
+    await doCardio(t, "bike-easy20");
+    wait(DAY);
+    return { t, full: await bike(t) };
+  }
+
+  test("a healed knee starts cardio lower, and Undo of healed needs no repair", async () => {
+    const { t, full } = await rider();
+    await t.body.addInjury({ area: "knee", side: "left", cleared: null, from: moment() });
+    wait(DAY);
+    const injured = await bike(t);
+    const undo = await t.body.healed("knee", "left", moment());
+    wait(DAY);
+    expect(await bike(t)).toBeLessThan(full);
+    await undo.undo();
+    expect(await bike(t)).toBe(injured);
+  });
+
+  test("a pain from lifting that is over starts cardio lower too", async () => {
+    const { t, full } = await rider();
+    await t.body.mark(["quads"], "hurt", moment());
+    wait(DAY);
+    await t.body.unmark(["quads"], moment());
+    wait(DAY);
+    expect(await bike(t)).toBeLessThan(full);
+  });
+
+  test("the mark of a pain from cardio doesn't count a second time", async () => {
+    const { t, full } = await rider();
+    await doCardio(t, "bike-easy20", "knee");
+    for (const days of [20, 20, 17]) {
+      wait(days * DAY);
+      await doCardio(t, "bike-easy20");
+    }
+    await t.body.unmark(["quads", "hamstrings"], moment());
+    wait(DAY);
+    expect(await bike(t)).toBe(full);
+  });
+
+  test("but it counts when lifting said it too", async () => {
+    const { t, full } = await rider();
+    await doCardio(t, "bike-easy20", "knee");
+    for (const days of [20, 20, 17]) {
+      wait(days * DAY);
+      await doCardio(t, "bike-easy20");
+    }
+    await t.store.write(
+      ["quads"].map((m) => ({ kind: "setting" as Kind, id: `said-hurts-${m}`, value: today() })),
+    );
+    await t.body.unmark(["quads", "hamstrings"], moment());
+    wait(DAY);
+    expect(await bike(t)).toBeLessThan(full);
+  });
 });

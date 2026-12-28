@@ -234,6 +234,8 @@ export type Today = {
   ill?: boolean;
   /** 30 minutes of brisk walking without pain. */
   walked?: boolean;
+  /** Injuries and pains from outside cardio that are over, each with the day it ended. */
+  healed?: readonly { area: string; day: number }[];
   E?: number;
 };
 

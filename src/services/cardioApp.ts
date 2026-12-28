@@ -4,7 +4,8 @@ import { liveCardio } from "../cardio/services/live";
 import { cardioStore } from "../cardio/services/store";
 import type { CardioServices, DayFacts, MarkBack, Record_ } from "../cardio/services/types";
 import { dayBefore } from "../core/body";
-import { stateOf } from "../core/bodyState";
+import type { Body } from "../core/body";
+import { areasOf, lastOver, stateOf } from "../core/bodyState";
 import { addLog } from "../log";
 import type { BodyServices } from "./bodyTypes";
 import { cardioMuscles } from "./cardioTired";
@@ -27,6 +28,31 @@ export function liveAppCardio(
   const listeners = new Set<() => void>();
   const own = cardioStore(store);
 
+  /**
+   * The injuries that have healed, and the pains from lifting and swimming that are over. A pain
+   * from cardio is in cardio's own log, so its mark doesn't count a second time.
+   */
+  async function healed(body: Body): Promise<NonNullable<DayFacts["healed"]>> {
+    const records = await store.list<Record_>("cardio");
+    const fromCardio = new Set(records.flatMap((record) => record.marked?.opened ?? []));
+    const out: { area: string; day: number }[] = [];
+    for (const entry of body.over) {
+      // Not one that was set by mistake, and no soreness
+      if (!entry.to || !lastOver(body, null, (other) => other === entry)) continue;
+      if ("muscle" in entry && fromCardio.has(entry.id)) {
+        const said = await app.body.lastSaid(entry.muscle);
+        if (!said || said < entry.from.day) continue;
+      }
+      const only = { ...body, injuries: [], marks: [] };
+      const areas = areasOf(
+        "muscle" in entry ? { ...only, marks: [entry] } : { ...only, injuries: [entry] },
+      );
+      const day = Date.parse(entry.to.day) / 86_400_000;
+      out.push(...areas.map((area) => ({ area, day })));
+    }
+    return out;
+  }
+
   async function facts(day: string): Promise<DayFacts> {
     const [body, days] = await Promise.all([app.body.read(day), app.body.trainingDays(day, 2)]);
     const injured = body.injuries.map(({ area }) => area);
@@ -35,6 +61,7 @@ export function liveAppCardio(
     return {
       hurt: injured,
       injured,
+      healed: await healed(body),
       legs: legsOn(day),
       legsPrev: legsOn(dayBefore(day, 1)),
       sore: LEGS.some((m) => stateOf(m, body, day) === "sore"),

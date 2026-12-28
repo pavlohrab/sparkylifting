@@ -226,7 +226,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     return a;
   }
   type Around = Awaited<ReturnType<typeof around>>;
-  type Known = Pick<Around, "you" | "log" | "day" | "warned" | "hurt" | "gone">;
+  type Known = Pick<Around, "you" | "log" | "day" | "warned" | "hurt" | "gone" | "place">;
 
   function upcoming(
     a: Known,
@@ -238,6 +238,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     return next(track, log, day, {
       hurt: a.hurt,
       gone: a.gone,
+      healed: a.place.healed,
       warning: a.warned,
       doctor: a.you.doctor?.day,
       E: a.you.me.E ?? undefined,
