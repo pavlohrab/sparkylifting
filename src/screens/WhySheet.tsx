@@ -16,7 +16,10 @@ function howItWorks(e: RoutineExercise): string {
   const stays = "If you don’t finish every set, the target stays the same.";
   if (e.stepKg > 0) {
     const goes = isHelp(e.catalogId) ? "help goes down" : "weight goes up";
-    return `You add reps until every set reaches ${e.repsMax}. Then the ${goes} by ${e.stepKg} kg and the reps go back to ${e.repsMin}. ${stays}`;
+    const [first, unit] = e.timed
+      ? [`You hold a little longer until every set reaches ${e.repsMax} seconds.`, "time goes"]
+      : [`You add reps until every set reaches ${e.repsMax}.`, "reps go"];
+    return `${first} Then the ${goes} by ${e.stepKg} kg and the ${unit} back to ${e.repsMin}. ${stays}`;
   }
   const more = e.timed
     ? `You hold a little longer until every set reaches ${e.repsMax} seconds.`
