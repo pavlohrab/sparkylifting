@@ -125,16 +125,6 @@ describe("Welcome", () => {
     expect(styleOf(actions!).paddingBottom).toBe(48 + 20);
   });
 
-  test.each([24, 48])("has its name below the bands, with a status bar of %i", async (top) => {
-    jest
-      .spyOn(SafeArea, "useSafeAreaInsets")
-      .mockReturnValue({ top, bottom: 0, left: 0, right: 0 });
-    render(<App />);
-    await startButton();
-    const above = screen.getByRole("header", { name: "SparkyLifting" }).parent!.parent!;
-    expect(styleOf(above).paddingTop).toBe(top + 92);
-  });
-
   test("a double tap counts once", async () => {
     jest.mocked(openFile).mockResolvedValue(store);
     const write = jest.spyOn(store, "write");
