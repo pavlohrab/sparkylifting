@@ -17,10 +17,16 @@ import type { ExerciseServices } from "./exercisesTypes";
 import type { HistoryServices } from "./historyTypes";
 import { written } from "./livePlan";
 import type { Change, LocalStore } from "./store/storeTypes";
+import type { BodyServices } from "./bodyTypes";
+import { liveBody } from "./liveBody";
 import { repeatFollows } from "./takeBackHolds";
 import { isWorkout } from "./workoutRow";
 
-export function liveHistory(store: LocalStore, exercises: ExerciseServices): HistoryServices {
+export function liveHistory(
+  store: LocalStore,
+  exercises: ExerciseServices,
+  body: Pick<BodyServices, "forTargets"> = liveBody(store, exercises),
+): HistoryServices {
   const workoutsSince = async (day: string): Promise<WorkoutRecord[]> =>
     (await store.workoutsSince(day)).filter((value): value is WorkoutRecord => {
       if (isWorkout(value)) return true;
@@ -137,7 +143,8 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
       lastSetsOf((await workoutsSince(dayBefore(today, 59))).filter(({ date }) => date <= today)),
     bestOfFive: async (today) => {
       const best: Record<string, number> = {};
-      const workouts = await workoutsSince(dayBefore(today, 41));
+      // They start a program, so the lifts of a file from during an injury set none
+      const workouts = await body.forTargets(await workoutsSince(dayBefore(today, 41)));
       for (const { date, exercises: all } of workouts) {
         if (date > today) continue;
         for (const { key, sets } of all) {

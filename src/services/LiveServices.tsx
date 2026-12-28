@@ -41,7 +41,7 @@ export function LiveServices(p: {
     const store = sync.store;
     const exercises = liveExercises(store);
     const body = liveBody(store, exercises);
-    const history = liveHistory(store, exercises);
+    const history = liveHistory(store, exercises, body);
     const programs = livePrograms(store);
     const workout = liveWorkout(store, body, undefined, programs);
     const plan = livePlan(store);
