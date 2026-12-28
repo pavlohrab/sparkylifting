@@ -5,6 +5,7 @@ import type { Muscle } from "../catalog/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BODY } from "./bodyPaths";
 import { Press } from "./Press";
+import { Wave } from "./Wave";
 
 type Side = keyof typeof BODY;
 
@@ -55,16 +56,19 @@ function cropOf(muscle: Muscle): { side: Side; region: Muscle; viewBox: string }
   return { side, region, viewBox };
 }
 
-/** One muscle of the week: how many sets it got, out of the goal. */
+/** One muscle of the week: how many sets it got, out of the goal, and what the pool used of it. */
 export function MuscleTile({
   muscle,
   sets,
   goal,
+  pool,
   onPress,
 }: {
   muscle: Muscle;
   sets: number;
   goal: number;
+  /** How much the pool used it, such as "Some". */
+  pool?: string;
   onPress: (muscle: Muscle) => void;
 }) {
   const { dark, colors } = useTheme();
@@ -75,7 +79,7 @@ export function MuscleTile({
   const on = Math.round(Math.min(sets / goal, 1) * PIPS);
   return (
     <Press
-      label={`${MUSCLE_NAME[muscle]}, ${sets} of ${goal} sets`}
+      label={`${MUSCLE_NAME[muscle]}, ${sets} of ${goal} sets${pool ? ", also used in the pool" : ""}`}
       onPress={() => onPress(muscle)}
       style={{ ...styles.tile, backgroundColor: full ? colors.goal : colors.soft }}
     >
@@ -96,10 +100,16 @@ export function MuscleTile({
           ))}
         </Svg>
       )}
-      <Text style={[styles.name, { color: ink }]}>{MUSCLE_NAME[muscle]}</Text>
+      <View style={styles.title}>
+        <Text style={[styles.name, { color: ink }]}>{MUSCLE_NAME[muscle]}</Text>
+        {pool && <Wave color={ink} />}
+      </View>
       <Text style={[styles.sub, { color: full ? ink : colors.ink2 }]}>
         {full ? "Goal reached" : `${sets} of ${goal}`}
       </Text>
+      {pool && !sets && (
+        <Text style={[styles.sub, { color: colors.ink2 }]}>{pool} in the pool</Text>
+      )}
       <View style={styles.pips}>
         {Array.from({ length: PIPS }, (_, i) => (
           <View
@@ -123,7 +133,8 @@ const styles = StyleSheet.create({
     borderRadius: SIZE.sheetRadius,
     overflow: "hidden",
   },
-  name: { marginTop: 5, fontFamily: FONT.semibold, fontSize: SIZE.small },
+  title: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 5 },
+  name: { fontFamily: FONT.semibold, fontSize: SIZE.small },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   pips: { flexDirection: "row", gap: 2, marginTop: 6 },
   pip: { flex: 1, height: 6, borderRadius: 2 },

@@ -9,8 +9,8 @@ export type UpNext = {
   plan: Plan;
   /** Those that count today. */
   saved: Routine[];
-  /** `title` is such as "Gym B is next". */
-  next: { routine: Routine; title: string } | null;
+  /** `title` is such as "Gym B is next". `isToday` is false for a fixed day later in the week. */
+  next: { routine: Routine; title: string; isToday: boolean } | null;
 };
 
 /** `null` without a plan. */
@@ -35,5 +35,9 @@ export async function upNext(
   const { weekday } = found;
   const isToday = weekday === new Date(`${today}T00:00:00Z`).getUTCDay();
   const when = weekday === null ? "next" : isToday ? "today" : `on ${DAYS[weekday]}`;
-  return { plan, saved, next: { routine, title: `${routine.name} is ${when}` } };
+  return {
+    plan,
+    saved,
+    next: { routine, title: `${routine.name} is ${when}`, isToday: weekday === null || isToday },
+  };
 }

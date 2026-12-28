@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { Change, DayItem } from "../core/targetTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -21,7 +22,17 @@ function sharedReason(changes: Change[], items: DayItem[]): string | null {
 }
 
 /** What isn't as planned today. A reason that is the same for all stands once, on top. */
-export function TodayList({ changes, items }: { changes: Change[]; items: DayItem[] }) {
+export function TodayList({
+  changes,
+  items,
+  line,
+  under,
+}: {
+  changes: Change[];
+  items: DayItem[];
+  line?: ((change: Change) => string | undefined) | undefined;
+  under?: ((change: Change) => ReactNode) | undefined;
+}) {
   const { colors } = useTheme();
   const shared = sharedReason(changes, items);
   return (
@@ -31,8 +42,9 @@ export function TodayList({ changes, items }: { changes: Change[]; items: DayIte
         <View key={change.key} style={[styles.row, { borderColor: colors.line }]}>
           <Text style={[styles.name, { color: colors.ink }]}>{change.name}</Text>
           <Text style={[styles.why, { color: colors.ink2 }]}>
-            {shared ? SHORT[change.kind] : change.why}
+            {line?.(change) ?? (shared ? SHORT[change.kind] : change.why)}
           </Text>
+          {under?.(change)}
         </View>
       ))}
     </View>

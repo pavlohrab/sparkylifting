@@ -421,7 +421,12 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
           }
           const change: Change = { ...CHOICE, value, ifChange: old.change };
           if (!(await written(store, [change, ...old.copy]))) continue;
-          return { undo: () => inTurn(() => writeFitting(() => backTo(CHOICE, old))) };
+          changed();
+          const undo = async () => {
+            await inTurn(() => writeFitting(() => backTo(CHOICE, old)));
+            changed();
+          };
+          return { undo };
         }
       });
     },

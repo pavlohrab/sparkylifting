@@ -24,6 +24,17 @@ export type RecentSets = {
   sets: number;
 };
 
+/** What Progress draws of a week. */
+export type Week = {
+  sets: RecentSets[];
+  /** The done parts of its swims. */
+  swims: DonePart[];
+  /** There is a swim, in this week or before it. */
+  swam: boolean;
+  /** There is no workout yet. */
+  first: boolean;
+};
+
 /** `parts` are the done ones. `hard`: it was said to be too hard. */
 export type PastSwim = { sessionId: string; date: string; parts: DonePart[]; hard: boolean };
 
@@ -32,6 +43,8 @@ export interface HistoryServices {
   workout(id: string): Promise<WorkoutRecord | null>;
   /** Of the last `days` days, with `today` as the last one. */
   recentSets(days: number, today: string): Promise<RecentSets[]>;
+  /** Of the last `days` days with `today`, from one read of the log. */
+  week(days: number, today: string): Promise<Week>;
   /** For each catalog exercise of the last 60 days with `today`. */
   lastSets(today: string): Promise<LastSet[]>;
   /** The workouts of every sport, newest first, 20 on a page. */

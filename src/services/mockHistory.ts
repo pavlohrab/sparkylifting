@@ -20,6 +20,10 @@ export function mockHistory(
       },
     };
   };
+  const recentSets = async (days: number, today: string) => {
+    const from = dayBefore(today, days - 1);
+    return structuredClone(all.filter(({ date }) => date >= from && date <= today));
+  };
   return {
     past: async (pages, today, swims) => pastOf(kept, pages, today, swims),
     pool: async (from) =>
@@ -38,9 +42,18 @@ export function mockHistory(
     workout: async (id) => structuredClone(kept.find((one) => one.id === id) ?? null),
     lastSets: async () => [],
     bestOfFive: async () => ({}),
-    recentSets: async (days, today) => {
+    recentSets,
+    week: async (days, today) => {
       const from = dayBefore(today, days - 1);
-      return structuredClone(all.filter(({ date }) => date >= from && date <= today));
+      const swims = kept.filter(({ date, sport }) => date <= today && sport !== "lift");
+      return {
+        sets: await recentSets(days, today),
+        swims: swims
+          .filter(({ date }) => date >= from)
+          .flatMap(({ exercises }) => swimParts(exercises)),
+        swam: swims.length > 0,
+        first: !all.length && !kept.length,
+      };
     },
   };
 }
