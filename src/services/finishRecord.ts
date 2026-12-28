@@ -174,7 +174,8 @@ function doneExercise(
     ...{ entryId, key, name, supersetGroup, pain, sets },
     state: stronger(r.states[key] ?? null, e ? stateToday(e, body, now.day) : null),
     program: !!e?.program,
-    planned: r.planned[key] ?? e?.sets ?? all.length,
+    // A program has its own number of sets, whatever the routine says
+    planned: (e?.program && target?.sets.length) || (r.planned[key] ?? e?.sets ?? all.length),
     asked: target?.sets ?? null,
     full: target?.full ?? null,
   };
