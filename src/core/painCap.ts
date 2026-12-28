@@ -106,8 +106,11 @@ export function painsInRow(history: LiftDay[], today: string): number {
 /** The most for the next time, or `null` without a limit. `history` has the oldest day first. */
 export function painCap(history: LiftDay[], e: Capped, today: string): Cap | null {
   let cap: Cap | null = null;
-  /** The highest target since the pain, in the unit of the cap. The cap is over when it gets there. */
-  let goal = 0;
+  /**
+   * The highest target since the pain, in the unit of the cap. The cap is over when it gets there.
+   * `null` when no plan and no set had one.
+   */
+  let goal: number | null = null;
   let goodDays = 0;
   /** The start of the last good workout. An exercise can come twice in one, and that is one step. */
   let lastGood: string | null = null;
@@ -117,7 +120,7 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
       const sets = setsThatHurt(day, e, cap);
       const next = capAfterPain(sets, day.program, e, cap);
       if (!next) continue;
-      const known = next.unit === cap?.unit ? goal : 0;
+      const known = next.unit === cap?.unit ? goal : null;
       goal = harder(e, next.unit, known, goalOnPain(day, sets, e, next.unit));
       cap = next;
       goodDays = 0;
@@ -212,8 +215,13 @@ const lessAmount = (amount: number): number =>
   Math.min(amount, Math.max(LEAST_REPS, Math.floor(amount * 0.75)));
 
 /** What the plan wanted when it hurt. A plan without a weight counts to the weight that hurt. */
-function goalOnPain({ full }: LiftDay, hurt: AnySet[], e: Capped, unit: Cap["unit"]): number {
-  return hardest(e, unit, full ?? []) || hardest(e, unit, hurt);
+function goalOnPain(
+  { full }: LiftDay,
+  hurt: AnySet[],
+  e: Capped,
+  unit: Cap["unit"],
+): number | null {
+  return hardest(e, unit, full ?? []) ?? hardest(e, unit, hurt);
 }
 
 // ---- Up after good workouts
@@ -226,11 +234,12 @@ function reachesCap({ sets, full }: LiftDay, e: Capped, cap: Cap): boolean {
   return atWeight.length > 0 && mostAmount(atWeight, e) >= reps;
 }
 
-function isAtGoal(day: LiftDay, e: Capped, cap: Cap, goal: number): boolean {
-  if (cap.unit !== "kg") return cap.most >= goal;
+function isAtGoal(day: LiftDay, e: Capped, cap: Cap, goal: number | null): boolean {
+  if (cap.unit !== "kg") return goal === null || cap.most >= goal;
   if (!hasAllReps(day, e, cap)) return false;
-  // The last step of help has no harder one
-  return isAsHardAsGoal(e, cap.most, goal) || kgUp(e, cap.most) === cap.most;
+  // On an assisted machine one step of help always stays, also when the plan has less
+  const hasNoHarderStep = kgUp(e, cap.most) === cap.most;
+  return goal === null || hasNoHarderStep || isAsHard(e, cap.most, goal);
 }
 
 /** The reps come back first, then the weight. */
@@ -261,20 +270,18 @@ const isAsHard = (e: Loaded, kg: number, than: number): boolean => easier(e, kg,
 
 const harderKg = (e: Loaded, a: number, b: number): number => (isAsHard(e, a, b) ? a : b);
 
-/** 0 is no goal, also where less help is harder. */
-const isAsHardAsGoal = (e: Loaded, kg: number, goal: number): boolean =>
-  goal === 0 || isAsHard(e, kg, goal);
-
-function harder(e: Capped, unit: Cap["unit"], a: number, b: number): number {
-  if (a === 0 || b === 0) return a || b;
+/** The harder one of two goals, where `null` is none. */
+function harder(e: Capped, unit: Cap["unit"], a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  if (b === null) return a;
   return unit === "kg" ? harderKg(e, a, b) : Math.max(a, b);
 }
 
-/** The hardest set, by its weight or by its reps or seconds. 0 when there is none. */
-const hardest = (e: Capped, unit: Cap["unit"], sets: AnySet[]): number =>
-  unit === "kg"
-    ? sets.map(({ kg }) => kg).reduce((a, b) => harder(e, unit, a, b), 0)
-    : mostAmount(sets, e);
+/** The hardest set, by its weight or by its reps or seconds. `null` when no set has any. */
+function hardest(e: Capped, unit: Cap["unit"], sets: AnySet[]): number | null {
+  const found = unit === "kg" ? sets.map(({ kg }) => kg).filter((kg) => kg > 0) : amounts(sets, e);
+  return found.reduce<number | null>((a, b) => harder(e, unit, a, b), null);
+}
 
 /** The reps, or the seconds of a `timed` exercise. */
 const amounts = (sets: AnySet[], { timed }: Capped): number[] =>
