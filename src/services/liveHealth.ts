@@ -118,7 +118,7 @@ async function ownWorkouts(store: LocalStore, date: string): Promise<HealthWorko
   const cardio = CARDIO ? await store.list<Record_>("cardio") : [];
   return [
     ...(await store.workoutsSince(date)).filter(isWorkout),
-    ...cardio.map((e) => cardioAsWorkout(entryOf(e))),
+    ...cardio.filter((e) => !e.watch).map((e) => cardioAsWorkout(entryOf(e))),
   ].filter((w) => w.date === date && !pulled.has(w.id));
 }
 

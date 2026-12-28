@@ -191,6 +191,13 @@ export async function pushCardio(
     }
     if (link?.state === "kept") continue;
     const value = await store.get<Record_>("cardio", id);
+    // One of a watch is never sent, also to another account, where it has no link
+    if (value?.watch) {
+      const kept = { serverId: null, state: "kept" as const, sentChange: change };
+      const pulled = { ...kept, revision: null, original: { pulled: true } };
+      await store.write([], [{ account, kind: "cardio", id, link: pulled }]);
+      continue;
+    }
     if (value) due.push({ id, change, e: entryOf(value), link });
   }
   due.sort((a, b) => a.e.startedAt.localeCompare(b.e.startedAt));

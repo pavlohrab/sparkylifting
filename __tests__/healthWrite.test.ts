@@ -172,6 +172,18 @@ const other = (from: string, to: string, id = "x", app = "com.other.app"): Kept 
 });
 const SPARKY = "com.SparkyApps.SparkyFitnessMobile";
 
+test("a walk that came in from a watch never goes to Health Connect", async () => {
+  const value = {
+    ...{ uid: "w", id: "watch", name: "Walking", date: DAY, day: 0, kind: "timer", sec: 1800 },
+    ...{ effort: 2, done: 1800, startedAt: at("08:00"), watch: true },
+  };
+  await store.write([{ kind: "cardio", id: "w", value }]);
+  const { health } = app();
+  await health.turnOn();
+  await health.writeDay(DAY);
+  expect(mockInsert).not.toHaveBeenCalled();
+});
+
 test("is off at first, and a finish then calls nothing", async () => {
   const phone = app();
   expect(await phone.health.isOn()).toBe(false);
