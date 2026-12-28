@@ -5,9 +5,9 @@
 import { byId } from "../catalog/types";
 import type { Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
-import { musclesOf, partOf } from "./body";
-import type { Body, InjuryArea } from "./body";
-import { sidesOf } from "./bodyState";
+import { daysBetween, musclesOf, NO_BODY, partOf } from "./body";
+import type { Body, Injury, InjuryArea, Mark } from "./body";
+import { lastOver, sidesOf } from "./bodyState";
 import type { BodyState } from "./bodyState";
 import {
   BACK_LIGHT,
@@ -127,9 +127,25 @@ function decide({ catalogId, muscles }: Lift, body: Body): Decision | null {
   return helper ? { kind: "light", ...helper } : null;
 }
 
+/** The body as if this pain or injury were the only thing wrong. */
+const onlyWith = (entry: Mark | Injury): Body =>
+  "muscle" in entry ? { ...NO_BODY, marks: [entry] } : { ...NO_BODY, injuries: [entry] };
+
+const keyOf = ({ catalogId, ownId }: Lift): string => catalogId ?? ownId ?? "";
+
+/**
+ * 5. The first time back: the last pain or injury that is over, that changed this exercise on its
+ * own, and that the exercise wasn't trained after. `null` while something open decides.
+ */
+export function firstTimeBack(e: Lift, body: Body): Mark | Injury | null {
+  if (decide(e, body)) return null;
+  const trainedAt = body.trained[keyOf(e)] ?? null;
+  return lastOver(body, trainedAt, (entry) => decide(e, onlyWith(entry)) !== null);
+}
+
 /** The state that decides about this exercise, `null` when it goes as planned. */
 export function stateToday(e: Lift, body: Body, today: string): BodyState {
-  return decide(e, body)?.state ?? null;
+  return decide(e, body)?.state ?? (firstTimeBack(e, body) ? "back" : null);
 }
 
 /** Without known muscles it is never left out. */
@@ -155,6 +171,17 @@ function injuredPlace(area: InjuryArea, body: Body): string {
 function placeOf({ state, muscle }: Bad, body: Body): string {
   const injury = body.injuries.find(({ area }) => musclesOf(area).includes(muscle));
   return state === "injury" && injury ? injuredPlace(injury.area, body) : `your ${partOf(muscle)}`;
+}
+
+/** Until this many days after the end, a pain or an injury "has just healed". */
+const JUST_HEALED_DAYS = 21;
+
+/** The start of the sentence for the first time back. */
+function backBecause(entry: Mark | Injury, bad: Bad, today: string): string {
+  const place = placeOf(bad, onlyWith(entry));
+  if (entry.to && daysBetween(entry.to.day, today) > JUST_HEALED_DAYS)
+    return `It is your first time since ${place} hurt`;
+  return `${place.replace("your", "Your")} ${isMany(place) ? "have" : "has"} just healed`;
 }
 
 const KEEP_LIGHT = "Keep it light";
@@ -228,11 +255,13 @@ const lighterSet = (e: RoutineExercise, { orMore: _, ...set }: TargetSet): Targe
   kg: lighterKg(e, set.kg),
 });
 
-function itemOf(e: RoutineExercise, key: string, body: Body, target: TargetSet[]): DayItem {
-  const decision = decide(e, body);
+function itemOf(e: RoutineExercise, body: Body, today: string, target: TargetSet[]): DayItem {
+  const open = decide(e, body);
+  const back = firstTimeBack(e, body);
+  const decision = open ?? (back && decide(e, onlyWith(back)));
   const item: DayItem = {
-    key,
-    kind: decision?.kind ?? "planned",
+    key: keyOf(e),
+    kind: "planned",
     muscle: decision?.muscle ?? null,
     why: "",
     because: null,
@@ -240,10 +269,12 @@ function itemOf(e: RoutineExercise, key: string, body: Body, target: TargetSet[]
     ask: null,
   };
   if (!decision) return { ...item, why: plannedWhy(e, body) };
-  if (decision.kind === "out") return { ...item, ...outOf(decision, body) };
-  const because = decision.care ? KEEP_LIGHT : `${ALSO_WORKS} ${placeOf(decision, body)}`;
+  if (open?.kind === "out") return { ...item, kind: "out", ...outOf(open, body) };
+  let because = `${ALSO_WORKS} ${placeOf(decision, body)}`;
+  if (back) because = backBecause(back, decision, today);
+  else if (decision.care) because = KEEP_LIGHT;
   const sets = e.stepKg === 0 ? null : target.map((set) => lighterSet(e, set));
-  return { ...item, because, sets, why: lightWhy(because, e, sets) };
+  return { ...item, kind: "light", because, sets, why: lightWhy(because, e, sets) };
 }
 
 /**
@@ -262,8 +293,8 @@ export function dayPlan(
   const items: DayItem[] = [];
   const changes: Change[] = [];
   for (const e of r.exercises) {
-    const key = e.catalogId ?? e.ownId ?? "";
-    const item = itemOf(e, key, body, targets[key] ?? []);
+    const key = keyOf(e);
+    const item = itemOf(e, body, today, targets[key] ?? []);
     items.push(item);
     if (item.kind !== "planned")
       changes.push({ key, name: e.name, kind: item.kind, why: item.why });
