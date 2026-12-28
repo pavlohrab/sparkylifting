@@ -3,6 +3,8 @@
  */
 import { byId, CATALOG } from "../catalog/types";
 import type { CatalogExercise } from "../catalog/types";
+import { biomech } from "./biomech";
+import type { Level } from "./biomech";
 import { BENCHES } from "./search";
 import { familyOf } from "./variations";
 
@@ -36,6 +38,17 @@ function likeness(a: CatalogExercise, b: CatalogExercise): number {
   );
 }
 
+const LEVELS: Level[] = ["beginner", "intermediate", "expert"];
+
+/** An exercise without a level counts as intermediate, and is never the harder one itself. */
+function isHarder(other: CatalogExercise, exercise: CatalogExercise): boolean {
+  const { level } = biomech(other.id);
+  return (
+    level !== null &&
+    LEVELS.indexOf(level) > LEVELS.indexOf(biomech(exercise.id).level ?? "intermediate")
+  );
+}
+
 /** What someone else is using when the equipment is taken. A bench is easier to find. */
 function takenEquipment({ equipment }: CatalogExercise): string[] {
   const withoutBench = equipment.filter((item) => !BENCHES.includes(item));
@@ -54,7 +67,7 @@ const canReplace = (exercise: CatalogExercise, other: CatalogExercise): boolean 
 export function similar(id: string, limit = DEFAULT_LIMIT): CatalogExercise[] {
   const exercise = byId(id);
   if (!exercise) return [];
-  const candidates = CATALOG.filter(
+  const all = CATALOG.filter(
     (other) =>
       other.id !== id &&
       other.category === exercise.category &&
@@ -63,6 +76,8 @@ export function similar(id: string, limit = DEFAULT_LIMIT): CatalogExercise[] {
     .map((other) => ({ other, score: likeness(exercise, other) }))
     .sort((a, b) => b.score - a.score)
     .map(({ other }) => other);
+  const doable = all.filter((other) => !isHarder(other, exercise));
+  const candidates = doable.length ? doable : all;
   const family = candidates.filter((other) => familyOf(other.id) === familyOf(id));
   const others = candidates.filter((other) => familyOf(other.id) !== familyOf(id));
   // A short list is the start of the usual one

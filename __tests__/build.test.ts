@@ -196,6 +196,18 @@ describe("similar", () => {
     expect(ids(wrong)).toEqual([]);
   });
 
+  test("nothing in the list is harder, unless there is nothing else", () => {
+    const order = ["beginner", "intermediate", "expert"];
+    const wrong = CATALOG.filter(({ id }) => {
+      const most = order.indexOf(biomech(id).level ?? "intermediate");
+      const harder = similar(id).filter((o) => order.indexOf(biomech(o.id).level ?? "") > most);
+      return harder.length > 0 && harder.length < similar(id).length;
+    });
+    expect(ids(wrong)).toEqual([]);
+    expect(ids(similar("seated-leg-curl"))).not.toContain("nordic-hamstring-curl");
+    expect(ids(similar("lying-leg-curl"))).not.toContain("nordic-hamstring-curl");
+  });
+
   test("a shorter list is the start of the longer one", () => {
     for (const { id } of CATALOG) {
       expect(ids(similar(id, 3))).toEqual(ids(similar(id)).slice(0, 3));
