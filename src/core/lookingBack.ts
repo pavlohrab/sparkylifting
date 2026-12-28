@@ -1,0 +1,113 @@
+/**
+ * New bests and the numbers of the last weeks. All of it is read from the finished workouts, so a
+ * corrected or deleted workout needs no repair.
+ */
+import { isHelp } from "./assisted";
+import { dayBefore } from "./body";
+import { bestKgOf, entriesOf, firstDayShown, mondayOf, oldestFirst, WEEKS } from "./pastWorkouts";
+import { workoutKg } from "./volume";
+import type { DoneExercise, WorkoutRecord } from "./workoutTypes";
+
+const PAGE = 20;
+
+/** `reps` or else `seconds` of the set with the most of them at that weight. */
+export type Best = {
+  key: string;
+  name: string;
+  help: boolean;
+  kg: number;
+  reps: number | null;
+  seconds: number | null;
+};
+
+export type Numbers = {
+  weeksInRow: number;
+  workouts: number;
+  sets: number;
+  /** This week and the seven before it, the oldest first. */
+  weeks: { monday: string; kg: number }[];
+};
+
+/** Of the sets that have this weight. */
+function bestOf(key: string, e: DoneExercise, kg: number): Best {
+  const same = e.sets.filter((s) => !s.warmup && s.kg === kg);
+  const most = (values: (number | null)[]) => Math.max(0, ...values.map((v) => v ?? 0)) || null;
+  const reps = most(same.map((s) => s.reps));
+  const seconds = reps === null ? most(same.map((s) => s.seconds)) : null;
+  return { key, name: e.name, help: isHelp(key), kg, reps, seconds };
+}
+
+/**
+ * A best of this month beat every workout before it, and nothing since has beaten it. A set done in
+ * pain is never one, but it has to be beaten all the same.
+ */
+export function newBests(all: WorkoutRecord[], today: string): Best[] {
+  const month = today.slice(0, 7);
+  const record = new Map<string, number>();
+  const found = new Map<string, Best>();
+  for (const w of [...all].sort(oldestFirst)) {
+    if (w.sport !== "lift" || w.date > today) continue;
+    for (const e of w.exercises) {
+      const { key } = e;
+      const kg = bestKgOf(key, e.sets);
+      if (kg === null) continue;
+      const before = record.get(key);
+      const beats = before !== undefined && (isHelp(key) ? kg < before : kg > before);
+      const counts = w.date.startsWith(month) && !e.pain && kg > 0;
+      if (before === undefined) record.set(key, kg);
+      else if (beats) {
+        record.set(key, kg);
+        found.delete(key);
+        if (counts) found.set(key, bestOf(key, e, kg));
+      } else if (kg === before && counts) {
+        const old = found.get(key);
+        const next = bestOf(key, e, kg);
+        if (old && (next.reps ?? 0) > (old.reps ?? 0)) found.set(key, next);
+      }
+    }
+  }
+  // The newest first
+  return [...found.values()].reverse();
+}
+
+/** `pages` pages of the list, with what stands above it. */
+export function pastOf(all: WorkoutRecord[], pages: number, today: string) {
+  const from = firstDayShown(today);
+  const days = new Set(all.map((w) => w.date).filter((date) => date >= from && date <= today));
+  return {
+    entries: entriesOf(all, 0, pages * PAGE),
+    more: all.length > pages * PAGE,
+    days: [...days].sort(),
+    numbers: numbersOf(all, today),
+  };
+}
+
+export function numbersOf(all: WorkoutRecord[], today: string): Numbers {
+  const past = all.filter((w) => w.date <= today);
+  const thisWeek = mondayOf(today);
+  const trained = new Set(past.map((w) => mondayOf(w.date)));
+  // This week can still be trained, so without a workout in it the row goes on
+  let monday = trained.has(thisWeek) ? thisWeek : dayBefore(thisWeek, 7);
+  let weeksInRow = 0;
+  for (; trained.has(monday); monday = dayBefore(monday, 7)) weeksInRow += 1;
+
+  const ofWeek = past.filter((w) => w.date >= thisWeek);
+  const sets = ofWeek
+    .filter((w) => w.sport === "lift")
+    .flatMap((w) => w.exercises.flatMap((e) => e.sets))
+    .filter((s) => !s.warmup).length;
+
+  const first = firstDayShown(today);
+  // In hundredths of a kg, as `workoutKg`
+  const kg = new Map<string, number>();
+  for (const w of past) {
+    if (w.date < first) continue;
+    const week = mondayOf(w.date);
+    kg.set(week, (kg.get(week) ?? 0) + Math.round(workoutKg(w.exercises) * 100));
+  }
+  const weeks = Array.from({ length: WEEKS }, (_, i) => {
+    const day = dayBefore(first, -7 * i);
+    return { monday: day, kg: (kg.get(day) ?? 0) / 100 };
+  });
+  return { weeksInRow, workouts: ofWeek.length, sets, weeks };
+}

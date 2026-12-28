@@ -1,5 +1,6 @@
 import { dayBefore } from "../core/body";
-import { changedWorkout, entriesOf, firstDayShown, strengthOf } from "../core/pastWorkouts";
+import { changedWorkout, entriesOf, strengthOf } from "../core/pastWorkouts";
+import { newBests, pastOf } from "../core/lookingBack";
 import { lastSetsOf } from "../core/planGuide";
 import type { ExerciseMuscles } from "../core/routineTypes";
 import type { WorkoutRecord } from "../core/workoutTypes";
@@ -62,14 +63,14 @@ export function liveHistory(store: LocalStore, exercises: ExerciseServices): His
 
   return {
     change,
-    workouts: async (page) => entriesOf(await all()).slice(page * 20, (page + 1) * 20),
+    past: async (pages, today) => pastOf(await all(), pages, today),
     onDay: async (date) =>
       entriesOf((await workoutsSince(date)).filter((workout) => workout.date === date)),
-    days: async (today) => {
-      const found = await workoutsSince(firstDayShown(today));
-      return [...new Set(found.map(({ date }) => date).filter((date) => date <= today))].sort();
+    strength: async (today) => {
+      // One read for both
+      const found = await all();
+      return { lines: strengthOf(found, today), bests: newBests(found, today) };
     },
-    strength: async (today) => strengthOf(await workoutsSince(firstDayShown(today)), today),
     workout: async (id) => {
       const value = await store.get<unknown>("workout", id);
       if (value === null || isWorkout(value)) return value;
