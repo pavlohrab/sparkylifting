@@ -274,7 +274,9 @@ test("Do as planned and A doctor said yes reach cardio", async () => {
   const planned = jest.spyOn(cardio, "doAsPlanned");
   const session = sessionById("tread-walk-10m");
   const offer = { state: "offer" as const, session, min: 10, line: "Easy today" };
-  jest.spyOn(cardio, "today").mockResolvedValueOnce({ ...offer, eased: true, can: true });
+  jest
+    .spyOn(cardio, "today")
+    .mockResolvedValueOnce({ ...offer, eased: true, can: true, injury: false });
   await draw();
   await press("Treadmill");
   await press("Do as planned");
@@ -346,6 +348,8 @@ test("a finished program offers the next one and takes it only on the tap", asyn
     week: first.weeks.length,
     weeks: first.weeks.length,
     workouts: [],
+    over: false,
+    then: null,
     next,
   });
   await draw();
