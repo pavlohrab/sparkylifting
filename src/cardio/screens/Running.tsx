@@ -16,7 +16,7 @@ import { Sheet } from "../../ui/Sheet";
 import { useToast } from "../../ui/Toast";
 import { adjust, little, stepValues } from "../core";
 import type { RunView } from "../services/types";
-import { Shape } from "./parts";
+import { Note, Page, Shape } from "./parts";
 import { clockText } from "./words";
 
 /** What of the workout is on the screen. It changes with the time once a second, and not paused. */
@@ -39,6 +39,8 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
   const [sheet, setSheet] = useState<"where" | "chest" | null>(null);
   const [place, setPlace] = useState<string | null>(null);
 
+  const [isUnread, setUnread] = useState(false);
+
   const keep = useCallback(
     (view: RunView | null) => setRun((old) => (drawn(old) === drawn(view) ? old : view)),
     [],
@@ -52,9 +54,10 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
   useEffect(() => {
     wait();
     const look = () =>
-      void cardio
-        .running()
-        .then(tick, (error: unknown) => addLog(`[Cardio] Could not read: ${error}`, "ERROR"));
+      void cardio.running().then(tick, (error: unknown) => {
+        addLog(`[Cardio] Could not read: ${error}`, "ERROR");
+        setUnread(true);
+      });
     look();
     const timer = setInterval(look, 500);
     return () => clearInterval(timer);
@@ -85,7 +88,18 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
   };
 
   // Never a screen without a way out
-  if (!run) return <BackBar icon="chevron-down" onBack={p.onLeave} />;
+  if (!run) {
+    return (
+      <>
+        <BackBar icon="chevron-down" onBack={p.onLeave} />
+        {isUnread && (
+          <Page>
+            <Note>The workout couldn’t be opened. Go back and try again.</Note>
+          </Page>
+        )}
+      </>
+    );
+  }
   const { running, step, paused } = run;
   const { session, steps, me } = running;
   const values = stepValues(step, session, me);

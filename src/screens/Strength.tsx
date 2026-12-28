@@ -9,6 +9,7 @@ import type { HistoryServices } from "../services/historyTypes";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
+import { NotOpened } from "../ui/NotOpened";
 import { NewBests } from "./NewBests";
 
 const WIDTH = 120;
@@ -18,16 +19,17 @@ export function Strength() {
   const { colors } = useTheme();
   const { history } = useServices();
   const [read, setRead] = useState<Awaited<ReturnType<HistoryServices["strength"]>> | null>(null);
-  useFocusEffect(
-    useCallback(() => {
-      history
-        .strength(momentOf(new Date()).day)
-        .then(setRead, (error: unknown) =>
-          addLog(`[Lifting] Could not read the strength: ${String(error)}`, "ERROR"),
-        );
-    }, [history]),
-  );
-  if (!read) return null;
+  const [isUnread, setUnread] = useState(false);
+  const load = useCallback(() => {
+    history.strength(momentOf(new Date()).day).then(setRead, (error: unknown) => {
+      addLog(`[Lifting] Could not read the strength: ${String(error)}`, "ERROR");
+      setUnread(true);
+    });
+  }, [history]);
+  useFocusEffect(load);
+  if (!read) {
+    return isUnread ? <NotOpened text="Your workouts couldn’t be opened." again={load} /> : null;
+  }
   const { lines, bests } = read;
   return (
     <>

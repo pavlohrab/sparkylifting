@@ -25,6 +25,7 @@ import type { BodyServices } from "../src/services/bodyTypes";
 import { mockBody } from "../src/services/mockBody";
 import { mockServices } from "../src/services/mockServices";
 import { ServicesContext } from "../src/services/types";
+import { ToastProvider } from "../src/ui/Toast";
 
 const Stack = createNativeStackNavigator<LiftingStackParamList>();
 const NOT_CHECKED = "Our estimate, not checked.";
@@ -37,14 +38,16 @@ async function open(id: string, body?: Partial<Body>) {
   bodyNow = mockBody(body);
   const ref = createNavigationContainerRef<LiftingStackParamList>();
   render(
-    <ServicesContext.Provider value={mockServices({ body: bodyNow })}>
-      <NavigationContainer ref={ref}>
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="Exercise" component={Exercise} initialParams={{ id }} />
-          <Stack.Screen name="Workout" component={View} />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </ServicesContext.Provider>,
+    <ToastProvider>
+      <ServicesContext.Provider value={mockServices({ body: bodyNow })}>
+        <NavigationContainer ref={ref}>
+          <Stack.Navigator screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="Exercise" component={Exercise} initialParams={{ id }} />
+            <Stack.Screen name="Workout" component={View} />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </ServicesContext.Provider>
+    </ToastProvider>,
   );
   // The body is read before the other exercises are drawn
   await settle();
