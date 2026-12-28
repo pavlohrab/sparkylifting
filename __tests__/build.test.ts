@@ -14,7 +14,15 @@ const exercise = (id: string): CatalogExercise => {
   return found;
 };
 const start = (id: string): RoutineExercise => routineExercise(exercise(id));
-const ids = (list: CatalogExercise[]): string[] => list.map((each) => each.id);
+const ids = (list: readonly CatalogExercise[]): string[] => list.map((each) => each.id);
+
+/** The full list of each exercise, made once, because going through the catalog takes seconds. */
+const lists = new Map<string, readonly CatalogExercise[]>();
+const similarTo = (id: string): readonly CatalogExercise[] => {
+  const list = lists.get(id) ?? Object.freeze(similar(id));
+  lists.set(id, list);
+  return list;
+};
 
 const own = (change: Partial<OwnExercise>): OwnExercise => ({
   id: "own-1",
@@ -182,7 +190,7 @@ describe("similar", () => {
   test("common lifts come first, and rare versions of the same exercise after them", () => {
     for (const { id } of CATALOG) {
       // The first one has a rule of its own
-      const common = similar(id)
+      const common = similarTo(id)
         .slice(1)
         .map(({ rank }) => rank > 0);
       expect(common).toEqual([...common].sort((a, b) => Number(b) - Number(a)));
@@ -218,7 +226,7 @@ describe("similar", () => {
           other.primary.some((muscle) => each.primary.includes(muscle)) &&
           isFree(other),
       );
-      const [first] = similar(each.id);
+      const [first] = similarTo(each.id);
       return hasFree && !(first && isFree(first) && first.pattern === each.pattern);
     });
     expect(ids(wrong)).toEqual([]);
@@ -228,8 +236,8 @@ describe("similar", () => {
     const order = ["beginner", "intermediate", "expert"];
     const wrong = CATALOG.filter(({ id }) => {
       const most = order.indexOf(biomech(id).level ?? "intermediate");
-      const harder = similar(id).filter((o) => order.indexOf(biomech(o.id).level ?? "") > most);
-      return harder.length > 0 && harder.length < similar(id).length;
+      const harder = similarTo(id).filter((o) => order.indexOf(biomech(o.id).level ?? "") > most);
+      return harder.length > 0 && harder.length < similarTo(id).length;
     });
     expect(ids(wrong)).toEqual([]);
     expect(ids(similar("seated-leg-curl"))).not.toContain("nordic-hamstring-curl");
@@ -238,7 +246,7 @@ describe("similar", () => {
 
   test("a shorter list is the start of the longer one", () => {
     for (const { id } of CATALOG) {
-      expect(ids(similar(id, 3))).toEqual(ids(similar(id)).slice(0, 3));
+      expect(ids(similar(id, 3))).toEqual(ids(similarTo(id)).slice(0, 3));
     }
   });
 
@@ -256,7 +264,7 @@ describe("similar", () => {
 
   test("every result shares a main muscle and the category, once and never itself", () => {
     for (const each of CATALOG) {
-      const found = similar(each.id);
+      const found = similarTo(each.id);
       expect(found).not.toContain(each);
       expect(new Set(found).size).toBe(found.length);
       expect(
