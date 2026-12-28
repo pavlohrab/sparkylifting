@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react-n
 import {
   AccessibilityInfo,
   DeviceEventEmitter,
+  Dimensions,
   ScrollView,
   StyleSheet,
   Text,
@@ -38,6 +39,26 @@ import { ToastProvider } from "../src/ui/Toast";
 import { createFileTestDb } from "./helpers/testDb";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+/** Called each time that one is drawn. */
+const mockMuscle = jest.fn();
+const mockImage = jest.fn();
+jest.mock("react-native-svg", () => {
+  const real = jest.requireActual("react-native-svg");
+  const Path = (props: { testID?: string }) => {
+    // The body has names on its regions, an icon has none.
+    if (props.testID) mockMuscle();
+    return <real.Path {...props} />;
+  };
+  return { ...real, __esModule: true, Path };
+});
+jest.mock("expo-image", () => {
+  const real = jest.requireActual("expo-image");
+  const Image = (props: object) => {
+    mockImage();
+    return <real.Image {...props} />;
+  };
+  return { ...real, Image };
+});
 let mockIds = 0;
 jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
 
@@ -555,6 +576,26 @@ describe("the exercises", () => {
       expect(await sets()).toEqual([5, 3, 3]);
     });
 
+    test("is taken by Undo of an earlier removal", async () => {
+      await editCurl();
+      await go(row(RAISE));
+      await go("Remove");
+      await go(row(CURL));
+      typeIn("Sets", "5");
+      await go("Undo");
+      expect(await sets()).toEqual([5, 3, 3]);
+    });
+
+    test("is taken by Undo of an added one", async () => {
+      await editCurl();
+      const add = within(screen.getByTestId("suggested")).getAllByRole("button", { name: /^Add / });
+      fireEvent.press(add[0]!);
+      await settle();
+      typeIn("Sets", "5");
+      await go("Undo");
+      expect(await sets()).toEqual([5, 3, 3]);
+    });
+
     test("counts for the step on another number", async () => {
       await editCurl({ repsMin: 8, repsMax: 12 });
       typeIn("Fewest reps", "15");
@@ -609,6 +650,38 @@ describe("the exercises", () => {
     await go("Less sets");
     expect(fill("front chest")).toBe(helping);
   });
+
+  test("a step draws the body again only when a color changes, and no picture", async () => {
+    await edit(routine([{ ...lift(PRESS), sets: 8 }, lift(RAISE), lift(CURL)]));
+    await go(row(PRESS));
+    mockMuscle.mockClear();
+    mockImage.mockClear();
+    fireEvent.press(screen.getByLabelText("More sets"));
+    fireEvent.press(screen.getByLabelText("More sets"));
+    expect(screen.getByText(/^10 × /)).toBeTruthy();
+    expect(mockMuscle).not.toHaveBeenCalled();
+    expect(mockImage).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [1, "row"],
+    [2, "column"],
+  ])(
+    "with text %s times as large the body and the muscles stand in a %s",
+    async (fontScale, way) => {
+      const window = { width: 320, height: 640, scale: 2, fontScale };
+      const before = Dimensions.get("window");
+      act(() => Dimensions.set({ window }));
+      try {
+        await edit();
+        expect(StyleSheet.flatten(screen.getByTestId("volume").props.style).flexDirection).toBe(
+          way,
+        );
+      } finally {
+        act(() => Dimensions.set({ window: before }));
+      }
+    },
+  );
 
   test("a plank shows seconds and no weight", async () => {
     await open({ params: { start: routine([lift("plank")]) } });

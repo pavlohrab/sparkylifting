@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import { memo } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { still } from "../catalog/media";
@@ -79,10 +80,10 @@ export function BuilderRow(p: BuilderRowProps) {
       <View style={styles.head}>
         {p.onShow ? (
           <Press label={`How to do ${name}`} onPress={p.onShow} style={styles.picture}>
-            <Still exercise={exercise} />
+            <Still catalogId={exercise.catalogId} name={name} />
           </Press>
         ) : (
-          <Still exercise={exercise} />
+          <Still catalogId={exercise.catalogId} name={name} />
         )}
         <Press
           label={[name, said, superset].filter(Boolean).join(", ")}
@@ -112,9 +113,11 @@ export function BuilderRow(p: BuilderRowProps) {
   );
 }
 
-export function Still({ exercise }: { exercise: Pick<RoutineExercise, "catalogId" | "name"> }) {
+export const Still = memo(function Still({
+  catalogId,
+  name,
+}: Pick<RoutineExercise, "catalogId" | "name">) {
   const { colors } = useTheme();
-  const { catalogId, name } = exercise;
   if (catalogId === null)
     return (
       <View
@@ -138,7 +141,7 @@ export function Still({ exercise }: { exercise: Pick<RoutineExercise, "catalogId
       style={[styles.still, styles.drawn, { borderColor: colors.line }]}
     />
   );
-}
+});
 
 function Edit(p: BuilderRowProps) {
   const { exercise, onChange } = p;

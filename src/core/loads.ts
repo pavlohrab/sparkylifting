@@ -12,6 +12,9 @@ export type Loaded = Pick<RoutineExercise, "catalogId" | "stepKg">;
 
 export const EMPTY_BAR_KG = 20;
 
+/** By Epley's formula the best single is `kg * (1 + reps / EPLEY_REPS)`. */
+const EPLEY_REPS = 30;
+
 const isBarbell = ({ catalogId }: Loaded): boolean =>
   !!catalogId && !!byId(catalogId)?.equipment.includes("barbell");
 
@@ -46,6 +49,24 @@ export function heavierKg(e: Loaded, kg: number): number {
   if (!isHelp(e.catalogId)) return plus(kg, e.stepKg);
   // At least one step of help stays, and less help than that stays as it is
   return Math.min(kg, Math.max(e.stepKg, plus(kg, -e.stepKg)));
+}
+
+/** What a set would have been as a single, by Epley's formula. */
+export const bestSingleKg = (kg: number, reps: number): number => kg * (1 + reps / EPLEY_REPS);
+
+/**
+ * The weight for more reps than the `reps` done with `kg`, at least one step lighter. Help can't be
+ * calculated by the formula, so there it is one step more.
+ */
+export function kgForMoreReps(e: Loaded, kg: number, reps: number, moreReps: number): number {
+  if (hasNoWeight(e, kg)) return kg;
+  if (isHelp(e.catalogId)) return lighterKg(e, kg);
+  const step = hundredths(e.stepKg);
+  const byFormula = (hundredths(kg) * (EPLEY_REPS + reps)) / (EPLEY_REPS + moreReps);
+  const fitting = Math.floor(Math.min(byFormula, hundredths(kg) - step) / step) * step;
+  // What is under the empty bar or the lightest dumbbell already stays
+  const lightestKg = isBarbell(e) ? EMPTY_BAR_KG : e.stepKg;
+  return Math.max(fitting / 100, Math.min(kg, lightestKg));
 }
 
 /** The easier one of two weights. */

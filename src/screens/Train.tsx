@@ -216,7 +216,7 @@ function Row(p: { entry: Entry; onOpen: () => void; onMore: () => void }) {
   return (
     <View style={[styles.row, { borderColor: colors.line }]}>
       <Press label={`${name}, ${text}`} onPress={p.onOpen} scale={0.98} style={styles.open}>
-        {first && <Still exercise={first} />}
+        {first && <Still catalogId={first.catalogId} name={first.name} />}
         <View style={styles.grow}>
           <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
           <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>

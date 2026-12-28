@@ -248,7 +248,7 @@ function Compound({ open, onClose, onStart }: QuestionProps) {
       <View style={styles.lifts}>
         {lifts.map((lift) => (
           <View key={lift.id} style={[styles.lift, { borderColor: colors.line }]}>
-            <Still exercise={{ catalogId: lift.id, name: lift.name }} />
+            <Still catalogId={lift.id} name={lift.name} />
             <View style={styles.grow}>
               <Text style={[styles.name, { color: colors.ink }]}>{lift.name}</Text>
               <Text style={[styles.sub, { color: colors.ink2 }]}>{musclesOf(lift)}</Text>

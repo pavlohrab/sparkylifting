@@ -20,6 +20,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { FONT, SIZE, SPRING, useTheme } from "../theme";
 import { Icon } from "./Icon";
+import { takeTyped, whileTyping } from "./typing";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -45,17 +46,6 @@ type StepperProps = {
   /** What a screen reader says in place of the value and the unit. */
   spoken?: string;
 };
-
-/** Takes the number of the field that is open, if there is one. */
-let takeOpen: (() => void) | null = null;
-
-/**
- * For a button outside the stepper: a tap on it leaves the field open. Call this first, and then
- * read the values anew, because `onType` may just have changed them.
- */
-export function takeTyped() {
-  takeOpen?.();
-}
 
 export function Stepper(p: StepperProps) {
   const { label, value, onLess, onMore, unit } = p;
@@ -243,7 +233,7 @@ function useTyping({ value, unit, min = 0, max = Infinity, onType }: StepperProp
   useEffect(() => {
     if (!typing) return;
     const leave = () => latest.current();
-    takeOpen = leave;
+    const closed = whileTyping(leave);
     // Back hides the keyboard and leaves the cursor in the field.
     const hidden = Keyboard.addListener("keyboardDidHide", leave);
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -252,7 +242,7 @@ function useTyping({ value, unit, min = 0, max = Infinity, onType }: StepperProp
     });
     const off = navigation?.addListener("blur", leave);
     return () => {
-      if (takeOpen === leave) takeOpen = null;
+      closed();
       hidden.remove();
       back.remove();
       off?.();

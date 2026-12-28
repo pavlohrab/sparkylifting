@@ -9,10 +9,11 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { SPRING } from "../theme";
+import { takeTyped } from "./typing";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-/** The press of every button: it goes in at once and springs back. */
+/** The press of every button: it goes in at once and springs back. A number being typed counts. */
 export function Press(p: {
   label: string;
   onPress: () => void;
@@ -33,7 +34,10 @@ export function Press(p: {
       accessibilityLabel={p.label}
       accessibilityState={p.state}
       disabled={p.disabled}
-      onPress={p.onPress}
+      onPress={() => {
+        takeTyped();
+        p.onPress();
+      }}
       onPressIn={() => {
         if (!reduced) scale.set(withTiming(to, { duration: 80, easing: Easing.out(Easing.quad) }));
       }}
