@@ -49,6 +49,15 @@ const LOWER_BODY: Muscle[] = [
 ];
 /** They count for neither the upper nor the lower body. */
 const CORE: Muscle[] = ["abs", "obliques", "lower-back"];
+const PUSH: Muscle[] = ["chest", "front-delts", "side-delts", "triceps"];
+const IN_AREA: Record<TodayArea, (muscle: Muscle) => boolean> = {
+  whole: () => true,
+  upper: (muscle) => !LOWER_BODY.includes(muscle) && !CORE.includes(muscle),
+  lower: (muscle) => LOWER_BODY.includes(muscle),
+  push: (muscle) => PUSH.includes(muscle),
+  pull: (muscle) =>
+    !PUSH.includes(muscle) && !LOWER_BODY.includes(muscle) && !CORE.includes(muscle),
+};
 /** From this text size on, "Dumbbells" is wider than a third of a small screen. */
 const LARGE_TEXT = 1.15;
 
@@ -81,23 +90,33 @@ const made = (name: string, exercises: RoutineExercise[]): Routine => ({
   exercises,
 });
 
+/** A sentence for each reason why these muscles get no exercise. */
+function nothingFor(reasons: Map<string | null, Muscle[]>): string[] {
+  return [...reasons].flatMap(([because, none]) =>
+    because ? [`Nothing for ${listed(none)} while ${because}.`] : [],
+  );
+}
+
+function reasonsFor(muscles: Muscle[], kit: Kit, body: Body) {
+  const reasons = new Map<string | null, Muscle[]>();
+  for (const muscle of muscles) {
+    const because = noneBecause(muscle, kit, body);
+    reasons.set(because, [...(reasons.get(because) ?? []), muscle]);
+  }
+  return reasons;
+}
+
 /** The exercises, the muscles that they are for, and a sentence for those that got none. */
 function build(muscles: Muscle[], minutes: Minutes | null, kit: Kit, body: Body) {
   const { exercises, noTime, noExercise } =
     minutes === null ? fewestOf(muscles, kit, body) : inMinutes(muscles, minutes, kit, body);
   const kitWords = kit === "none" ? "without equipment" : "with this equipment";
-  const reasons = new Map<string | null, Muscle[]>();
-  for (const muscle of noExercise) {
-    const because = noneBecause(muscle, kit, body);
-    reasons.set(because, [...(reasons.get(because) ?? []), muscle]);
-  }
+  const reasons = reasonsFor(noExercise, kit, body);
   const notInKit = reasons.get(null);
   const note = [
     noTime.length && `${capital(listed(noTime))} didn’t fit in ${minutes} minutes.`,
     notInKit && `We found no exercise for ${listed(notInKit)} ${kitWords}.`,
-    ...[...reasons].map(
-      ([because, none]) => because && `Nothing for ${listed(none)} while ${because}.`,
-    ),
+    ...nothingFor(reasons),
   ];
   return {
     exercises,
@@ -118,7 +137,12 @@ function fewestOf(muscles: Muscle[], kit: Kit, body: Body) {
   };
 }
 
-export function NewRoutine(p: { open: boolean; onClose: () => void; onStart: OnStart }) {
+export function NewRoutine(p: {
+  open: boolean;
+  onClose: () => void;
+  onStart: OnStart;
+  onPlans: () => void;
+}) {
   const [step, setStep] = useState<"ways" | "muscles" | "compound">("ways");
   const close = () => {
     setStep("ways");
@@ -133,6 +157,14 @@ export function NewRoutine(p: { open: boolean; onClose: () => void; onStart: OnS
     <>
       <Sheet title="New routine" open={p.open && step === "ways"} onClose={close}>
         <View testID="ways">
+          <Way
+            icon="folder"
+            title="Use a ready-made plan"
+            onPress={() => {
+              close();
+              p.onPlans();
+            }}
+          />
           <Way
             icon="person-standing"
             title="Choose muscles and time"
@@ -271,6 +303,10 @@ function Compound({ open, onClose, onBack, onStart }: QuestionProps) {
     () => (body ? today(AREAS[area], MINUTES[time], true, body) : []),
     [area, time, body],
   );
+  const nothing =
+    body && !lifts.length
+      ? nothingFor(reasonsFor(WATCHED.filter(IN_AREA[AREAS[area]]), "gym", body)).join(" ")
+      : "";
   return (
     <Sheet
       title="Compound lifts"
@@ -278,12 +314,15 @@ function Compound({ open, onClose, onBack, onStart }: QuestionProps) {
       onClose={onClose}
       onBack={onBack}
       footer={
-        <Button
-          kind="main"
-          label="Make the routine"
-          disabled={!lifts.length}
-          onPress={() => onStart(made(area, lifts.map(routineExercise)))}
-        />
+        <>
+          {nothing !== "" && <Text style={[styles.text, { color: colors.redInk }]}>{nothing}</Text>}
+          <Button
+            kind="main"
+            label="Make the routine"
+            disabled={!lifts.length}
+            onPress={() => onStart(made(area, lifts.map(routineExercise)))}
+          />
+        </>
       }
     >
       <View style={styles.chips}>

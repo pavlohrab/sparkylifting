@@ -19,6 +19,7 @@ import { useToast } from "../ui/Toast";
 import { aboutMinutes } from "./Builder";
 import { counted, Still } from "./BuilderRow";
 import { NewRoutine } from "./NewRoutine";
+import { YourPlan } from "./YourPlan";
 
 type LiftRoutine = Extract<Routine, { sport: "lift" }>;
 type Entry = { routine: LiftRoutine; name: string; isSaved: boolean; hasDraft: boolean };
@@ -125,6 +126,7 @@ export function Train() {
         </View>
         {entries && (
           <View style={styles.inside}>
+            <YourPlan />
             {entries === "failed" ? (
               <View style={styles.few}>
                 <Text style={[styles.text, { color: colors.redInk }]}>
@@ -176,6 +178,7 @@ export function Train() {
       <NewRoutine
         open={making}
         onClose={() => setMaking(false)}
+        onPlans={() => navigation.navigate("Plans")}
         onStart={(start, note) =>
           navigation.navigate("Builder", start && { start, ...(note && { note }) })
         }
