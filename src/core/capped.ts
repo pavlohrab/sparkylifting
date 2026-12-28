@@ -91,7 +91,10 @@ export function capped(
     if (pains > 0) return sameWhy(sets, e);
     return t.why;
   }
-  return { ...t, sets, from, why: why(), pains };
+  const { stays: _, ...rest } = t;
+  const text = why();
+  const stays = text === sameWhy(sets, e);
+  return { ...rest, sets, from, why: text, pains, ...(stays && { stays }) };
 }
 
 /**

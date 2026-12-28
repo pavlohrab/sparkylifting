@@ -201,7 +201,7 @@ export function ImportPlan() {
 function loaded(routine: Routine, index: number, body: Body): string | null {
   if (routine.sport === "lift") {
     const because = outBecause(routine.exercises[index]!, body);
-    return because?.replace(/ (is injured|are injured|hurts?)$/, "") ?? null;
+    return because?.replace(/ (is|are) injured$/, "") ?? null;
   }
   const { part } = routine.parts[index]!;
   return partPlace(part, body);

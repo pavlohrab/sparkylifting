@@ -127,9 +127,6 @@ const lastTrainings = new WeakMap<
 /** The row with what `seenUnreadable` was told about. */
 const SEEN = { kind: "setting", id: "seen-unreadable-body" } as const;
 
-/** The row with the day of the last "Yes, still". */
-const STILL_HURTS = { kind: "setting", id: "still-hurts" } as const;
-
 /** The row with the day on which "It hurts" was last said about the muscle. */
 export const saidHurts = (muscle: Muscle) =>
   ({ kind: "setting", id: `said-hurts-${muscle}` }) as const;
@@ -445,14 +442,6 @@ export function liveBody(
           return [{ kind: "injury", id, value: { ...row.value, to: null }, ifChange: row.change }];
         },
       );
-    },
-    stillHurts: (today) =>
-      inTurn(async () => {
-        await store.write([{ ...STILL_HURTS, value: today }]);
-      }),
-    lastAnswer: async () => {
-      const day = await store.get<unknown>(STILL_HURTS.kind, STILL_HURTS.id);
-      return typeof day === "string" ? day : null;
     },
     lastSaid: async (muscle) => {
       const { kind, id } = saidHurts(muscle);

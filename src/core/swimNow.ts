@@ -497,6 +497,8 @@ function whyOf({ id, now, name, loads, lacks, late }: Closed): string {
     : now && isMedley(now.part)
       ? " It doesn’t count as a medley."
       : "";
+  // A pain only says that it is lighter. An injury, and a part that is left out, say why
+  if (now && loads.length > 0 && loads.every(({ hurt }) => hurt)) return `Lighter today.${ending}`;
   if (loads.length > 0) {
     const what = lunge ? "lunges in the water" : name.toLowerCase();
     return `It loads ${placesOf(loads)}${now ? `, so you do ${what} today` : ""}.${ending}`;

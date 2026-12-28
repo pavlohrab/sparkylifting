@@ -611,7 +611,7 @@ describe("a workout that is thrown away", () => {
       ...r,
       atFinish: {
         ...{ feel: "hard", repeat: [] },
-        answer: { no: false, chosen: { [BENCH]: "shoulder", [PLANK]: null, "": "knee" } },
+        answer: { chosen: { [BENCH]: "shoulder", [PLANK]: null, "": "knee" } },
       },
     }));
     const write = jest.spyOn(store, "write");
@@ -632,7 +632,7 @@ describe("a workout that is thrown away", () => {
     const lifting = await started(lift(BENCH));
     await lifting.change((r) => ({
       ...r,
-      atFinish: { feel: null, repeat: [], answer: { no: false, chosen: { "": "knee" } } },
+      atFinish: { feel: null, repeat: [], answer: { chosen: { "": "knee" } } },
     }));
     await lifting.discard();
     expect(await store.list("lost-pain")).toMatchObject([{ pain: true, exercises: [] }]);

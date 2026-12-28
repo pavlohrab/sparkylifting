@@ -9,6 +9,6 @@ export function lighterToday(
   item: DayItem | undefined,
 ): string | null {
   // At the empty bar nothing gets lighter, and its sentence says what to do
-  const isPain = target?.from === "pain" && !/swap|empty bar/i.test(target.why);
+  const isPain = target?.from === "pain" && !target.stays;
   return isPain || item?.kind === "light" ? LIGHTER : null;
 }

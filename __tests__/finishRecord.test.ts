@@ -8,12 +8,7 @@ import { removeExercise } from "../src/core/running";
 import type { LiveSet } from "../src/core/running";
 import type { DayItem, TargetSet, TargetView } from "../src/core/targetTypes";
 import type { DoneExercise, FinishAnswers, WorkoutRecord } from "../src/core/workoutTypes";
-import {
-  chosenHurt,
-  finishWorkout,
-  needsPainAnswer,
-  saidAtFinish,
-} from "../src/services/finishRecord";
+import { chosenHurt, finishWorkout, saidAtFinish } from "../src/services/finishRecord";
 import type { Finished } from "../src/services/finishRecord";
 import { liveBody, markChanges } from "../src/services/liveBody";
 import { liveWorkout, toLive } from "../src/services/liveWorkout";
@@ -109,21 +104,8 @@ const markOf = (muscle: Muscle, kind: Mark["kind"]): Mark => ({
   ...{ id: `${muscle} ${kind}`, muscle, kind, from: moment(0, "08:00"), to: null },
 });
 
-describe("whether Finish needs an answer about pain", () => {
-  it("does with a pain, an injury or a way back", () => {
-    expect(needsPainAnswer({ ...NO_BODY, marks: [markOf("chest", "hurt")] }, false)).toBe(true);
-    expect(needsPainAnswer({ ...NO_BODY, injuries: [injury] }, false)).toBe(true);
-    expect(needsPainAnswer(NO_BODY, true)).toBe(true);
-  });
-
-  it("doesn't without them, or with a soreness", () => {
-    expect(needsPainAnswer(NO_BODY, false)).toBe(false);
-    expect(needsPainAnswer({ ...NO_BODY, marks: [markOf("chest", "sore")] }, false)).toBe(false);
-  });
-});
-
 it("keeps a pain that an older version saved before its place was said", () => {
-  const atFinish = { feel: null, answer: { no: false, chosen: { [BENCH]: null } }, repeat: [] };
+  const atFinish = { feel: null, answer: { chosen: { [BENCH]: null } }, repeat: [] };
   const { answer } = saidAtFinish({ atFinish } as unknown as Partial<Running>);
   expect(chosenHurt(answer.chosen)).toEqual([{ key: BENCH, area: "other" }]);
 });

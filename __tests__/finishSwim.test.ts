@@ -275,7 +275,7 @@ test("a swim that is thrown away keeps the pain that was chosen at Finish", asyn
   await swim(plain);
   await app.workout.change((r) => ({
     ...r,
-    atFinish: { feel: null, answer: { no: false, chosen: { "": "shoulder" } }, repeat: [] },
+    atFinish: { feel: null, answer: { chosen: { "": "shoulder" } }, repeat: [] },
   }));
   await app.workout.discard();
 
@@ -442,7 +442,7 @@ test("a swim that is discarded keeps its pain, said in the water or at Finish", 
   await swim(plain, 1);
   await app.workout.change((r) => ({
     ...r,
-    atFinish: { feel: null, answer: { no: false, chosen: { knee: "knee" } }, repeat: [] },
+    atFinish: { feel: null, answer: { chosen: { knee: "knee" } }, repeat: [] },
   }));
   await app.workout.discard();
   expect(await store.list("lost-pain")).toMatchObject([{ pain: true }, { pain: true }]);

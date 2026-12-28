@@ -49,6 +49,8 @@ export type TargetView = {
   from: "rule" | "hold" | "day" | "program" | "timed" | "pain" | "light";
   /** How many times in a row this exercise hurt. */
   pains: number;
+  /** It hurt last time and nothing could get lighter, so its `why` says what to do. */
+  stays?: true;
   /** How many sets a workout with fewer sets left out. */
   left?: number;
 };

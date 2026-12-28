@@ -38,7 +38,7 @@ export function FinishQuestions(p: Props) {
     if (!p.water || key === OTHER) return tapExercise(answer, key);
     const { [key]: old, ...rest } = answer.chosen;
     const chosen = old === undefined ? { ...answer.chosen, [key]: key as InjuryArea } : rest;
-    return { no: false, chosen };
+    return { chosen };
   };
   return (
     <>
