@@ -263,6 +263,7 @@ test("a copy of another account goes to the account that is connected", async ()
 const connection: ConnectionServices = {
   connect: async () => ({ ok: true, version: "1.14.1" }),
   disconnect: async () => {},
+  address: async () => "https://server.example",
   account: async () => "ann",
   onStart: async () => {},
 };
