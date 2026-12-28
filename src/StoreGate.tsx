@@ -15,7 +15,6 @@ export function StoreGate(p: {
   open?: () => Promise<LocalStore>;
   children: (store: LocalStore) => ReactNode;
 }): ReactElement | null {
-  const { colors } = useTheme();
   // The first `open`, so a new function doesn't open the file again.
   const [open] = useState(() => p.open ?? openFile);
   const [store, setStore] = useState<LocalStore | null>(null);
@@ -30,10 +29,15 @@ export function StoreGate(p: {
   }, [open]);
 
   if (store) return <>{p.children(store)}</>;
-  if (!problem) return null;
+  return problem === null ? null : <StoreProblem text={problem} />;
+}
+
+/** In place of the app. */
+export function StoreProblem({ text = NOT_OPENED }: { text?: string }): ReactElement {
+  const { colors } = useTheme();
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
-      <Text style={[styles.text, { color: colors.ink }]}>{problem}</Text>
+      <Text style={[styles.text, { color: colors.ink }]}>{text}</Text>
     </View>
   );
 }

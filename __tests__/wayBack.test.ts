@@ -79,14 +79,14 @@ it("is over after one good day when the break was under 4 weeks", () => {
   expect(at([...hard, on(24)], 26)).toBeNull();
 });
 
-it("goes up evenly, once in each full week", () => {
+it("goes up after a full week, and only once until the next workout", () => {
   const history = [before, back];
   for (const [days, weeks] of [
     [0, 0],
     [6, 0],
     [7, 1],
     [13, 1],
-    [14, 2],
+    [14, 1],
   ] as const) {
     expect(partAt(history, BACK + days)).toBeCloseTo(afterWeeks(weeks));
   }
@@ -309,6 +309,38 @@ describe("the weights", () => {
       ...Array.from({ length: 13 }, () => "On the way back after your break."),
       "The plan.",
     ]);
+  });
+
+  // From 40 kg: 5 weeks away is 70 % and 3 steps, 12 weeks 60 % and 6 steps, 14 weeks 60 % and 7
+  it.each<[string, number, number[], number[]]>([
+    ["once a week", 35, [0, 7, 14, 21], [27.5, 30, 35, 40]],
+    ["twice a week", 35, [0, 3, 7, 10, 14, 17, 21], [27.5, 27.5, 30, 30, 35, 35, 40]],
+    ["every 3 days", 35, [0, 3, 6, 9, 12, 15, 18, 21], [27.5, 27.5, 27.5, 30, 30, 35, 35, 40]],
+    ["once and then not for 20 days", 35, [0, 20, 23, 27, 34], [27.5, 30, 30, 35, 40]],
+    ["every 8 days", 35, [0, 8, 16, 24], [27.5, 30, 35, 40]],
+    ["every 10 days", 35, [0, 10, 20, 30], [27.5, 30, 35, 40]],
+    [
+      "every 10 days after 14 weeks",
+      98,
+      [0, 10, 20, 30, 40, 50, 60, 70],
+      [22.5, 25, 27.5, 30, 32.5, 35, 37.5, 40],
+    ],
+    ["every 13 days", 35, [0, 13, 26, 39], [27.5, 30, 35, 40]],
+    [
+      "once a week with a fortnight between two workouts",
+      84,
+      [0, 7, 14, 28, 35, 42, 49],
+      [22.5, 25, 27.5, 30, 32.5, 35, 40],
+    ],
+  ])("goes up one step at most between two workouts: %s", (_name, away, days, expected) => {
+    const full = three(40);
+    const history = [dayOf(bench, full, 0)];
+    const weights = days.map((day) => {
+      const { sets } = next(bench, full, history, away + day);
+      history.push(dayOf(bench, full, away + day, sets));
+      return sets[0]?.kg;
+    });
+    expect(weights).toEqual(expected);
   });
 
   it("gives more help until the last week of an assisted machine", () => {

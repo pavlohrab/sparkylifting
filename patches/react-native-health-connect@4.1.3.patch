@@ -1,0 +1,64 @@
+diff --git a/android/src/main/java/dev/matinzd/healthconnect/records/ReactDistanceRecord.kt b/android/src/main/java/dev/matinzd/healthconnect/records/ReactDistanceRecord.kt
+index a403db3..f2d2dd9 100644
+--- a/android/src/main/java/dev/matinzd/healthconnect/records/ReactDistanceRecord.kt
++++ b/android/src/main/java/dev/matinzd/healthconnect/records/ReactDistanceRecord.kt
+@@ -25,8 +25,9 @@ class ReactDistanceRecord : ReactHealthRecordImpl<DistanceRecord> {
+         startTime = Instant.parse(map.getString("startTime")),
+         endTime = Instant.parse(map.getString("endTime")),
+         distance = getLengthFromJsMap(map.getMap("distance")),
+-        endZoneOffset = null,
+-        startZoneOffset = null,
++        // SparkyFitness patch: zone offsets were always dropped on write.
++        endZoneOffset = getZoneOffsetFromJsMap(map.getMap("endZoneOffset")),
++        startZoneOffset = getZoneOffsetFromJsMap(map.getMap("startZoneOffset")),
+         metadata = convertMetadataFromJSMap(map.getMap("metadata"))
+       )
+     }
+diff --git a/android/src/main/java/dev/matinzd/healthconnect/records/ReactExerciseSessionRecord.kt b/android/src/main/java/dev/matinzd/healthconnect/records/ReactExerciseSessionRecord.kt
+index 3dfdee5..db2388f 100644
+--- a/android/src/main/java/dev/matinzd/healthconnect/records/ReactExerciseSessionRecord.kt
++++ b/android/src/main/java/dev/matinzd/healthconnect/records/ReactExerciseSessionRecord.kt
+@@ -38,8 +38,9 @@ class ReactExerciseSessionRecord : ReactHealthRecordImpl<ExerciseSessionRecord>
+       ExerciseSessionRecord(
+         startTime = Instant.parse(it.getString("startTime")),
+         endTime = Instant.parse(it.getString("endTime")),
+-        startZoneOffset = null,
+-        endZoneOffset = null,
++        // SparkyFitness patch: zone offsets were always dropped on write.
++        startZoneOffset = getZoneOffsetFromJsMap(it.getMap("startZoneOffset")),
++        endZoneOffset = getZoneOffsetFromJsMap(it.getMap("endZoneOffset")),
+         exerciseType = it.getSafeInt(
+           "exerciseType", ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
+         ),
+@@ -52,7 +53,8 @@ class ReactExerciseSessionRecord : ReactHealthRecordImpl<ExerciseSessionRecord>
+             length = getLengthFromJsMap(sample.getMap("length")),
+           )
+         } ?: emptyList(),
+-        segments = it.getArray("samples")?.toMapList()?.map { sample ->
++        // SparkyFitness patch: segments come from their own key. Upstream reads "samples".
++        segments = it.getArray("segments")?.toMapList()?.map { sample ->
+           ExerciseSegment(
+             startTime = Instant.parse(sample.getString("startTime")),
+             endTime = Instant.parse(sample.getString("endTime")),
+diff --git a/android/src/main/java/dev/matinzd/healthconnect/utils/HealthConnectUtils.kt b/android/src/main/java/dev/matinzd/healthconnect/utils/HealthConnectUtils.kt
+index 0f75b2b..2ac4f8f 100644
+--- a/android/src/main/java/dev/matinzd/healthconnect/utils/HealthConnectUtils.kt
++++ b/android/src/main/java/dev/matinzd/healthconnect/utils/HealthConnectUtils.kt
+@@ -426,6 +426,17 @@ fun lengthToJsMap(length: Length?): WritableNativeMap {
+   }
+ }
+ 
++/**
++ * SparkyFitness patch: reads a written record's zone offset ({ totalSeconds })
++ * so it is stored, instead of every write dropping it.
++ */
++fun getZoneOffsetFromJsMap(map: ReadableMap?): ZoneOffset? {
++  if (map == null || !map.hasKey("totalSeconds")) {
++    return null
++  }
++  return ZoneOffset.ofTotalSeconds(map.getInt("totalSeconds"))
++}
++
+ fun zoneOffsetToJsMap(zoneOffset: ZoneOffset?): WritableNativeMap? {
+   if (zoneOffset == null) {
+     return null

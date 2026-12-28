@@ -66,7 +66,7 @@ const rows = () =>
   screen
     .getAllByRole("button")
     .map((row) => String(row.props.accessibilityLabel))
-    .filter((label) => label !== "Back");
+    .filter((label) => label !== "Back" && label !== "Add to favorites");
 const styleOf = (element: { props: { style?: unknown } }) =>
   StyleSheet.flatten(element.props.style as object) as Record<string, any>;
 

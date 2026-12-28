@@ -11,18 +11,23 @@ import type { Body } from "../core/body";
 import { biomech } from "../core/biomech";
 import { gearOf } from "../core/gear";
 import { fitsBody } from "../core/liftRules";
+import { asCatalog } from "../core/search";
 import { similar } from "../core/similar";
 import { ladder, variations } from "../core/variations";
+import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
+import { useServices } from "../services/types";
 import { type ColorName, FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 import { ExerciseRow } from "../ui/ExerciseRow";
 import { Gear } from "../ui/Gear";
 import { Icon } from "../ui/Icon";
+import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Tabs } from "../ui/Tabs";
 import { useBody } from "./useBody";
+import { useMine } from "./useMine";
 
 type Props = NativeStackScreenProps<LiftingStackParamList, "Exercise">;
 type Open = (exercise: CatalogExercise) => void;
@@ -36,20 +41,28 @@ const BAR_SCALE = 1.3;
 
 export function Exercise({ route, navigation }: Props) {
   const { colors } = useTheme();
-  const exercise = byId(route.params.id);
+  const { id } = route.params;
+  const known = byId(id);
+  const mine = useMine();
+  const made = known ? undefined : mine.own.find((one) => one.id === id);
+  const exercise = known ?? (made && asCatalog(made));
   const large = useWindowDimensions().fontScale > BAR_SCALE;
   const [tab, setTab] = useState<(typeof TABS)[number]>("How to");
   // The page is drawn first, and the rows under it follow.
-  const below = useDeferredValue(exercise ?? null, null);
+  const below = useDeferredValue(known ?? null, null);
   const body = useBody();
   // A page of its own for each, so that Back leads to the one before.
   const open = useCallback<Open>(
-    ({ id }) => navigation.isFocused() && navigation.push("Exercise", { id }),
+    (other) => navigation.isFocused() && navigation.push("Exercise", { id: other.id }),
     [navigation],
   );
   return (
     <Screen>
-      <BackBar title={large ? "" : exercise?.name} onBack={navigation.goBack} />
+      <BackBar
+        title={large ? "" : exercise?.name}
+        onBack={navigation.goBack}
+        right={exercise && <Favorite key={id} id={id} favorites={mine.favorites} />}
+      />
       {exercise && (
         <ScrollView contentContainerStyle={styles.page}>
           {large && (
@@ -57,14 +70,43 @@ export function Exercise({ route, navigation }: Props) {
               {exercise.name}
             </Text>
           )}
-          <Movement exercise={exercise} />
+          {known && <Movement exercise={known} />}
           <Equipment exercise={exercise} />
-          <Tabs names={TABS} open={tab} onOpen={setTab} />
-          {tab === "How to" ? <Steps steps={exercise.steps} /> : <Muscles exercise={exercise} />}
+          {known && <Tabs names={TABS} open={tab} onOpen={setTab} />}
+          {known && tab === "How to" ? (
+            <Steps steps={known.steps} />
+          ) : (
+            <Muscles exercise={exercise} own={!known} />
+          )}
           {below && body && <Others exercise={below} body={body} onOpen={open} />}
         </ScrollView>
       )}
     </Screen>
+  );
+}
+
+function Favorite({ id, favorites }: { id: string; favorites: string[] }) {
+  const { colors } = useTheme();
+  const { exercises } = useServices();
+  /** What was tapped here, before it is read again. */
+  const [tapped, setTapped] = useState<boolean>();
+  const on = tapped ?? favorites.includes(id);
+  return (
+    <Press
+      label={on ? "Remove from favorites" : "Add to favorites"}
+      state={{ selected: on }}
+      onPress={() => {
+        setTapped(!on);
+        exercises.setFavorite(id, !on).catch((error: unknown) => {
+          addLog(`[Lifting] The favorite can't be saved: ${String(error)}`, "ERROR");
+          setTapped(on);
+        });
+      }}
+      scale={0.88}
+      style={styles.star}
+    >
+      <Icon name="star" color={on ? colors.action : colors.ink} filled={on} />
+    </Press>
   );
 }
 
@@ -133,9 +175,11 @@ function Steps({ steps }: { steps: string[] }) {
   );
 }
 
-function Muscles({ exercise: { id, primary, secondary } }: { exercise: CatalogExercise }) {
+function Muscles(p: { exercise: CatalogExercise; own: boolean }) {
+  const { id, primary, secondary } = p.exercise;
   const { colors } = useTheme();
-  const { joints, status } = biomech(id);
+  // We don't know the joints of an own exercise.
+  const { joints, status } = p.own ? { joints: [], status: undefined } : biomech(id);
   const levels: BodyLevels = {};
   for (const muscle of secondary) levels[muscle] = "helping";
   for (const muscle of primary) levels[muscle] = "main";
@@ -240,6 +284,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
+  star: {
+    width: SIZE.touch,
+    height: SIZE.touch,
+    marginRight: -12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   name: { marginBottom: 12, fontFamily: FONT.bold, fontSize: SIZE.h2 },
   // The pictures are drawn on white, also in dark.
   movement: {

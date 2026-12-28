@@ -7,8 +7,10 @@ import { Circle, Path } from "react-native-svg";
 import { App } from "../src/App";
 import { addLog } from "../src/log";
 import { Settings } from "../src/screens/Settings";
+import { mockServices } from "../src/services/mockServices";
 import { openFile } from "../src/services/store/openFile";
 import { openStore } from "../src/services/store/openStore";
+import { ServicesContext } from "../src/services/types";
 import { FONT, SIZE } from "../src/theme";
 import { ICONS } from "../src/ui/Icon";
 import { ToastProvider } from "../src/ui/Toast";
@@ -94,6 +96,7 @@ test("About names what comes from others, with authors, licenses and our changes
   expect(words()).toBe(
     [
       "Settings",
+      "Remind me about missed muscles",
       "About",
       NAME,
       "Laurent Wu",
@@ -124,7 +127,9 @@ test.each([1, 1.3, 2])("the lines have the same space above and below, text %s",
   render(
     <NavigationContainer>
       <ToastProvider>
-        <Settings />
+        <ServicesContext.Provider value={mockServices()}>
+          <Settings />
+        </ServicesContext.Provider>
       </ToastProvider>
     </NavigationContainer>,
   );

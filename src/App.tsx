@@ -7,6 +7,7 @@ import { startTransition, useEffect, useState } from "react";
 import { StatusBar, StyleSheet, Text, useWindowDimensions } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { addLog } from "./log";
 import { type LiftingStackParamList, type LiftingTabParamList, LINKING } from "./navigation";
 import { Builder } from "./screens/Builder";
 import { ChooseExercise } from "./screens/ChooseExercise";
@@ -14,8 +15,8 @@ import { Exercise } from "./screens/Exercise";
 import { Exercises } from "./screens/Exercises";
 import { License } from "./screens/License";
 import { Placeholder } from "./screens/Placeholder";
-import { Progress } from "./screens/Progress";
 import { Plans } from "./screens/Plans";
+import { Progress } from "./screens/Progress";
 import { Settings } from "./screens/Settings";
 import { Train } from "./screens/Train";
 import { Welcome } from "./screens/Welcome";
@@ -24,7 +25,8 @@ import { liveSettings } from "./services/liveSettings";
 import { LiveServices } from "./services/LiveServices";
 import { openFile } from "./services/store/openFile";
 import type { LocalStore } from "./services/store/storeTypes";
-import { StoreGate } from "./StoreGate";
+import { useServices } from "./services/types";
+import { StoreGate, StoreProblem } from "./StoreGate";
 import { FONT, useTheme } from "./theme";
 import { Icon } from "./ui/Icon";
 import { BehindSheet, SheetHost } from "./ui/Sheet";
@@ -63,16 +65,32 @@ export function App() {
   );
 }
 
+/** The app opens without the running workout then, and gets it when it is read. */
+const LONGEST_WAIT = 5000;
+
 function Screens({ store }: { store: LocalStore }) {
   const { dark, colors } = useTheme();
-  const [started, setStarted] = useState<boolean | null>(null);
+  const { workout } = useServices();
+  const [started, setStarted] = useState<boolean | "failed" | null>(null);
   useEffect(() => {
-    liveSettings(store)
-      .started()
-      .then(setStarted, () => setStarted(false));
-  }, [store]);
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise((resolve) => {
+      late = setTimeout(resolve, LONGEST_WAIT);
+    });
+    // Only `started()` tells who is new, so it has no longest wait
+    Promise.all([liveSettings(store).started(), Promise.race([workout.resume(), waited])]).then(
+      ([hasStarted]) => setStarted(hasStarted),
+      (error: unknown) => {
+        addLog(`[Lifting] Could not read whether the person is new: ${error}`, "ERROR");
+        void SplashScreen.hideAsync();
+        setStarted("failed");
+      },
+    );
+    return () => clearTimeout(late);
+  }, [store, workout]);
   useEffect(() => void liveConnection(store).onStart(), [store]);
   if (started === null) return null;
+  if (started === "failed") return <StoreProblem />;
   const theme = {
     ...DefaultTheme,
     dark,

@@ -1,5 +1,6 @@
 import data from "../catalog/plans.json";
-import type { ProgramLift } from "../core/routineTypes";
+import type { PlanDraft } from "../core/planFile";
+import type { ProgramLift, Routine } from "../core/routineTypes";
 import type { Plan, TodayChoice } from "../core/week";
 
 export type ReadyPlan = {
@@ -35,9 +36,19 @@ export interface PlanServices {
   write(plan: Plan): Promise<void>;
   /**
    * Adds the routines and starts the plan today, without a choice for today. An undo keeps a
-   * routine that was edited later, and a newer plan with its routines.
+   * routine that was edited later, and a newer plan with its routines. It is `false` when the old
+   * plan didn't come back, so that the screen can say so.
    */
-  use(ready: ReadyPlan, today: string): Promise<{ undo(): Promise<void> }>;
+  use(ready: ReadyPlan, today: string): Promise<{ undo(): Promise<boolean> }>;
+  /**
+   * The same with the routines and the plan of a file, in a folder with the name of the plan.
+   * Without a plan, the one from before stays. A second call with the same routines adds no more.
+   */
+  bringIn(
+    routines: Routine[],
+    draft: PlanDraft | null,
+    today: string,
+  ): Promise<{ undo(): Promise<boolean> }>;
   /** `null` when it is for another day. */
   choice(today: string): Promise<TodayChoice | null>;
   /** `null` clears the choice. */

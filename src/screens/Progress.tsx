@@ -8,31 +8,15 @@ import { setsPerMuscle } from "../core/volume";
 import { addLog } from "../log";
 import type { LiftingTabParamList } from "../navigation";
 import type { HistoryServices, RecentSets } from "../services/historyTypes";
+import { MAX_GOAL, MIN_GOAL, TRACKED } from "../services/remindersTypes";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 import { Button } from "../ui/Button";
 import { MuscleTile } from "../ui/MuscleTile";
 import { Screen } from "../ui/Screen";
+import { Stepper } from "../ui/Stepper";
 
-/** The muscles that always have a tile. Others have one in a week in which they got sets. */
-const TRACKED: readonly Muscle[] = [
-  "chest",
-  "lats",
-  "upper-back",
-  "front-delts",
-  "side-delts",
-  "rear-delts",
-  "biceps",
-  "triceps",
-  "abs",
-  "quads",
-  "hamstrings",
-  "glutes",
-  "calves",
-];
-/** Sets a week for each muscle. */
-const GOAL = 10;
 /** At least so many a week, as Iversen 2021 recommends. */
 const ENOUGH = 4;
 /** Far enough back to hold every workout. */
@@ -52,7 +36,8 @@ async function readWeek(history: HistoryServices): Promise<Week> {
 
 export function Progress() {
   const { colors } = useTheme();
-  const { history } = useServices();
+  const { history, reminders } = useServices();
+  const [goal, setGoal] = useState<number | null>(null);
   const [week, setWeek] = useState<Week | null>(null);
   useFocusEffect(
     useCallback(() => {
@@ -61,11 +46,23 @@ export function Progress() {
         (read) => !gone && setWeek(read),
         (error: unknown) => addLog(`[Lifting] Could not read the week: ${String(error)}`, "ERROR"),
       );
+      reminders.read().then(
+        (read) => !gone && setGoal(read.goal),
+        (error: unknown) => addLog(`[Lifting] Could not read the goal: ${String(error)}`, "ERROR"),
+      );
       return () => {
         gone = true;
       };
-    }, [history]),
+    }, [history, reminders]),
   );
+  const change = (next: number) => {
+    setGoal(next);
+    reminders
+      .setGoal(next)
+      .catch((error: unknown) =>
+        addLog(`[Lifting] Could not save the goal: ${String(error)}`, "ERROR"),
+      );
+  };
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.inside}>
@@ -76,7 +73,9 @@ export function Progress() {
         >
           Progress
         </Text>
-        {week && (week.first ? <Nothing /> : <Muscles sets={week.sets} />)}
+        {week &&
+          goal !== null &&
+          (week.first ? <Nothing /> : <Muscles sets={week.sets} goal={goal} onGoal={change} />)}
       </ScrollView>
     </Screen>
   );
@@ -98,12 +97,20 @@ function Nothing() {
 
 const NO_LEVELS: BodyLevels = {};
 
-function levelOf(sets: number): "main" | "ok" | "low" {
-  if (sets >= GOAL) return "main";
+function levelOf(sets: number, goal: number): "main" | "ok" | "low" {
+  if (sets >= goal) return "main";
   return sets >= ENOUGH ? "ok" : "low";
 }
 
-function Muscles({ sets }: { sets: RecentSets[] }) {
+function Muscles({
+  sets,
+  goal,
+  onGoal,
+}: {
+  sets: RecentSets[];
+  goal: number;
+  onGoal: (goal: number) => void;
+}) {
   const { colors } = useTheme();
   const navigation = useNavigation<BottomTabNavigationProp<LiftingTabParamList>>();
   const open = useCallback(
@@ -114,9 +121,11 @@ function Muscles({ sets }: { sets: RecentSets[] }) {
   const levels = useMemo<BodyLevels>(
     () =>
       Object.fromEntries(
-        Object.entries(got).flatMap(([muscle, count]) => (count ? [[muscle, levelOf(count)]] : [])),
+        Object.entries(got).flatMap(([muscle, count]) =>
+          count ? [[muscle, levelOf(count, goal)]] : [],
+        ),
       ),
-    [got],
+    [got, goal],
   );
   const others = (Object.keys(got) as Muscle[]).filter((m) => got[m] && !TRACKED.includes(m));
   const rows = [...TRACKED, ...others]
@@ -141,15 +150,24 @@ function Muscles({ sets }: { sets: RecentSets[] }) {
           {[colors.body, colors.bodyLow, colors.red, colors.redInk].map((color) => (
             <View key={color} style={[styles.key, { backgroundColor: color }]} />
           ))}
-          <Text style={[styles.sub, { color: colors.onNow2 }]}>{GOAL}+ sets</Text>
+          <Text style={[styles.sub, { color: colors.onNow2 }]}>{goal}+ sets</Text>
         </View>
       </View>
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
         Sets this week
       </Text>
+      <View style={styles.goal}>
+        <Stepper
+          label="Weekly goal"
+          value={String(goal)}
+          unit="sets"
+          onLess={goal > MIN_GOAL ? () => onGoal(goal - 1) : null}
+          onMore={goal < MAX_GOAL ? () => onGoal(goal + 1) : null}
+        />
+      </View>
       <View style={styles.tiles}>
         {rows.map(([muscle, count]) => (
-          <MuscleTile key={muscle} muscle={muscle} sets={count} goal={GOAL} onPress={open} />
+          <MuscleTile key={muscle} muscle={muscle} sets={count} goal={goal} onPress={open} />
         ))}
       </View>
     </>
@@ -168,5 +186,6 @@ const styles = StyleSheet.create({
   scale: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 },
   key: { width: 18, height: 12, borderRadius: 4 },
   heading: { marginTop: 24, marginBottom: 8, fontFamily: FONT.bold, fontSize: SIZE.h2 },
+  goal: { marginBottom: 12 },
   tiles: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
 });
