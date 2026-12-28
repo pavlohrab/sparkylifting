@@ -64,6 +64,8 @@ export type SaidNow = {
   key: string;
   name: string;
   area: InjuryArea;
+  /** The areas of the pains before it in this exercise. Their marks stay too. */
+  areasBefore?: InjuryArea[];
   pain: PainSaid;
   doneThen?: Record<string, string | null> | undefined;
   seen?: Record<string, string | null>;

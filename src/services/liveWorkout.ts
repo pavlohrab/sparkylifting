@@ -13,8 +13,7 @@ import {
   waiting,
   wasTooHard,
 } from "../core/history";
-import { easier } from "../core/loads";
-import { liftDays, painCap, painsInRow } from "../core/painCap";
+import { isEasierAfter, liftDays, painsInRow } from "../core/painCap";
 import type { LiftDay } from "../core/painCap";
 import type { Routine, RoutineExercise } from "../core/routineTypes";
 import {
@@ -34,7 +33,7 @@ import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
 import { painRecord, recordNow, toTarget } from "./finishRecord";
-import { markChanges, withMark } from "./liveBody";
+import { inBodyTurn, markChanges, withMark } from "./liveBody";
 import { written } from "./livePlan";
 import { restAlarm } from "./restAlarm";
 import type { RestAlarm } from "./restAlarm";
@@ -173,6 +172,13 @@ export function liveWorkout(
     return [...saved, ...waiting].filter(({ to }) => to === null);
   }
 
+  /**
+   * For what reads the marks and writes them. The turn of the workout is always the first of the two,
+   * so that none of them waits for the other.
+   */
+  const inBothTurns = <T>(work: () => Promise<T>): Promise<T> =>
+    inTurn(() => inBodyTurn(store, work));
+
   /** `next` with its marks becomes the running workout, and all of it is saved in one write. */
   async function take(next: Running, marks: [string, Mark | null][]): Promise<void> {
     current = next;
@@ -196,7 +202,7 @@ export function liveWorkout(
       next,
       rows.map((mark) => [mark.id, mark]),
     );
-    return { undo: () => inTurn(() => unsay(before, next, said.now, marks)) };
+    return { undo: () => inBothTurns(() => unsay(before, next, said.now, marks)) };
   }
 
   /** `next` is what `said` made of `before`. What was changed since then stays. */
@@ -215,7 +221,9 @@ export function liveWorkout(
     // After a second pain in the same exercise, the first one is no longer there
     if (now?.session.id !== before.session.id || !now.hurt.some(({ id }) => id === said.id)) return;
     const back = takenBack(now, before, next, said);
-    const stillHurts = back.hurt.flatMap(({ area }) => musclesOf(area));
+    const stillHurts = back.hurt.flatMap(({ area, areasBefore = [] }) =>
+      [area, ...areasBefore].flatMap(musclesOf),
+    );
     const marks = opened
       .filter((mark) => unchanged.has(mark) && !stillHurts.includes(mark.muscle))
       .flatMap((mark): [string, Mark | null][] => [
@@ -224,7 +232,7 @@ export function liveWorkout(
           .filter((old) => old.muscle === mark.muscle && unchanged.has(old))
           .map((old): [string, Mark] => [old.id, { ...old, to: null }]),
       ]);
-    await take(back, marks);
+    await take(withCorrected(back), marks);
   }
 
   async function repeatOf(key: string): Promise<Hold | null> {
@@ -409,7 +417,7 @@ export function liveWorkout(
       if (current !== before) tellAll();
       await saving;
     },
-    hurts: (key, area, today) => inTurn(() => say(key, area, today)),
+    hurts: (key, area, today) => inBothTurns(() => say(key, area, today)),
     swap: (key, to, today, asPlanned) => bringIn(to, today, asPlanned, key),
     add: (e, today, asPlanned) => bringIn(e, today, asPlanned, null),
     onChange: (tell) => {
@@ -452,7 +460,10 @@ const isHurtOn = (r: Running | null, key: string, today: string): boolean =>
 const workingSets = ({ exercises }: LiveSession, key: string): LiveSet[] =>
   exercises.filter((e) => e.key === key).flatMap(({ sets }) => sets.filter((set) => !set.warmup));
 
-/** The pain is about all sets until now, or about the open ones when none was done since the last. */
+/**
+ * The pain is about all sets until now, or about the open ones when none was done since the last. In a
+ * program the heaviest set counts, so a second pain there is only about the sets since the first.
+ */
 function withPain(r: Running, given: string, area: InjuryArea): { running: Running; now: SaidNow } {
   const { exercises } = r.session;
   const live = exercises.find((e) => e.entryId === given) ?? exercises.find((e) => e.key === given);
@@ -464,12 +475,17 @@ function withPain(r: Running, given: string, area: InjuryArea): { running: Runni
   const last = r.hurt.find((hurt) => hurt.key === key);
   const isNew = ({ id, completedAt }: LiveSet) => last?.seen?.[id] !== completedAt;
   const isAboutOpen = done.length === 0 || (!!last && open.length > 0 && !done.some(isNew));
-  const hurt = isAboutOpen ? open : done;
-  const seen = Object.fromEntries(done.map(({ id, completedAt }) => [id, completedAt]));
+  const isProgram = liftOf(r.day.routine).exercises.some((e) => keyOf(e) === key && e.program);
+  const isSinceLast = !isAboutOpen && isProgram && done.some((set) => last && isNew(set));
+  const hurt = isAboutOpen ? open : isSinceLast ? done.filter(isNew) : done;
+  const tickedAt = (of: LiveSet[]) =>
+    Object.fromEntries(of.map(({ id, completedAt }) => [id, completedAt]));
   const now: SaidNow = {
     ...{ id: newUuid(), key, name, area },
-    pain: { after: isAboutOpen ? 0 : done.length, bar: hurt.map(toTarget) },
-    ...{ doneThen: seen, seen },
+    ...(last && { areasBefore: [...(last.areasBefore ?? []), last.area] }),
+    pain: { after: isAboutOpen || isSinceLast ? 0 : done.length, bar: hurt.map(toTarget) },
+    // The done sets of `bar`, in its order, so that a corrected weight of one counts too
+    ...{ doneThen: tickedAt(isAboutOpen ? [] : hurt), seen: tickedAt(done) },
   };
   const withNow = (one: SaidNow) => ({
     running: { ...r, hurt: [...r.hurt.filter((other) => other.key !== key), one] },
@@ -484,11 +500,7 @@ function withPain(r: Running, given: string, area: InjuryArea): { running: Runni
 /** If the pain in `a` allows less than the one in `b`. */
 function isLighterAfter(a: Running, b: Running, key: string): boolean {
   const e = liftOf(a.day.routine).exercises.find((one) => keyOf(one) === key);
-  const [one, other] = [a, b].map((r) => (e ? painCap([runningDay(r, key)], e, dayOf(r)) : null));
-  if (!e || !one || !other || one.unit !== other.unit || one.most === other.most) return false;
-  const least =
-    one.unit === "kg" ? easier(e, one.most, other.most) : Math.min(one.most, other.most);
-  return least === one.most;
+  return !!e && isEasierAfter(runningDay(a, key), runningDay(b, key), e, dayOf(a));
 }
 
 /** What each open set becomes by the rule for the next time. `past` has the workouts before it. */
@@ -542,7 +554,7 @@ function withCorrected(r: Running): Running {
   const sets = r.session.exercises.flatMap((live) => live.sets);
   const hurt = r.hurt.map((one) => {
     const { pain, doneThen } = one;
-    if (pain.after === 0 || !doneThen) return one;
+    if (!doneThen || Object.keys(doneThen).length === 0) return one;
     const bar = Object.entries(doneThen).flatMap(([id, at], index) => {
       const set = sets.find((live) => live.id === id && live.completedAt === at);
       return (set && toTarget(set)) ?? pain.bar[index] ?? [];

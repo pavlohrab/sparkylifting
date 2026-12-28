@@ -262,6 +262,57 @@ describe("It hurts", () => {
     expect(await nextOf(service(), lift(BENCH))).toEqual([30, 30, 30]);
   });
 
+  it("goes by the pain with fewer reps when both are at the smallest weight", async () => {
+    await repeat(BENCH, setsOf(20, 8));
+    const lifting = await started(lift(BENCH));
+    await lifting.hurts(BENCH, "knee", TODAY);
+    const more = openIds(lifting, BENCH);
+    await lifting.change((r) => ({
+      ...{ ...r, session: more.reduce((s, id) => changeSet(s, id, { reps: 14 }), r.session) },
+    }));
+    await lifting.hurts(BENCH, "knee", TODAY);
+    expect(find(lifting, BENCH).sets.map(({ reps }) => reps)).toEqual([6, 6, 6]);
+  });
+
+  it("goes down again in 5/3/1 when a set that was lighter already hurts too", async () => {
+    await repeat(
+      BENCH,
+      [52.5, 60, 67.5].flatMap((kg) => setsOf(kg, 5, 1)),
+    );
+    const w531 = lift(BENCH, { program: { kind: "w531" } });
+    const lifting = await started(w531);
+    await tickNext(lifting, BENCH);
+    await tickNext(lifting, BENCH);
+    await lifting.hurts(BENCH, "knee", TODAY);
+    expect(kgs(lifting, BENCH)).toEqual([52.5, 60, 52.5]);
+    await tickNext(lifting, BENCH);
+    await lifting.hurts(BENCH, "knee", TODAY);
+    // 10% under 52.5 kg is 47.25 kg, and the step is 2.5 kg
+    expect(Math.max(...((await nextOf(lifting, w531)) ?? []))).toBe(45);
+    await finish(lifting);
+    expect(Math.max(...((await nextOf(service(), w531)) ?? []))).toBe(45);
+  });
+
+  it("counts a correction of the set that hurt the second time in 5/3/1", async () => {
+    await repeat(
+      BENCH,
+      [52.5, 60, 67.5].flatMap((kg) => setsOf(kg, 5, 1)),
+    );
+    const w531 = lift(BENCH, { program: { kind: "w531" } });
+    const lifting = await started(w531);
+    await tickNext(lifting, BENCH);
+    await tickNext(lifting, BENCH);
+    await lifting.hurts(BENCH, "knee", TODAY);
+    const third = openIds(lifting, BENCH)[0] ?? "";
+    await tickNext(lifting, BENCH);
+    await lifting.hurts(BENCH, "knee", TODAY);
+    // It was 40 kg that was lifted, and 10% under it is 36 kg
+    await lifting.change((r) => ({ ...r, session: changeSet(r.session, third, { kg: 40 }) }));
+    expect(Math.max(...((await nextOf(lifting, w531)) ?? []))).toBe(35);
+    await finish(lifting);
+    expect(Math.max(...((await nextOf(service(), w531)) ?? []))).toBe(35);
+  });
+
   it("makes a set that comes in later as light, but lets a person type more", async () => {
     const lifting = await started(lift(BENCH, { sets: 1 }));
     await tickNext(lifting, BENCH);
@@ -299,6 +350,15 @@ describe("It hurts", () => {
     expect(find(lifting, BENCH).sets[0]?.completedAt).toBe(NOW);
     expect(kgs(lifting, BENCH).slice(1)).toEqual([55, 55]);
     expect(await savedRow()).toEqual(lifting.running());
+  });
+
+  it("marks a muscle that is unmarked on the body at the same moment", async () => {
+    const lifting = await started(lift(BENCH));
+    const body = bodyOf();
+    await body.mark(SHOULDER, "hurt", { day: TODAY, at: "2026-12-27T08:00:00.000Z" });
+    const unmarked = body.unmark(SHOULDER, { day: TODAY, at: NOW });
+    await Promise.all([unmarked, lifting.hurts(BENCH, "shoulder", TODAY)]);
+    expect(await hurtMuscles()).toEqual([...SHOULDER].sort());
   });
 
   it("gives the running workout as a day", async () => {
@@ -357,6 +417,34 @@ describe("Undo", () => {
     await undo();
     expect(runningOf(lifting).hurt.map(({ key }) => key)).toEqual([DUMBBELL]);
     expect(await hurtMuscles()).toEqual([...SHOULDER].sort());
+  });
+
+  it("keeps the marks of a first pain when the second is in another area", async () => {
+    const lifting = await started(lift(BENCH), lift(DUMBBELL));
+    const { undo } = await lifting.hurts(DUMBBELL, "shoulder", TODAY);
+    await lifting.hurts(BENCH, "shoulder", TODAY);
+    await lifting.hurts(BENCH, "knee", TODAY);
+    await undo();
+    expect(await hurtMuscles()).toEqual(expect.arrayContaining(SHOULDER));
+  });
+
+  it("keeps a correction that was made before the Undo of a later pain", async () => {
+    await repeat(
+      BENCH,
+      [52.5, 60, 67.5].flatMap((kg) => setsOf(kg, 5, 1)),
+    );
+    const w531 = lift(BENCH, { program: { kind: "w531" } });
+    const lifting = await started(w531);
+    await tickNext(lifting, BENCH);
+    await lifting.hurts(BENCH, "knee", TODAY);
+    const second = openIds(lifting, BENCH)[0] ?? "";
+    await tickNext(lifting, BENCH);
+    await lifting.hurts(BENCH, "knee", TODAY);
+    const { undo } = await lifting.hurts(BENCH, "knee", TODAY);
+    await lifting.change((r) => ({ ...r, session: changeSet(r.session, second, { kg: 30 }) }));
+    await undo();
+    // 10% under 30 kg is 27 kg
+    expect(Math.max(...((await nextOf(lifting, w531)) ?? []))).toBe(25);
   });
 
   it("takes back a pain that couldn't be saved yet", async () => {

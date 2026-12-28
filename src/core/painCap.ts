@@ -170,6 +170,13 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
   return cap;
 }
 
+/** If the pain of day `a` alone allows less than the one of day `b`. */
+export function isEasierAfter(a: LiftDay, b: LiftDay, e: Capped, today: string): boolean {
+  const [one, other] = [painCap([a], e, today), painCap([b], e, today)];
+  if (!one || !other || one.unit !== other.unit) return false;
+  return easierCap(e, other, one) === one;
+}
+
 // ---- Down after a pain
 
 function capAfterPain(
@@ -233,8 +240,9 @@ function kgThatHurt(sets: AnySet[], isProgram: boolean, e: Capped): number | nul
   return weights.reduce((a, b) => (isProgram ? harderKg(e, a, b) : easier(e, a, b)));
 }
 
-/** The easier one. At the same weight it is the one with fewer reps. */
+/** The easier one of two in the same unit. At the same weight it is the one with fewer reps. */
 function easierCap(e: Capped, a: Cap, b: Cap): Cap {
+  if (a.unit !== "kg") return a.most <= b.most ? a : b;
   if (a.most !== b.most) return easier(e, a.most, b.most) === a.most ? a : b;
   return (a.reps ?? Infinity) <= (b.reps ?? Infinity) ? a : b;
 }
