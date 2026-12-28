@@ -73,6 +73,9 @@ export function fakeServer(start: Partial<Omit<Data, "feedback">> = {}) {
       exercise_id: e.exercise_id,
       duration_minutes: e.duration_minutes ?? 0,
       superset_group: e.superset_group ?? null,
+      // SparkyFitness has these two in its answers as well.
+      ...(e.notes === undefined ? {} : { notes: e.notes }),
+      ...(e.calories_burned === undefined ? {} : { calories_burned: e.calories_burned }),
       sets: (e.sets ?? []).map((s) => ({
         ...s,
         id: ++setIds,

@@ -58,7 +58,7 @@ const exercise = (n: number, key: string, part: Partial<DoneExercise> = {}): Don
   state: null as unknown as DoneExercise["state"],
   program: false,
   planned: 3,
-  asked: null,
+  asked: [],
   full: null,
   sets: [set()],
   ...part,

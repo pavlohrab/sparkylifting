@@ -56,7 +56,7 @@ const exercise = (n: number, key: string, part: Partial<DoneExercise> = {}): Don
   state: null as unknown as DoneExercise["state"],
   program: false,
   planned: 3,
-  asked: null,
+  asked: [],
   full: null,
   sets: [set()],
   ...part,
@@ -497,6 +497,159 @@ describe("an exercise that was deleted on the server", () => {
     await sync(server);
     expect(repsThere(server)).toEqual([[12]]);
     expect(await linkOf()).toMatchObject({ state: "linked", sentChange: 2 });
+  });
+});
+
+describe("a workout that this app didn't make", () => {
+  const theirs = (n: number, part: Partial<DoneExercise> = {}) =>
+    exercise(n, BENCH, { asked: null, ...part });
+  const done = (n: number, minute: number) => set({ reps: n, completedAt: at(minute) });
+  const serverSet = (n: number, reps: number, part: object = {}) => ({
+    id: 500 + n,
+    set_number: n,
+    set_type: "normal",
+    reps,
+    weight: 40,
+    duration: null,
+    distance: null,
+    rest_time: null,
+    rpe: null,
+    rir: null,
+    completed_at: null as string | null,
+    ...part,
+  });
+  const entry = (n: number, sets: object[], part: object = {}) => ({
+    id: uuid(100 + n),
+    exercise_id: uuid(1),
+    duration_minutes: 7,
+    superset_group: null,
+    exercise_snapshot: null,
+    sets,
+    ...part,
+  });
+  const record = () => workout({ exercises: [theirs(1, { sets: [done(10, 2), done(8, 4)] })] });
+
+  /** As after an import: the server has a note, an open set and an open exercise more. */
+  async function imported(state: "linked" | "deleting" = "linked") {
+    await save(record());
+    const server = fakeServer();
+    server.data.workouts.push({
+      type: "preset",
+      id: uuid(200),
+      entry_date: "2026-12-01",
+      workout_preset_id: null,
+      name: "Monday",
+      description: null,
+      notes: null,
+      source: "manual",
+      status: "partial",
+      finished_at: at(60),
+      revision: 4,
+      total_duration_minutes: 14,
+      exercises: [
+        entry(
+          1,
+          [
+            serverSet(1, 10, { completed_at: at(2), notes: "slow", is_pr: true }),
+            serverSet(2, 8, { completed_at: at(4) }),
+            serverSet(3, 6),
+          ],
+          { notes: "elbow in", calories_burned: 55 },
+        ),
+        entry(2, [serverSet(1, 5)], { notes: "later" }),
+      ],
+    } as unknown as (typeof server.data.workouts)[number]);
+    server.data.feedback[uuid(200)] = {
+      session: { difficulty: null, pain: false },
+      exercises: [
+        { exercise_entry_id: uuid(101), difficulty: "too_hard", pain: false },
+        { exercise_entry_id: uuid(102), difficulty: null, pain: true, pain_note: "wrist" },
+      ],
+    };
+    await store.write(
+      [],
+      [
+        {
+          account: ACCOUNT,
+          kind: "workout",
+          id: uuid(200),
+          link: {
+            serverId: uuid(200),
+            state,
+            sentChange: 0,
+            revision: 4,
+            original: { source: "manual" },
+          },
+        },
+      ],
+    );
+    return server;
+  }
+  const change = (sets: DoneSet[]) => save(workout({ exercises: [theirs(1, { sets })] }));
+  const there = (server: ReturnType<typeof fakeServer>) =>
+    stored(server)[0]!.exercises as unknown as {
+      id: string;
+      notes?: string;
+      duration_minutes: number;
+      calories_burned?: number;
+      sets: { reps: number; notes?: string; is_pr?: boolean }[];
+    }[];
+
+  test("an edit keeps the notes, the open sets and the open exercises", async () => {
+    const server = await imported();
+    await change([done(12, 2), done(8, 4)]);
+    await push(server);
+    expect(there(server).map((e) => e.sets.map((s) => s.reps))).toEqual([[12, 8, 6], [5]]);
+    expect(there(server).map((e) => e.notes)).toEqual(["elbow in", "later"]);
+    expect(there(server)[0]).toMatchObject({ duration_minutes: 7, calories_burned: 55 });
+    expect(there(server)[0]!.sets[0]).toMatchObject({ notes: "slow", is_pr: true });
+    expect(server.data.feedback[uuid(200)]!.exercises).toEqual([
+      { exercise_entry_id: uuid(101), difficulty: "too_hard", pain: false },
+      { exercise_entry_id: uuid(102), difficulty: null, pain: true, pain_note: "wrist" },
+    ]);
+    expect((await linkOf())?.state).toBe("linked");
+    await quiet(server);
+  });
+
+  test("a set that was removed on the phone stays removed", async () => {
+    const server = await imported();
+    await change([done(8, 4)]);
+    await push(server);
+    await change([done(9, 4)]);
+    await push(server);
+    expect(there(server).map((e) => e.sets.map((s) => s.reps))).toEqual([[9, 6], [5]]);
+  });
+
+  test("an exercise that was removed on the phone stays removed", async () => {
+    const server = await imported();
+    await save(workout({ exercises: [exercise(3, PLANK, { asked: null, sets: [done(1, 9)] })] }));
+    await push(server);
+    expect(there(server).map((e) => e.id)).toEqual([uuid(103), uuid(102)]);
+  });
+
+  test("an edit whose answer was lost doubles nothing", async () => {
+    const server = await imported();
+    await change([done(12, 2), done(8, 4)]);
+    server.loseNext("updateWorkout");
+    await expect(push(server)).rejects.toThrow("No answer");
+    await push(server);
+    expect(there(server).map((e) => e.sets.map((s) => s.reps))).toEqual([[12, 8, 6], [5]]);
+  });
+
+  test("a delete that never arrived and then Undo keeps them too", async () => {
+    const server = await imported("deleting");
+    await change([done(12, 2), done(8, 4)]);
+    await push(server);
+    expect(there(server).map((e) => e.sets.map((s) => s.reps))).toEqual([[12, 8, 6], [5]]);
+    expect(there(server).map((e) => e.notes)).toEqual(["elbow in", "later"]);
+    expect(server.data.feedback[uuid(200)]!.exercises).toHaveLength(2);
+  });
+
+  test("one with only a pain, deleted and Undone, is not deleted by the next run", async () => {
+    const server = await imported("deleting");
+    await save(workout({ exercises: [theirs(2, { sets: [], pain: { after: 0, bar: [] } })] }));
+    await push(server);
+    expect(stored(server)).toHaveLength(1);
   });
 });
 
