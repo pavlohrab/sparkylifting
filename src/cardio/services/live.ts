@@ -437,6 +437,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         const date = momentOf(new Date(r.startedAt)).day;
         // Chest pain is never written over by what hurt
         const hurt = r.hurt === "chest-pain" ? r.hurt : (said.hurt ?? r.hurt);
+        // Before `finishedAt`, so that the pain that is said here doesn't count as a later one
+        const pain = await marking(said.hurt ?? null, r.marked);
         const common = {
           uid,
           date,
@@ -449,7 +451,6 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           eased: r.eased,
           finishedAt: new Date(now()).toISOString(),
         };
-        const pain = await marking(said.hurt ?? null, r.marked);
         const changes: CardioChange[] = [{ ...RUN, value: null, ifChange: running.change }];
         let entry: Record_;
         const { machine } = r.session;

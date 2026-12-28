@@ -8,6 +8,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
+import { useCardioRun } from "./useCardioRun";
 import { counted } from "./words";
 
 const PROBLEM = {
@@ -15,16 +16,19 @@ const PROBLEM = {
   broken: "This file isn't a copy from SparkyLifting.",
 };
 
+const isWorkout = (kind: string) => kind === "workout" || kind === "cardio";
+
 /** Also the ones that this version of the app can't read. */
 const workoutsIn = ({ rows, unreadable }: Backup) =>
-  rows.filter(({ kind, deleted }) => kind === "workout" && !deleted).length +
-  unreadable.filter(({ kind, link }) => kind === "workout" && !link).length;
+  rows.filter(({ kind, deleted }) => isWorkout(kind) && !deleted).length +
+  unreadable.filter(({ kind, link }) => isWorkout(kind) && !link).length;
 
 export function CopyButtons() {
   const { colors } = useTheme();
   const { backup, workout } = useServices();
   const { show } = useToast();
-  const isTraining = useSyncExternalStore(workout.onChange, workout.running) !== null;
+  const isLifting = useSyncExternalStore(workout.onChange, workout.running) !== null;
+  const isTraining = useCardioRun() !== null || isLifting;
   const [copy, setCopy] = useState<Backup | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
