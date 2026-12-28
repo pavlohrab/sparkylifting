@@ -1,7 +1,7 @@
 /**
- * What the joints do in an exercise. The common exercises are checked against sources and
- * stand in `biomech-reviewed.json`. The others are worked out by rule from their name, movement
- * and muscles, and an exercise that fits no rule gets no joint actions.
+ * What the joints do in an exercise. The joints and the plane of the common exercises are checked
+ * against sources and stand in `biomech-reviewed.json`. Everything else is worked out by rule from
+ * the name, movement and muscles, and an exercise that fits no rule gets no joint actions.
  */
 import reviewed from "../catalog/biomech-reviewed.json";
 import { byId } from "../catalog/types";
@@ -556,11 +556,11 @@ function movementOf(exercise: CatalogExercise): Pick<Biomech, "joints" | "plane"
   return { joints: [...joints], plane, force };
 }
 
-const REVIEWED = new Map(Object.entries(reviewed as Record<string, Omit<Biomech, "status">>));
+const REVIEWED = new Map(
+  Object.entries(reviewed as Record<string, Pick<Biomech, "joints" | "plane">>),
+);
 
 export function biomech(id: string): Biomech {
-  const checked = REVIEWED.get(id);
-  if (checked) return { ...checked, joints: [...checked.joints], status: "reviewed" };
   const exercise = byId(id);
   if (!exercise) {
     return {
@@ -572,10 +572,14 @@ export function biomech(id: string): Biomech {
       status: "derived",
     };
   }
-  return {
+  const byRule: Biomech = {
     ...movementOf(exercise),
     position: positionOf(exercise),
     level: LEVELS.get(id) ?? null,
     status: "derived",
   };
+  const checked = REVIEWED.get(id);
+  return checked
+    ? { ...byRule, joints: [...checked.joints], plane: checked.plane, status: "reviewed" }
+    : byRule;
 }

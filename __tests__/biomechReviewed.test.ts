@@ -1,5 +1,5 @@
 import reviewed from "../src/catalog/biomech-reviewed.json";
-import { byId } from "../src/catalog/types";
+import { byId, CATALOG } from "../src/catalog/types";
 import {
   biomech,
   type Biomech,
@@ -211,14 +211,37 @@ describe("checked joint actions", () => {
     expect(reviewed).toHaveProperty("barbell-back-squat");
     expect(biomech("barbell-back-squat")).toEqual({
       ...reviewed["barbell-back-squat"],
+      force: "push",
+      position: "Standing",
+      level: null,
       status: "reviewed",
     });
   });
 
   it("gives the values of the file for every exercise in it", () => {
     for (const [id, values] of FILE) {
-      expect([id, biomech(id)]).toEqual([id, { ...values, status: "reviewed" }]);
+      const { joints, plane, status } = biomech(id);
+      expect([id, { joints, plane, status }]).toEqual([id, { ...values, status: "reviewed" }]);
     }
+  });
+
+  it("holds the joint actions and the plane only, because only these were checked", () => {
+    const more = FILE.filter(([, e]) => Object.keys(e).sort().join() !== "joints,plane");
+    expect(more.map(([id]) => id)).toEqual([]);
+  });
+
+  it("takes force, position and level from the rules", () => {
+    expect(biomech("trap-bar-deadlift")).toMatchObject({
+      force: "pull",
+      position: "Standing",
+      level: "intermediate",
+    });
+    expect(biomech("nordic-hamstring-curl")).toMatchObject({
+      force: "pull",
+      position: "Kneeling",
+      level: "expert",
+    });
+    expect(biomech("plank")).toMatchObject({ force: "static", joints: [], plane: null });
   });
 
   it("has the pinned plane and joint actions, and no other exercise", () => {
@@ -242,15 +265,21 @@ describe("checked joint actions", () => {
 
   it("has only values that the app knows", () => {
     const fits = (known: object, value: string | null) => value === null || value in known;
-    const wrong = FILE.filter(
-      ([, e]) =>
+    const wrong = CATALOG.filter(({ id }) => {
+      const e = biomech(id);
+      return (
         !e.joints.every((joint) => joint in JOINTS) ||
         !fits(PLANES, e.plane) ||
         !fits(FORCES, e.force) ||
         !fits(POSITIONS, e.position) ||
-        !fits(LEVELS, e.level),
+        !fits(LEVELS, e.level)
+      );
+    });
+    expect(wrong.map(({ id }) => id)).toEqual([]);
+    const strange = FILE.filter(
+      ([, e]) => !e.joints.every((joint) => joint in JOINTS) || !fits(PLANES, e.plane),
     );
-    expect(wrong.map(([id]) => id)).toEqual([]);
+    expect(strange.map(([id]) => id)).toEqual([]);
   });
 
   it("has each common exercise, or names it as a doubt", () => {
