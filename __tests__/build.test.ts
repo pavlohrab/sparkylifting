@@ -88,18 +88,46 @@ describe("routineExercise", () => {
     });
   });
 
-  test.each(["dumbbell-farmers-walk", "kettlebell-overhead-carry", "sandbag-bear-hug-carry"])(
-    "counts %s in seconds",
-    (id) => {
-      expect(start(id)).toMatchObject({
-        timed: true,
-        repsMin: 30,
-        repsMax: 60,
-        restSeconds: 60,
-        stepKg: 0,
-      });
-    },
-  );
+  test.each([
+    ["dumbbell-farmers-walk", 2],
+    ["kettlebell-overhead-carry", 4],
+    ["sandbag-bear-hug-carry", 2.5],
+    ["sled-push", 5],
+    ["plate-pinch", 2.5],
+    ["weighted-plank", 2.5],
+  ])("counts %s in seconds and goes up by %p kg", (id, stepKg) => {
+    expect(start(id)).toMatchObject({
+      timed: true,
+      repsMin: 30,
+      repsMax: 60,
+      restSeconds: 60,
+      stepKg,
+    });
+  });
+
+  test("every timed exercise with a weight has a step", () => {
+    const steps = CATALOG.filter((each) => each.metrics.includes("weight"))
+      .map((each) => routineExercise(each))
+      .filter((each) => each.timed)
+      .map((each) => [each.catalogId, each.stepKg]);
+    expect(Object.fromEntries(steps)).toEqual({
+      "backward-sled-drag": 5,
+      "dumbbell-farmers-walk": 2,
+      "dumbbell-single-arm-overhead-carry": 2,
+      "dumbbell-suitcase-carry": 2,
+      "forward-sled-drag": 5,
+      "kettlebell-farmers-walk": 4,
+      "kettlebell-overhead-carry": 4,
+      "kettlebell-rack-carry": 4,
+      "kettlebell-suitcase-carry": 4,
+      "plate-pinch": 2.5,
+      "sandbag-bear-hug-carry": 2.5,
+      "sled-pull": 5,
+      "sled-push": 5,
+      "trap-bar-farmers-walk": 2.5,
+      "weighted-plank": 2.5,
+    });
+  });
 
   test("rests 75 seconds after an exercise of one joint", () => {
     expect(start("leg-extension").restSeconds).toBe(75);

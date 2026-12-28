@@ -60,7 +60,7 @@ const STEP_KG: [equipment: string, stepKg: number][] = [
   ["kettlebell", 4],
   ["barbell", 2.5],
 ];
-const MACHINES = ["machine", "smith-machine"];
+const MACHINES = ["machine", "smith-machine", "sled"];
 /** For a machine that moves more than one joint, such as a leg press. */
 const BIG_MACHINE_STEP_KG = 5;
 const OTHER_STEP_KG = 2.5;
@@ -90,7 +90,7 @@ function detailsOf(exercise: CatalogExercise | OwnExercise) {
     catalogId: id,
     ownId: null,
     muscles: { main: [...primary], helping: [...secondary] },
-    // A loaded carry has a weight and a distance, and we count it in seconds
+    // A loaded carry has a weight and a distance. We count it in seconds, and its weight can go up
     timed: !metrics.includes("reps"),
     hasWeight: metrics.includes("weight"),
     isCompound: mechanic === "compound",
@@ -110,7 +110,7 @@ export function routineExercise(exercise: CatalogExercise | OwnExercise): Routin
     restSeconds: REST_SECONDS[rest],
     timed,
     ...(timed ? START_SECONDS : START_REPS),
-    stepKg: hasWeight && !timed ? stepOf(exercise.equipment, isCompound) : 0,
+    stepKg: hasWeight ? stepOf(exercise.equipment, isCompound) : 0,
     supersetGroup: null,
     program: null,
   };

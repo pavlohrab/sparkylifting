@@ -22,6 +22,8 @@ export type ColorName =
   | "amberSoft"
   | "body"
   | "bodyLine"
+  | "bodyLow"
+  | "bodyHelping"
   | "shade"
   | "mus"
   | "goal"
@@ -55,6 +57,8 @@ const LIGHT: Theme = {
     amberSoft: "#fff3cf",
     body: "#d5e4ec",
     bodyLine: "#fff",
+    bodyLow: "#ee7066",
+    bodyHelping: "#f79a4b",
     shade: "rgba(10,38,58,.55)",
     mus: "#0b7a4b",
     goal: "#fbd13d",
@@ -88,6 +92,8 @@ const DARK: Theme = {
     amberSoft: "#3a3113",
     body: "#37586b",
     bodyLine: "#0c1e2b",
+    bodyLow: "#bf5650",
+    bodyHelping: "#ffc08a",
     shade: "rgba(10,38,58,.55)",
     mus: "#5fd19a",
     goal: "#fbd13d",
