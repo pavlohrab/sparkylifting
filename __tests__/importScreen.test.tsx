@@ -1,0 +1,179 @@
+import { fireEvent, screen } from "@testing-library/react-native";
+import { Clipboard } from "react-native";
+import { byId } from "../src/catalog/types";
+import type { Body } from "../src/core/body";
+import { routineExercise, type Routine } from "../src/core/routineTypes";
+import { ImportPlan } from "../src/screens/ImportPlan";
+import { Train } from "../src/screens/Train";
+import { liveRoutines } from "../src/services/liveRoutines";
+import { mockBody } from "../src/services/mockBody";
+import { mockPlan } from "../src/services/mockPlan";
+import { mockSettings } from "../src/services/mockSettings";
+import type { PlanServices } from "../src/services/planTypes";
+import type { RoutineServices } from "../src/services/routinesTypes";
+import type { SettingsServices } from "../src/services/settingsTypes";
+import { mockStore } from "../src/services/store/mockStore";
+import { drawScreen, moment } from "./helpers/drawScreen";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+let mockIds = 0;
+jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
+jest.mock("react-native/Libraries/Components/Clipboard/Clipboard", () => ({
+  __esModule: true,
+  default: { setString: jest.fn() },
+}));
+const copy = () => jest.mocked(Clipboard.setString);
+
+const injured: Partial<Body> = {
+  injuries: [
+    {
+      id: "injury-1",
+      area: "shoulder",
+      side: "left",
+      cleared: null,
+      from: { day: "2026-12-01", at: "2026-12-01T10:00:00.000Z" },
+      to: null,
+    },
+  ],
+};
+const old: Routine = {
+  id: "old",
+  name: "Old day",
+  folder: null,
+  sport: "lift",
+  exercises: [routineExercise(byId("plank")!)],
+};
+
+const file = (exercises: [string, string][]) =>
+  JSON.stringify({
+    format: "sparkyfitness.workout-program",
+    version: 1,
+    exercises: exercises.map(([key, sourceId]) => ({
+      key,
+      name: key,
+      source: "sparkylifting",
+      sourceId,
+    })),
+    presets: exercises.map(([key]) => ({
+      key: `r-${key}`,
+      name: `Day of ${key}`,
+      exercises: [{ exercise: key, sets: [{ setNumber: 1, reps: 8, distance: 0.025 }] }],
+    })),
+    plan: {
+      name: "Winter",
+      description: "Rest on Sunday.",
+      scheduleType: "weekly",
+      sessions: exercises.map(([key], i) => ({ dayOfWeek: i + 1, preset: `r-${key}` })),
+    },
+  });
+// With one exercise that we don't know next to one that we know
+const gym = (() => {
+  const made = JSON.parse(
+    file([
+      ["press", "barbell-overhead-press"],
+      ["row", "cable-seated-row"],
+    ]),
+  );
+  made.exercises.push({ key: "nothing", name: "nothing" });
+  made.presets[1].exercises.push({ exercise: "nothing", sets: [] });
+  return JSON.stringify(made);
+})();
+
+let plan: PlanServices;
+let routines: RoutineServices;
+let settings: SettingsServices;
+const draw = async (body?: Partial<Body>) => {
+  const store = mockStore();
+  plan = mockPlan({}, store);
+  routines = liveRoutines(store);
+  settings = mockSettings();
+  await routines.save(old);
+  await plan.write({
+    start: "2026-12-01",
+    order: ["old"],
+    daysPerWeek: 1,
+    mode: "in-order",
+    weekday: {},
+  });
+  drawScreen(Train, { ImportPlan }, { plan, routines, settings, body: mockBody(body) });
+  await moment();
+  await go("New routine");
+  await go("Import a plan");
+};
+const go = async (name: string | RegExp) => {
+  fireEvent.press(screen.getByRole("button", { name }));
+  await moment();
+};
+const type = (label: string, text: string) =>
+  fireEvent.changeText(screen.getByLabelText(label), text);
+const check = async (text: string) => {
+  type("Your plan", text);
+  await go("Check the plan");
+};
+
+beforeEach(() => copy().mockClear());
+
+test("About me can be changed, and nothing is copied before Copy", async () => {
+  await draw(injured);
+  const about = screen.getByLabelText("About me");
+  expect(about.props.value).toContain("Injury: left shoulder.");
+  expect(about.props.value).toContain("Routines now: Old day.");
+  type("About me", "Only this.");
+  expect(copy()).not.toHaveBeenCalled();
+  await go("Copy the instructions");
+  const [[copied]] = copy().mock.calls as [[string]];
+  expect(copied).toContain("Only this.");
+  expect(copied).not.toContain("left shoulder");
+});
+
+test("Copy my plan copies your plan as a file", async () => {
+  await draw();
+  await go("Copy my plan");
+  const [[copied]] = copy().mock.calls as [[string]];
+  expect(JSON.parse(copied).presets[0].name).toBe("Old day");
+});
+
+test("a text that is no plan stays, with what to do under it", async () => {
+  await draw();
+  await check("hello");
+  expect(screen.getByText(/Copy everything from the first/)).toBeTruthy();
+  expect(screen.getByLabelText("Your plan").props.value).toBe("hello");
+});
+
+test("the preview shows the days, the note, what is left out and what loads an injury", async () => {
+  await draw(injured);
+  await check(gym);
+  expect(screen.getByRole("header", { name: "Day of press" })).toBeTruthy();
+  expect(screen.getByText("Monday")).toBeTruthy();
+  expect(screen.getByText("Tuesday")).toBeTruthy();
+  expect(screen.getByText("Rest on Sunday.")).toBeTruthy();
+  expect(screen.getByText("We don’t know “nothing”, so we leave it out.")).toBeTruthy();
+  expect(screen.getAllByText("Not today. It loads your left shoulder.")).toHaveLength(1);
+  expect(screen.getByText("This replaces your plan.")).toBeTruthy();
+  expect(await routines.list()).toHaveLength(1);
+});
+
+test("Use this plan keeps the old routines, and Undo brings the old plan back", async () => {
+  await draw();
+  await check(gym);
+  await go("Use this plan");
+  expect((await routines.list()).map(({ name }) => name).sort()).toEqual([
+    "Day of press",
+    "Day of row",
+    "Old day",
+  ]);
+  expect((await plan.read())?.order).toHaveLength(2);
+  expect(screen.getByText("Winter is your plan now.")).toBeTruthy();
+  await go("Undo");
+  expect((await plan.read())?.order).toEqual(["old"]);
+});
+
+test("a swim in the file asks how far you can swim before it is used", async () => {
+  await draw();
+  await check(file([["easy", "pool:easy"]]));
+  expect(screen.getByRole("button", { name: "Use this plan" })).toBeDisabled();
+  await go("100 m");
+  await go("Use this plan");
+  expect(await settings.swimLevel()).toBe(100);
+  expect((await plan.read())?.order).toHaveLength(1);
+});
