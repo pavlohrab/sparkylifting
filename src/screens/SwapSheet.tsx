@@ -20,6 +20,8 @@ const MOST = 20;
 export function SwapSheet(p: {
   /** `null` while it is closed. */
   exercise: RoutineExercise | null;
+  /** The ids of the exercises in the routine. None of them comes a second time. */
+  has: string[];
   onClose: () => void;
   onChoose: (exercise: CatalogExercise | OwnExercise) => void;
 }) {
@@ -27,6 +29,7 @@ export function SwapSheet(p: {
   const { exercises } = useServices();
   const open = p.exercise !== null;
   const body = useBody(open);
+  const has = p.has.join(" ");
   const [typed, setTyped] = useState("");
   const [own, setOwn] = useState<OwnExercise[]>([]);
   // The last one, so the sheet keeps its words while it slides out
@@ -45,17 +48,19 @@ export function SwapSheet(p: {
   }, [exercises, open]);
   const found = useMemo(() => {
     if (!old || !body) return null;
+    const taken = new Set(has.split(" "));
+    const free = ({ id }: CatalogExercise) => !taken.has(id);
     if (!typed.trim()) {
-      const alike = old.catalogId === null ? [] : similar(old.catalogId, body);
+      const alike = old.catalogId === null ? [] : similar(old.catalogId, body).filter(free);
       if (alike.length) return alike;
     }
     // Without a word, one that nothing is like gets those for its muscles
     const muscles = typed.trim() ? [] : (old.muscles?.main ?? []);
     const filters = { ...NO_FILTERS, q: typed, muscles };
     return [...searchOwn(own.map(asCatalog), filters), ...search(filters)]
-      .filter(({ id }) => id !== (old.catalogId ?? old.ownId))
+      .filter(free)
       .slice(0, MOST);
-  }, [body, old, own, typed]);
+  }, [body, has, old, own, typed]);
   return (
     <Sheet title={`Swap ${old?.name ?? ""}`} open={open} onClose={p.onClose}>
       <SheetInput label="Search exercises" value={typed} onChangeText={setTyped} />

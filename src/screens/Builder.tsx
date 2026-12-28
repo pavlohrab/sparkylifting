@@ -349,7 +349,10 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
       },
     });
   };
-  /** The new one takes the sets and rest, and the reps when both count the same. */
+  /**
+   * The new one takes the sets and rest, and the reps when both count the same. A program stays
+   * with the lift that it was made for.
+   */
   const swap = (index: number, chosen: CatalogExercise | OwnExercise) => {
     setSwapping(null);
     Keyboard.dismiss();
@@ -357,13 +360,12 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
     const old = list[index];
     if (!old) return;
     const made = routineExercise(chosen);
-    const { sets, restSeconds, supersetGroup, program, repsMin, repsMax } = old;
+    const { sets, restSeconds, supersetGroup, repsMin, repsMax } = old;
     const next = list.with(index, {
       ...made,
       sets,
       restSeconds,
       supersetGroup,
-      program,
       ...(made.timed === old.timed && { repsMin, repsMax }),
     });
     const key = keysOf(next)[index]!;
@@ -553,6 +555,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened }) {
       </ScrollView>
       <SwapSheet
         exercise={swapping === null ? null : (exercises[swapping] ?? null)}
+        has={exercises.flatMap(({ catalogId, ownId }) => catalogId ?? ownId ?? [])}
         onClose={() => setSwapping(null)}
         onChoose={(chosen) => swapping !== null && swap(swapping, chosen)}
       />

@@ -848,6 +848,31 @@ describe("the exercises", () => {
     expect(screen.getByText("3 × 30–60 s, rest 2:00")).toBeTruthy();
   });
 
+  test("Swap leaves the program with the old lift, and Undo brings it back", async () => {
+    const program = { kind: "t2" } as const;
+    const saved = routine([{ ...lift(PRESS), repsMin: 10, repsMax: 10, program }]);
+    await edit(saved);
+    await go(row(PRESS));
+    await go("Swap");
+    await go(new RegExp(`^${similar(PRESS, NO_BODY)[0]!.name}, `));
+    expect(screen.getByText("3 × 10, rest 2:00")).toBeTruthy();
+    await go("Undo");
+    expect(screen.getByText("3 sets, rest 2:00")).toBeTruthy();
+    expect(await drafts()).toEqual([saved]);
+  });
+
+  test("Swap offers nothing that is in the routine already", async () => {
+    const first = similar(PRESS, NO_BODY)[0]!;
+    await edit(routine([lift(PRESS), lift(first.id)]));
+    await go(row(PRESS));
+    await go("Swap");
+    const offered = () => screen.queryByRole("button", { name: new RegExp(`^${first.name}, `) });
+    expect(offered()).toBeNull();
+    fireEvent.changeText(screen.getByLabelText("Search exercises"), first.name);
+    await settle();
+    expect(offered()).toBeNull();
+  });
+
   test("suggests no press over the head for an injured shoulder", async () => {
     const saved = routine(
       [
