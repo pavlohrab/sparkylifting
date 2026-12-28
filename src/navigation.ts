@@ -6,6 +6,7 @@ export type LiftingStackParamList = {
   /** `added`: the first exercise of an empty workout, from ChooseExercise, used once. */
   Tabs: { added?: RoutineExercise[] } | undefined;
   Welcome: undefined;
+  Connect: undefined;
   /** `added`: what ChooseExercise brings back, used once. */
   Workout: { added?: RoutineExercise[] } | undefined;
   Finish: undefined;
