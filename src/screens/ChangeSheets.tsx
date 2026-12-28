@@ -14,18 +14,9 @@ import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
+import { PLACES } from "./places";
 import { SwapSheet } from "./SwapSheet";
 import { useBody } from "./useBody";
-
-/** The places that can hurt, as the person says them. */
-const PLACES: [string, InjuryArea][] = [
-  ["Shoulder", "shoulder"],
-  ["Elbow or hand", "arm"],
-  ["Back", "back"],
-  ["Hip or groin", "hip"],
-  ["Knee", "knee"],
-  ["Ankle or foot", "ankle"],
-];
 
 type Show = ReturnType<typeof useToast>["show"];
 type Bring = (asPlanned: boolean) => Promise<AddResult>;

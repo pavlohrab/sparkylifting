@@ -1,0 +1,330 @@
+import { useNavigation } from "@react-navigation/native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { Text } from "react-native";
+import { byId } from "../src/catalog/types";
+import { type Injury, momentOf } from "../src/core/body";
+import { type Routine, routineExercise } from "../src/core/routineTypes";
+import { tick } from "../src/core/running";
+import type { WorkoutRecord } from "../src/core/workoutTypes";
+import { Finish } from "../src/screens/Finish";
+import { Workout } from "../src/screens/Workout";
+import { liveBody } from "../src/services/liveBody";
+import { mockExercises } from "../src/services/mockExercises";
+import { mockWorkout } from "../src/services/mockWorkout";
+import { mockStore } from "../src/services/store/mockStore";
+import type { WorkoutServices } from "../src/services/workoutTypes";
+import { drawScreen, moment } from "./helpers/drawScreen";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+let mockIds = 0;
+jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
+jest.mock("expo-keep-awake", () => ({ useKeepAwake: jest.fn() }));
+
+const BENCH = "barbell-bench-press";
+const PRESS = "barbell-overhead-press";
+const bench = byId(BENCH)!.name;
+const press = byId(PRESS)!.name;
+
+const today = () => momentOf(new Date()).day;
+const daysAgo = (days: number) => momentOf(new Date(Date.now() - days * 86_400_000)).day;
+
+const shoulder: Injury = {
+  ...{ id: "shoulder", area: "shoulder", side: "left", cleared: null },
+  ...{ from: { day: daysAgo(1), at: `${daysAgo(1)}T10:00:00.000Z` }, to: null },
+};
+
+/** Bench press at `kg` for 10, 10 and 10. */
+function done(kg: number, days: number, hurt = false): WorkoutRecord {
+  const date = daysAgo(days);
+  const asked = [10, 10, 10].map((reps) => ({ kg, reps, seconds: null }));
+  const sets = asked.map((set) => ({
+    ...set,
+    ...{ warmup: false, setType: null, meters: null, restSeconds: null },
+    ...{ rir: null, rpe: null, startedAt: null, completedAt: `${date}T10:30:00.000Z` },
+  }));
+  return {
+    ...{ id: `done ${date}`, date, name: "Upper", sport: "lift", routineId: "r1" },
+    ...{ startedAt: `${date}T10:00:00.000Z`, finishedAt: `${date}T11:00:00.000Z` },
+    ...{ feel: "ok", pain: false },
+    exercises: [
+      {
+        ...{ entryId: `e ${date}`, key: BENCH, name: bench, supersetGroup: null, state: null },
+        ...{ program: false, planned: 3, asked, full: asked, sets },
+        pain: hurt ? { after: 3, bar: [] } : null,
+      },
+    ],
+  };
+}
+
+const routine: Routine = {
+  ...{ id: "r1", name: "Upper", folder: null, sport: "lift" },
+  exercises: [BENCH, PRESS].map((id) => routineExercise(byId(id)!)),
+};
+
+let store: ReturnType<typeof mockStore>;
+let workout: WorkoutServices;
+let finish: jest.SpyInstance;
+
+function Home() {
+  const navigation = useNavigation();
+  return (
+    <Text accessibilityRole="button" onPress={() => navigation.navigate("Workout" as never)}>
+      Open
+    </Text>
+  );
+}
+function Saved() {
+  const navigation = useNavigation();
+  return (
+    <Text accessibilityRole="button" onPress={() => navigation.goBack()}>
+      Saved is open
+    </Text>
+  );
+}
+
+const tap = async (name: string | RegExp, nth = 0) => {
+  fireEvent.press(screen.getAllByRole("button", { name })[nth]!);
+  await moment();
+};
+const button = (name: string | RegExp, nth = 0) => screen.getAllByRole("button", { name })[nth]!;
+const isOn = (name: string) => !!button(name).props.accessibilityState?.selected;
+const isOff = (name: string) => !!button(name).props.accessibilityState?.disabled;
+
+/** Ticks all sets of these exercises. */
+const tickAll = (...keys: string[]) =>
+  act(async () => {
+    const all = workout.running()!.session.exercises.filter((e) => keys.includes(e.key));
+    for (const { id } of all.flatMap((e) => e.sets)) {
+      await workout.change((r) => ({
+        ...r,
+        session: tick(r.session, id, new Date().toISOString()),
+      }));
+    }
+  });
+
+async function start(workouts: WorkoutRecord[] = [done(40, 7)]) {
+  store = mockStore();
+  await store.write([{ kind: "routine", id: routine.id, value: routine }]);
+  for (const value of workouts) await store.write([{ kind: "workout", id: value.id, value }]);
+  const body = liveBody(store, mockExercises());
+  workout = mockWorkout(store, body);
+  finish = jest.spyOn(workout, "finish");
+  await workout.start(routine, today(), []);
+  drawScreen(Home, { Workout, Finish, Saved }, { body, workout });
+}
+const openFinish = async () => {
+  await tap("Open");
+  await tap("Finish");
+};
+/** A workout with the bench press done, on its Finish screen. */
+async function draw(workouts?: WorkoutRecord[]) {
+  await start(workouts);
+  await tickAll(BENCH);
+  await openFinish();
+}
+const injure = () => store.write([{ kind: "injury", id: shoulder.id, value: shoulder }]);
+const hurtsBench = () => act(async () => void (await workout.hurts(BENCH, "shoulder", today())));
+const answers = () => finish.mock.calls.at(-1)![0];
+
+describe("Did something hurt?", () => {
+  it("has no answer from the start", async () => {
+    await draw();
+    expect(["No", bench, press, "Something else"].map(isOn)).toEqual([false, false, false, false]);
+  });
+
+  it("has the exercise that hurt in the workout chosen already, and it stays", async () => {
+    await start();
+    await hurtsBench();
+    await openFinish();
+    expect([isOn("No"), isOn(bench)]).toEqual([false, true]);
+    await tap(bench);
+    await tap("No");
+    expect([isOn("No"), isOn(bench)]).toEqual([false, true]);
+    await tap("Save workout");
+    expect(answers().hurt).toEqual([{ key: BENCH, area: "shoulder" }]);
+  });
+
+  it("is waited for with a left shoulder injury", async () => {
+    await start();
+    await injure();
+    await tickAll(BENCH);
+    await openFinish();
+    expect(isOff("Save workout")).toBe(true);
+    await tap("No");
+    expect(isOff("Save workout")).toBe(false);
+  });
+
+  it("isn't waited for without an injury", async () => {
+    await draw();
+    expect(isOff("Save workout")).toBe(false);
+  });
+
+  it("takes two exercises, each with its place", async () => {
+    await draw();
+    await tap(bench);
+    await tap(press);
+    expect(isOff("Save workout")).toBe(true);
+    await tap("Shoulder", 0);
+    expect(isOff("Save workout")).toBe(true);
+    await tap("Knee", 1);
+    await tap("Save workout");
+    expect(answers().hurt).toEqual([
+      { key: BENCH, area: "shoulder" },
+      { key: PRESS, area: "knee" },
+    ]);
+  });
+
+  it("leaves out the overhead press at once, and the next Finish asks anew", async () => {
+    await draw();
+    await tap(bench);
+    await tap("Shoulder");
+    await tap("Save workout");
+    const next = await workout.prepare(routine, today(), []);
+    expect(next.items[1]!.kind).toBe("out");
+
+    await tap("Saved is open");
+    await act(async () => void (await workout.start(routine, today(), [PRESS])));
+    await openFinish();
+    expect(screen.queryByRole("button", { name: "Shoulder" })).toBeNull();
+    expect(screen.queryAllByRole("button", { selected: true })).toEqual([]);
+  });
+
+  it("keeps what was chosen after a look back at the workout", async () => {
+    await draw();
+    await tap(bench);
+    await tap("Shoulder");
+    await tap("Back");
+    await tap("Finish");
+    expect([isOn(bench), isOn("Shoulder")]).toEqual([true, true]);
+  });
+
+  it("says that something hurt today when it was no exercise", async () => {
+    await draw();
+    await tap("Something else");
+    await tap("Knee");
+    expect(screen.getByText("Something hurt today, so the weight stays.")).toBeTruthy();
+    await tap("Save workout");
+    expect(answers().hurt).toEqual([{ key: null, area: "knee" }]);
+  });
+
+  it("doesn’t say today for a workout of another day", async () => {
+    await start();
+    await tickAll(BENCH);
+    await act(() =>
+      workout.change((r) => ({
+        ...r,
+        session: { ...r.session, startedAt: `${daysAgo(1)}T12:00:00.000Z` },
+      })),
+    );
+    await openFinish();
+    await tap("Something else");
+    await tap("Knee");
+    expect(screen.getByText("Something hurt, so the weight stays.")).toBeTruthy();
+  });
+});
+
+describe("Next time", () => {
+  it("says why the bench press gets lighter", async () => {
+    await start([done(62.5, 7)]);
+    await injure();
+    await tickAll(BENCH);
+    await openFinish();
+    expect(screen.getByText("Next time 55 kg, because of your left shoulder.")).toBeTruthy();
+  });
+
+  it("never previews more than was done today", async () => {
+    await start([done(62.5, 7)]);
+    await injure();
+    await act(() =>
+      workout.change((r) => ({
+        ...r,
+        session: {
+          ...r.session,
+          exercises: r.session.exercises.map((e) => ({
+            ...e,
+            sets: e.sets.map((set) => ({ ...set, kg: 40 })),
+          })),
+        },
+      })),
+    );
+    await tickAll(BENCH);
+    await openFinish();
+    expect(screen.getByText("Next time is no harder than today.")).toBeTruthy();
+    expect(screen.queryByText(/55/)).toBeNull();
+  });
+
+  it("sends to a physiotherapist after the third pain in a row", async () => {
+    await start([done(62.5, 14, true), done(55, 7, true)]);
+    await hurtsBench();
+    await tickAll(BENCH);
+    await openFinish();
+    expect(screen.getByText("It hurt three times. See a physiotherapist.")).toBeTruthy();
+  });
+
+  it("repeats today’s sets, and takes that back", async () => {
+    await draw();
+    await tap("Repeat today’s sets");
+    expect(screen.getByText("You repeat today’s sets.")).toBeTruthy();
+    await tap("Use our suggestion");
+    expect(screen.queryByText("You repeat today’s sets.")).toBeNull();
+    await tap("Repeat today’s sets");
+    await tap("Use our suggestion");
+    await tap("Save workout");
+    expect(answers().repeat).toEqual([]);
+  });
+
+  it("saves what to repeat", async () => {
+    await draw();
+    await tap("Repeat today’s sets");
+    await tap("Save workout");
+    expect(answers().repeat).toEqual([BENCH]);
+  });
+
+  it("offers no repeat for an exercise that hurt", async () => {
+    await draw();
+    await tap(bench);
+    expect(screen.queryByRole("button", { name: "Repeat today’s sets" })).toBeNull();
+  });
+
+  it("offers no repeat for an exercise that was lighter today", async () => {
+    await start();
+    await injure();
+    await tickAll(BENCH);
+    await openFinish();
+    expect(screen.queryByRole("button", { name: "Repeat today’s sets" })).toBeNull();
+  });
+});
+
+describe("Save workout", () => {
+  it("finishes once on two taps and opens Saved, with no way back to Finish", async () => {
+    await draw();
+    const save = button("Save workout");
+    fireEvent.press(save);
+    fireEvent.press(save);
+    await moment();
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Saved is open")).toBeTruthy();
+    await tap("Saved is open");
+    expect(screen.getByRole("button", { name: "Open" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save workout" })).toBeNull();
+  });
+
+  it("says when it failed, and keeps the sets", async () => {
+    await draw();
+    finish.mockRejectedValueOnce(new Error("disk full"));
+    await tap("Save workout");
+    expect(screen.getByText("Your workout wasn’t saved. Try again.")).toBeTruthy();
+    expect(screen.queryByText("Saved is open")).toBeNull();
+    const sets = workout.running()!.session.exercises[0]!.sets;
+    expect(sets.every((set) => set.completedAt !== null)).toBe(true);
+    await tap("Save workout");
+    expect(screen.getByText("Saved is open")).toBeTruthy();
+  });
+
+  it("can’t be tapped without a ticked set or a pain", async () => {
+    await start();
+    await openFinish();
+    expect(screen.getByText("No sets are ticked yet")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save workout" })).toBeNull();
+  });
+});

@@ -19,6 +19,7 @@ import { Builder } from "./screens/Builder";
 import { ChooseExercise } from "./screens/ChooseExercise";
 import { Exercise } from "./screens/Exercise";
 import { Exercises } from "./screens/Exercises";
+import { Finish } from "./screens/Finish";
 import { ImportPlan } from "./screens/ImportPlan";
 import { License } from "./screens/License";
 import { Placeholder } from "./screens/Placeholder";
@@ -175,7 +176,7 @@ function Screens({ store, linking }: { store: LocalStore; linking: typeof LINKIN
             <Stack.Screen name="Tabs" component={Tabs} />
             <Stack.Screen name="Welcome" component={Welcome} />
             <Stack.Screen name="Workout" component={Workout} />
-            <Stack.Screen name="Finish" component={Placeholder} />
+            <Stack.Screen name="Finish" component={Finish} />
             <Stack.Screen name="Saved" component={Placeholder} />
             <Stack.Screen name="Exercise" component={Exercise} />
             <Stack.Screen name="ChooseExercise" component={ChooseExercise} />
