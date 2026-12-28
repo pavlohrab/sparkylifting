@@ -24,6 +24,9 @@ type Content = {
     | undefined;
 };
 
+/** The create that we asked for, and the plans that the server had before it. */
+type Sending = { body: SaveWorkoutPlanPayload; before: number[] };
+
 /** `names` are of the routines by id. A routine without a preset is left out. */
 export function toPlanBody(
   p: Plan,
@@ -78,10 +81,12 @@ const isActive = (p: WorkoutPlanTemplate, today: string) =>
 /** The plan of a create whose answer we never got. It may have been switched off since. */
 function findSent(
   plans: WorkoutPlanTemplate[],
-  sent: SaveWorkoutPlanPayload,
+  { body: sent, before }: Sending,
 ): WorkoutPlanTemplate | undefined {
   const found = plans.filter(
     (p) =>
+      // An older plan like ours isn't the one that we asked for
+      !before.includes(p.id) &&
       p.plan_name === sent.plan_name &&
       p.start_date === sent.start_date &&
       contentOf(p) === contentOf(sent),
@@ -175,7 +180,7 @@ export async function pushPlan(
   let link = waiting.link;
 
   if (link?.state === "sending") {
-    const found = findSent(await server.plans(), link.original as SaveWorkoutPlanPayload);
+    const found = findSent(await server.plans(), link.original as Sending);
     link = found ? linkAs("linked", String(found.id), link.sentChange, found) : null;
     await write(link);
   }
@@ -202,8 +207,8 @@ export async function pushPlan(
     const { serverId } = link;
     const plans = await server.plans();
     const ours = plans.find((p) => String(p.id) === serverId);
-    // The person changed to another plan there. Ours would be a second active one.
-    const isReplaced = ours && !ours.is_active && plans.some((p) => isActive(p, today));
+    // The person changed to another plan there, or ended ours. Ours would be a second active one.
+    const isReplaced = ours && !isActive(ours, today) && plans.some((p) => isActive(p, today));
     try {
       const saved = await server.savePlan(serverId, { ...body, is_active: !isReplaced }, today);
       await write(linkAs("linked", serverId, change, saved));
@@ -214,7 +219,8 @@ export async function pushPlan(
     return;
   }
 
-  const active = (await server.plans()).filter((p) => isActive(p, today));
+  const plans = await server.plans();
+  const active = plans.filter((p) => isActive(p, today));
   const same = active.find((p) => contentOf(p) === contentOf(body));
   // Before ours is linked or made, so that a run that stops here does this again.
   for (const other of active) {
@@ -224,7 +230,8 @@ export async function pushPlan(
     await write(linkAs("linked", String(same.id), change, same));
     return;
   }
-  await write(linkAs("sending", null, change, body));
+  const sending: Sending = { body, before: plans.map((p) => p.id) };
+  await write(linkAs("sending", null, change, sending));
   const made = await server.savePlan(null, body, today);
   await write(linkAs("linked", String(made.id), change, made));
 }

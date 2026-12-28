@@ -400,6 +400,126 @@ describe("pushPlan", () => {
     expect(server.data.plans[0]!.description).toBe("SparkyLifting, 5 days a week");
   });
 
+  it("doesn't switch ours on again when it was ended on the web for another", async () => {
+    const server = await sent();
+    server.data.plans[0]!.end_date = "2026-12-20";
+    server.data.plans.push(onServer(5, [13]));
+    await writePlan(plan({ daysPerWeek: 5 }));
+    await run(server);
+    expect(activeNames(server)).toEqual(["Web plan"]);
+  });
+
+  it("doesn't take a plan on other days as ours", async () => {
+    await addRoutines();
+    await writePlan(plan({ mode: "fixed", weekday: { push: 1, pull: 3, legs: 5 } }));
+    const theirs = onServer(5, [11, 12, 13], { schedule_type: "weekly" });
+    theirs.assignments!.forEach((a, i) => {
+      a.day_of_week = [2, 3, 5][i]!;
+      a.session_index = null;
+    });
+    const server = fakeServer({ plans: [theirs] });
+    await run(server);
+    expect(activeNames(server)).toEqual(["SparkyLifting"]);
+    expect(server.data.plans).toHaveLength(2);
+  });
+
+  it("keeps the way of entry and the end of a plan that it switches off", async () => {
+    await addRoutines();
+    await writePlan(plan());
+    const part = {
+      schedule_type: "weekly",
+      entry_mode: "prefill",
+      end_date: "2027-03-01",
+    } as const;
+    const server = fakeServer({ plans: [onServer(5, [13], part)] });
+    await run(server);
+    expect(server.data.plans[0]).toMatchObject({ ...part, is_active: false });
+  });
+
+  /** An older install left a plan like ours there, and the person switched it off. */
+  const older = () =>
+    onServer(4, [11, 12, 13], {
+      plan_name: "SparkyLifting",
+      start_date: "2026-12-01",
+      is_active: false,
+    });
+
+  it("doesn't take an older plan like ours for a create that never arrived", async () => {
+    await addRoutines();
+    await writePlan(plan());
+    const server = fakeServer({ plans: [older()] });
+    server.failNext("savePlan", 500);
+    await expect(run(server)).rejects.toThrow();
+    await run(server);
+    expect(server.data.plans.map((p) => p.is_active)).toEqual([false, true]);
+    expect((await planLink())?.serverId).toBe("5");
+  });
+
+  it("doesn't remove an older plan like ours after a create that never arrived", async () => {
+    await addRoutines();
+    await writePlan(plan());
+    const server = fakeServer({ plans: [older()] });
+    server.failNext("savePlan", 500);
+    await expect(run(server)).rejects.toThrow();
+    await writePlan(null);
+    await run(server);
+    expect(server.data.plans).toEqual([older()]);
+  });
+
+  /** A kill before or after the nth request or write of the store. */
+  describe.each(["first send", "edit", "delete"] as const)("stopped during a %s", (what) => {
+    it.each(["before", "after"] as const)("ends right when stopped %s each step", async (when) => {
+      for (let nth = 1; ; nth++) {
+        db.close();
+        db = createRawTestDb();
+        store = await openStore(db);
+        await addRoutines();
+        await writePlan(plan());
+        const server = fakeServer({ plans: [onServer(5, [13]), onServer(6, [12]), older()] });
+        if (what !== "first send") await run(server);
+        if (what === "edit") await writePlan(plan({ daysPerWeek: 5 }));
+        if (what === "delete") await writePlan(null);
+
+        let steps = 0;
+        const step =
+          <A extends unknown[], T>(work: (...args: A) => Promise<T>) =>
+          async (...args: A): Promise<T> => {
+            const stops = ++steps === nth;
+            if (stops && when === "before") throw new Error("Stopped");
+            const answer = await work(...args);
+            if (stops) throw new Error("Stopped");
+            return answer;
+          };
+        const stopped = await pushPlan(
+          { ...store, write: step(store.write) },
+          {
+            ...server,
+            plans: step(server.plans),
+            savePlan: step(server.savePlan),
+            removePlan: step(server.removePlan),
+          },
+          ACCOUNT,
+          TODAY,
+        ).then(
+          () => false,
+          () => true,
+        );
+        await run(server);
+
+        const others = server.data.plans.filter((p) => [4, 5, 6].includes(p.id));
+        const ours = server.data.plans.filter((p) => ![4, 5, 6].includes(p.id));
+        expect(others.map((p) => [p.id, p.assignments!.length])).toEqual([
+          [5, 1],
+          [6, 1],
+          [4, 3],
+        ]);
+        expect(others.filter((p) => p.is_active)).toEqual([]);
+        expect(ours.map((p) => p.is_active)).toEqual(what === "delete" ? [] : [true]);
+        if (!stopped) break;
+      }
+    });
+  });
+
   it("keeps the plan on the phone when the server no longer has it", async () => {
     const server = await sent();
     server.data.plans.length = 0;
