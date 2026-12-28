@@ -3,7 +3,7 @@ import { DefaultTheme, NavigationContainer, useIsFocused } from "@react-navigati
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as NavigationBar from "expo-navigation-bar";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { StatusBar, StyleSheet, Text, useWindowDimensions } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -123,7 +123,8 @@ function Tabs() {
   // Exercises is made before anyone opens it, with the pictures of its first rows.
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    const soon = setTimeout(() => setReady(true), EXERCISES_AFTER);
+    // In a transition, so a tap is drawn first.
+    const soon = setTimeout(() => startTransition(() => setReady(true)), EXERCISES_AFTER);
     return () => clearTimeout(soon);
   }, []);
   return (

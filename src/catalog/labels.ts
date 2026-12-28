@@ -54,14 +54,14 @@ export const REGIONS: readonly { name: string; muscles: Muscle[] }[] = [
 /** Every movement once. The three that keep the body from moving are one for a person. */
 export const MOVEMENTS: readonly { name: string; patterns: Pattern[] }[] = [
   { name: "Push forward", patterns: ["horizontal-push"] },
-  { name: "Push up", patterns: ["vertical-push"] },
+  { name: "Push overhead, dips", patterns: ["vertical-push"] },
   { name: "Pull toward you", patterns: ["horizontal-pull"] },
   { name: "Pull down", patterns: ["vertical-pull"] },
   { name: "Squat", patterns: ["squat"] },
   { name: "Bend at the hips", patterns: ["hinge"] },
   { name: "Lunge", patterns: ["lunge"] },
   { name: "Carry", patterns: ["carry"] },
-  { name: "Bend forward", patterns: ["trunk-flexion"] },
+  { name: "Crunches, leg raises", patterns: ["trunk-flexion"] },
   { name: "Twist", patterns: ["trunk-rotation"] },
   { name: "Bend sideways", patterns: ["lateral-flexion"] },
   {
@@ -71,8 +71,8 @@ export const MOVEMENTS: readonly { name: string; patterns: Pattern[] }[] = [
 ];
 
 export const MECHANIC_NAME: Record<Mechanic, string> = {
-  compound: "Big lifts",
-  isolation: "Small lifts",
+  compound: "Many muscles",
+  isolation: "One muscle",
 };
 
 /** Those that don't read as their id. */

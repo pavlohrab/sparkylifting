@@ -172,6 +172,8 @@ test("the tab is made soon after the start, before anyone opens it", async () =>
   await startApp({ open: false });
   expect(Search.prepareSearch).not.toHaveBeenCalled();
   await waitFor(() => expect(Search.search).toHaveBeenCalledTimes(1));
+  // Made to the end. A tap before that goes first, and the tab is then drawn again.
+  await screen.findByText(ALL, { includeHiddenElements: true });
   await go("Exercises");
   expect(names()[0]).toBe(FIRST);
   expect(Search.search).toHaveBeenCalledTimes(1);
@@ -451,11 +453,11 @@ describe("filters", () => {
       "Keep your back still",
       { patterns: ["anti-extension", "anti-rotation", "anti-lateral-flexion"] },
     ],
-    ["Big lifts", { mechanic: "compound" }],
+    ["Many muscles", { mechanic: "compound" }],
     ["One side", { sides: "one" }],
     ["Hold still", { force: "static" }],
     ["Kneeling", { position: "Kneeling" }],
-    ["Frontal", { plane: "frontal" }],
+    ["Side to side", { plane: "frontal" }],
     ["Knee flexion", { joints: ["Knee flexion"] }],
   ])("Filters has %s", async (name, expected) => {
     press("Filters");
@@ -493,7 +495,7 @@ describe("filters", () => {
     const muscles = Labels.REGIONS.flatMap((region) => region.muscles);
     expect(muscles.toSorted()).toEqual(MUSCLES.toSorted());
     const joints = new Set(CATALOG.flatMap(({ id }) => biomech(id).joints));
-    const { options } = SECTIONS.find(({ title }) => title === "Joint action")!;
+    const { options } = SECTIONS.find(({ title }) => title === "Joint movement")!;
     expect(options.map(({ label }) => label).toSorted()).toEqual([...joints].toSorted());
   });
 
@@ -502,19 +504,20 @@ describe("filters", () => {
       SECTIONS.find((section) => section.title === title)!.options.map(({ label }) => label);
     expect(labels("Movement")).toEqual([
       "Push forward",
-      "Push up",
+      "Push overhead, dips",
       "Pull toward you",
       "Pull down",
       "Squat",
       "Bend at the hips",
       "Lunge",
       "Carry",
-      "Bend forward",
+      "Crunches, leg raises",
       "Twist",
       "Bend sideways",
       "Keep your back still",
     ]);
-    expect(labels("Type")).toEqual(["Big lifts", "Small lifts"]);
+    expect(labels("Type")).toEqual(["Many muscles", "One muscle"]);
+    expect(labels("Direction")).toEqual(["Forward and back", "Side to side", "Turning"]);
   });
 
   test("every movement can be chosen, and no two chips read the same", () => {
@@ -596,7 +599,11 @@ test("on a small screen with large text the title goes and the field stays", () 
   const inList = (text: string) => within(list()).queryByText(text);
   expect(inList("Exercises")).toBeNull();
   act(() => Dimensions.set({ window: small, screen: small }));
-  expect(screen.queryByRole("header", { name: "Exercises" })).toBeNull();
+  expect(screen.queryByText("Exercises", { includeHiddenElements: true })).toBeNull();
+  // A screen reader still finds one header, which takes no room.
+  const headers = screen.getAllByRole("header", { name: "Exercises" });
+  expect(headers).toHaveLength(1);
+  expect(StyleSheet.flatten(headers[0]!.props.style).position).toBe("absolute");
   expect(inList("Muscle")).toBeTruthy();
   expect(within(list()).queryByLabelText("Search exercises")).toBeNull();
 });

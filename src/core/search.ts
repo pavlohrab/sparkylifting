@@ -3,7 +3,7 @@
  * split the words, write out the short forms, keep what passes the filters,
  * score each word against the index. When nothing fits, the last word may be an unfinished
  * short form, then one typing mistake is allowed, and last the words may say what kind of
- * exercise it is.
+ * exercise it is. The full name of a kind, like `compound`, also adds the rest of that kind.
  */
 import { CATALOG } from "../catalog/types";
 import type { CatalogExercise, Mechanic, Muscle, Pattern } from "../catalog/types";
@@ -195,6 +195,8 @@ type Entry = {
   equipment: string[];
   /** The movement and the mechanic, like `hinge compound`. */
   kind: string[];
+  /** Each of the two in one piece, as `Query.joined` has it: `trunkrotation`. */
+  kindNames: string[];
   /** Where the name stands among all names. */
   place: number;
 };
@@ -215,15 +217,13 @@ function entryOf(exercise: CatalogExercise): Entry {
     muscles: words(muscles.join(" ")),
     equipment: words(equipment.length ? equipment.join(" ") : "bodyweight"),
     kind: words([exercise.pattern, exercise.mechanic].join(" ")),
+    kindNames: [exercise.pattern, exercise.mechanic].map((kind) => words(kind ?? "").join("")),
     place: 0,
   };
 }
 
-/**
- * Sorts names as `localeCompare` does, which on Android is far too slow for the whole catalog.
- * A hyphen comes before the other signs there.
- */
-const sortKey = (name: string): string => name.toLowerCase().replaceAll("-", "!");
+/** Sorts names as `localeCompare` does, which on Android is far too slow for the whole catalog. */
+const sortKey = (name: string): string => name.toLowerCase();
 
 function makeIndex(): Entry[] {
   const keyed = CATALOG.map((exercise) => ({ key: sortKey(exercise.name), exercise }));
@@ -372,11 +372,12 @@ const PLACES = [
   { of: (entry: Entry) => entry.muscles, found: 20, mistake: 9, guessFrom: 3 },
   { of: (entry: Entry) => entry.equipment, found: 18, mistake: 0, guessFrom: Infinity },
 ];
-type Places = typeof PLACES;
+type Places = ((typeof PLACES)[number] & { wholeOnly?: boolean })[];
 /** Tried only when nothing else fits. No name has `compound`, and few people type it. */
 const WITH_KIND: Places = [
   ...PLACES,
-  { of: (entry) => entry.kind, found: 20, mistake: 0, guessFrom: Infinity },
+  // Half a word would find too much: `tru` is the start of `trunk`
+  { of: (entry) => entry.kind, found: 20, mistake: 0, guessFrom: Infinity, wholeOnly: true },
 ];
 /** The start of a word counts for less than the whole word. */
 const START_SHARE = 0.8;
@@ -390,11 +391,11 @@ const EXTRA_WORD_COST = 2.5;
 /** The best score of one typed word, or 0 when the entry doesn't have it. */
 function wordScore(word: string, entry: Entry, allowMistake: boolean, places: Places): number {
   let best = 0;
-  for (const { of, found, mistake, guessFrom } of places) {
+  for (const { of, found, mistake, guessFrom, wholeOnly } of places) {
     const guess = allowMistake && word.length >= guessFrom;
     for (const other of of(entry)) {
       if (other === word) best = Math.max(best, found);
-      else if (other.startsWith(word)) best = Math.max(best, found * START_SHARE);
+      else if (!wholeOnly && other.startsWith(word)) best = Math.max(best, found * START_SHARE);
       else if (guess && mistake > best && oneMistake(word, other)) best = mistake;
     }
   }
@@ -454,6 +455,13 @@ export function search(f: Filters): CatalogExercise[] {
   // Typed words say more about what is wanted than the order of the movements does
   if (!query.words.length) return inOrder(entries, f);
   const exact = ranked(entries, query);
+  const ofKind = entries.filter((entry) => entry.kindNames.includes(query.joined));
+  if (ofKind.length) {
+    // After what the names found, so the first result stays
+    const found = new Set(exact);
+    const rest = ofKind.filter((entry) => !found.has(entry.exercise));
+    return [...exact, ...ranked(rest, query, false, WITH_KIND)];
+  }
   if (exact.length) return exact;
   const finished = finishShortForm(f.q);
   const short = finished ? ranked(entries, readQuery(finished)) : [];

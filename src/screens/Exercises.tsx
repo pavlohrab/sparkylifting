@@ -109,6 +109,16 @@ export function Exercises() {
   );
   return (
     <Screen>
+      {/* A screen reader needs a header, also where the title has no room. */}
+      {cramped && (
+        <View
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel="Exercises"
+          collapsable={false}
+          style={styles.unseenHeader}
+        />
+      )}
       <ExerciseFinder
         field={field}
         onPress={open}
@@ -386,6 +396,8 @@ const styles = StyleSheet.create({
     fontSize: SIZE.title,
     letterSpacing: -1,
   },
+  // A screen reader skips a view without a size.
+  unseenHeader: { position: "absolute", width: 1, height: 1 },
   field: {
     flexDirection: "row",
     alignItems: "center",

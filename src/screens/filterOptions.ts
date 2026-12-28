@@ -44,14 +44,10 @@ function many<K extends Many>(key: K, labels: [Filters[K][number], string][]): O
   });
 }
 
-function one<K extends One>(
-  key: K,
-  labels: [NonNullable<Filters[K]>, string][],
-  chip = (label: string) => label,
-): Option[] {
+function one<K extends One>(key: K, labels: [NonNullable<Filters[K]>, string][]): Option[] {
   return labels.map(([value, label]) => ({
     label,
-    chip: chip(label),
+    chip: label,
     on: (filters) => filters[key] === value,
     toggle: (filters) => ({ ...filters, [key]: filters[key] === value ? null : value }),
   }));
@@ -117,19 +113,15 @@ export const SECTIONS: readonly { title: string; options: Option[] }[] = [
     ),
   },
   {
-    title: "Plane",
-    options: one(
-      "plane",
-      [
-        ["sagittal", "Sagittal"],
-        ["frontal", "Frontal"],
-        ["transverse", "Transverse"],
-      ],
-      (label) => `${label} plane`,
-    ),
+    title: "Direction",
+    options: one("plane", [
+      ["sagittal", "Forward and back"],
+      ["frontal", "Side to side"],
+      ["transverse", "Turning"],
+    ]),
   },
   {
-    title: "Joint action",
+    title: "Joint movement",
     options: many(
       "joints",
       same(

@@ -81,6 +81,21 @@ test.each<[string, (exercise: (typeof CATALOG)[number]) => boolean]>([
   expect(found).toHaveLength(CATALOG.filter(isKind).length);
 });
 
+// "tru" is the start of `trunk`, which only says what kind an exercise is
+test("half a word never stands for a kind of exercise", () => {
+  expect(names("hip tru").filter((name) => !name.includes("Hip Thrust"))).toEqual([]);
+  expect(names("compoun")).toEqual([]);
+});
+
+test.each<[string, (exercise: (typeof CATALOG)[number]) => boolean]>([
+  ["trunk rotation", ({ pattern }) => pattern === "trunk-rotation"],
+  ["anti-rotation", ({ pattern }) => pattern === "anti-rotation"],
+  ["compound", ({ mechanic }) => mechanic === "compound"],
+])("%s finds all of that kind, though a name has it too", (q, isKind) => {
+  const found = find({ q });
+  expect(CATALOG.filter((exercise) => isKind(exercise) && !found.includes(exercise))).toEqual([]);
+});
+
 test("vertical pull finds every one, though pull is also in other names", () => {
   const found = find({ q: "vertical pull" });
   expect(found[0]?.pattern).toBe("vertical-pull");
