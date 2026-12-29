@@ -11,9 +11,18 @@ export const onMachine = (e: Entry, machine: string) =>
 export function gap(machine: string, log: readonly Entry[], today: number) {
   const past = log.filter((e) => e.day <= today);
   const own = past.filter((e) => onMachine(e, machine));
-  if (!own.length) return { days: 0, never: true };
-  const off = today - Math.max(...own.map((e) => e.day));
-  let days = machine === "run" ? off : today - Math.max(...past.map((e) => e.day));
+  return gapSince(
+    machine,
+    today,
+    Math.max(...own.map((e) => e.day)),
+    Math.max(...past.map((e) => e.day)),
+  );
+}
+/** `gap` from the last day on the machine and the last day of any cardio, -Infinity for never. */
+export function gapSince(machine: string, today: number, lastOwn: number, last: number) {
+  if (lastOwn === -Infinity) return { days: 0, never: true };
+  const off = today - lastOwn;
+  let days = machine === "run" ? off : today - last;
   if (off >= 56) days = Math.max(days, 56);
   else if (machine !== "run" && off >= 28) days = Math.max(days, 21);
   return { days, never: false };

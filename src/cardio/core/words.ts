@@ -195,7 +195,7 @@ export const ELLIP: Record<string, Title> = {
 };
 export const ELLIP_PLAN: Record<string, Title> = {
   "ellip-1": ["From zero to 30 minutes", "For beginners"],
-  "ellip-2": ["From 30 to 45 minutes", "For more stamina, with some harder workouts"],
+  "ellip-2": ["From 30 to 45 minutes", "For more endurance, with some harder workouts"],
 };
 
 export const ROW: Record<string, Title> = {
@@ -222,7 +222,7 @@ export const ROW: Record<string, Title> = {
 };
 export const ROW_PLAN: Record<string, Title> = {
   "row-learn": ["Learn to row", "For beginners, with the stroke step by step"],
-  "row-fit": ["Row for fitness", "For more stamina on the rower"],
+  "row-fit": ["Row for fitness", "For more endurance on the rower"],
   "row-2k": ["Toward 2 km", "For a faster 2 km, with a test at the end"],
   "row-5k": ["Toward 5 km", "For a faster 5 km, with a test at the end"],
 };
@@ -282,7 +282,7 @@ export const BIKE: Record<string, Title> = {
 };
 export const BIKE_PLAN: Record<string, Title> = {
   "bike-1": ["From zero to 30 minutes", "For beginners"],
-  "bike-2": ["Fitter beside lifting", "For more stamina when you also lift"],
+  "bike-2": ["Fitter beside lifting", "For more endurance when you also lift"],
 };
 
 export const CLIMB: Record<string, Title> = {

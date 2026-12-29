@@ -35,6 +35,8 @@ import type { SwimFinisher } from "./workoutTypes";
 
 const CHANGED = "We changed a part today, so your routine stays as it was.";
 
+const ONCE_A_DAY = "You already swam today, so the routine stays the same.";
+
 /** A medley that was swum without a stroke doesn't keep a name that promises a medley. */
 const SAVED_AS: Partial<Record<PoolPartId, string>> = {
   mednofly: "Medley, without butterfly",
@@ -177,6 +179,11 @@ export function timesOf(
   return { startedAt, finishedAt: new Date(start + took).toISOString(), savedAt: now };
 }
 
+/** A routine gets more once a day at most, however often you swim. */
+const hadItsStep = (routine: PoolRoutine, log: WorkoutRecord[], day: string): boolean =>
+  (noteFor(routine) !== "" && routine.note!.day === day) ||
+  log.some((w) => w.routineId === routine.id && w.date === day);
+
 /**
  * What comes after a swim that had no routine. A saved routine with a part that an empty swim did
  * wholly takes its one step, with the reason beside it. Else the reason is for the parts as swum,
@@ -197,13 +204,9 @@ async function afterEmpty(
   });
   const done = partsSwum(free);
   if (isEmpty && !hurt && record.feel !== "hard") {
-    /** Not twice on one day, however often you swim. */
-    const hasStepped = (routine: PoolRoutine) =>
-      (noteFor(routine) !== "" && routine.note!.day === now.day) ||
-      log.some((w) => w.routineId === routine.id && w.date === now.day);
     const open = (await store.list<Routine>("routine")).filter(isPool);
     const found = open.flatMap((routine) => {
-      if (hasStepped(routine)) return [];
+      if (hadItsStep(routine, log, now.day)) return [];
       const here = routine.parts.map((part) => atWall(part, state.poolMeters, state.level));
       const next = stepped(here, done, {
         feel: record.feel,
@@ -333,7 +336,7 @@ export function swimFinisher(
     // One more repeat is one more length of this pool, so a part grows from what was swum here
     const here = saved.parts.map((part) => atWall(part, state.poolMeters, state.level));
     const log = await store.list<WorkoutRecord>("workout");
-    const next = nextPool(
+    const made = nextPool(
       pain ? saved.parts : here,
       swumParts(plan, routineCards).map(({ part }) => part),
       {
@@ -348,6 +351,8 @@ export function swimFinisher(
         wasFull: wasFull(log),
       },
     );
+    const isTwice = made.kind === "up" && hadItsStep(saved, log, now.day);
+    const next = isTwice ? { parts: here, why: ONCE_A_DAY } : made;
     const { why } = next;
     const parts = saved.parts.map((part, i) =>
       JSON.stringify(next.parts[i]) === JSON.stringify(here[i]) ? part : next.parts[i]!,

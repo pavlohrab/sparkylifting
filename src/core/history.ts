@@ -10,7 +10,7 @@ import type {
   ExerciseRecentSessionSet,
   WorkoutFeedbackDifficulty,
 } from "../sparkyfitness/types";
-import { daysBetween } from "./body";
+import { daysBetween, inOrder } from "./body";
 import type { BodyState } from "./bodyState";
 import { LONG_BREAK_DAYS, wasHeld } from "./capped";
 import { allDone, isShort, liftDays, notAsked, wasLess } from "./painCap";
@@ -50,7 +50,7 @@ function sessionsOf(all: WorkoutRecord[], key: string): Session[] {
 /** The id decides between two that finished at the same time, so that the order is always the same. */
 export function newestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
   return (
-    daysBetween(a.date, b.date) ||
+    inOrder(b.date, a.date) ||
     // As a number, because the same ISO time can be written in more than one way
     Date.parse(b.finishedAt) - Date.parse(a.finishedAt) ||
     (a.id < b.id ? 1 : -1)

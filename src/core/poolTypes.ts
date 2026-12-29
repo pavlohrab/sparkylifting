@@ -60,10 +60,10 @@ export type PoolPartId =
   | "kcorner"
   | "khands";
 
-/** How hard it is, in percent of the hardest that you can. */
 /** What a pool routine gets better at. Without one it is endurance. */
 export type Goal = "endurance" | "speed";
 
+/** How hard it is, in percent of the hardest that you can. */
 export type Intensity = 50 | 60 | 70 | 80 | 90 | 100;
 
 export type PoolPart = {

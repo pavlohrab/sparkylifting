@@ -689,3 +689,31 @@ test("of two routines the one most like the empty swim takes the step", async ()
   expect((await stored()).parts[1]!.repeats).toBe(5);
   expect(await store.get("routine", "a0")).toEqual(short);
 });
+
+/** Ticks every part of the routine as it is stored now, and saves it. */
+async function swimStored(minutes: number) {
+  goTo(0, minutes);
+  await swim(await stored());
+  return app.swims.finish(OK, dayOf(0));
+}
+
+test("a routine that is swum twice on one day gets one step", async () => {
+  await swim(plain);
+  await app.swims.finish(OK, dayOf(0));
+  const { why } = await swimStored(300);
+  expect(why).toBe("You already swam today, so the routine stays the same.");
+  expect((await stored()).parts.map((p) => p.repeats)).toEqual([2, 5, 4]);
+});
+
+test("a routine that got its step from an empty swim today gets no second one", async () => {
+  await save(plain);
+  await emptySwim([part("steady", { repeats: 4, meters: 50 })]);
+  await app.swims.finish(OK, dayOf(0));
+  await swimStored(300);
+  expect((await stored()).parts.map((p) => p.repeats)).toEqual([2, 5, 4]);
+  // The next day it goes on
+  goTo(1);
+  await swim(await stored(), 1);
+  await app.swims.finish(OK, dayOf(1));
+  expect((await stored()).parts.map((p) => p.repeats)).toEqual([2, 6, 4]);
+});

@@ -2,7 +2,7 @@
 import { SESSIONS } from "../sessions";
 import type { CardioEntry, Entry, Machine } from "../types";
 import { WHY } from "../words";
-import { gap, level, shorter } from "./breaks";
+import { gapSince, level, onMachine, shorter } from "./breaks";
 import { isCardio, sorted } from "./effort";
 import { LADDER } from "./numbers";
 
@@ -145,11 +145,12 @@ export function standing(machine: Machine, log: readonly Entry[], today: number)
     up(next, e.day, e.free && e.done / 60 >= next ? "" : WHY.finished(next - min));
   }
 
-  let seen: Entry[] = [];
+  // Read once along the log, so that a long one doesn't make the screen wait
+  let [last, lastOwn] = [-Infinity, -Infinity];
   for (const e of sorted(log)) {
     if (e.day > today) continue;
     if (isCardio(e) && e.machine === machine) {
-      const g = gap(machine, seen, e.day);
+      const g = gapSince(machine, e.day, lastOwn, last);
       const i = g.never ? 0 : level(g.days, e.ill);
       if (i) good = 0;
       if (i >= 2) {
@@ -158,7 +159,8 @@ export function standing(machine: Machine, log: readonly Entry[], today: number)
       }
       take(e);
     }
-    seen = [...seen, e];
+    last = e.day;
+    if (onMachine(e, machine)) lastOwn = e.day;
   }
   // The first four times on a rower stay at 20 minutes
   const most = machine === "row" && count < 4 ? 20 : Infinity;

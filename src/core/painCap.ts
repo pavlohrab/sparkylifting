@@ -2,7 +2,7 @@
  * The most that a person lifts after something hurt. It is worked out from the finished workouts
  * each time and never stored, so a deleted or corrected workout needs no repair.
  */
-import { daysBetween } from "./body";
+import { inOrder } from "./body";
 import { easier, heavierKg, lighterKg } from "./loads";
 import type { Loaded } from "./loads";
 import type { RoutineExercise } from "./routineTypes";
@@ -93,7 +93,7 @@ export function liftDays(all: WorkoutRecord[], key: string): LiftDay[] {
 /** The id decides between two that started at the same time, so that the order is always the same. */
 function oldestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
   return (
-    daysBetween(b.date, a.date) ||
+    inOrder(a.date, b.date) ||
     // As a number, because the same ISO time can be written in more than one way
     Date.parse(a.startedAt) - Date.parse(b.startedAt) ||
     (a.id < b.id ? -1 : 1)
