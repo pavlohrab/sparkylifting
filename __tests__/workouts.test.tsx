@@ -373,6 +373,22 @@ describe("Progress", () => {
     expect((await read(store, "Push"))!.exercises[0]!.sets[0]!.reps).toBe(10);
   });
 
+  it("takes a forgotten weight and a forgotten set", async () => {
+    const store = await draw(workout("Push", ago(0), [done(BENCH, [set(0, 10)])]));
+    await press("Workouts");
+    await press(/^Push/);
+    await press("Change sets");
+    fireEvent.changeText(screen.getByLabelText("Bench press, set 1, kg"), "40");
+    await press("Add set to Bench press");
+    fireEvent.changeText(screen.getByLabelText("Bench press, set 2, reps"), "8");
+    await press("Save changes");
+    const { sets } = (await read(store, "Push"))!.exercises[0]!;
+    expect(sets.map(({ kg, reps }) => [kg, reps])).toEqual([
+      [40, 10],
+      [40, 8],
+    ]);
+  });
+
   it("removes the set with 0 reps and leaves the others as they were", async () => {
     const sets = [1, 2, 3].map((rir) => set(60, 10, { rir }));
     const store = await draw(workout("Push", ago(0), [done(BENCH, sets)]));

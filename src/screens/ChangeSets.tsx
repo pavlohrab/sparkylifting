@@ -1,13 +1,19 @@
 /** The sets of a finished lift, to correct them. */
 import { StyleSheet, Text, TextInput, View } from "react-native";
+import { byId } from "../catalog/types";
 import { isHelp } from "../core/assisted";
 import type { SetsChange } from "../core/pastWorkouts";
+import { routineExercise } from "../core/routineTypes";
 import type { LoggedSet } from "../core/targetTypes";
 import { typedNumber } from "../core/typedNumber";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "../core/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
+import { Icon } from "../ui/Icon";
+import { Press } from "../ui/Press";
+import { useMine } from "./useMine";
 
-type Typed = { kg: string; amount: string };
+/** `timed` is only on a set that was added, which counts seconds then. */
+type Typed = { kg: string; amount: string; timed?: boolean };
 /** By entry and place. A field that nobody touched has no entry. */
 export type Edits = Record<string, Typed>;
 
@@ -15,6 +21,20 @@ const amountOf = ({ reps, seconds }: DoneSet) => reps ?? seconds;
 /** A weight of 0 isn't known, so its field is empty. */
 const shown = (set: DoneSet): Typed => ({ kg: `${set.kg || ""}`, amount: String(amountOf(set)) });
 const numberOf = (text: string) => typedNumber(text) ?? NaN;
+
+/** A set that was added, before anything is typed into it. */
+const added = (timed: boolean): DoneSet => ({
+  ...{ kg: 0, reps: timed ? null : 0, seconds: timed ? 0 : null, warmup: false },
+  ...{ meters: null, setType: null, restSeconds: null, rir: null, rpe: null },
+  ...{ startedAt: null, completedAt: null },
+});
+
+/** The sets of an exercise and after them those that were added. */
+function withAdded({ entryId, sets }: DoneExercise, edits: Edits): DoneSet[] {
+  const all = [...sets];
+  for (let typed; (typed = edits[`${entryId}:${all.length}`]);) all.push(added(!!typed.timed));
+  return all;
+}
 
 /** `null` for a field that can't be saved, and `"gone"` for a set without reps. */
 function setOf(old: DoneSet, typed: Typed | undefined): LoggedSet | "gone" | null {
@@ -40,11 +60,15 @@ const isSame = (old: DoneSet, set: LoggedSet) =>
 /** The changed exercises, none when nothing changed, and `null` when a field can't be saved. */
 export function changesOf({ exercises }: WorkoutRecord, edits: Edits): SetsChange[] | null {
   const changes: SetsChange[] = [];
-  for (const { entryId, sets } of exercises) {
-    const next = sets.map((old, index) => setOf(old, edits[`${entryId}:${index}`]));
+  for (const exercise of exercises) {
+    const { entryId, sets } = exercise;
+    const next = withAdded(exercise, edits).map((old, i) => setOf(old, edits[`${entryId}:${i}`]));
     if (next.includes(null)) return null;
     const after = next.map((set) => (set === "gone" ? null : (set as LoggedSet)));
-    if (after.every((set, i) => set && isSame(sets[i]!, set))) continue;
+    // One that was added and has no reps is none
+    while (after.length > sets.length && after.at(-1) === null) after.pop();
+    if (after.length === sets.length && after.every((set, i) => set && isSame(sets[i]!, set)))
+      continue;
     changes.push({ entryId, sets: after });
   }
   return changes;
@@ -67,7 +91,7 @@ export function ChangeSets(p: {
 }
 
 function Exercise({
-  exercise: { entryId, key, name, sets },
+  exercise,
   edits,
   onEdit,
 }: {
@@ -76,13 +100,26 @@ function Exercise({
   onEdit: (edits: Edits) => void;
 }) {
   const { colors } = useTheme();
-  const weighted = sets.some(({ kg }) => kg > 0);
+  const { own } = useMine();
+  const { entryId, key, name, sets } = exercise;
+  const known = byId(key) ?? own.find((one) => one.id === key);
+  const details = known && routineExercise(known);
+  // Also without a weight so far, so that a forgotten one can be added
+  const weighted = (details?.stepKg ?? 0) > 0 || sets.some(({ kg }) => kg > 0);
+  const all = withAdded(exercise, edits);
+  const add = () => {
+    const last = all.at(-1);
+    const typed = edits[`${entryId}:${all.length - 1}`] ?? (last && shown(last));
+    const timed = last ? last.reps === null : !!details?.timed;
+    const next = { kg: typed?.kg ?? "", amount: typed?.amount ?? "", timed };
+    onEdit({ ...edits, [`${entryId}:${all.length}`]: next });
+  };
   return (
     <View>
       <Text accessibilityRole="header" style={[styles.name, { color: colors.ink }]}>
         {name}
       </Text>
-      {sets.map((set, index) => {
+      {all.map((set, index) => {
         if (amountOf(set) === null) return null;
         const at = `${entryId}:${index}`;
         const typed = edits[at] ?? shown(set);
@@ -111,6 +148,10 @@ function Exercise({
           </View>
         );
       })}
+      <Press label={`Add set to ${name}`} onPress={add} style={styles.add}>
+        <Icon name="plus" size={18} />
+        <Text style={[styles.addText, { color: colors.ink }]}>Add set</Text>
+      </Press>
     </View>
   );
 }
@@ -144,6 +185,8 @@ const styles = StyleSheet.create({
   name: { marginTop: 16, marginBottom: 4, fontFamily: FONT.bold, fontSize: SIZE.text },
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, marginTop: 6 },
   set: { fontFamily: FONT.medium, fontSize: SIZE.small },
+  add: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: SIZE.button },
+  addText: { fontFamily: FONT.bold, fontSize: SIZE.text },
   field: { flexDirection: "row", alignItems: "center", gap: 6 },
   input: {
     minWidth: 72,
