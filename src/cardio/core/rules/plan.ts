@@ -163,7 +163,8 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
     }
     if (!mine || !isCardio(e)) continue;
     /* a day gives one step at most, as in the pool and in lifting */
-    const isGood = !e.eased && e.feel !== "hard" && enough(e, SESSIONS[e.id]);
+    const isDone = isDistance(p.id) ? reached(e) : enough(e, SESSIONS[e.id]);
+    const isGood = !e.eased && e.feel !== "hard" && isDone;
     if (isGood && st.counted.at(-1)?.day === e.day) {
       /* a lighter one keeps its own reason */
       if (!st.notch) st.last = { row: 11, kind: "same", why: WHY.oneADay };
@@ -214,7 +215,7 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
       continue;
     }
     st.hard = 0;
-    if (!(isDistance(p.id) ? reached(e) : enough(e, SESSIONS[e.id]))) {
+    if (!isDone) {
       const stops = (st.stops[eid] || 0) + 1;
       st.stops[eid] = stops;
       st.short = stops >= 3;

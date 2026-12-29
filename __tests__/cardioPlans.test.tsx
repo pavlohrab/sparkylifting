@@ -183,11 +183,27 @@ test("a distance plan that isn't open says why and leads to another page, withou
   const cardio = await draw();
   await plus("Cardio", "Ready-made routines");
   await tap("Run");
-  expect(screen.queryByText("Run 10 km, gentle start")).toBeNull();
+  expect(
+    await screen.findByText("Not open yet. You need a run of 6 km in the last 30 days."),
+  ).toBeTruthy();
+  for (const name of [
+    "Run 10 km, gentle start",
+    "Run 10 km, second half",
+    "Run 21 km, gentle start",
+  ])
+    expect(screen.queryByText(name)).toBeNull();
   await tap(/^Run 42 km/);
   expect(await screen.findByText("Not open yet. You need to have run 21 km once.")).toBeTruthy();
   const from = PROGRAMS["run"]!.name;
   await tap(`See ${from}`);
   await waitFor(() => expect(screen.getByRole("button", { name: "Use this plan" })).toBeEnabled());
   expect(await planOf(cardio)).toBeUndefined();
+});
+
+test("a plan that ended after 30 days asks for no doctor", async () => {
+  await draw("run-10");
+  await plus("Cardio", "Ready-made routines");
+  await tap("Run");
+  expect(await screen.findByText(/^You didn’t run for 30 days/)).toBeTruthy();
+  expect(screen.queryByText("A doctor said yes")).toBeNull();
 });

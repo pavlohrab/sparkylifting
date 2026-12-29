@@ -404,6 +404,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     );
     const line = judged.line || (why ?? "");
     const shown = { ...judged, line, ses: flatNames(judged.ses), me };
+    /* a run that was cut says the kilometres that are left */
+    if (clock.total(shown.ses.steps) !== clock.total(session.steps))
+      shown.ses = { ...shown.ses, name: nameNow(shown.ses, me) };
     return shut ? { ...shown, can: false } : shown;
   }
 

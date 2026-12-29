@@ -88,6 +88,8 @@ const DOOR_KM: Record<string, number> = {
   "run-21-start": 10,
   "run-42": 16,
 };
+/** 8:00 per km. */
+const MARATHON_PACE = 7.5;
 const reaches = (km: number, asked: number) => km >= asked - 0.05;
 
 /** Six runs in 14 days are three a week. On the day before the next one the first is 14 days ago. */
@@ -120,7 +122,7 @@ function missing(id: string, { log, today, pace, injuries = [] }: Facts): string
     if (fullWeeks(runs, today) < 6) return DOOR.weeks;
     /* the easy pace has to come from typed distances, or nobody knows it */
     if (!easy.known) return DOOR.typed;
-    if (easy.v < 7.5 - 1e-6) return DOOR.pace;
+    if (easy.v < MARATHON_PACE - 1e-6) return DOOR.pace;
   }
   return "";
 }
@@ -223,6 +225,10 @@ export function nameNow(s: Session, me: Me): string {
   return of(down(logSteps(s, me).reduce((a, x) => a + ((x.speed ?? 0) * x.sec) / 3600, 0.05)));
 }
 
+/** Lines that close a run without a pain, so no doctor is asked. */
+export const isDoor = (line: string) =>
+  [DOOR.ended, DOOR.rest(42, "two weeks"), DOOR.rest(21, "a week")].includes(line);
+
 /** What `judge` says of a plan that has ended. */
 export const shutFor = (id: string, ses: Session, line: string) => ({
   id,
@@ -237,8 +243,29 @@ export const shutFor = (id: string, ses: Session, line: string) => ({
   undo: false,
 });
 
+/** After the whole 21 or 42 km there is no running for a week or two (5-race.md). */
+function restAfter(log: readonly Entry[], today: number): string {
+  for (const [plan, days, line] of [
+    ["run-42", 14, DOOR.rest(42, "two weeks")],
+    ["run-21", 7, DOOR.rest(21, "a week")],
+  ] as const) {
+    const lasts = distancePlans
+      .filter((p) => p.id.startsWith(plan))
+      .map((p) => p.weeks.at(-1)!.s[2]);
+    const did = (e: Entry) =>
+      e.kind === undefined && lasts.includes(e.id) && e.day <= today && today - e.day < days;
+    if (
+      log.some((e) => did(e) && reaches(onFoot(e, LIST_PACE)?.km ?? 0, plan === "run-42" ? 42 : 21))
+    )
+      return line;
+  }
+  return "";
+}
+
 /** The workout of a plan as it can be done today. Never longer than the list says. */
 export function fit(s: Session, { log, today, me: own, healed }: Day): Fitted {
+  const rest = s.steps.some((x) => x.run) ? restAfter(log, today) : "";
+  if (rest) return { session: s, me: { ...own }, closed: rest };
   const part = parts[s.id];
   if (!part) return { session: s, me: { ...own } };
   /* as the screen shows it, or the run that was planned is saved shorter */
@@ -309,7 +336,8 @@ export function fit(s: Session, { log, today, me: own, healed }: Day): Fitted {
   ];
   /* The whole distance at the end goes over both, for who did the longest run before it */
   const last = long && part.week === plan.weeks.length;
-  if (last) {
+  /* slower than 8:00 per km the longest runs stay too short for 42 km, as at the door */
+  if (last && (part.plan !== "run-42" || v >= MARATHON_PACE)) {
     const peak = Math.min(
       time,
       Math.max(...plan.weeks.slice(0, -1).map((w) => parts[w.s[2]!]!.km!)),

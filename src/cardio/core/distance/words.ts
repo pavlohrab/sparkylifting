@@ -41,5 +41,6 @@ export const DOOR = {
   pace: "You need an easy pace of 8:00 per km or faster.",
   injury: (area: string) => `This plan opens 3 months after your ${area} injury has healed.`,
   ended: "You didn’t run for 30 days, so this plan has ended. Choose the plan that fits you now.",
+  rest: (km: number, long: string) => `You ran ${km} km. Don’t run for ${long} after it.`,
   button: (name: string) => `See ${name}`,
 };

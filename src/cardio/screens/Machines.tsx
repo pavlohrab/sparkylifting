@@ -18,7 +18,7 @@ import {
   type Length,
   type Machine,
   programById,
-  DOOR,
+  isDoor,
   SESSIONS,
   sessionById,
 } from "../core";
@@ -193,7 +193,7 @@ export function MachinePage(p: {
         {offer?.state === "closed" && (
           <>
             <Note>{offer.line}</Note>
-            {offer.line !== DOOR.ended && (
+            {!isDoor(offer.line) && (
               <Button
                 kind="soft"
                 label="A doctor said yes"

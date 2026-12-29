@@ -247,3 +247,69 @@ test("a run that got a step lighter says the kilometres that it has now", async 
   expect(km).toBeLessThan(3.9);
   expect(Number(/[\d.]+/.exec(next.session.name)![0])).toBeCloseTo(km, 0.5);
 });
+
+test("a second run of a distance plan on one day doesn't count, also when both were shortened", () => {
+  /* half of the time of the list, as planned that day */
+  const half = (day: number, x: string) => {
+    const id = `run-10-w1-${x}`;
+    const sec = Math.round((sessionById(id).min * 60) / 2);
+    return entry(day, [{ sec, speed: 7 }], { id, free: undefined });
+  };
+  const same = next({ id: "run-10" }, [half(90, "a"), half(92, "b"), half(92, "c")], 93);
+  expect(same).toMatchObject({ week: 1, id: "run-10-w1-c" });
+  const two = next({ id: "run-10" }, [half(90, "a"), half(92, "b"), half(94, "c")], 95);
+  expect(two.week).toBe(2);
+});
+
+test("a time typed on Finish opens a door as a run by the clock does", async () => {
+  const { cardio, clock, today } = person();
+  const s = await cardio.start({ empty: "run" }, today());
+  if (s.state !== "started") throw new Error(s.state);
+  clock.ms += 5000;
+  await cardio.finish(s.uid, { minutes: 55, feel: "ok" });
+  expect((await cardio.doors(today()))["run-10"]).toMatchObject({ ok: true });
+});
+
+test("under 7.5 km/h the 42 km are not offered as a whole", () => {
+  const at = (v: number) => kmOf("run-42-w18-c", habit(3.5 * v, 6, 100, v));
+  expect(at(6.5)).toBeLessThan(23);
+  expect(at(8)).toBeCloseTo(42.2, 1);
+});
+
+test("a run that was stopped three times is shorter, and its name too", async () => {
+  const { cardio, clock, today } = person();
+  for (let i = 0; i < 6; i++) {
+    const s = await cardio.start({ empty: "run" }, today());
+    if (s.state !== "started") throw new Error(s.state);
+    clock.ms += (6 / 7) * 3_600_000;
+    await cardio.finish(s.uid, { feel: "ok", km: 6 });
+    clock.day += 2;
+    clock.ms = 0;
+    if (i === 5) await cardio.follow("run-10");
+  }
+  for (let i = 0; i < 3; i++) {
+    const s = await cardio.start({ machine: "run" }, today());
+    if (s.state !== "started") throw new Error(s.state);
+    clock.ms += 600_000;
+    await cardio.finish(s.uid, { feel: "ok" });
+    clock.day += 2;
+    clock.ms = 0;
+  }
+  const offer = await cardio.today(today(), "run");
+  expect(offer).toMatchObject({ state: "offer", session: { name: "Easy run, 2.8 km" } });
+});
+
+test("after the whole 21 km nobody runs for a week, after 42 km for two", () => {
+  const did = (id: string, day: number) => [
+    ...habit(16),
+    ran(day, id.startsWith("run-42") ? 42.2 : 21.1, { id, free: undefined }),
+  ];
+  const shut = (log: Entry[], id = "run-easy-45m") => fit(sessionById(id), facts(log)).closed;
+  expect(shut(did("run-21-w12-c", 94))).toMatch(/a week/);
+  expect(shut(did("run-21-w12-c", 93))).toBeUndefined();
+  expect(shut(did("run-42-w18-c", 87))).toMatch(/two weeks/);
+  expect(shut(did("run-42-w18-c", 86))).toBeUndefined();
+  expect(shut(did("run-21-w10-c", 98))).toBeUndefined();
+  /* walking stays open */
+  expect(shut(did("run-42-w18-c", 98), "run-brisk")).toBeUndefined();
+});
