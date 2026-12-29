@@ -2,6 +2,7 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { byId } from "../src/catalog/types";
+import { PARTS } from "../src/core/poolParts";
 import { type CardioRoutine, type Routine, routineExercise } from "../src/core/routineTypes";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { Train } from "../src/screens/Train";
@@ -99,7 +100,11 @@ async function draw({ routines = [], cardio = [], workouts = [], walks = [], ...
   for (const one of cardio) await services.cardioRoutines.save(one);
   drawScreen(
     Train,
-    { Workout: () => <Text>Workout is open</Text>, Swim: () => <Text>Swim is open</Text> },
+    {
+      Workout: () => <Text>Workout is open</Text>,
+      Swim: () => <Text>Swim is open</Text>,
+      CardioRun: () => <Text>Cardio is open</Text>,
+    },
     services,
   );
   await moment();
@@ -221,4 +226,30 @@ test("while a workout runs the week stands without the card", async () => {
   await moment();
   expect(dates()).toBeTruthy();
   expect(again()).toBeNull();
+});
+
+test("cardio comes again too", async () => {
+  at(2026, 12, 29, 15);
+  await draw({ walks: [cardioDone("2026-12-29", "Walk")] });
+  await press("Do it again");
+  expect(screen.getByText("Cardio is open")).toBeTruthy();
+});
+
+test("a pool training that was just logged comes again with what was swum", async () => {
+  at(2026, 12, 29, 15);
+  const { services, workout } = await draw({});
+  await services.swims.startEmpty("2026-12-29");
+  await services.swims.addPart({ ...PARTS.breastkick.usual, repeats: 2 });
+  await services.swims.tick(0, 2, "2026-12-29");
+  await services.swims.finish({ feel: null, hurt: null, repeat: [] }, "2026-12-29");
+  // Train is read again when the person comes back from Finish
+  await screen.unmount();
+  drawScreen(Train, { Swim: () => <Text>Swim is open</Text> }, services);
+  await moment();
+  await moment();
+  expect(dates()).toBeTruthy();
+  await press("Do it again");
+  expect(workout.running()?.pool?.parts).toMatchObject([
+    { part: "breastkick", repeats: 2, meters: 50 },
+  ]);
 });
