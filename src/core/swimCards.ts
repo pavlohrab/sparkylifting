@@ -1,5 +1,5 @@
 import { limitsOf } from "./allowed";
-import { rowsFor, type ShownRow, tickedRows } from "./poolRows";
+import { canAddRow, rowsFor, type ShownRow, tickedRows } from "./poolRows";
 import { affected, loadedBy } from "./poolSubstitute";
 import { intensityOf } from "./poolParts";
 import type { Intensity, PoolPart } from "./poolTypes";
@@ -23,6 +23,8 @@ export type SwimCard = SwimRow & {
   /** Nothing holds it back today, so its rows can be made longer or harder. */
   free: boolean;
   rows: ShownRow[];
+  /** A set can be added to them. */
+  canAddRow?: boolean;
   /** For all its sets together, in seconds. */
   time?: number;
 };
@@ -56,10 +58,11 @@ export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
   return countsOf(plan, state).map((card, i) => {
     const time = plan.times?.[i];
     const rows = rowsFor(plan, state, card, i);
-    if (!plan.sets?.[i] || !rows.length) return { ...card, rows, ...(time && { time }) };
+    const all = { ...card, rows, canAddRow: canAddRow(plan, state, card, i, rows) };
+    if (!plan.sets?.[i] || !rows.length) return { ...all, ...(time && { time }) };
     // Once its rows were changed, they say how many there are
-    const { more: _, ...own } = card;
-    return { ...own, rows, of: rows.length, ...(time && { time }) };
+    const { more: _, ...own } = all;
+    return { ...own, of: rows.length, ...(time && { time }) };
   });
 }
 
@@ -154,7 +157,7 @@ export const hasNoParts = ({ parts, removed }: SwimPlan): boolean =>
 /** The row without what only the screen needs. */
 const rowOf = (card: SwimCard): SwimRow => {
   const { ticked: _, of: __, closed: ___, more: ____, atMost: _____, ...rest } = card;
-  const { free: ______, rows: _______, time: ________, ...row } = rest;
+  const { free: ______, rows: _______, time: ________, canAddRow: _________, ...row } = rest;
   return row;
 };
 

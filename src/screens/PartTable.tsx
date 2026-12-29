@@ -33,8 +33,6 @@ export function PartTable(p: {
   const here = pad.cursor?.part === index ? pad.cursor : null;
   const next = rows.find((row) => !row.done);
   const fixed = column.key === "meters" && !!card.now && isMedley(card.now.part);
-  // More than was planned only where nothing holds the part back
-  const canAdd = card.free || card.ticked === 0;
   return (
     <View style={styles.wrap}>
       <Table heads={[column.head, "%"]}>
@@ -70,7 +68,7 @@ export function PartTable(p: {
           );
         })}
       </Table>
-      {canAdd && <Button kind="soft" icon="plus" label="Add set" onPress={p.onAdd} />}
+      {card.canAddRow && <Button kind="soft" icon="plus" label="Add set" onPress={p.onAdd} />}
       <View ref={here?.at === null ? pad.row : undefined} collapsable={false} style={styles.time}>
         <Text style={[styles.label, { color: colors.ink }]}>Time</Text>
         <View style={styles.field}>

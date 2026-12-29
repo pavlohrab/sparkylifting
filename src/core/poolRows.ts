@@ -47,18 +47,15 @@ export function rowsFor(plan: SwimPlan, state: Swimmer, card: SwimCard, index: n
   const stored = plan.sets?.[index]?.rows;
   const one = (part: PoolPart): PoolPart => ({ ...part, repeats: 1 });
   if (!stored) {
-    return Array.from({ length: Math.max(card.of, card.ticked) }, (_, at) => ({
-      ...{ at, done: at < card.ticked, part: one(base), own: [] },
-    }));
+    // What is done stays as it was swum, also when the rest is lighter today
+    const swum = plan.done[index]?.now ?? base;
+    return Array.from({ length: Math.max(card.of, card.ticked) }, (_, at) => {
+      const done = at < card.ticked;
+      return { at, done, part: one(done ? swum : base), own: [] };
+    });
   }
-  /** What today makes of the part with these numbers and this many repeats. */
-  const asked = (values: RowValues, repeats: number) => {
-    const parts = plan.parts.map((part, i) =>
-      i === index ? { ...part, ...values, repeats } : part,
-    );
-    const now = swimNow({ ...plan, parts }, state)[index]?.now;
-    return now && now.part === base.part ? now : null;
-  };
+  const asked = (values: RowValues, repeats: number) =>
+    askedOf(plan, state, base, index, values, repeats);
   const done = stored.filter((row) => row.done).length;
   const probes = !card.free && card.ticked === 0 && done === 0;
   const count = card.free
@@ -73,6 +70,34 @@ export function rowsFor(plan: SwimPlan, state: Swimmer, card: SwimCard, index: n
     }
     return [{ at, done: !!isDone, part, own }];
   });
+}
+
+/** What today makes of the part with these numbers and this many repeats. */
+function askedOf(
+  plan: SwimPlan,
+  state: Swimmer,
+  base: PoolPart,
+  index: number,
+  values: RowValues,
+  repeats: number,
+): PoolPart | null {
+  const parts = plan.parts.map((part, i) => (i === index ? { ...part, ...values, repeats } : part));
+  const now = swimNow({ ...plan, parts }, state)[index]?.now;
+  return now && now.part === base.part ? now : null;
+}
+
+/** More than was planned only where today gives it. */
+export function canAddRow(
+  plan: SwimPlan,
+  state: Swimmer,
+  card: SwimCard,
+  index: number,
+  rows: ShownRow[],
+): boolean {
+  if (card.free) return true;
+  if (card.ticked > 0 || !card.now) return false;
+  const more = askedOf(plan, state, card.now, index, {}, rows.length + 1);
+  return (more?.repeats ?? 0) > rows.length;
 }
 
 const sameValues = (a: PoolPart, b: PoolPart) =>
