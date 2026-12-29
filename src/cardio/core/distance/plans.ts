@@ -68,6 +68,27 @@ export const HALF_FIRST: readonly Row[] = [
   [5, { short: 20 }, 11],
 ];
 
+export const FULL: readonly Row[] = [
+  [7, blocks(3, 10, 3, 51), 16],
+  [8, blocks(4, 7, 4, 51), 17.5],
+  [8, blocks(3, 12, 3, 57), 19],
+  [6, strides(35), 14],
+  [8, blocks(4, 8, 4, 55), 20.5],
+  [9, blocks(2, 20, 3, 60, 2.5), 22],
+  [9, blocks(4, 8, 4, 55), 24],
+  [7, strides(35), 17],
+  [10, blocks(3, 15, 3, 66), 26],
+  [10, blocks(4, 8, 4, 55), 20],
+  [10, blocks(2, 25, 3, 70, 2.5), 28],
+  [8, strides(35), 22],
+  [10, blocks(3, 15, 3, 66), 30],
+  [10, blocks(4, 8, 4, 55), 22],
+  [10, blocks(2, 25, 3, 70, 2.5), 32],
+  [8, blocks(3, 10, 3, 51), 22],
+  [6, blocks(3, 8, 3, 45), 14],
+  [4, blocks(3, 4, 3, 33), 42.2],
+];
+
 /** A run of a distance at an easy pace of `v` km/h: 5 minutes very easy, then easy. */
 export function distanceSteps(km: number, v: number): Step[] {
   const warm = 5 / 60;
@@ -161,3 +182,4 @@ plan("run-10-start", [...TEN_FIRST, ...TEN], true);
 plan("run-10-late", TEN.slice(4), true);
 plan("run-21", HALF);
 plan("run-21-start", [...HALF_FIRST, ...HALF], true);
+plan("run-42", FULL);

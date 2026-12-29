@@ -47,8 +47,33 @@ const TABLE: Record<string, [a: number, b: number, long: number][]> = {
     [6, 45, 12],
     [4, 33, 21.1],
   ],
+  "run-42": [
+    [7, 51, 16],
+    [8, 51, 17.5],
+    [8, 57, 19],
+    [6, 35, 14],
+    [8, 55, 20.5],
+    [9, 60, 22],
+    [9, 55, 24],
+    [7, 35, 17],
+    [10, 66, 26],
+    [10, 55, 20],
+    [10, 70, 28],
+    [8, 35, 22],
+    [10, 66, 30],
+    [10, 55, 22],
+    [10, 70, 32],
+    [8, 51, 22],
+    [6, 45, 14],
+    [4, 33, 42.2],
+  ],
 };
-const LIGHT: Record<string, number[]> = { "run-10": [4], "run-10-start": [6], "run-21": [4, 8] };
+const LIGHT: Record<string, number[]> = {
+  "run-10": [4],
+  "run-10-start": [6],
+  "run-21": [4, 8],
+  "run-42": [4, 8, 12],
+};
 
 const kmOf = (s: Session, v = 7) =>
   s.steps.reduce((a, x) => a + ((x.speed as { x: number }).x * v * x.sec) / 3600, 0);
@@ -203,3 +228,62 @@ test("the door of Run 21 km is 10 km and three runs a week, and it offers the wa
   expect(leadsTo("run-21", facts(habit(5)))).toBe("run-10-start");
   expect(leadsTo("run-21", facts([]))).toBe("run-5k");
 });
+
+test("the door of Run 42 km", () => {
+  const ready = [...habit(16, 10, 100, 8), ran(70, 21.1, {}, 8)];
+  expect(door("run-42", facts(ready))!.ok).toBe(true);
+  /* a slower easy pace, a pace that nobody typed, no 21 km, too short a long run, too few weeks */
+  const slow = [...habit(16, 10, 100, 7), ran(70, 21.1)];
+  const untyped = ready.map((e) => ({ ...e, km: undefined }));
+  const noHalf = habit(16, 10, 100, 8);
+  const short = [...habit(15, 10, 100, 8), ran(60, 21.1, {}, 8)];
+  const seldom = [...habit(16, 4, 100, 8), ran(70, 21.1, {}, 8)];
+  for (const log of [slow, untyped, noHalf, short, seldom])
+    expect(door("run-42", facts(log))!.ok).toBe(false);
+  expect(leadsTo("run-42", facts(habit(12, 4, 100, 8)))).toBe("run-21");
+  expect(leadsTo("run-42", facts(habit(8)))).toBe("run-10-late");
+});
+
+test("the long run stops at 3 hours 30, and the whole 42 km waits for the longest before it", () => {
+  const fast = habit(30, 6, 100, 8);
+  const at = (id: string, log: Entry[]) => kmOf(day(id, log), 8);
+  expect(at("run-42-w15-c", fast)).toBeCloseTo(27.9, 1);
+  expect(at("run-42-w18-c", fast)).toBeCloseTo(42.2, 1);
+  expect(at("run-42-w18-c", habit(20, 6, 100, 8))).toBeCloseTo(22, 1);
+});
+
+/** The longest run of the 30 days before. */
+const before = (log: CardioEntry[], at: number) =>
+  Math.max(0, ...log.filter((e) => at - e.day <= 30).map((e) => e.km!));
+
+test.each(["run-10", "run-21", "run-42"])(
+  "a year of %s with missed weeks never goes over what the notes allow",
+  (id) => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const plan = PROGRAMS[id]!;
+    const log: CardioEntry[] = habit(id === "run-10" ? 6 : id === "run-21" ? 10 : 21, 8, 100, 8);
+    let week = 0;
+    let checked = 0;
+    for (let today = 100; today < 465; today++) {
+      if (today % 7 === 0 && random() < 0.2) today += 7 * Math.ceil(random() * 3);
+      if (![1, 3, 5].includes(today % 7)) continue;
+      const slot = [1, 3, 5].indexOf(today % 7);
+      const sid = plan.weeks[week]!.s[slot]!;
+      if (slot === 2) week = (week + 1) % plan.weeks.length;
+      const out = fit(sessionById(sid), { log, today, me: {} });
+      if (out.closed || slot === 1) continue;
+      const km = kmOf(out.session, out.me.easyrun);
+      const whole = slot === 2 && sid.startsWith(`${id}-w${plan.weeks.length}-`) && km > 9.9;
+      const far = before(log, today);
+      if (!whole) {
+        expect(km).toBeLessThanOrEqual(1.1 * far + 0.05);
+        expect((km / out.me.easyrun!) * 60).toBeLessThanOrEqual(211);
+      }
+      expect(km).toBeLessThanOrEqual(kmOf(sessionById(sid)) + 0.05);
+      log.push(ran(today, km, {}, out.me.easyrun));
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(50);
+  },
+);

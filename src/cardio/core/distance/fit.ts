@@ -48,25 +48,42 @@ const within = (runs: Run[], today: number, from: number, to: number) =>
 
 export type Facts = { log: readonly Entry[]; today: number; pace: number };
 export type Day = { log: readonly Entry[]; today: number; me: Me };
+export type Pace = { v: number; known: boolean };
 export type Door = { ok: boolean; line: string };
 
-const DOORS: Record<string, (runs: Run[], today: number) => boolean> = {
+const DOORS: Record<string, (runs: Run[], today: number, pace: Pace) => boolean> = {
   "run-10-start": (runs, today) => longest(runs, today) >= 4.95,
   "run-10": (runs, today) => longest(runs, today) >= 5.95,
   "run-10-late": (runs, today) => longest(runs, today) >= 5.95,
   "run-21": (runs, today) => longest(runs, today) >= 9.95 && twoWeeks(runs, today) >= 6,
   "run-21-start": (runs, today) => longest(runs, today) >= 9.95 && twoWeeks(runs, today) >= 4,
+  /* the easy pace has to come from typed distances, or nobody knows it */
+  "run-42": (runs, today, pace) =>
+    runs.some((x) => !x.hurt && x.km >= HALF_KM) &&
+    longest(runs, today) >= 15.95 &&
+    fullWeeks(runs, today) >= 6 &&
+    pace.known &&
+    pace.v >= 7.5 - 1e-6,
 };
 
 /** Runs of the last 14 days: six of them are three a week. */
 const twoWeeks = (runs: Run[], today: number) => within(runs, today, 0, 13).length;
 
+const HALF_KM = 20.95;
+
+/** Weeks of the last ten with three runs. A week of 21 km and the one after it count as well. */
+function fullWeeks(runs: Run[], today: number) {
+  const weeks = Array.from({ length: 10 }, (_, i) => within(runs, today, 7 * i, 7 * i + 6));
+  const far = (list: Run[] | undefined) => !!list?.some((x) => x.km >= HALF_KM);
+  return weeks.filter((w, i) => w.length >= 3 || far(w) || far(weeks[i + 1])).length;
+}
+
 /** What a person has to be able to do before the plan starts, or null where a plan has no door. */
 export function door(id: string, { log, today, pace }: Facts): Door | null {
   const ok = DOORS[id];
   if (!ok) return null;
-  const runs = runsOf(log, today, easyPace(log, today, pace).v);
-  return { ok: ok(runs, today), line: DOOR[id as "run-10"] };
+  const easy = easyPace(log, today, pace);
+  return { ok: ok(runsOf(log, today, easy.v), today, easy), line: DOOR[id as "run-10"] };
 }
 
 /** The plan that leads to one whose door is shut. */
@@ -75,7 +92,8 @@ export function leadsTo(id: string, facts: Facts): string {
   const far = longest(runs, facts.today);
   const often = twoWeeks(runs, facts.today);
   const to21 = id.startsWith("run-21") || id === "run-42";
-  if (id === "run-42" && DOORS["run-21"]!(runs, facts.today)) return "run-21";
+  if (id === "run-42" && DOORS["run-21"]!(runs, facts.today, { v: 0, known: false }))
+    return "run-21";
   if (to21 && far >= 9.95 && often >= 4) return "run-21-start";
   if (to21 && far >= 7.45) return "run-10-late";
   if (to21 && far >= 5.95) return "run-10";
