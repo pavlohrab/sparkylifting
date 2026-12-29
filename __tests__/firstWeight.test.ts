@@ -47,6 +47,13 @@ const guess = (key: string, workouts: WorkoutRecord[], repsMin = 8, stepKg = ste
 const kgFor = (key: string, workouts: WorkoutRecord[], repsMin = 8, stepKg = stepOf(key)) =>
   guess(key, workouts, repsMin, stepKg)?.kg ?? null;
 
+const bar = on(9, "barbell-bent-over-row", set(88));
+/** A dumbbell press next to a row, too old to start another move: one dumbbell is noted. */
+const NOTES_ONE = [
+  on(50, "dumbbell-bench-press", set(40)),
+  on(50, "barbell-bent-over-row", set(88)),
+];
+
 describe("singleOf", () => {
   it("is Epley's formula with at most 12 reps counted", () => {
     expect(singleOf(60, 10)).toBe(80);
@@ -80,8 +87,8 @@ describe("firstWeight: kinds and parts", () => {
   ])("takes 0.65 from %s to %s, also when it is older", (from, to) => {
     const part = (LIST[to]!.share / LIST[from]!.share) * 0.65;
     const expected = Math.floor((100 * part) / 2) * 2;
-    expect(kgFor(to, [on(3, from, set(100))])).toBe(expected);
-    expect(kgFor(to, [on(40, from, set(100))])).toBe(expected);
+    expect(kgFor(to, [on(3, from, set(100)), ...NOTES_ONE])).toBe(expected);
+    expect(kgFor(to, [on(40, from, set(100)), ...NOTES_ONE])).toBe(expected);
   });
 
   it.each([
@@ -140,6 +147,53 @@ describe("firstWeight: kinds and parts", () => {
     const list: Shares = { ...LIST, [from]: LIST[from] ?? LIST["barbell-bench-press"]! };
     const to_ = { key: to, repsMin: 8, stepKg: 1 };
     expect(firstWeight(to_, [on(3, from, set(200))], TODAY, list)).toBeNull();
+  });
+
+  it.each([
+    ["dumbbell-pullover", "barbell-bent-over-row"],
+    ["dumbbell-front-raise", "barbell-overhead-press"],
+    ["cable-overhead-triceps-extension", "barbell-close-grip-bench-press"],
+    ["cable-face-pull", "barbell-bent-over-row"],
+  ])("never gives %s from another move, also with the muscle shared", (to, from) => {
+    const list: Shares = { ...LIST, [from]: LIST[from] ?? LIST["barbell-bench-press"]! };
+    const to_ = { key: to, repsMin: 8, stepKg: 1 };
+    expect(firstWeight(to_, [on(3, from, set(200))], TODAY, list)).toBeNull();
+  });
+
+  it.each([
+    ["cable-face-pull", "barbell-bent-over-row"],
+    ["barbell-hip-thrust", "hack-squat"],
+  ])("takes nothing from %s for another move", (from, to) => {
+    expect(kgFor(to, [on(3, from, set(200))])).toBeNull();
+  });
+
+  it.each([
+    ["cable-standing-chest-fly", "dumbbell-fly"],
+    ["cable-low-to-high-fly", "pec-deck-fly"],
+    ["cable-lateral-raise", "dumbbell-lateral-raise"],
+    ["cable-lateral-raise", "machine-lateral-raise"],
+  ])("takes %s only to another cable, not to %s", (from, to) => {
+    expect(kgFor(to, [on(3, from, set(50))], 8, 1)).toBeNull();
+  });
+
+  it.each([
+    ["cable-standing-chest-fly", "cable-low-to-high-fly"],
+    ["cable-lateral-raise", "cable-single-arm-lateral-raise"],
+    ["pec-deck-fly", "dumbbell-fly"],
+  ])("still takes %s to %s", (from, to) => {
+    expect(kgFor(to, [on(3, from, set(50))], 8, 1)).not.toBeNull();
+  });
+
+  it("takes an exercise done on more days before one done once, in either order", () => {
+    const log = [
+      on(20, "barbell-bench-press", set(100)),
+      on(10, "barbell-bench-press", set(100)),
+      on(2, "dumbbell-bench-press", set(30)),
+    ];
+    const to = "barbell-incline-bench-press";
+    expect(guess(to, log)?.from).toBe("barbell-bench-press");
+    expect(guess(to, [...log].reverse())?.from).toBe("barbell-bench-press");
+    expect(guess(to, [log[2]!])?.from).toBe("dumbbell-bench-press");
   });
 
   it("takes the closest kind before a later day", () => {
@@ -207,6 +261,19 @@ describe("firstWeight: the source", () => {
     expect(kgFor(to, [on(1, "barbell-bench-press", ...odd)])).toBeNull();
   });
 
+  it("takes no drop set", () => {
+    const drop = { ...set(40, 8), setType: "Drop Set" };
+    expect(kgFor(to, [on(3, "barbell-bench-press", set(100, 10), drop)])).toBe(62.5);
+    expect(kgFor(to, [old, on(1, "barbell-bench-press", drop)])).toBe(60);
+  });
+
+  it("takes nothing of a day on which something hurt, in any workout", () => {
+    const curls = workout(3, [done("barbell-curl", [set(30)])], { pain: true });
+    const bench = on(3, "barbell-bench-press", set(100));
+    expect(kgFor(to, [bench, curls])).toBeNull();
+    expect(kgFor(to, [curls, bench])).toBeNull();
+  });
+
   it("takes only the last day, also when an older one was heavier", () => {
     const log = [on(3, "barbell-bench-press", set(60)), old];
     expect(kgFor(to, log)).toBe(35);
@@ -258,17 +325,24 @@ describe("firstWeight: the weight", () => {
   it("gives null under the empty bar, under a 4 kg dumbbell and under one step", () => {
     expect(kgFor(to, bench(set(34)))).toBe(20);
     expect(kgFor(to, bench(set(33)))).toBeNull();
-    const db = (kg: number) => [on(3, "dumbbell-bench-press", set(kg))];
+    const db = (kg: number) => [on(3, "dumbbell-bench-press", set(kg)), bar];
     expect(kgFor("dumbbell-incline-bench-press", db(6))).toBe(4);
     expect(kgFor("dumbbell-incline-bench-press", db(5), 8, 1)).toBeNull();
     expect(kgFor("machine-chest-press", bench(set(8)))).toBeNull();
     expect(kgFor(to, bench(set(100)), 8, 0)).toBeNull();
   });
+
+  it.each([
+    [Number.NaN, 2.5],
+    [8, Number.NaN],
+    [0, 2.5],
+  ])("gives null for %s reps and a step of %s", (repsMin, stepKg) => {
+    expect(guess(to, bench(set(100)), repsMin, stepKg)).toBeNull();
+  });
 });
 
 describe("firstWeight: one dumbbell or both", () => {
   const dumbbells = (kg: number) => on(3, "dumbbell-bench-press", set(kg));
-  const bar = on(9, "barbell-bent-over-row", set(88));
   // Against a row of 1.0: 40 kg is 1.0 (one), 80 kg is 2.0 (both), 56 kg is 1.4 (unclear)
   const incline = "dumbbell-incline-bench-press";
 
@@ -282,19 +356,38 @@ describe("firstWeight: one dumbbell or both", () => {
     expect(kgFor(incline, [dumbbells(80), bar])).toBe(26);
   });
 
-  it("when unclear, keeps a pair for a pair and halves it for anything else", () => {
-    expect(kgFor(incline, [dumbbells(56), bar])).toBe(36);
+  it("halves when unclear, also a pair for a pair", () => {
+    expect(kgFor(incline, [dumbbells(56), bar])).toBe(18);
     expect(kgFor("barbell-bench-press", [dumbbells(56), bar])).toBe(52.5);
   });
 
   it("is unclear with nothing to compare with", () => {
     expect(kgFor("barbell-bench-press", [dumbbells(40)])).toBe(37.5);
-    expect(kgFor(incline, [dumbbells(40)])).toBe(26);
+    expect(kgFor(incline, [dumbbells(40)])).toBe(12);
   });
 
   it("compares only with the last 60 days", () => {
     const log = [dumbbells(40), on(61, "barbell-bent-over-row", set(88))];
     expect(kgFor("barbell-bench-press", log)).toBe(37.5);
+  });
+
+  it.each(["barbell-bench-press", incline])(
+    "gives %s the same or less for both when only dumbbells are known",
+    (to) => {
+      expect(kgFor(to, [dumbbells(80)])!).toBeLessThanOrEqual(kgFor(to, [dumbbells(40), bar])!);
+      expect(kgFor(to, [dumbbells(40)])).toBe(to === incline ? 12 : 37.5);
+    },
+  );
+
+  it("doesn't let the legs say that it is one dumbbell", () => {
+    const press = on(3, "leg-press", set(400));
+    expect(kgFor("barbell-bench-press", [dumbbells(40), press])).toBe(37.5);
+    expect(kgFor("barbell-bench-press", [dumbbells(40), press, bar])).toBe(75);
+  });
+
+  it("doesn't let a lunge say that it is both", () => {
+    const lunge = on(3, "dumbbell-forward-lunge", set(104));
+    expect(kgFor("barbell-bench-press", [dumbbells(40), bar, lunge])).toBe(75);
   });
 
   it("halves two dumbbells in a lunge too", () => {
