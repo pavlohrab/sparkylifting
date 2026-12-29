@@ -1,11 +1,10 @@
 /** The parts that a pool routine can get, and what each one trains. */
-import { useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { MUSCLE_NAME } from "../catalog/labels";
+import { type ComponentRef, type RefObject, useMemo, useRef, useState } from "react";
+import { type LayoutChangeEvent, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { limitsOf } from "../core/allowed";
 import {
   fitToLevel,
-  intensityOf,
   type PartInfo,
   PARTS,
   SAME_AS_STEADY,
@@ -20,14 +19,10 @@ import { amountsText, doseText } from "../core/swim";
 import { placesOf, type Swimmer, swimNow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { IntensityRow } from "../ui/IntensityRow";
 import { Chip } from "../ui/Chip";
-import { Icon } from "../ui/Icon";
-import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
-import { Cells } from "./BuilderEdit";
-import { PartSteppers } from "./PartSteppers";
-import { Figure } from "./PoolPartRow";
+import { useTaps } from "./ChangeSheets";
+import { PartChoice } from "./PartChoice";
 import { formOf, hasLowHands, howOf, noteOf, planOf, SPORT_NAME } from "./poolWords";
 
 type PoolSport = PoolRoutine["sport"];
@@ -77,44 +72,134 @@ export function AddParts(
     onClose: () => void;
   },
 ) {
-  const { open, onClose, swimmer, ...others } = p;
+  const { sport, parts, place, swimmer, open, onClose, onAdd } = p;
+  /** The open part, and its amounts once one was changed. */
+  const [shown, setShown] = useState<PartInfo["id"] | null>(null);
+  const [chosen, setChosen] = useState<PoolPart | null>(null);
+  const show = (id: PartInfo["id"] | null) => {
+    setShown(id);
+    setChosen(null);
+    added.current = false;
+  };
+  const offers = useMemo(() => swimmer && offersOf(swimmer, place), [swimmer, place]);
+  const offer = shown && offers?.get(shown);
+  const now = offer ? (chosen ? offer.at(chosen) : offer.usual) : null;
+  /** The second of two quick taps adds nothing, and doesn't close the sheet. */
+  const added = useRef(false);
+  const taps = useTaps();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const close = () => {
+    show(null);
+    onClose();
+  };
   return (
     <Sheet
       title="Add parts"
       open={open}
-      onClose={onClose}
-      footer={<Button kind="soft" label="Done" onPress={onClose} />}
+      onClose={close}
+      scroll={scroll}
+      footer={
+        now ? (
+          <Button
+            kind="main"
+            label={`Add ${amountsText(now.form.part)}`}
+            onPress={() => {
+              if (added.current) return;
+              show(null);
+              added.current = true;
+              taps.wait();
+              onAdd(now.part);
+            }}
+          />
+        ) : (
+          <Button
+            kind="soft"
+            label="Done"
+            onPress={() => {
+              if (!taps.isTooSoon()) close();
+            }}
+          />
+        )
+      }
     >
-      {swimmer && <Choices {...others} swimmer={swimmer} />}
+      {swimmer && offers && (
+        <Choices
+          sport={sport}
+          parts={parts}
+          place={place}
+          swimmer={swimmer}
+          offers={offers}
+          shown={shown}
+          chosen={chosen}
+          onShow={show}
+          onChange={(next) => setChosen((old) => next(old ?? offer!.usual.part))}
+          scroll={scroll}
+        />
+      )}
     </Sheet>
   );
 }
 
-function Choices({ sport, parts, place, swimmer, onAdd }: Props) {
+/** Each part as it would be in the routine, and what is different today. */
+function offersOf(swimmer: Swimmer, place: Place) {
+  const all = affected(swimmer.body, swimmer.comeback);
+  const limits = limitsOf(swimmer.rows);
+  const offer = ({ id, usual }: PartInfo, chosen?: PoolPart) => {
+    const part = chosen ?? fitToLevel(usual, swimmer.level);
+    const form = formOf(part, place, swimmer.poolMeters, swimmer.level);
+    const plan = { ...planOf([part], place), noBall: false, easy: false, done: {} };
+    const rows = swimNow(plan, swimmer);
+    const loads = loadedBy(id, all);
+    const note = loads.length
+      ? `Not today. It loads ${placesOf(loads)}.`
+      : limits.late(usual) || noteOf(rows, 0, form.part);
+    return { part, form, note, how: howOf(rows[0], form.part, form.how) };
+  };
+  const each = Object.values(PARTS).map(
+    (info) => [info.id, (chosen?: PoolPart) => offer(info, chosen)] as const,
+  );
+  return new Map(each.map(([id, at]) => [id, { usual: at(), at }]));
+}
+
+/** What was added of this part last, and how often. Empty when it isn't there. */
+function addedText(parts: PoolPart[], id: PartInfo["id"], place: Place, swimmer: Swimmer) {
+  const mine = parts.filter(({ part }) => part === id);
+  const last = mine.at(-1);
+  if (!last) return "";
+  const dose = doseText(formOf(last, place, swimmer.poolMeters, swimmer.level).part);
+  return mine.length > 1 ? `Added ${mine.length} times, last ${dose}` : `Added ${dose}`;
+}
+
+function Choices(
+  p: Pick<Props, "sport" | "parts" | "place"> & {
+    swimmer: Swimmer;
+    offers: ReturnType<typeof offersOf>;
+    shown: PartInfo["id"] | null;
+    chosen: PoolPart | null;
+    onShow: (id: PartInfo["id"] | null) => void;
+    onChange: (next: (old: PoolPart) => PoolPart) => void;
+    scroll: RefObject<ComponentRef<typeof ScrollView> | null>;
+  },
+) {
+  const { sport, parts, place, swimmer, offers, shown, chosen } = p;
   const { colors } = useTheme();
   const [trains, setTrains] = useState<Trains | null>(null);
-  const [shown, setShown] = useState<PartInfo["id"] | null>(null);
-  /** Each part as it would be in the routine, and what is different today. */
-  const offers = useMemo(() => {
-    const all = affected(swimmer.body, swimmer.comeback);
-    const limits = limitsOf(swimmer.rows);
-    const offer = ({ id, usual }: PartInfo, chosen?: PoolPart) => {
-      const part = chosen ?? fitToLevel(usual, swimmer.level);
-      const form = formOf(part, place, swimmer.poolMeters, swimmer.level);
-      const plan = { ...planOf([part], place), noBall: false, easy: false, done: {} };
-      const rows = swimNow(plan, swimmer);
-      const loads = loadedBy(id, all);
-      const note = loads.length
-        ? `Not today. It loads ${placesOf(loads)}.`
-        : limits.late(usual) || noteOf(rows, 0, form.part);
-      return { part, form, note, how: howOf(rows[0], form.part, form.how) };
-    };
-    const each = Object.values(PARTS).map(
-      (info) => [info.id, (chosen?: PoolPart) => offer(info, chosen)] as const,
-    );
-    return new Map(each.map(([id, at]) => [id, { usual: at(), at }]));
-  }, [swimmer, place]);
+  const reduced = useReducedMotion();
   const lowHands = hasLowHands(swimmer);
+  /** How far down each sport, group and row is in the one around it. */
+  const tops = useRef(new Map<string, number>());
+  const note = (key: string) => (e: LayoutChangeEvent) => {
+    tops.current.set(key, e.nativeEvent.layout.y);
+  };
+  /** The row that was just opened and is not yet in view. */
+  const wanted = useRef<PartInfo["id"] | null>(null);
+  const bring = (keys: string[]) => {
+    // After the layout of what is around the row
+    requestAnimationFrame(() => {
+      const y = keys.reduce((sum, key) => sum + (tops.current.get(key) ?? 0), 0);
+      p.scroll.current?.scrollTo({ y, animated: !reduced });
+    });
+  };
   return (
     <>
       <View style={styles.chips}>
@@ -123,131 +208,62 @@ function Choices({ sport, parts, place, swimmer, onAdd }: Props) {
             key={each}
             label={TRAINS[each]}
             on={each === trains}
-            onPress={() => setTrains(each === trains ? null : each)}
+            onPress={() => {
+              // An open part that is filtered away could be added unseen
+              p.onShow(null);
+              setTrains(each === trains ? null : each);
+            }}
           />
         ))}
       </View>
       {groupsOf(sport, trains, swimmer.level).map(({ from, groups }) => (
-        <View key={from}>
+        <View key={from} testID={`from-${from}`} onLayout={note(from)}>
           {from !== sport && groups.length > 0 && (
             <Text accessibilityRole="header" style={[styles.from, { color: colors.ink }]}>
               From {SPORT_NAME[from].toLowerCase()}
             </Text>
           )}
-          {groups.map((group) => (
-            <View key={group.name}>
-              <Text accessibilityRole="header" style={[styles.group, { color: colors.ink2 }]}>
-                {group.name}
-              </Text>
-              {group.parts.map((info) => (
-                <Choice
-                  key={info.id}
-                  info={info}
-                  offers={offers.get(info.id)!}
-                  lowHands={lowHands}
-                  alone={place === "alone"}
-                  place={place}
-                  poolMeters={swimmer.poolMeters}
-                  level={swimmer.level}
-                  count={parts.filter(({ part }) => part === info.id).length}
-                  open={shown === info.id}
-                  onToggle={() => setShown(shown === info.id ? null : info.id)}
-                  onAdd={onAdd}
-                />
-              ))}
-            </View>
-          ))}
+          {groups.map((group) => {
+            const groupKey = `${from}-${group.name}`;
+            return (
+              <View key={group.name} testID={`group-${groupKey}`} onLayout={note(groupKey)}>
+                <Text accessibilityRole="header" style={[styles.group, { color: colors.ink2 }]}>
+                  {group.name}
+                </Text>
+                {group.parts.map((info) => (
+                  <PartChoice
+                    key={info.id}
+                    info={info}
+                    offer={
+                      shown === info.id && chosen
+                        ? offers.get(info.id)!.at(chosen)
+                        : offers.get(info.id)!.usual
+                    }
+                    lowHands={lowHands}
+                    place={place}
+                    poolMeters={swimmer.poolMeters}
+                    level={swimmer.level}
+                    added={addedText(parts, info.id, place, swimmer)}
+                    open={shown === info.id}
+                    onToggle={() => {
+                      wanted.current = shown === info.id ? null : info.id;
+                      p.onShow(wanted.current);
+                    }}
+                    onChange={p.onChange}
+                    onLayout={(e) => {
+                      note(info.id)(e);
+                      if (wanted.current !== info.id) return;
+                      wanted.current = null;
+                      bring([from, groupKey, info.id]);
+                    }}
+                  />
+                ))}
+              </View>
+            );
+          })}
         </View>
       ))}
     </>
-  );
-}
-
-/** `part`: what a tap adds. `form`: as the pool has it. */
-type Offer = { part: PoolPart; form: ReturnType<typeof formOf>; note: string; how: string };
-
-function Choice(p: {
-  info: PartInfo;
-  /** `usual`: at the level of the person. `at`: with chosen amounts. */
-  offers: { usual: Offer; at: (chosen: PoolPart) => Offer };
-  place: Place;
-  poolMeters: number;
-  level: SwimLevel;
-  lowHands: boolean;
-  alone: boolean;
-  /** How often it is in the routine. */
-  count: number;
-  open: boolean;
-  onToggle: () => void;
-  onAdd: (part: PoolPart) => void;
-}) {
-  const { colors } = useTheme();
-  const { info, count, open, lowHands, alone } = p;
-  /** `null` while the amounts are the usual ones. */
-  const [chosen, setChosen] = useState<PoolPart | null>(null);
-  const { part, form, note, how } = chosen ? p.offers.at(chosen) : p.offers.usual;
-  /** The second of two quick taps on Add adds nothing. */
-  const added = useRef(false);
-  const change = (next: (old: PoolPart) => PoolPart) =>
-    setChosen((old) => next(old ?? p.offers.usual.part));
-  const { name } = form;
-  const muscles = info.main.map((muscle) => MUSCLE_NAME[muscle]).join(", ");
-  const about = `${doseText(form.part)}. ${muscles}`;
-  return (
-    <View testID={`add-${info.id}`} style={[styles.row, { borderColor: colors.line }]}>
-      <Press
-        label={[name, about, note].filter(Boolean).join(", ")}
-        state={{ expanded: open }}
-        onPress={() => {
-          added.current = false;
-          p.onToggle();
-        }}
-        scale={0.98}
-        style={styles.toggle}
-      >
-        <View style={styles.head}>
-          <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
-          <Icon name={open ? "chevron-up" : "chevron-down"} />
-        </View>
-        <Text style={[styles.sub, { color: colors.ink2 }]}>{about}</Text>
-        {count > 0 && (
-          <Text style={[styles.sub, { color: colors.ink }]}>
-            {count > 1 ? `Added ${count} times` : "Added"}
-          </Text>
-        )}
-        {note !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{note}</Text>}
-      </Press>
-      {open && (
-        <View style={styles.open}>
-          <Cells>
-            <PartSteppers
-              part={part}
-              place={p.place}
-              poolMeters={p.poolMeters}
-              level={p.level}
-              onChange={change}
-            />
-          </Cells>
-          <IntensityRow
-            value={intensityOf(part)}
-            onChange={(intensity) => change((old) => ({ ...old, intensity }))}
-          />
-          <Button
-            kind="main"
-            label={`Add ${amountsText(form.part)}`}
-            onPress={() => {
-              if (added.current) return;
-              added.current = true;
-              p.onAdd(part);
-              setChosen(null);
-              p.onToggle();
-            }}
-          />
-          <Figure part={part.part} moving large lowHands={lowHands} alone={alone} />
-          <Text style={[styles.how, { color: colors.ink }]}>{how}</Text>
-        </View>
-      )}
-    </View>
   );
 }
 
@@ -255,11 +271,4 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   from: { marginTop: 28, fontFamily: FONT.bold, fontSize: SIZE.h2 },
   group: { marginTop: 18, fontFamily: FONT.semibold, fontSize: SIZE.small },
-  row: { borderBottomWidth: 1 },
-  toggle: { minHeight: 72, justifyContent: "center", paddingVertical: 9 },
-  head: { flexDirection: "row", alignItems: "center", gap: 8 },
-  name: { flex: 1, fontFamily: FONT.semibold, fontSize: SIZE.h3 },
-  sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
-  open: { gap: 8, paddingBottom: 14 },
-  how: { fontFamily: FONT.medium, fontSize: SIZE.text },
 });

@@ -4,6 +4,7 @@ import {
   createContext,
   type Dispatch,
   type ReactNode,
+  type RefObject,
   useContext,
   useEffect,
   useEffectEvent,
@@ -55,6 +56,8 @@ type SheetProps = {
   footer?: ReactNode;
   /** As high as a sheet gets, so that it keeps its height when its content changes. */
   tall?: boolean;
+  /** To bring a part of the content into view. */
+  scroll?: RefObject<ComponentRef<typeof ScrollView> | null>;
 };
 /** One opening of a sheet, until it has slid out. `here` is false behind another screen. */
 type Opening = { id: number; open: boolean; here: boolean; sheet: SheetProps };
@@ -346,6 +349,7 @@ function Layer({
           </View>
         </GestureDetector>
         <ScrollView
+          {...(sheet.scroll && { ref: sheet.scroll })}
           keyboardShouldPersistTaps="handled"
           style={[styles.scroll, sheet.tall && styles.grow, { marginBottom: gap }]}
         >

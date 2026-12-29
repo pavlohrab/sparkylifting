@@ -1,7 +1,7 @@
 /** The builder of a swim or a water polo routine, and what it becomes today. */
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { waitText } from "../core/poolReady";
@@ -82,6 +82,8 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
   const { sport, parts } = routine;
   const follow = useFollow(editor.scroll, parts);
   const drag = useDragRows(follow);
+  // A new empty one takes the shortest level while nobody has said one, as the running training does
+  const Gate = opened.routine.parts.length ? LevelGate : Fragment;
   return (
     <BuilderFrame
       editor={editor}
@@ -97,7 +99,7 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
       line={<View testID="sport" style={[styles.sport, { backgroundColor: SPORT_COLOR[sport] }]} />}
     >
       <View style={styles.inside}>
-        <LevelGate>
+        <Gate>
           <Parts
             routine={routine}
             follow={follow}
@@ -109,7 +111,7 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
               change(withParts(now.current, next(now.current.parts), opened.routine.sport))
             }
           />
-        </LevelGate>
+        </Gate>
         <SwitchRow label="In your plan" on={inPlan.on} onPress={inPlan.flip} />
       </View>
     </BuilderFrame>
