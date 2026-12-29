@@ -182,6 +182,11 @@ test("under a minute there is nothing to save", async () => {
   await press("Finish");
   expect(screen.getByText("A workout under one minute isn’t saved.")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Save workout" })).toBeNull();
+  // Back belongs to the text, as after a lift, and only Discard stands at the bottom
+  const back = screen.getByRole("button", { name: /^Back to / });
+  let above = back.parent;
+  while (above && !above.props.contentContainerStyle) above = above.parent;
+  expect(above).not.toBeNull();
 });
 
 test("the menu discards after one question", async () => {

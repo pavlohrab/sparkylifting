@@ -89,7 +89,7 @@ beforeEach(() => {
 test("Start an empty workout opens it at once, with one sentence and Add exercise", async () => {
   await draw();
   await startEmpty();
-  expect(workout.running()?.session.name).toBe("Workout");
+  expect(workout.running()?.session.name).toBe("Lifting");
   expect(keys()).toEqual([]);
   expect(screen.getByText("No exercises yet.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Add exercise" })).toBeTruthy();
@@ -150,7 +150,7 @@ test("while another one runs it asks at once, and one tap replaces it", async ()
   expect(screen.getByRole("header", { name: "Upper is still running" })).toBeTruthy();
   expect(workout.running()?.session.name).toBe("Upper");
   await press("Discard Upper and start Lifting");
-  expect(workout.running()?.session.name).toBe("Workout");
+  expect(workout.running()?.session.name).toBe("Lifting");
   expect(keys()).toEqual([]);
 });
 
@@ -178,7 +178,7 @@ test("a workout that began empty is saved and sent like any other", async () => 
   });
   const [record] = await store.workoutsSince("2000-01-01");
   expect(record).toMatchObject({
-    ...{ name: "Workout", sport: "lift", routineId: null },
+    ...{ name: "Lifting", sport: "lift", routineId: null },
     exercises: [{ key: BENCH }],
   });
   expect(toHealthRecords(record as WorkoutRecord, 1, "Europe/Warsaw").session).toBeTruthy();

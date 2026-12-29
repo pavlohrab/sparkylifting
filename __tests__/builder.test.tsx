@@ -1068,6 +1068,8 @@ describe("deleting", () => {
     const remove = jest.spyOn(services.routines, "remove");
     await go("Delete routine");
     expect(screen.getByRole("header", { name: "Delete this routine?" })).toBeTruthy();
+    // Delete routine was at the bottom, so the safe one is there now
+    expect(screen.getAllByRole("button").at(-1)).toBe(button("Keep it"));
     const tap = button("Delete");
     fireEvent.press(tap);
     fireEvent.press(tap);

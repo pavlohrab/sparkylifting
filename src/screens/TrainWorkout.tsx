@@ -29,8 +29,6 @@ type LeftOut = { changes: Change[]; items: DayItem[] };
 type How = {
   asPlanned?: string[];
   easy?: boolean;
-  /** What "Discard X and start …" calls it, when the name of the routine says too little. */
-  next?: string;
 };
 /** `next` is what was to be started, and `replace` starts it in place of the running one. */
 type Busy = { running: string; next: string; replace: () => void };
@@ -94,7 +92,7 @@ export function useStart() {
       if (result.state === "started") goTo(isPool(routine) ? "Swim" : "Workout");
       else if (result.state === "running") {
         const replace = () => void discardAndStart(routine, how);
-        setBusy({ running: result.name, next: how.next ?? routine.name, replace });
+        setBusy({ running: result.name, next: routine.name, replace });
       } else if (isPool(routine)) await tellSwim(routine, how, today);
       else tell(routine, result.items);
     } catch (error) {
@@ -106,8 +104,8 @@ export function useStart() {
   };
   /** A lifting workout that gets its exercises while it runs. */
   const startLift = () => {
-    const routine = { id: newUuid(), name: "Workout", folder: null, exercises: [] };
-    return start({ ...routine, sport: "lift" }, { next: "Lifting" });
+    const routine = { id: newUuid(), name: "Lifting", folder: null, exercises: [] };
+    return start({ ...routine, sport: "lift" });
   };
   /** Ends whatever goes on, without saving it. */
   const discardRunning = async () =>

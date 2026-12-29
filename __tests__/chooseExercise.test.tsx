@@ -239,6 +239,8 @@ describe("choosing some", () => {
     press("Back");
     await wait();
     expect(screen.getByText("Leave without adding?")).toBeTruthy();
+    const keep = screen.getByRole("button", { name: "Keep choosing" });
+    expect(screen.getAllByRole("button").at(-1)).toBe(keep);
     press("Keep choosing");
     await wait();
     expect(row("Barbell Bench Press")).toBeChecked();

@@ -25,7 +25,7 @@ import { PLACES } from "./places";
 import { useFinish } from "./useFinish";
 import { useSecondsSince } from "./useRunning";
 import { useSwim } from "./useSwim";
-import { clock, notTicked } from "./words";
+import { notTicked } from "./words";
 
 /** The places that the prototype has as chips. The others are behind "Something else". */
 const USUAL: InjuryArea[] = ["shoulder", "knee", "back"];
@@ -88,16 +88,18 @@ export function FinishSwim({ running }: { running: Running }) {
           {failed && (
             <>
               <Text style={[styles.text, { color: colors.redInk }]}>
-                The swim couldn’t be opened.
+                The workout couldn’t be opened.
               </Text>
               <Button kind="soft" label="Try again" onPress={again} />
             </>
           )}
           {cards && (
             <>
-              <Text style={[styles.head, { color: colors.ink }]}>No part is ticked yet</Text>
+              <Text style={[styles.head, { color: colors.ink }]}>No parts are ticked yet</Text>
               <Text style={[styles.text, { color: colors.ink2 }]}>
-                Go back and tick what you swam.
+                {running.pool?.parts.every((_, i) => running.pool?.removed?.includes(i))
+                  ? "Go back and add a part."
+                  : "Go back and tick the parts you did."}
               </Text>
               <Button kind="soft" label={`Back to ${name}`} onPress={navigation.goBack} />
             </>
@@ -130,10 +132,8 @@ export function FinishSwim({ running }: { running: Running }) {
           <DoneCard
             value={`${isAbout ? "About " : ""}${(meters || ticked.length).toLocaleString("en")}`}
             unit={unit}
-            stats={[
-              { name: "Time", value: clock(minutes ? minutes * 60 : seconds) },
-              { name: "Parts", value: String(ticked.length) },
-            ]}
+            // The time stands under it, where it can be corrected
+            stats={[{ name: "Parts", value: String(ticked.length) }]}
           />
           <Stepper
             label="Time"

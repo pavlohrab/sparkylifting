@@ -74,6 +74,12 @@ export function PoolPartRow(p: {
               level={level}
               onChange={p.onChange}
             />
+          </Cells>
+          <IntensityRow
+            value={intensityOf(p.part)}
+            onChange={(intensity) => p.onChange((old) => ({ ...old, intensity }))}
+          />
+          <Cells>
             <Cell>
               <Action label="Move up" onPress={p.onUp} />
             </Cell>
@@ -84,10 +90,6 @@ export function PoolPartRow(p: {
               <Action label="Remove" onPress={p.onRemove} danger />
             </Cell>
           </Cells>
-          <IntensityRow
-            value={intensityOf(p.part)}
-            onChange={(intensity) => p.onChange((old) => ({ ...old, intensity }))}
-          />
           <Figure {...drawing} moving large />
           <Text style={[styles.how, { color: colors.ink }]}>{howOf(p.today, part, how)}</Text>
           {lengths !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{lengths}</Text>}

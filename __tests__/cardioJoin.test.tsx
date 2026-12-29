@@ -299,3 +299,11 @@ test("after a killed app the bar has it, and a lift starts right after Saved", a
   expect(screen.queryByText(/is still running/)).toBeNull();
   expect(workout.running()).not.toBeNull();
 });
+
+test("the bar counts no parts while there is only one", async () => {
+  const { cardio } = await draw();
+  await act(async () => void (await cardio.start({ empty: "tread" }, "2026-12-28")));
+  await wait();
+  expect(bar()).not.toBeNull();
+  expect(screen.queryByText(/^part 1 of 1$/, { includeHiddenElements: true })).toBeNull();
+});
