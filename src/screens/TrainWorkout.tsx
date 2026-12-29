@@ -101,6 +101,29 @@ export function useStart() {
   /** Ends whatever goes on, without saving it. */
   const discardRunning = async () =>
     (await cardio.running()) ? cardio.discard() : workout.discard();
+  const inItsPlace = (again: () => Promise<void>) => {
+    setBusy(null);
+    discardRunning().then(again, (error: unknown) => {
+      addLog(`[Lifting] Could not replace the workout: ${error}`, "ERROR");
+      show("The workout couldn’t be discarded. Try again.");
+    });
+  };
+  /** A pool training that gets its parts while it runs. */
+  const startPool = async () => {
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      const result = await swims.startEmpty(momentOf(new Date()).day);
+      if (result.state === "started") navigation.navigate("Swim");
+      else if (result.state === "running")
+        setBusy({ running: result.name, next: "Pool", replace: () => inItsPlace(startPool) });
+    } catch (error) {
+      addLog(`[Lifting] Could not start the pool training: ${error}`, "ERROR");
+      show("The workout couldn’t be started. Try again.");
+    } finally {
+      starting.current = false;
+    }
+  };
   /** `name` is what the sheet calls it. `replace`: Back doesn't return to the screen of Start. */
   const startCardio = async (what: StartWhat, name: string, replace = false) => {
     if (starting.current) return;
@@ -113,17 +136,8 @@ export function useStart() {
       } else if (result.state === "locked") show("Not open yet");
       else if (result.state === "closed") show(result.line);
       else if (result.state === "running") {
-        const inItsPlace = () => {
-          setBusy(null);
-          discardRunning().then(
-            () => startCardio(what, name, replace),
-            (error: unknown) => {
-              addLog(`[Lifting] Could not replace the workout: ${error}`, "ERROR");
-              show("The workout couldn’t be discarded. Try again.");
-            },
-          );
-        };
-        setBusy({ running: result.name, next: name, replace: inItsPlace });
+        const again = () => startCardio(what, name, replace);
+        setBusy({ running: result.name, next: name, replace: () => inItsPlace(again) });
       }
     } catch (error) {
       addLog(`[Lifting] Could not start the cardio: ${error}`, "ERROR");
@@ -166,7 +180,7 @@ export function useStart() {
     await start(routine, how);
   };
   return {
-    ...{ start, startCardio, discardAndStart, leftOut, refused, busy },
+    ...{ start, startCardio, startPool, discardAndStart, leftOut, refused, busy },
     close: () => {
       setLeftOut(null);
       setRefused(null);

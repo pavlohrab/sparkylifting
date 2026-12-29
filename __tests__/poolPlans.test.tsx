@@ -21,7 +21,7 @@ import { mockWorkout } from "../src/services/mockWorkout";
 import type { SwimServices } from "../src/services/swimsTypes";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
-import { plus } from "./helpers/plus";
+import { openPlus, plus } from "./helpers/plus";
 import { Ready } from "../src/screens/Ready";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
@@ -216,7 +216,6 @@ describe("Ready-made routines", () => {
     await go("Save as routine");
     expect(screen.getByText(/^Trained players who did power work/)).toBeTruthy();
     await go("Save");
-    await go("Back");
     expect(await liveRoutines(store).list()).toMatchObject([
       { name: "Speed and power", place: "alone", waits: "sprint" },
     ]);
@@ -226,7 +225,7 @@ describe("Ready-made routines", () => {
 
   test("with swimming off there is nothing of the pool", async () => {
     await start(undefined, false);
-    await go("Start or add");
+    await openPlus();
     expect(screen.queryByRole("tab", { name: "Pool" })).toBeNull();
     expect(button("Pool")).toBeNull();
     await go("Ready-made routines");

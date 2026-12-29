@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { waitText } from "../core/poolReady";
+import { PARTS } from "../core/poolParts";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import { isPool, type PoolRoutine as Pool } from "../core/routineTypes";
@@ -41,7 +42,13 @@ type Read = { swimmer: Swimmer; rows: SwimRow[] };
 
 const PLACES = { "Public pool": "alone", "Team training": "team" } as const;
 const PLACE_NAMES = Object.keys(PLACES) as (keyof typeof PLACES)[];
-const TITLE = { swim: "swim routine", polo: "water polo routine" };
+
+/** With a water polo part it is water polo, and its folder follows until the person chooses one. */
+function withParts(routine: Pool, parts: PoolPart[], first: Pool["sport"]): Partial<Pool> {
+  const sport = parts.some(({ part }) => PARTS[part].sport === "polo") ? "polo" : first;
+  const isOurs = routine.folder === SPORT_NAME[routine.sport];
+  return { parts, sport, ...(isOurs && { folder: SPORT_NAME[sport] }) };
+}
 
 export function PoolRoutine(props: Props) {
   const { sport, routineId, start } = props.route.params;
@@ -76,7 +83,7 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
   return (
     <BuilderFrame
       editor={editor}
-      title={`${isSaved ? "Edit" : "New"} ${TITLE[sport]}`}
+      title={`${isSaved ? "Edit" : "New"} pool routine`}
       canSave={parts.length > 0}
       folders={Object.values(SPORT_NAME)}
       onScroll={follow.onScroll}
@@ -90,7 +97,10 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
             follow={follow}
             place={placeOf(routine)}
             onPlace={(place) => change({ place })}
-            onParts={(next) => change({ parts: next(now.current.parts) })}
+            sport={opened.routine.sport}
+            onParts={(next) =>
+              change(withParts(now.current, next(now.current.parts), opened.routine.sport))
+            }
           />
         </LevelGate>
         <SwitchRow label="In your plan" on={inPlan.on} onPress={inPlan.flip} />
@@ -161,14 +171,16 @@ function useToday(parts: PoolPart[], place: Place) {
 
 function Parts(p: {
   routine: Pool;
+  /** Its parts are offered first, also after one of the other sport was added. */
+  sport: Pool["sport"];
   follow: ReturnType<typeof useFollow>;
   place: Place;
   onPlace: (place: Place) => void;
   /** Gets the parts as they are by then. */
   onParts: (next: (parts: PoolPart[]) => PoolPart[]) => void;
 }) {
-  const { routine, place, onParts } = p;
-  const { sport, parts, source } = routine;
+  const { routine, sport, place, onParts } = p;
+  const { parts, source } = routine;
   const { colors } = useTheme();
   const { show } = useToast();
   const { read, retry } = useToday(parts, place);

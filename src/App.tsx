@@ -41,6 +41,7 @@ import { Progress } from "./screens/Progress";
 import { Ready } from "./screens/Ready";
 import { Saved } from "./screens/Saved";
 import { Settings } from "./screens/Settings";
+import { PLUS_TOP } from "./screens/StartPlus";
 import { Swim } from "./screens/Swim";
 import { Train } from "./screens/Train";
 import { Welcome } from "./screens/Welcome";
@@ -238,7 +239,8 @@ function Tabs() {
   // The bar has a fixed height, so it grows with the text here.
   const bar = 52 + 19 * Math.min(fontScale, TAB_GROWS) + bottom;
   const [workoutBar, setWorkoutBar] = useState(0);
-  useToastAbove(useIsFocused() ? bar + workoutBar : 0, true);
+  const [onTrain, setOnTrain] = useState(true);
+  useToastAbove(useIsFocused() ? bar + workoutBar + (onTrain ? PLUS_TOP : 0) : 0, true);
   // Exercises is made before anyone opens it, with the pictures of its first rows.
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -250,6 +252,7 @@ function Tabs() {
     <Tab.Navigator
       // Back goes to the tab before, so from a muscle's exercises to Progress.
       backBehavior="history"
+      screenListeners={{ state: ({ data }) => setOnTrain(data.state.index === 0) }}
       tabBar={(props) => (
         <View>
           <WorkoutBar onHeight={setWorkoutBar} />

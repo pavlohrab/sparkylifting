@@ -15,6 +15,7 @@ import { mockStore } from "../src/services/store/mockStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import type { WorkoutServices } from "../src/services/workoutTypes";
 import { drawScreen, moment } from "./helpers/drawScreen";
+import { openPlus } from "./helpers/plus";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
@@ -86,14 +87,14 @@ const keys = () => running()?.exercises.map((e) => e.key);
 const saved = () => store.get<Routine>("routine", "r1");
 /** Choose muscles and time, with one of its quick choices. */
 async function muscles(area = "Whole body") {
-  await press("Start or add");
+  await openPlus();
   await press("Ready-made routines");
   await press("Choose muscles and time");
   await press(area);
 }
 /** The first exercise of an empty workout, from the full list. */
 async function chooseFirst(name: string) {
-  await press("Start or add");
+  await openPlus();
   await press("Start an empty workout");
   fireEvent.changeText(screen.getByLabelText("Search exercises"), name);
   await moment();
