@@ -5,14 +5,22 @@
 import type { LiveSession, LiveSet } from "./running";
 import type { TargetView } from "./targetTypes";
 
-/** The ids of the open sets that still show the guess. */
+/**
+ * The ids of the open sets that still show the guess. Each card is judged by its own working sets,
+ * also when the exercise is in the workout twice.
+ */
 export function guessedIds(s: LiveSession, key: string, target: TargetView | undefined): string[] {
   const guess = target?.first ? target.sets[0]?.kg : 0;
-  const sets: LiveSet[] = s.exercises.filter((e) => e.key === key).flatMap((e) => e.sets);
-  if (!guess || sets.some(({ completedAt }) => completedAt !== null)) return [];
-  // The same number from a set that it was typed into is the person's own
-  if (sets.some(({ kg, kgTyped }) => kgTyped && kg === guess)) return [];
-  return sets.filter(({ kg }) => kg === guess).map(({ id }) => id);
+  if (!guess) return [];
+  return s.exercises
+    .filter((e) => e.key === key)
+    .flatMap(({ sets }) => {
+      const working = sets.filter(({ warmup }) => !warmup);
+      if (working.some(({ completedAt }) => completedAt !== null)) return [];
+      // The same number from a set that it was typed into is the person's own
+      if (working.some(({ kg, kgTyped }) => kgTyped && kg === guess)) return [];
+      return working.filter(({ kg }) => kg === guess).map(({ id }) => id);
+    });
 }
 
 /** Without the guesses, so that a weight nobody lifted never counts as one that hurt. */

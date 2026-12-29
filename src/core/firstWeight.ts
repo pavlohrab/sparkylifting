@@ -148,7 +148,7 @@ function kindOf(from: Source, to: Share, exercise: CatalogExercise) {
 }
 
 /** The empty bar, the smallest dumbbell or one step. */
-function lightestKg({ equipment }: CatalogExercise, stepKg: number): number {
+export function lightestKg({ equipment }: CatalogExercise, stepKg: number): number {
   if (equipment.includes("barbell")) return Math.max(EMPTY_BAR_KG, stepKg);
   if (equipment.includes("dumbbell")) return Math.max(LIGHTEST_DUMBBELL_KG, stepKg);
   return stepKg;

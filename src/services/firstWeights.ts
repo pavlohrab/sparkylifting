@@ -6,7 +6,7 @@ import shares from "../catalog/firstWeight.json";
 import { byId } from "../catalog/types";
 import type { Body } from "../core/body";
 import { keyOf, stateToday } from "../core/dayPlan";
-import { firstWeight, type Guess } from "../core/firstWeight";
+import { firstWeight, lightestKg, type Guess } from "../core/firstWeight";
 import { lighterKg } from "../core/loads";
 import { rowOf } from "../core/muscleStrength";
 import { liftDays } from "../core/painCap";
@@ -32,7 +32,9 @@ export function guessFor(
   if (state !== null && state !== "tired" && state !== "back") return null;
   const guess = firstWeight({ key: catalogId, repsMin, stepKg }, workouts, today);
   if (!guess || state === null) return guess;
-  return { ...guess, kg: lighterKg(e, guess.kg) };
+  // One step lower, and none at all when that is lighter than a first weight may be
+  const kg = lighterKg(e, guess.kg);
+  return kg < lightestKg(byId(catalogId)!, stepKg) ? null : { ...guess, kg };
 }
 
 export type NewExercise = { key: string; name: string; kg: number };

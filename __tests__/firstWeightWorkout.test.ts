@@ -5,7 +5,7 @@ import { lighterKg } from "../src/core/loads";
 import { NO_BODY } from "../src/core/body";
 import { routineExercise } from "../src/core/routineTypes";
 import type { Routine, RoutineExercise } from "../src/core/routineTypes";
-import { changeSet, tick } from "../src/core/running";
+import { changeSet, removeSet, tick } from "../src/core/running";
 import type { DoneSet, WorkoutRecord } from "../src/core/workoutTypes";
 import { guessFor, withFirstWeights } from "../src/services/firstWeights";
 import { lighterDay } from "../src/services/lighterStart";
@@ -221,6 +221,52 @@ describe("a pain before the first tick", () => {
   });
 });
 
+describe("what is judged as a guess", () => {
+  const bars = (record: WorkoutRecord) =>
+    record.exercises.map(({ pain }) => pain?.bar.map(({ kg }) => kg));
+
+  it("judges each card by itself when the exercise is there twice", async () => {
+    const lifting = await started(lift(NEW), lift(NEW));
+    await type(lifting, 30);
+    await tickSet(lifting, 0);
+    const hurt = [{ key: NEW, area: "shoulder" as const }];
+    const { sessionId } = await lifting.finish({ feel: "ok", hurt, repeat: [] }, TODAY);
+    const record = (await store.get<WorkoutRecord>("workout", sessionId))!;
+    expect(bars(record)[1]).toEqual(three(0));
+  });
+
+  it("does not take a ticked warm-up for a tick", async () => {
+    const lifting = await started(lift(NEW));
+    await lifting.change((r) => ({
+      ...r,
+      session: changeSet(r.session, find(lifting).sets[0]!.id, { kg: 5 }),
+    }));
+    await lifting.change((r) => ({
+      ...r,
+      session: {
+        ...r.session,
+        exercises: r.session.exercises.map((e) => ({
+          ...e,
+          sets: e.sets.map((one, i) => (i ? one : { ...one, warmup: true, completedAt: NOW })),
+        })),
+      },
+    }));
+    await lifting.hurts(NEW, "shoulder", TODAY);
+    expect(lifting.running()!.hurt[0]!.pain.bar.map(({ kg }) => kg)).toEqual([0, 0]);
+  });
+
+  it("keeps a typed weight that equals the guess after its set is removed", async () => {
+    const lifting = await started(lift(NEW));
+    await type(lifting, GUESS.kg);
+    const [first] = find(lifting).sets;
+    await lifting.change((r) => ({ ...r, session: removeSet(r.session, first!.id) }));
+    await lifting.hurts(NEW, "shoulder", TODAY);
+    // The open sets get lighter from it, as from any weight of one's own
+    expect(kgs(lifting)).toEqual(Array(2).fill(lighterKg(lift(NEW), GUESS.kg)));
+    expect(lifting.running()!.hurt[0]!.pain.bar.map(({ kg }) => kg)).toEqual([GUESS.kg, GUESS.kg]);
+  });
+});
+
 describe("add and swap", () => {
   it("gives the guess to an exercise that is added", async () => {
     const lifting = await started(lift(OTHER));
@@ -280,6 +326,19 @@ describe("guessFor", () => {
     const lifting = await started(lift(NEW));
     expect(kgs(lifting)).toEqual(three(lighterKg(lift(NEW), GUESS.kg)));
     expect(target(lifting).why).toBe(LINE);
+  });
+
+  it("gives none when the lower step is lighter than the smallest dumbbell", async () => {
+    const light = { ...past.exercises[0]!, sets: [set(15)] };
+    const sets = Array.from({ length: 8 }, () => set(0, 12));
+    const tired = { ...past.exercises[0]!, key: "push-up", sets, planned: 8 };
+    const when = { date: "2026-12-26", startedAt: "2026-12-26T18:00:00.000Z" };
+    const yesterday = { ...past, id: "w1", ...when, exercises: [tired] };
+    await store.write([{ kind: "workout", id: "w1", value: yesterday }]);
+    const workouts = [{ ...past, exercises: [light] }, yesterday];
+    const body = await bodyOf().read(TODAY);
+    expect(guessFor(lift(NEW), { ...from, workouts })?.kg).toBe(4);
+    expect(guessFor(lift(NEW), { ...from, workouts, body })).toBeNull();
   });
 
   it("starts one step lower the first time back, and says only the pain", async () => {

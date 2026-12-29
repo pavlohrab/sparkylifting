@@ -524,7 +524,10 @@ export function liveWorkout(
       if (current !== before || JSON.stringify(bodyNow) !== JSON.stringify(bodyBefore)) continue;
 
       const one = await withFirstWeights(prepared, {
-        ...{ workouts: all, body: bodyNow, today, suggest },
+        workouts: all,
+        body: bodyNow,
+        today,
+        suggest,
       });
       const item = one.items[0];
       const target = one.targets[key];
@@ -664,13 +667,11 @@ export function liveWorkout(
         // An empty workout has nothing that could be left out
         if (exercises.length > 0 && isAllOut) return { state: "left-out", items: day.items };
 
-        const [all, saved] = await Promise.all([
-          finished(),
-          store.get<Routine>("routine", routine.id),
-        ]);
+        const saved = await store.get<Routine>("routine", routine.id);
         const savedExercises = saved?.sport === "lift" ? saved.exercises : [];
         const running: Running = {
-          session: sessionOf(day, exercises, all),
+          // Nothing runs yet, so these are the finished ones
+          session: sessionOf(day, exercises, from.workouts),
           routineId: saved ? routine.id : null,
           sport: routine.sport,
           asPlanned,
