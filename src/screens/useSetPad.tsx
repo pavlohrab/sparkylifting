@@ -88,7 +88,10 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
     const amount = exercise.timed ? "seconds" : "reps";
     const stored = kg ? `${set.kg || ""}` : `${set[amount] ?? ""}`;
 
-    /** A weight also goes to the open sets after it, warm-ups apart. */
+    /**
+     * A weight also goes to the open sets after it, warm-ups apart. From a ticked set it goes only
+     * to those that held its weight, so another or a lighter one stays.
+     */
     const write = (value: string) =>
       void workout.change((r) => {
         const sets = r.session.exercises.flatMap((e) =>
@@ -98,10 +101,15 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
         const now = sets[at];
         if (!now) return r;
         const later = sets.slice(at + 1);
-        const also =
-          kg && now.completedAt === null
-            ? later.filter((s) => s.completedAt === null && s.warmup === now.warmup)
-            : [];
+        const held = (s: LiveSet) => was[s.id] ?? s.kg;
+        const also = kg
+          ? later.filter(
+              (s) =>
+                s.completedAt === null &&
+                s.warmup === now.warmup &&
+                (now.completedAt === null || held(s) === held(now)),
+            )
+          : [];
         const number = value === "" ? null : Number(value);
         // A weight of 0 isn't known
         const to = kg ? { kg: number ?? 0 } : { [amount]: number };

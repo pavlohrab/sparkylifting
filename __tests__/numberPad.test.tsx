@@ -252,3 +252,29 @@ test("with the pad open the rest bar is one row, so the set stays in view", asyn
   expect(screen.queryByText(/^Rest, then/)).toBeNull();
   expect(screen.getByRole("button", { name: "Skip rest" })).toBeOnTheScreen();
 });
+
+test("a weight typed after the tick goes to the open sets that held the same one", async () => {
+  await draw(lift(BENCH));
+  await open(1, "kg");
+  await type("40");
+  await press("Hide");
+  await open(3, "kg");
+  await press("Delete");
+  await press("Delete");
+  await type("30");
+  await press("Hide");
+  await tickSet(1);
+  await open(1, "kg");
+  await press("Delete");
+  await press("Delete");
+  await type("56");
+  expect(sets().map(({ kg }) => kg)).toEqual([56, 56, 30]);
+});
+
+test("a ticked set without a weight passes on the one that is typed later", async () => {
+  await draw(lift(BENCH));
+  await tickSet(1);
+  await open(1, "kg");
+  await type("56");
+  expect(sets().map(({ kg }) => kg)).toEqual([56, 56, 56]);
+});
