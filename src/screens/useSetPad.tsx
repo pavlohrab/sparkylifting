@@ -23,31 +23,20 @@ type Cursor = {
   was: Record<string, Pick<LiveSet, "kg" | "kgTyped">>;
 };
 
-/** The number pad of the workout: which field it types into, and the list that keeps it in view. */
-export function useSetPad(running: Running | null, onTick: (set: LiveSet) => void) {
-  const { workout } = useServices();
+/**
+ * What every number pad has: the field it types into, the list that keeps that row in view, and
+ * Back that closes it. `id` says which row the field is in.
+ */
+export function usePad<C>(id: (cursor: C) => string) {
   const reduced = useReducedMotion();
   const focused = useIsFocused();
-  const [cursor, setCursor] = useState<Cursor | null>(null);
-  const { settings } = useServices();
-  const [effort, setEffort] = useState<Effort>("off");
+  const [cursor, setCursor] = useState<C | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const content = useRef<ComponentRef<typeof View>>(null);
   const row = useRef<ComponentRef<typeof View>>(null);
   const height = useRef(0);
-
-  const exercise = running?.session.exercises.find((e) =>
-    e.sets.some((s) => s.id === cursor?.setId),
-  );
-  const set = exercise?.sets.find((s) => s.id === cursor?.setId);
+  const at = cursor === null ? null : id(cursor);
   const hide = () => setCursor(null);
-  useEffect(() => {
-    if (!focused) return;
-    settings.training().then(
-      (training) => setEffort(training.effort),
-      (error: unknown) => addLog(`[Lifting] Could not read the effort setting: ${error}`, "ERROR"),
-    );
-  }, [focused, settings]);
 
   /** The open set goes to the middle of what is left of the list. */
   const keepInView = () => {
@@ -59,7 +48,7 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
     });
   };
   const show = useEffectEvent(keepInView);
-  useEffect(() => show(), [cursor?.setId]);
+  useEffect(() => show(), [at]);
 
   const open = cursor !== null;
   useEffect(() => {
@@ -71,6 +60,40 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
     return () => back.remove();
   }, [open, focused]);
 
+  return {
+    cursor,
+    setCursor,
+    hide,
+    row,
+    list: {
+      ref: scroll,
+      onLayout: (e: { nativeEvent: { layout: { height: number } } }) => {
+        height.current = e.nativeEvent.layout.height;
+        keepInView();
+      },
+    },
+    content,
+  };
+}
+
+/** The number pad of the workout: which field it types into, and the list that keeps it in view. */
+export function useSetPad(running: Running | null, onTick: (set: LiveSet) => void) {
+  const { workout, settings } = useServices();
+  const focused = useIsFocused();
+  const [effort, setEffort] = useState<Effort>("off");
+  const { cursor, setCursor, hide, row, list, content } = usePad<Cursor>((c) => c.setId);
+  useEffect(() => {
+    if (!focused) return;
+    settings.training().then(
+      (training) => setEffort(training.effort),
+      (error: unknown) => addLog(`[Lifting] Could not read the effort setting: ${error}`, "ERROR"),
+    );
+  }, [focused, settings]);
+
+  const exercise = running?.session.exercises.find((e) =>
+    e.sets.some((s) => s.id === cursor?.setId),
+  );
+  const set = exercise?.sets.find((s) => s.id === cursor?.setId);
   const typing: Typing = {
     cell: cursor,
     onCell: ({ id }, field) => {
@@ -178,17 +201,5 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
     );
   }
 
-  return {
-    typing,
-    pad,
-    hide,
-    list: {
-      ref: scroll,
-      onLayout: (e: { nativeEvent: { layout: { height: number } } }) => {
-        height.current = e.nativeEvent.layout.height;
-        keepInView();
-      },
-    },
-    content,
-  };
+  return { typing, pad, hide, list, content };
 }

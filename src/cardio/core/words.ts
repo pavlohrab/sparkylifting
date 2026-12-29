@@ -82,12 +82,12 @@ export const STEP = {
   fullStrokes: "Full strokes",
   pause: "Pause with straight arms",
   normalStrokes: "Normal strokes",
-  talkPace: "Find a pace at which you can talk",
+  talkPace: "Find an easy pace",
   tenMinutes: "Start a new 10-minute row and hold the pace",
   pushLegs: "Push harder with the legs",
   ladder: (n: number) => "Step " + n,
   hard500: "Hard, 500 m",
-  holdThree: "Hold effort 3",
+  holdThree: "Hold it steady",
   fasterStrokes: "Faster strokes",
   row2000: "2,000 m",
   row5000: "5,000 m",
@@ -134,10 +134,7 @@ export const NEEDS = {
 } as const;
 
 export const TREAD: Record<string, Title> = {
-  find: [
-    "Find your walking speeds",
-    "A little faster every two minutes until you tap Talking is hard now",
-  ],
+  find: ["Find your walking speeds", "A little faster every two minutes, until it is hard"],
   findjog: ["Find your running speed", "Three short jogs, each a little faster"],
   easy10: ["Easy", "For a busy or tired day"],
   hill10: ["One small hill", "A short day with some work in it"],
@@ -180,7 +177,7 @@ export const walkLine = (week: number) => `Week ${week} of the walking plan`;
 
 export const ELLIP: Record<string, Title> = {
   first10: ["First time", "The very first time, or a tired day"],
-  find: ["Find your level", "A level heavier every two minutes until you tap Talking is hard now"],
+  find: ["Find your level", "A level heavier every two minutes, until it is hard"],
   easy: ["Easy", "One easy level all the way"],
   surges: ["Short surges", "Four times half a minute of fast feet"],
   twohills: ["Two hills", "Two climbs with an easy way down"],
@@ -218,7 +215,7 @@ export const ROW: Record<string, Title> = {
   r14: ["Long and easy", "Three easy rows with rests"],
   r15: ["Long, easy and steady", "Four rounds of easy and steady"],
   r16: ["Fifteen steady", "One steady row of fifteen minutes"],
-  t1: ["Ten-minute check", "Ten minutes at a pace at which you can say a short sentence"],
+  t1: ["Ten-minute check", "Ten minutes at a steady pace"],
   t2: ["2 km test", "2,000 meters as hard as you can hold"],
   t3: ["5 km test", "5,000 meters at your own pace"],
   "30": ["Thirty for distance", "Instead of the 5 km test"],
@@ -268,8 +265,8 @@ export const FIVE_K = {
 };
 
 export const BIKE: Record<string, Title> = {
-  first: ["First ride", "A little heavier every two minutes until you tap Talking is hard now"],
-  find: ["Find your level", "A level heavier every two minutes until you tap Talking is hard now"],
+  first: ["First ride", "A little heavier every two minutes, until it is hard"],
+  find: ["Find your level", "A level heavier every two minutes, until it is hard"],
   easy: ["Easy", "One easy level all the way"],
   twohills: ["Two hills", "Two climbs with an easy way down"],
   quickfeet: ["Quick feet", "Six times half a minute with fast legs"],
@@ -289,10 +286,7 @@ export const BIKE_PLAN: Record<string, Title> = {
 };
 
 export const CLIMB: Record<string, Title> = {
-  find: [
-    "Find your steady steps",
-    "A little faster every two minutes until you tap Talking is hard now",
-  ],
+  find: ["Find your steady steps", "A little faster every two minutes, until it is hard"],
   easy: ["Easy stairs", "One easy speed all the way"],
   floors: ["Four floors", "Two minutes steady, four times"],
   steady: ["Steady stairs", "One steady speed for 14 minutes"],
@@ -345,15 +339,15 @@ export const WHY = {
   firstWeekHard: "That was too hard, so keep it very easy.",
   wasHard: "One of the last ones was too hard, so this is easier.",
   weekBack: "It was too hard twice, so we go one week back.",
-  lighter:
-    "That was too hard, so do the same again, a little lighter. Rest or go easy the day after.",
+  lighter: "That was too hard, so it gets a little lighter.",
   stoppedThree: "You stopped early three times, so here is a shorter one.",
   easyOn: "That was easy, so on to the next one.",
   newMachine: "A new machine starts short and easy.",
-  stepShorter: "It was too hard twice, so it gets one step shorter.",
+  stepShorter: "It was too hard twice, so it gets shorter.",
   sameLengthLighter: "That was too hard, so it gets a little lighter.",
   weekly: "It gets longer once a week at most.",
   longer: "A little longer, because it went well.",
+  easyTwice: "Longer, because it was too easy twice.",
   longEnough: "This is long enough, so the length stays the same.",
   stoppedNothing: "You stopped early, so nothing changes.",
   warning: "You marked a warning sign. Talk to a doctor before you go on.",
@@ -362,7 +356,7 @@ export const WHY = {
   easyUntil: (sore: string) => `Easy and flat until ${sore} better.`,
   soreIt: "it is",
   soreArea: (area: string) => `your ${area} is`,
-  longWhile: "It has been a long while, so we check your level and start again.",
+  longWhile: "It has been a long while, so we start again short and easy.",
   /* The mock counts `days` and says other words here and in the three ways back, see golden.test */
   days: (days: number, away = days) =>
     `Lighter, because your last time was ${away < 21 ? `${away} days` : `${Math.floor(away / 7)} weeks`} ago.`,
@@ -371,6 +365,7 @@ export const WHY = {
   afterPain: "It hurt last time, so it is lighter today.",
   healed: (area: string) =>
     `It is your first time since your ${area} hurt, so it is lighter today.`,
+  stillAfter: "Still lighter than before it hurt.",
   weekLower: (after: string) => after,
   threeQuarters: (after: string) => after,
   half: (after: string) => after,
@@ -444,10 +439,10 @@ export const KNOB = {
 };
 /** What the voice says for that word. */
 export const SAY_KNOB: Record<string, string> = {
-  Light: "Light. You could sing.",
+  Light: "Light. Very easy.",
   Easy: "Turn it until you feel the pedals.",
-  Steady: "A bit heavier. Short sentences.",
-  Heavy: "Heavier. Only a few words.",
+  Steady: "A bit heavier. Steady.",
+  Heavy: "Heavier. This is hard.",
   Heavier: "A little heavier.",
 };
 export const HEAVY_SLOW = "Heavier, and slower legs.";
@@ -475,19 +470,19 @@ export const STAIRS_SCRIPT = (speed: string): readonly ScriptRow[] => [
   [6, 0, "start", `Set the speed to ${speed}.`],
   [14, 1, "feel", "The speed stays the same the whole time. Only the hill changes."],
   [60, 2, "tech", "Look ahead."],
-  [120, 1, "feel", "This should feel easy. You can still talk in full sentences."],
+  [120, 1, "feel", "This should feel easy. If it doesn’t, slow down."],
   [165, 0, "soon", "In 15 seconds, the hill starts."],
   [180, 0, "change", "When you are ready, set the incline to 2%.", "2%"],
   [240, 2, "tech", "Let your arms swing. If you need the rail, use a lower hill."],
   [285, 0, "soon", "In 15 seconds, a bit steeper."],
   [300, 0, "change", "When you are ready, set the incline to 4%.", "4%"],
-  [360, 1, "feel", "Short sentences should still work here. If they don't, go down 1%."],
+  [360, 1, "feel", "This should feel steady. If it is hard, go down 1%."],
   [405, 0, "soon", "In 15 seconds, a bit steeper."],
   [420, 0, "change", "When you are ready, set the incline to 6%.", "6%"],
   [480, 2, "tech", "Try shorter steps on the hill."],
   [525, 0, "soon", "In 15 seconds, the steepest part. It lasts 2 minutes."],
   [540, 0, "change", "When you are ready, set the incline to 8%.", "8%"],
-  [600, 1, "feel", "Halfway. If you can only say a few words now, that is fine."],
+  [600, 1, "feel", "Halfway. It is fine if this is hard."],
   [645, 0, "soon", "In 15 seconds, it gets easier."],
   [660, 0, "change", "When you are ready, set the incline to 6%.", "6%"],
   [720, 2, "cheer", "The steepest part is behind you."],
@@ -547,7 +542,7 @@ export const ROW_R1_SCRIPT: readonly (readonly [number, LineKind, string])[] = [
   [316, "tech", "Your legs should work harder than your arms."],
   [328, "tech", "If it is your arms, keep them long until your legs are nearly straight."],
   [342, "soon", "Sit down, strap in and take the handle."],
-  [360, "change", "3 minutes of full strokes. You should be able to talk in full sentences."],
+  [360, "change", "3 minutes of full strokes. This should feel easy."],
   [385, "change", "Look for 18 to 20 strokes a minute on the monitor."],
   [420, "tech", "Seat and handle move together."],
   [450, "time", "Halfway through this part."],
@@ -578,9 +573,9 @@ export const PART_WORDS = {
 
 export const FEEL_LINES: Record<number, string> = {
   1: "This is very easy. Breathe as you like.",
-  2: "This should feel easy. You can still talk in full sentences.",
-  3: "Short sentences should still work here.",
-  4: "This is hard. A few words at a time is fine.",
+  2: "This should feel easy. If it doesn’t, slow down.",
+  3: "This should feel steady. If it is hard, slow down.",
+  4: "This should feel hard. Ease off whenever you need.",
   5: "Very hard is right here. Ease off whenever you need.",
 };
 
@@ -648,7 +643,7 @@ export const LINE = {
   halfway: "Halfway.",
   timerEnd: "Time. That was it.",
   minutesToday: (minutes: string) => `${minutes} minutes today.`,
-  tapShort: "Tap the button when you can only talk in short sentences.",
+  tapShort: "Tap the button when it gets hard.",
   set: "Set",
   tenSeconds: "10 seconds.",
   inFifteen: (what: string) => `In 15 seconds, ${what}.`,

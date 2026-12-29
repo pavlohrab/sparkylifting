@@ -59,6 +59,10 @@ export type DoneExercise = {
   step?: 1 | 2 | 3 | 4 | 5 | null;
   /** A part in the pool without sets keeps its dose, so that it can be filled in later. */
   dose?: PoolDose;
+  /** A part in the pool: the time of all its sets together, where the person said it. */
+  seconds?: number;
+  /** A speed part: the seconds of its last repeat, where the person said it. */
+  last?: number;
   /** Only finished sets. It is empty when the exercise hurt, or a part in the pool was skipped. */
   sets: DoneSet[];
 };
@@ -85,6 +89,8 @@ export type WorkoutRecord = {
   /** A swim that was shorter than its routine, on the way back after a long break. */
   eased?: true;
   exercises: DoneExercise[];
+  /** The pool of a swim, so that its lengths can be said. One from before we kept it has none. */
+  poolMeters?: number;
   /** Brought in from a file of Hevy. */
   from?: "hevy";
 };

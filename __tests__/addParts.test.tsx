@@ -39,7 +39,7 @@ test("the button at the bottom adds the open part, and there is no other Add", a
   await press(/^Backstroke, /);
   expect(screen.getAllByRole("button", { name: /^Add \d/ })).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
-  fireEvent.press(foot().getByRole("button", { name: "Add 4 × 50 m" }));
+  fireEvent.press(foot().getByRole("button", { name: "Add 4 × 2 lengths (50 m)" }));
   await moment();
   expect(parts()).toMatchObject([{ part: "back" }]);
   expect(screen.queryByRole("button", { name: /^Add \d/ })).toBeNull();
@@ -49,7 +49,7 @@ test("the button at the bottom adds the open part, and there is no other Add", a
 test("two quick taps add one part and leave the sheet open", async () => {
   await open();
   await press(/^Backstroke, /);
-  const add = screen.getByRole("button", { name: "Add 4 × 50 m" });
+  const add = screen.getByRole("button", { name: "Add 4 × 2 lengths (50 m)" });
   act(() => {
     fireEvent.press(add);
     fireEvent.press(add);
@@ -93,13 +93,13 @@ test("an added part says what was added, the last one and how often", async () =
   await press(/^Backstroke, /);
   await press("Less repeats");
   await press("Intensity 80%");
-  await press("Add 3 × 50 m");
-  expect(row().getByText("Added 3 × 50 m, 80%")).toBeTruthy();
+  await press("Add 3 × 2 lengths (50 m)");
+  expect(row().getByText("Added 3 × 2 lengths (50 m), 80%")).toBeTruthy();
   // Not the usual amounts above it
-  expect(row().queryByText(/4 × 50 m/)).toBeNull();
+  expect(row().queryByText(/4 × 2 lengths/)).toBeNull();
   await press(/^Backstroke, /);
-  await press("Add 4 × 50 m");
-  expect(row().getByText("Added 2 times, last 4 × 50 m, 70%")).toBeTruthy();
+  await press("Add 4 × 2 lengths (50 m)");
+  expect(row().getByText("Added 2 times, last 4 × 2 lengths (50 m), 70%")).toBeTruthy();
 });
 
 test("a number that is still typed is in the part that the button adds", async () => {
@@ -107,6 +107,6 @@ test("a number that is still typed is in the part that the button adds", async (
   await press(/^Backstroke, /);
   fireEvent.press(screen.getByRole("adjustable", { name: "Repeats, 4" }));
   fireEvent.changeText(screen.getByLabelText("Repeats"), "6");
-  await press("Add 4 × 50 m");
+  await press("Add 4 × 2 lengths (50 m)");
   expect(parts()).toMatchObject([{ part: "back", repeats: 6 }]);
 });

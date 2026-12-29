@@ -81,6 +81,7 @@
     "sport": "polo",
     "place": "alone",
     "name": "Speed and power",
+    "goal": "speed",
     "text": "Jumps, lunges and sprints with long rests.",
     "needs": "A deep corner and a lane.",
     "waits": "sprint",

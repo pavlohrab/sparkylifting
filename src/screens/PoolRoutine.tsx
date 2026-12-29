@@ -5,11 +5,12 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { waitText } from "../core/poolReady";
-import { PARTS } from "../core/poolParts";
+import { PARTS, type SwimLevel } from "../core/poolParts";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
-import { isPool, type PoolRoutine as Pool } from "../core/routineTypes";
+import { isPool, noteFor, type PoolRoutine as Pool } from "../core/routineTypes";
 import { steadyPace, swum, type Swimmer, type SwimRow } from "../core/swimNow";
+import { isSpeed, withSpeedRest } from "../core/swimSpeed";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { newUuid } from "../newUuid";
@@ -43,6 +44,7 @@ type Read = { swimmer: Swimmer; rows: SwimRow[] };
 
 const PLACES = { "Public pool": "alone", "Team training": "team" } as const;
 const PLACE_NAMES = Object.keys(PLACES) as (keyof typeof PLACES)[];
+const GOALS = ["Endurance", "Speed"] as ("Endurance" | "Speed")[];
 
 /** With a water polo part it is water polo, and its folder follows until the person chooses one. */
 function withParts(routine: Pool, parts: PoolPart[], first: Pool["sport"]): Partial<Pool> {
@@ -107,6 +109,14 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
             drag={drag}
             place={placeOf(routine)}
             onPlace={(place) => change({ place })}
+            onGoal={(goal, level) =>
+              change({
+                goal,
+                ...(goal && {
+                  parts: now.current.parts.map((part) => withSpeedRest(part, level)),
+                }),
+              })
+            }
             sport={opened.routine.sport}
             onParts={(next) =>
               change(withParts(now.current, next(now.current.parts), opened.routine.sport))
@@ -187,6 +197,7 @@ function Parts(p: {
   drag: ReturnType<typeof useDragRows>;
   place: Place;
   onPlace: (place: Place) => void;
+  onGoal: (goal: Pool["goal"], level: SwimLevel) => void;
   /** Gets the parts as they are by then. */
   onParts: (next: (parts: PoolPart[]) => PoolPart[]) => void;
 }) {
@@ -214,6 +225,7 @@ function Parts(p: {
   const wait = waitText(routine, swimmer.body, swimmer.comeback);
   const changes = parts.length && !wait ? changeText(rows) : "";
   const lowHands = hasLowHands(swimmer);
+  const note = noteFor(routine);
   const formed = (part: PoolPart) => formOf(part, place, poolMeters, level);
 
   const openOnly = (index: number | null) => {
@@ -259,11 +271,22 @@ function Parts(p: {
       )}
       {wait !== "" && <Text style={[styles.text, { color: colors.redInk }]}>{wait}</Text>}
       {changes !== "" && <Text style={[styles.text, { color: colors.ink }]}>{changes}</Text>}
+      {note !== "" && <Text style={[styles.text, { color: colors.ink }]}>{note}</Text>}
       <Choice
         names={PLACE_NAMES}
         chosen={PLACE_NAMES.find((name) => PLACES[name] === place)!}
         onChoose={(name) => p.onPlace(PLACES[name])}
       />
+      <Choice
+        names={GOALS}
+        chosen={routine.goal === "speed" ? "Speed" : "Endurance"}
+        onChoose={(name) => p.onGoal(name === "Speed" ? "speed" : undefined, level)}
+      />
+      {routine.goal === "speed" && !parts.some(isSpeed) && (
+        <Text style={[styles.text, { color: colors.ink2 }]}>
+          Speed needs a part of up to 50 m at 90 or 100%.
+        </Text>
+      )}
       {swum(rows).length > 0 && parts.length > 0 && (
         <PoolVolume parts={swum(rows)} pace={steadyPace(pace)} />
       )}
@@ -286,7 +309,16 @@ function Parts(p: {
               Keyboard.dismiss();
               openOnly(openRow === index ? null : index);
             }}
-            onChange={(next) => onParts((old) => old.with(index, next(old[index]!)))}
+            onChange={(next) =>
+              onParts((old) => {
+                const was = old[index]!;
+                const now = next(was);
+                // Made fast or longer by hand, it needs another rest
+                const isNew = !isSpeed(was) || was.meters !== now.meters;
+                const isFull = routine.goal === "speed" && isNew;
+                return old.with(index, isFull ? withSpeedRest(now, level, was) : now);
+              })
+            }
             drag={{
               ...p.drag.look(index, keys[index]!),
               onStart: (dy) =>
@@ -332,7 +364,9 @@ function Parts(p: {
         swimmer={swimmer}
         open={adding}
         onClose={() => setAdding(false)}
-        onAdd={(part) => onParts((old) => [...old, part])}
+        onAdd={(part) =>
+          onParts((old) => [...old, routine.goal === "speed" ? withSpeedRest(part, level) : part])
+        }
       />
     </>
   );

@@ -141,7 +141,7 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
     const a = most.find((x) => injured.includes(x)) ?? most[0]!;
     injury = limiting.some((x) => injured.includes(x));
     const reason = hurts(a, injury);
-    if (injury) injuryLine = CHECK.easier(reason);
+    if (injury) injuryLine = `${CHECK.easier(reason)}.`;
     const noun = ses.machine === "timer" ? ses.name.toLowerCase() : (CHECK.noun[col] ?? "");
     if (!injury) why = `${CHECK.easier(reason)}.`;
     if (sw.ok === "easy") {

@@ -100,7 +100,7 @@ type Saved = {
 export type SavedCardio = CardioEntry &
   Saved & {
     hill: boolean;
-    /** An empty workout. No plan and no suggestion reads it. */
+    /** An empty workout. It counts for the next length and as no break, see `forRules`. */
     free?: true;
     /** The whole workout, so that the minutes can be changed. */
     all: CardioEntry["steps"];
@@ -193,6 +193,8 @@ export type Offer =
       min: number;
       /** Why it is another one or easier, or "". */
       line: string;
+      /** Why what comes next is another one than last time, where `line` is "", or "". */
+      why?: string;
       eased: boolean;
       /** "Do as planned" would change what is done. */
       can: boolean;

@@ -4,6 +4,7 @@
 import type { CatalogExercise, Metric, Muscle } from "../catalog/types";
 import type { Place } from "./poolPlace";
 import type { PoolPart, PoolPartId } from "./poolTypes";
+import type { PartRows } from "./rowTypes";
 
 /** The place of a lift in GZCLP (`t1` to `t3`) or 5/3/1, with its back-off sets. */
 export type ProgramLift = { kind: "t1" | "t2" | "t3" | "w531"; back?: "fsl" | "bbb" };
@@ -61,6 +62,12 @@ export type Routine = RoutineBase &
         waits?: PoolPartId;
         /** Of a ready-made one: the study behind it. */
         source?: string;
+        /** Only of "Do it again", which is never saved: the sets of a part that differed. */
+        rows?: Record<number, PartRows>;
+        /** Without one it is endurance. */
+        goal?: "speed";
+        /** Why it got more after an empty swim, and when. It counts while `after` are its parts. */
+        note?: { text: string; after: string; day?: string };
       }
   );
 
@@ -76,6 +83,10 @@ export type CardioRoutine = RoutineBase & {
 export type AnyRoutine = Routine | CardioRoutine;
 
 export type PoolRoutine = Extract<Routine, { sport: "swim" | "polo" }>;
+
+/** Why the routine has more than the person wrote, or an empty text. */
+export const noteFor = ({ note, parts }: PoolRoutine): string =>
+  note && note.after === JSON.stringify(parts) ? note.text : "";
 
 export const isPool = (routine: AnyRoutine | null | undefined): routine is PoolRoutine =>
   routine?.sport === "swim" || routine?.sport === "polo";

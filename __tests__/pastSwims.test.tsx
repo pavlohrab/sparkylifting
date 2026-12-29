@@ -1,7 +1,7 @@
 /** Finished swims in Workouts: what a person sees and corrects, and what the body makes of them. */
 import { fireEvent, screen } from "@testing-library/react-native";
 import { dayBefore, momentOf } from "../src/core/body";
-import { changeableParts, swimParts } from "../src/core/pastSwims";
+import { savedParts, swimParts } from "../src/core/pastSwims";
 import { MUSCLE_NAME } from "../src/catalog/labels";
 import type { Muscle } from "../src/catalog/types";
 import { PARTS } from "../src/core/poolParts";
@@ -18,6 +18,7 @@ import { mockSwims } from "../src/services/mockSwims";
 import { mockWorkout } from "../src/services/mockWorkout";
 import { mockStore } from "../src/services/store/mockStore";
 import { drawScreen, moment } from "./helpers/drawScreen";
+import { withSets } from "./helpers/savedRows";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
@@ -69,10 +70,10 @@ test("a correction changes repeats and meters, keeps every part and the pain, an
   ]);
 
   // The open part is there with 0 repeats
-  const [steady, egg, fly] = changeableParts(evening.exercises);
+  const [steady, egg, fly] = savedParts(evening.exercises);
   const { undo } = await history.changeSwim("Evening", [
-    { ...steady!, repeats: 6, done: 6, meters: 25 },
-    { ...egg!, repeats: 0, done: 0 },
+    withSets(steady!, 6, { meters: 25 }),
+    withSets(egg!, 0),
     fly!,
   ]);
   const changed = (await store.get<WorkoutRecord>("workout", "Evening"))!;
@@ -93,14 +94,14 @@ test("a correction leaves the sets of what is not a part as they are", async () 
   const value = record("Mixed", [other, part("pool:steady", PARTS.steady.name, sets(4, 50))]);
   const store = mockStore(rows(value));
   const history = liveHistory(store, mockExercises());
-  await history.changeSwim("Mixed", [{ ...swimParts(value.exercises)[0]!, repeats: 2, done: 2 }]);
+  await history.changeSwim("Mixed", [withSets(savedParts(value.exercises)[0]!, 2)]);
   const changed = await store.get<WorkoutRecord>("workout", "Mixed");
   expect(changed!.exercises[0]).toEqual(other);
 });
 
 test("a correction that would leave nothing is refused", async () => {
   const history = liveHistory(mockStore(rows(evening)), mockExercises());
-  const none = changeableParts(evening.exercises).map((p) => ({ ...p, repeats: 0, done: 0 }));
+  const none = savedParts(evening.exercises).map((p) => withSets(p, 0));
   await expect(history.changeSwim("Evening", none)).rejects.toThrow("delete the workout");
 });
 
@@ -194,25 +195,63 @@ test("a swim opened in Workouts shows its parts and muscles", async () => {
   expect(screen.getByLabelText(/Helping: /)).toBeTruthy();
 });
 
-test("repeats and meters of a swim are changed like sets, with Undo", async () => {
+/** Types into the number pad, which stands in the place of the buttons. */
+const type = async (digits: string) => {
+  for (const key of digits) {
+    fireEvent.press(screen.getByLabelText(key, { exact: true }));
+    await moment();
+  }
+};
+const tick = async (name: string) => {
+  fireEvent.press(screen.getByRole("checkbox", { name }));
+  await moment();
+};
+
+test("a finished swim is changed in the table of the running one, with its time and Undo", async () => {
   const store = await draw(true);
-  const meters = async () =>
-    (await store.get<WorkoutRecord>("workout", "Evening"))!.exercises[0]!.sets.map((s) => s.meters);
+  const saved = async () => (await store.get<WorkoutRecord>("workout", "Evening"))!.exercises[0]!;
+  const meters = async () => (await saved()).sets.map((s) => s.meters);
   await press("Workouts");
   await press(/^Evening, /);
   await press("Change parts");
-  fireEvent.changeText(screen.getByLabelText(`${PARTS.steady.name}, repeats`), "3");
-  fireEvent.changeText(screen.getByLabelText(`${PARTS.steady.name}, meters`), "100");
+  expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  // Goes on to the sets after it that held the same
+  await press("Freestyle, set 1, 2 lengths");
+  await type("4");
+  await press("Hide");
+  await tick("Freestyle, set 4 done");
+  await press("Freestyle, time, not set");
+  await type("5");
+  await press("Done");
   await press("Save changes");
   expect(await meters()).toEqual([100, 100, 100]);
+  expect(await saved()).toMatchObject({ seconds: 300 });
   // The sheet is still on its way out, so the chart behind it counts as hidden
   const total = () =>
     screen.getByLabelText(/^Meters each week: /, { includeHiddenElements: true }).props
       .accessibilityLabel;
   expect(total()).toMatch(/ 300 m$/);
   await press("Undo");
-  expect(await meters()).toEqual([50, 50, 50, 50]);
+  expect(await saved()).toEqual(evening.exercises[0]);
   expect(total()).toMatch(/ 200 m$/);
+});
+
+test("a set of a finished swim is added and removed, and the others keep their times", async () => {
+  const value = record("Two sets", [part("pool:steady", PARTS.steady.name, sets(2, 50))]);
+  value.exercises[0]!.sets[1]!.startedAt = `${TODAY}T10:20:00.000Z`;
+  const store = await draw(true, mockStore(rows(value)));
+  await press("Workouts");
+  await press(/^Two sets, /);
+  await press("Change parts");
+  await press("Add set");
+  await press("Options for Freestyle, set 1");
+  await press("Remove set");
+  await press("Save changes");
+  const [steady] = (await store.get<WorkoutRecord>("workout", "Two sets"))!.exercises;
+  expect(steady!.sets).toEqual([
+    value.exercises[0]!.sets[1],
+    { ...value.exercises[0]!.sets[1], startedAt: null },
+  ]);
 });
 
 test("a deleted swim takes back its dot and finish, and Undo brings all of it back", async () => {
@@ -278,8 +317,11 @@ test("a part that wasn't ticked is not shown, and can be filled in with its inte
   expect(screen.queryByText("Not done")).toBeNull();
 
   await press("Change parts");
-  fireEvent.changeText(screen.getByLabelText(`${PARTS.back.name}, repeats`), "3");
-  fireEvent.press(screen.getAllByRole("button", { name: "Intensity 90%" })[1]!);
+  await press(`${PARTS.back.name}, set 1, 60 percent`);
+  await type("90");
+  await press("Set done");
+  await tick(`${PARTS.back.name}, set 2 done`);
+  await tick(`${PARTS.back.name}, set 3 done`);
   await press("Save changes");
   const [steady, back] = (await store.get<WorkoutRecord>("workout", "Forgot"))!.exercises;
   expect(steady).toEqual(value.exercises[0]);
@@ -293,7 +335,9 @@ test("only the intensity of a past part can be changed", async () => {
   await press("Workouts");
   await press(/^Evening, /);
   await press("Change parts");
-  fireEvent.press(screen.getAllByRole("button", { name: "Intensity 50%" })[0]!);
+  await press("Freestyle, set 1, 70 percent");
+  await type("50");
+  await press("Hide");
   await press("Save changes");
   const changed = (await store.get<WorkoutRecord>("workout", "Evening"))!;
   expect(changed.exercises[0]!.sets.map((s) => s.rpe)).toEqual([5, 5, 5, 5]);
@@ -335,8 +379,8 @@ test("two parts with one name are numbered in Change parts", async () => {
   await press("Workouts");
   await press(/^Two, /);
   await press("Change parts");
-  expect(screen.getByLabelText("Freestyle, repeats")).toBeTruthy();
-  expect(screen.getByLabelText("Freestyle 2, repeats")).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "Freestyle, set 1 done" })).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "Freestyle 2, set 1 done" })).toBeTruthy();
 });
 
 test("Saved counts the meters that were swum by time, as Finish does", () => {
@@ -344,4 +388,16 @@ test("Saved counts the meters that were swum by time, as Finish does", () => {
   const { meters } = metersSwum(swimParts(timed.exercises), 118);
   expect(meters).toBeGreaterThan(0);
   expect(summaryOf(timed, "", 118).big).toEqual({ value: meters, unit: "m swum", isAbout: true });
+});
+
+test("the last one of a speed part stays its own time when a finished swim is changed", async () => {
+  const fast = sets(4, 25).map((set) => ({ ...set, rpe: 10 }));
+  const value = record("Fast", [part("pool:steady", PARTS.steady.name, fast, { last: 27 })]);
+  const store = mockStore(rows(value));
+  const [saved] = savedParts(value.exercises);
+  expect(saved).toMatchObject({ seconds: null, last: 27 });
+  await liveHistory(store, mockExercises()).changeSwim("Fast", [{ ...saved!, last: 26 }]);
+  const [changed] = (await store.get<WorkoutRecord>("workout", "Fast"))!.exercises;
+  expect(changed).toMatchObject({ last: 26 });
+  expect(changed).not.toHaveProperty("seconds");
 });

@@ -197,14 +197,18 @@ describe("an empty workout before", () => {
     expect(screen.getByRole("button", { name: "10 min" })).toBeSelected();
   });
 
-  test("opens no plan", async () => {
+  test("opens a plan once its minutes were done", async () => {
     const app = setup();
     await open(app, "Cardio", { machine: "bike" });
     const closed = () => screen.queryAllByText(/^Not open yet/).length;
     const before = closed();
     expect(before).toBeGreaterThan(0);
-    for (let i = 0; i < 6; i++) await emptyOne(app, "bike", 30);
+    await emptyOne(app, "bike", 20);
+    await wait();
     expect(closed()).toBe(before);
+    await emptyOne(app, "bike", 30);
+    await wait();
+    expect(closed()).toBe(before - 1);
   });
 });
 
@@ -244,7 +248,7 @@ test("the row of a routine says what starts today, and not the length that the b
     ...{ area: "knee", side: "left", cleared: null },
     from: { day: DAY, at: new Date().toISOString() },
   });
-  expect(await row()).toMatchObject({ size: "Your knee is injured, so this is easier" });
+  expect(await row()).toMatchObject({ size: "Your knee is injured, so this is easier." });
 });
 
 function Starter() {

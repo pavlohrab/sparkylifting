@@ -15,7 +15,7 @@ import { affected, loadedBy } from "../core/poolSubstitute";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
-import { amountsText, doseText } from "../core/swim";
+import { isHeld } from "../core/swimNext";
 import { placesOf, type Swimmer, swimNow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -23,7 +23,16 @@ import { Chip } from "../ui/Chip";
 import { Sheet } from "../ui/Sheet";
 import { useTaps } from "./ChangeSheets";
 import { PartChoice } from "./PartChoice";
-import { formOf, hasLowHands, howOf, noteOf, planOf, SPORT_NAME } from "./poolWords";
+import {
+  formOf,
+  hasLowHands,
+  howOf,
+  lengthsSaid,
+  noteOf,
+  partSaid,
+  planOf,
+  SPORT_NAME,
+} from "./poolWords";
 
 type PoolSport = PoolRoutine["sport"];
 type Props = {
@@ -108,7 +117,7 @@ export function AddParts(
         now ? (
           <Button
             kind="main"
-            label={`Add ${amountsText(now.form.part)}`}
+            label={`Add ${lengthsSaid(now.form.part, swimmer!.poolMeters)}`}
             onPress={() => {
               if (added.current) return;
               const part = newest.current ?? now.part;
@@ -152,7 +161,10 @@ function offersOf(swimmer: Swimmer, place: Place) {
   const all = affected(swimmer.body, swimmer.comeback);
   const limits = limitsOf(swimmer.rows);
   const offer = ({ id, usual }: PartInfo, chosen?: PoolPart) => {
-    const part = chosen ?? fitToLevel(usual, swimmer.level);
+    const fitted = fitToLevel(usual, swimmer.level);
+    // With an injury, a stage or a break it stays the usual one, never more
+    const again = isHeld(fitted, swimmer) ? undefined : swimmer.next?.[id];
+    const part = chosen ?? again?.part ?? fitted;
     const form = formOf(part, place, swimmer.poolMeters, swimmer.level);
     const plan = { ...planOf([part], place), noBall: false, easy: false, done: {} };
     const rows = swimNow(plan, swimmer);
@@ -160,7 +172,8 @@ function offersOf(swimmer: Swimmer, place: Place) {
     const note = loads.length
       ? `Not today. It loads ${placesOf(loads)}.`
       : limits.late(usual) || noteOf(rows, 0, form.part);
-    return { part, form, note, how: howOf(rows[0], form.part, form.how) };
+    const why = chosen ? "" : (again?.why ?? "");
+    return { part, form, note, why, how: howOf(rows[0], form.part, form.how) };
   };
   const each = Object.values(PARTS).map(
     (info) => [info.id, (chosen?: PoolPart) => offer(info, chosen)] as const,
@@ -173,7 +186,8 @@ function addedText(parts: PoolPart[], id: PartInfo["id"], place: Place, swimmer:
   const mine = parts.filter(({ part }) => part === id);
   const last = mine.at(-1);
   if (!last) return "";
-  const dose = doseText(formOf(last, place, swimmer.poolMeters, swimmer.level).part);
+  const { poolMeters, level } = swimmer;
+  const dose = partSaid(formOf(last, place, poolMeters, level).part, poolMeters);
   return mine.length > 1 ? `Added ${mine.length} times, last ${dose}` : `Added ${dose}`;
 }
 

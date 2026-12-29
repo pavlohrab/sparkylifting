@@ -94,10 +94,10 @@ test("with an injured knee only lengths that start are offered, and the lit one 
   expect(chip(20)).toBeNull();
   expect(chip(30)).toBeNull();
   // and the page names the injury
-  expect(screen.getByText("Your knee is injured, so this is easier")).toBeOnTheScreen();
+  expect(screen.getByText("Your knee is injured, so this is easier.")).toBeOnTheScreen();
   await press("Do it anyway");
   expect(screen.getByRole("button", { name: "Not today" })).toBeOnTheScreen();
-  expect(screen.getByText("Your knee is injured, so this is easier")).toBeOnTheScreen();
+  expect(screen.getByText("Your knee is injured, so this is easier.")).toBeOnTheScreen();
   await press("Not today");
   await press("Start");
   await wait();

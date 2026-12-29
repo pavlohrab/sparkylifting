@@ -111,7 +111,7 @@ const button = (name: string | RegExp) => screen.queryAllByRole("button", { name
 const done = () => workout.running()?.pool?.done ?? {};
 /** The first two parts of Evening are both freestyle, so `at` says which one. */
 const tickOf = (name: string, at = 0) =>
-  screen.getAllByRole("checkbox", { name: new RegExp(`${name}.* done$`) })[at]!;
+  screen.getAllByRole("checkbox", { name: new RegExp(`${name}(?!, set).* done$`) })[at]!;
 const tick = async (name: string, at = 0) => {
   fireEvent.press(tickOf(name, at));
   await moment();
@@ -132,7 +132,7 @@ test("a swim starts from Train with the parts and meters of its row", async () =
   for (const name of ["Freestyle", "Butterfly"]) {
     expect(tickOf(name)).toBeOnTheScreen();
   }
-  expect(has("4 × 50 m, 70%")).toBe(true);
+  expect(has("4 × 2 lengths (50 m), 70%")).toBe(true);
   expect(has("0 of 400 m")).toBe(true);
 });
 
@@ -142,7 +142,8 @@ test("a part is ticked, lowered and unticked", async () => {
   await tick("Freestyle", 1);
   expect(done()[1]!.repeats).toBe(4);
   await press(/^Part 2, Freestyle, /);
-  await press("Less repeats");
+  fireEvent.press(screen.getByRole("checkbox", { name: "Freestyle, set 4 done" }));
+  await moment();
   expect(done()[1]!.repeats).toBe(3);
   expect(has("3 of 4 done")).toBe(true);
   // The tick does the rest, and a second one takes all out

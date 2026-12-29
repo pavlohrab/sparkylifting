@@ -192,11 +192,6 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
   const days = daysUntil(history, today);
   /** The sets of the last day that had any. */
   let lifted: LoggedSet[] = [];
-  const wasGoodDay = (date: string) =>
-    days
-      .filter((day) => day.date === date)
-      // Fewer sets than the routine don't show that more weight is fine
-      .every((day) => day.good && allDone(day) && !isShort(day));
 
   for (const day of days) {
     const before = lifted;
@@ -214,7 +209,7 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
 
     if (!cap) continue;
     goal = harder(e, cap.unit, goal, hardest(e, cap.unit, day.full ?? []));
-    if (!wasGoodDay(day.date) || !reachesCap(day, e, cap)) continue;
+    if (!isGoodDay(days, day.date) || !reachesCap(day, e, cap)) continue;
     if (day.date === lastGood || day.date >= today) continue;
     lastGood = day.date;
 
@@ -225,6 +220,13 @@ export function painCap(history: LiftDay[], e: Capped, today: string): Cap | nul
   }
   return cap;
 }
+
+/** If all of the exercise on `date` was as planned, without pain and not too hard. */
+export const isGoodDay = (days: LiftDay[], date: string): boolean =>
+  days
+    .filter((day) => day.date === date)
+    // Fewer sets than the routine don't show that more weight is fine
+    .every((day) => day.good && allDone(day) && !isShort(day));
 
 /** If the pain of day `a` alone allows less than the one of day `b`. */
 export function isEasierAfter(a: LiftDay, b: LiftDay, e: Capped, today: string): boolean {
