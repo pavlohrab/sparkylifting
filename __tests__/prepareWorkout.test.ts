@@ -5,6 +5,7 @@ import type { Routine, RoutineExercise } from "../src/core/routineTypes";
 import type { TargetSet } from "../src/core/targetTypes";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "../src/core/workoutTypes";
 import { addLog } from "../src/log";
+import { liveSettings } from "../src/services/liveSettings";
 import { liveBody } from "../src/services/liveBody";
 import { liveWorkout } from "../src/services/liveWorkout";
 import { mockExercises } from "../src/services/mockExercises";
@@ -265,6 +266,14 @@ it("doesn't go up while the chest is sore", async () => {
   const why = "Your chest is sore, so we don’t add weight today.";
   expect(view.bench).toEqual({ sets: at40, full: next40, why, from: "day", pains: 0 });
   expect(view.changes).toEqual([{ key: BENCH, name: lift(BENCH).name, kind: "hold", why }]);
+});
+
+it("says nothing about adding weight when the next weight isn't suggested", async () => {
+  await liveSettings(store).setTraining({ suggest: false });
+  const view = await prepare([workout()], { mark: sore });
+  expect(view.itemOf(BENCH)).toMatchObject({ kind: "hold", why: "" });
+  expect(view.bench).toMatchObject({ sets: at40, why: "" });
+  expect(view.changes).toEqual([]);
 });
 
 describe("the target after a long break", () => {

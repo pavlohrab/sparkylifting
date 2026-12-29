@@ -97,11 +97,14 @@ export function FinishNext({ running, exercise, next, repeats, onRepeat }: Props
         )}
         {why && <Text style={[styles.text, { color: colors.ink2 }]}>{why}</Text>}
         {offers && (
-          <Button
-            kind="quiet"
-            label={repeats ? "Use our suggestion" : "Repeat today’s sets"}
-            onPress={onRepeat}
-          />
+          // Its words start where the text above starts, without the room of a button
+          <View style={styles.flush}>
+            <Button
+              kind="quiet"
+              label={repeats ? "Use our suggestion" : "Repeat today’s sets"}
+              onPress={onRepeat}
+            />
+          </View>
         )}
       </View>
     </View>
@@ -111,6 +114,7 @@ export function FinishNext({ running, exercise, next, repeats, onRepeat }: Props
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 12, paddingTop: 14 },
   grow: { flex: 1, alignItems: "flex-start", gap: 4 },
+  flush: { marginLeft: -18 },
   name: { fontFamily: FONT.bold, fontSize: SIZE.text },
   text: { fontFamily: FONT.medium, fontSize: SIZE.small },
 });

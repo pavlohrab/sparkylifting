@@ -165,11 +165,15 @@ export type Offer =
   | { state: "never" }
   | {
       state: "offer";
+      /** The workout that was asked for, also when another one stands in its place. */
+      asked?: string;
       session: Session;
       min: number;
       /** "Easy today", why a machine is closed, or "". */
       line: string;
       eased: boolean;
+      /** The reason that tired or sore legs made it easier, or "". */
+      why?: string;
       /** "Do as planned" would change what is done. */
       can: boolean;
       /** An injury changed it, so the screen says "Do it anyway" and asks first. */
@@ -224,7 +228,8 @@ export interface CardioServices {
   stopPlan(): Promise<Undo>;
   plan(today: string): Promise<PlanView | null>;
 
-  today(today: string, machine?: Machine): Promise<Offer>;
+  /** `id`: a workout that somebody picked, in place of the suggested one. */
+  today(today: string, machine?: Machine, id?: string): Promise<Offer>;
   start(what: StartWhat, today: string): Promise<Started>;
   running(): Promise<RunView | null>;
   pause(): Promise<void>;

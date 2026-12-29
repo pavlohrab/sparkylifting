@@ -91,7 +91,8 @@ export function stepValues(st: Step, ses: Session, me: Me): StepValue[] {
     add("rate", rateText(n.rate), CLOCK.strokesUnit, CLOCK.strokes(rateText(n.rate)));
   if (ses.machine === "row" && n.split == null) {
     const word = EFFORT_WORDS[st.effort] ?? "";
-    add("effort", word.charAt(0).toUpperCase() + word.slice(1), "", word);
+    // After the stroke rate it goes on in the same line
+    add("effort", out.length ? word : word.charAt(0).toUpperCase() + word.slice(1), "", word);
   }
   if (n.spm != null) add("spm", `${n.spm}`, CLOCK.stepsUnit, CLOCK.steps(`${n.spm}`));
   if (n.ramp != null) add("ramp", n.ramp, CLOCK.ramp, CLOCK.rampShort(n.ramp));

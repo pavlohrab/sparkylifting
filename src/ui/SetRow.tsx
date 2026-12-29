@@ -49,8 +49,11 @@ export function SetRow(p: Props) {
       style={[styles.row, done && { backgroundColor: colors.greenSoft }]}
     >
       <View style={styles.number}>
-        {/* Always a color: Android draws it square when one appears after the first draw */}
-        <View style={[styles.badge, { backgroundColor: next ? colors.goal : "transparent" }]}>
+        {/* A new view: Android draws it square when a color appears after the first draw */}
+        <View
+          key={String(next)}
+          style={[styles.badge, { backgroundColor: next ? colors.goal : "transparent" }]}
+        >
           <Text
             style={[styles.value, { color: next ? (dark ? colors.bg : colors.ink) : colors.ink }]}
           >
@@ -58,7 +61,14 @@ export function SetRow(p: Props) {
           </Text>
         </View>
       </View>
-      <Text style={[styles.last, { color: colors.ink2 }]}>{lastSaid(last, timed, weighted)}</Text>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        maxFontSizeMultiplier={1.6}
+        style={[styles.last, { color: colors.ink2 }]}
+      >
+        {lastSaid(last, timed, weighted)}
+      </Text>
       {weighted && (
         <Cell
           // A weight of 0 isn't known, so its field is empty
