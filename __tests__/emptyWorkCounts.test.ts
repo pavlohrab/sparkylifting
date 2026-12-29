@@ -224,7 +224,7 @@ describe("an empty workout with fewer sets than the routine", () => {
   it("does not go up when it felt too hard", async () => {
     const view = await target([ownHeavy, free(times(3, 110, 5), { feel: "hard" })]);
     expect(view.sets).toEqual(times(5, 100, 5));
-    expect(view.why).toContain("it felt too hard, so the routine does not go up");
+    expect(view.why).toContain("reps. It felt too hard, so the routine stays the same.");
   });
 
   it.each([
@@ -233,7 +233,7 @@ describe("an empty workout with fewer sets than the routine", () => {
   ])("does not go up from %s with all sets that felt too hard", async (_name, parts) => {
     const view = await target([ownHeavy, free(times(5, 110, 5), { feel: "hard", ...parts })]);
     expect(view.sets).toEqual(times(5, 100, 5));
-    expect(view.why).toContain("it felt too hard, so the routine does not go up");
+    expect(view.why).toContain("reps. It felt too hard, so the routine stays the same.");
   });
 
   it("takes no step from a hard one when the next has fewer sets", async () => {

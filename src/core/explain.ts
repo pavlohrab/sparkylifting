@@ -85,13 +85,11 @@ export function explain(input: Input): Explanation {
 
   if (input.oneStep) {
     const { oneStep } = input;
-    const only =
-      oneStep === "kept"
-        ? "and it felt too hard, so the routine does not go up"
-        : `so the routine goes ${oneStep} only one step`;
     return after(
       oneStep === "up" ? "up" : "same",
-      `That was ${done.length} of ${planned} sets, ${only}.`,
+      oneStep === "kept"
+        ? "It felt too hard, so the routine stays the same."
+        : `That was ${done.length} of ${planned} sets, so the routine goes ${oneStep} only one step.`,
     );
   }
   // Only two too hard days in a row make it lighter
