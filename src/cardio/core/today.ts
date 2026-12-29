@@ -5,7 +5,7 @@ import { capEffort, cut, dropOne, easyVersion, noStand, stairBreaks } from "./ru
 import { settings } from "./rules/settings";
 import { ROUNDS_ONLY, SESSIONS, sessionById, timer } from "./sessions";
 import type { DayPlace, Me, NextResult, Session, Step, SwapColumn } from "./types";
-import { CHECK, STEP } from "./words";
+import { CHECK, STEP, WHY } from "./words";
 
 /** The column of table 5.2: running counts as running, a hill route as incline. */
 export const column = (s: Session): SwapColumn =>
@@ -24,13 +24,13 @@ const SUB: Record<string, [string, string]> = {
   ellip: ["ellip-easy20", "ellip-first10"],
   row: ["row-r3", "row-r3"],
 };
-const why = (a: string, injured: boolean) => CHECK.why(a, injured);
+const hurts = (a: string, injured: boolean) => CHECK.why(a, injured);
 
 /** One sentence for a machine that a pain or an injury closes, or "". */
 export function shutLine(m: string, open: readonly string[], injured: readonly string[]): string {
   const a = open.find((x) => swap(m, [x]).ok === "no");
   return a
-    ? CHECK.shut(why(area(a), injured.map(area).includes(area(a))), CHECK.noun[m] ?? "")
+    ? CHECK.shut(hurts(area(a), injured.map(area).includes(area(a))), CHECK.noun[m] ?? "")
     : "";
 }
 
@@ -71,6 +71,8 @@ export type Judged = {
   min: number;
   /** "Easy today", why a machine is closed, or "". */
   line: string;
+  /** The reason that tired or sore legs made it easier, or "". */
+  why: string;
   kind: "go" | "easy" | "swap" | "closed";
   eased: boolean;
   injury: boolean;
@@ -99,13 +101,14 @@ export function judgeSession(ses: Session, c: Judging, n: NextResult | null = nu
 
 function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "can" | "undo"> {
   const { id } = ses;
+  let why = "";
   const done = (
     kind: Judged["kind"],
     run: Session,
     line: string,
     eased = false,
     injury = false,
-  ) => ({ id, ses: run, min: minutesOf(run), kind, line, eased, injury });
+  ) => ({ id, ses: run, min: minutesOf(run), kind, line, why, eased, injury });
   if (c.warned) return done("closed", ses, CHECK.warning);
   const { own } = c;
   if (n?.kind === "closed" && (n.row === 1 || (n.row === 3 && !own)))
@@ -127,7 +130,7 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
     const most = worst.length ? worst : limiting;
     const a = most.find((x) => injured.includes(x)) ?? most[0]!;
     injury = limiting.some((x) => injured.includes(x));
-    const reason = why(a, injury);
+    const reason = hurts(a, injury);
     const noun = ses.machine === "timer" ? ses.name.toLowerCase() : (CHECK.noun[col] ?? "");
     if (sw.ok === "easy") {
       run = cut(easyVersion(ses, { walk: true }), 20);
@@ -157,9 +160,11 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
     const hard = run.steps.some((x) => x.effort > 2 || (x.inc ?? 0) > 0);
     const place = canPlace(run, d);
     const legs = d.legs || d.legsPrev || d.sore || d.notRested;
+    const tired = d.sore ? WHY.soreLegs : legs ? WHY.notRested : "";
     if (ses.machine === "timer" && legs && jumps(ses.ex)) {
       run = flatWalk(ses);
       eased = swapped = true;
+      why = tired;
     } else if (
       (hard && (legs || d.legsNext || "easy" in place)) ||
       (run.machine === "climb" && "easy" in place)
@@ -167,6 +172,7 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
       run = easyVersion(run);
       if (ses.machine === "timer") run = { ...run, name: ses.name };
       eased = true;
+      why = tired;
     }
   }
 

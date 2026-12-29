@@ -725,3 +725,17 @@ test("Finish asks where at once, and keeps every place", async () => {
       .sort(),
   ).toEqual(["knee", "shoulder"]);
 });
+
+test("a picked workout that will be easier says why above Start", async () => {
+  const why = "You may not be rested yet, so do the easy version today.";
+  const today = cardio.today;
+  jest.spyOn(cardio, "today").mockImplementation(async (day, machine, id) => {
+    const offer = await today(day, machine, id);
+    return id && offer.state === "offer" ? { ...offer, why } : offer;
+  });
+  await draw();
+  await press("Treadmill");
+  await press("All workouts");
+  await press("Gentle waves, 20 min");
+  expect(screen.getByText(why)).toBeOnTheScreen();
+});

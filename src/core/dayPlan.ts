@@ -264,12 +264,15 @@ function addsNo({ catalogId, stepKg, timed }: RoutineExercise): string {
   return isHelp(catalogId) ? "we don’t take away help" : "we don’t add weight";
 }
 
-function holdWhy(e: RoutineExercise, { state, muscle }: Held, body: Body): string {
+/** With the next weight not suggested there is nothing that we don't add. */
+function holdWhy(e: RoutineExercise, held: Held, body: Body, suggests: boolean): string {
+  const { state, muscle } = held;
   const part = partOf(muscle);
   const is = isMany(part) ? "are" : "is";
   const what = state === "sore" ? `${is} sore` : "may not be rested yet";
   const why = `Your ${part} ${what}, so ${addsNo(e)} today.`;
-  return turnsBadArm(e, body) ? `${barHurts(body)} ${why}` : why;
+  const said = suggests ? why : "";
+  return turnsBadArm(e, body) ? [barHurts(body), said].filter(Boolean).join(" ") : said;
 }
 
 function itemOf(
@@ -279,6 +282,7 @@ function itemOf(
   target: TargetSet[],
   isAsPlanned: boolean,
   mayGoUp: boolean,
+  suggests: boolean,
 ): DayItem {
   const planned: DayItem = {
     key: keyOf(e),
@@ -297,7 +301,7 @@ function itemOf(
     // GZCLP and 5/3/1 set their own weights
     const held = e.program ? null : heldBy(e, body, today);
     if (!held || (held.state === "tired" && mayGoUp)) return planned;
-    return { ...planned, kind: "hold", muscle: held.muscle, why: holdWhy(e, held, body) };
+    return { ...planned, kind: "hold", muscle: held.muscle, why: holdWhy(e, held, body, suggests) };
   }
   const { muscle } = decision;
   if (open?.kind === "out") return { ...planned, kind: "out", muscle, ...outOf(open, body) };
@@ -327,6 +331,7 @@ export function dayPlan(
   targets: Record<string, TargetSet[]>,
   asPlanned: string[],
   mayGoUp: string[] = [],
+  suggests = true,
 ): { items: DayItem[]; changes: Change[] } {
   if (r.sport !== "lift") throw new Error("dayPlan is for lifts, and a swim goes through swimNow");
   const items: DayItem[] = [];
@@ -334,7 +339,8 @@ export function dayPlan(
   for (const e of r.exercises) {
     const key = keyOf(e);
     const isAsPlanned = asPlanned.includes(key);
-    const item = itemOf(e, body, today, targets[key] ?? [], isAsPlanned, mayGoUp.includes(key));
+    const isFree = mayGoUp.includes(key);
+    const item = itemOf(e, body, today, targets[key] ?? [], isAsPlanned, isFree, suggests);
     items.push(item);
     if (item.kind !== "planned")
       changes.push({ key, name: e.name, kind: item.kind, why: item.why });

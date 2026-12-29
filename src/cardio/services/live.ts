@@ -34,6 +34,7 @@ import { areasOf } from "../../core/bodyState";
 import { markChanges, saidHurts, withMark } from "../../services/liveBody";
 import { newUuid } from "../../newUuid";
 import * as clock from "./clock";
+import { flatNames } from "./flat";
 import { dayNumber, endOf, entryOf, kcal, stepsUpTo, youOf } from "./record";
 import type { CardioChange, CardioStore } from "./store";
 import type {
@@ -318,7 +319,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       },
       n,
     );
-    return shut ? { ...judged, can: false } : judged;
+    const shown = { ...judged, ses: flatNames(judged.ses) };
+    return shut ? { ...shown, can: false } : shown;
   }
 
   /** The machine to offer: the plan's, else the one used last. */
@@ -457,7 +459,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       };
     },
 
-    today: async (today, machine) => {
+    today: async (today, machine, picked) => {
       const a = await around(today);
       if (a.warned) return { state: "closed", line: CHECK.warning };
       // A machine that is asked for has its workout also after one today
@@ -465,10 +467,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const m = machine ?? usual(a.you, a.log);
       if (!m) return { state: "never" };
       const n = upcoming(a, m);
-      const c = judged(a, pick(a, m, n), n);
+      const c = judged(a, picked ?? pick(a, m, n), n);
       if (c.kind === "closed") return { state: "closed", line: c.line };
-      const { ses, min, line, eased, can, injury } = c;
-      return { state: "offer", session: ses, min, line, eased, can, injury };
+      const { ses, min, line, why, eased, can, injury } = c;
+      return { state: "offer", session: ses, min, line, why, eased, can, injury };
     },
 
     start: async (what, today) => {
@@ -505,7 +507,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           return { changes: [], result: { state: "running", name: row.value.session.name } };
         const uid = newId();
         // On another machine the workout is another one, and its own name says which
-        const named = c.kind === "swap" ? undefined : what.name;
+        // A picked one that was only made easier on its machine keeps its name too
+        const own = "id" in what && c.eased ? sessionById(what.id) : undefined;
+        const kept = own?.machine === c.ses.machine ? own.name : undefined;
+        const named = c.kind === "swap" ? undefined : (what.name ?? kept);
         const plain: Running = {
           uid,
           asked: c.id,

@@ -1,8 +1,9 @@
 /** The three numbers above the list of workouts, and the bars of the weeks. */
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import type { Numbers } from "../core/lookingBack";
 import { FONT, SIZE, useTheme } from "../theme";
 import { dayText } from "./pastWords";
+import { LARGE_TEXT } from "./TrainRow";
 
 const HEIGHT = 120;
 
@@ -20,6 +21,8 @@ const CHARTS = [
 
 export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
   const { colors } = useTheme();
+  // Three side by side would break the words of large text
+  const isLarge = useWindowDimensions().fontScale > LARGE_TEXT;
   const { weeksInRow, workouts, sets, weeks } = numbers;
   const all: [number, string][] = [
     [weeksInRow, weeksInRow === 1 ? "week in a row" : "weeks in a row"],
@@ -28,7 +31,7 @@ export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
   if (sets !== null) all.push([sets, `${sets === 1 ? "set" : "sets"} this week`]);
   return (
     <>
-      <View style={styles.three}>
+      <View style={[styles.three, isLarge && styles.rows]}>
         {all.map(([value, label], index) => {
           const [back, ink] = index ? [colors.soft, colors.ink] : [colors.now, colors.onNow];
           return (
@@ -36,7 +39,7 @@ export function WorkoutNumbers({ numbers }: { numbers: Numbers }) {
               key={label}
               accessible
               accessibilityLabel={`${value} ${label}`}
-              style={[styles.one, { backgroundColor: back }]}
+              style={[styles.one, isLarge && styles.full, { backgroundColor: back }]}
             >
               <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.big, { color: ink }]}>
                 {value}
@@ -125,6 +128,8 @@ function WeekBars({
 const styles = StyleSheet.create({
   three: { flexDirection: "row", gap: 10 },
   one: { flex: 1, paddingVertical: 14, paddingHorizontal: 10, borderRadius: 18 },
+  rows: { flexDirection: "column" },
+  full: { flex: 0 },
   big: { fontFamily: FONT.bold, fontSize: SIZE.title },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   heading: { marginTop: 24, marginBottom: 8, fontFamily: FONT.bold, fontSize: SIZE.h2 },

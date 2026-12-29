@@ -574,7 +574,7 @@ export function liveWorkout(
       const mayGoUp = routine.exercises
         .filter((e) => mayGoUpTired(liftDays(all, keyOf(e)), e, today))
         .map(keyOf);
-      const plan = dayPlan(routine, bodyNow, today, full, asPlanned, mayGoUp);
+      const plan = dayPlan(routine, bodyNow, today, full, asPlanned, mayGoUp, suggest);
 
       const targets: Record<string, TargetView> = {};
       const items: DayItem[] = [];
@@ -594,8 +594,9 @@ export function liveWorkout(
         const kind = changeOf(item, target);
         targets[key] = target;
         items.push(shown);
-        if (kind) {
-          const why = kind === "out" ? item.why : target.why;
+        const why = kind === "out" ? item.why : target.why;
+        // A hold that says nothing is no change to tell about
+        if (kind && (kind !== "hold" || why)) {
           changes.push({ key, name: e.name, kind, why });
         }
       });
