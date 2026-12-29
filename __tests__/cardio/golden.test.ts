@@ -17,6 +17,7 @@ import * as settings from "../../src/cardio/core/rules/settings";
 import * as start from "../../src/cardio/core/rules/start";
 import * as targets from "../../src/cardio/core/rules/targets";
 import { SESSIONS, timer } from "../../src/cardio/core/sessions";
+import { isDistance } from "../../src/cardio/core/distance/plans";
 import { PLACE, WHY } from "../../src/cardio/core/words";
 import golden from "./golden/golden.json";
 
@@ -24,6 +25,7 @@ import golden from "./golden/golden.json";
 jest.mock("../../src/cardio/core/words", () => {
   const app = jest.requireActual("../../src/cardio/core/words");
   const said = new Map([
+    ["The whole 5 km", "Race, 5 km"],
     ["Find an easy pace", "Find a pace at which you can talk"],
     ["Hold it steady", "Hold effort 3"],
     ["Ten minutes at a steady pace", "Ten minutes at a pace at which you can say a short sentence"],
@@ -80,10 +82,46 @@ type Kit = {
 };
 const kit: Kit = require("./golden/make.mjs");
 
+/* the mock has no distance plans; they are held to the notes in distance.test.ts */
+const without = <T>(all: Readonly<Record<string, T>>, of: (id: string) => string) =>
+  Object.fromEntries(Object.entries(all).filter(([id]) => !isDistance(of(id))));
+
+/** The app says what a plan is for and counts its weeks itself. The mock has both in the line. */
+const MOCK_LINES: Record<string, string> = {
+  walk: "Three walks a week, from 20 to 45 minutes",
+  "ellip-1": "3 workouts a week, 8 weeks",
+  "ellip-2": "One harder workout a week for eight weeks",
+  "row-learn": "6 weeks, for beginners",
+  "row-fit": "Eight weeks, up to 37 minutes",
+  "row-2k": "Eight weeks to a 2 km test",
+  "row-5k": "Eight weeks to a 5 km test",
+  run: "Three times a week, from one-minute runs to 30 minutes",
+  runs: "The slower way, with a walk as the third day",
+  "run-ext": "One longer run a week until it reaches 5 km",
+  "bike-1": "Three rides a week, 8 weeks",
+  "bike-2": "Two rides a week, 8 weeks",
+  "climb-16": "Three times a week, 8 weeks",
+};
+const PROGRAMS = Object.fromEntries(
+  Object.entries(programs.PROGRAMS).map(([id, one]) => [
+    id,
+    { ...one, line: MOCK_LINES[id] ?? one.line },
+  ]),
+);
+
+/**
+ * The lengths that grow without a plan and the mock doesn't have: a longer walk stays an easy one, and
+ * the bike has the same small steps as the others.
+ */
+const OURS = /^(tread-walk-(22|24|26|28|33|36|39|42|45)|bike-easy-\d+|climb-easy-18)m$/;
+
 const api = {
   CD: {
-    sessions: SESSIONS,
-    programs: programs.PROGRAMS,
+    sessions: without(
+      Object.fromEntries(Object.entries(SESSIONS).filter(([id]) => !OURS.test(id))),
+      (id) => id.replace(/-w\d+-[abc]$/, ""),
+    ),
+    programs: without(PROGRAMS, (id) => id),
     timer,
   },
   CR: {
@@ -136,7 +174,10 @@ test("every case answers as the mock does", () => {
   jest.replaceProperty(WHY, "notRested", "You are not rested, so the easy version today.");
   jest.replaceProperty(PLACE, "legsNotRested", "Your legs are not rested.");
   const expected: Record<string, string> = golden.hashes;
-  const actual = kit.hashes(api, kit.makeCases(api));
-  const names = [...new Set([...Object.keys(expected), ...Object.keys(actual)])];
+  // The length without a plan is not the mock's any more, see services/grows.test.ts
+  const isShared = (name: string) => !name.startsWith("easyLen ");
+  const cases = kit.makeCases(api).filter((c) => isShared((c as [string])[0]));
+  const actual = kit.hashes(api, cases);
+  const names = [...new Set([...Object.keys(expected).filter(isShared), ...Object.keys(actual)])];
   expect(names.filter((name) => actual[name] !== expected[name])).toEqual([]);
 });

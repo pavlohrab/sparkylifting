@@ -130,7 +130,7 @@ test("the running and the Finish screen of cardio say when they can't be read", 
   expect(screen.getByText(ONE)).toBeOnTheScreen();
   again.mockRestore();
   await press("Try again");
-  expect(screen.getByText("A workout under one minute isn’t saved.")).toBeOnTheScreen();
+  expect(screen.getByText("Set the time to save it.")).toBeOnTheScreen();
 });
 
 test("a machine that can't be read says so, and so does a length that can't be saved", async () => {
@@ -141,7 +141,7 @@ test("a machine that can't be read says so, and so does a length that can't be s
   const Page = () => (
     <MachinePage
       {...{ machine: "tread", id: undefined, onBack: nothing, onStart: nothing }}
-      {...{ onSave: nothing, onPrograms: nothing, onAll: nothing }}
+      {...{ onSave: nothing, onPlan: nothing, onAll: nothing }}
     />
   );
   drawScreen(Page, {}, { cardio });

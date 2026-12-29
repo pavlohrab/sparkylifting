@@ -1,5 +1,6 @@
 /** What comes next (section 2.3): the rows are tried from the strictest one. */
 import { at as item } from "../at";
+import { isDistance } from "../distance/plans";
 import { PROGRAMS, programById } from "../programs";
 import { sessionById } from "../sessions";
 import type { Entry, Machine, NextKind, NextResult, Today, Track } from "../types";
@@ -7,6 +8,7 @@ import { DOING, WHY } from "../words";
 import { backWeek, gap, level, MAXB, onMachine, shorter } from "./breaks";
 import { isCardio, mins, sorted } from "./effort";
 import { free, freeId } from "./free";
+import { standing } from "./length";
 import { hasRun } from "./muscles";
 import { down, last } from "./numbers";
 import { area, loads, TABLE, type PainRow, worst } from "./pain";
@@ -71,6 +73,19 @@ export function next(
   const all = sorted(log).filter((e) => e.day <= today);
   const planned = p ? replay(p, t.start || 1, all, t.skip) : null;
   const loose = p ? null : free(machine, all, t.t, t.skip);
+  /* the length that the app stands at, see length.ts */
+  const minutes = (log: readonly Entry[]) =>
+    t.asked ? standing(machine, log, today).held : free(machine, log, t.t, t.skip).t;
+  if (loose && t.asked) {
+    loose.t = minutes(all);
+    loose.id = freeId(machine, loose.t);
+    const { light, isHard } = standing(machine, all, today);
+    loose.notch = light ? -1 : 0;
+    if (isHard && loose.last.kind !== "lighter")
+      loose.last = { row: 8, kind: "down", why: WHY.sameLengthLighter };
+    else if (!isHard && loose.last.row === 8)
+      loose.last = { row: 11, kind: "same", why: WHY.sameAsLast };
+  }
   const st = (planned ?? loose)!;
   if (p && planned?.over) {
     const after = NEXT[p.id];
@@ -93,10 +108,14 @@ export function next(
       ...(fresh && out.kind !== "closed" ? { turned, why: turned } : {}),
     };
   }
+  if (p && planned && isDistance(p.id) && planned.lay(all, today)) planned.breakAt(today, all);
   let at: At = p && planned ? slotOf(p, planned) : { min: loose?.t };
   const own = all.filter(isCardio).filter((e) => onMachine(e, machine));
   let out: Out = { kind: st.last.kind, row: st.last.row, why: st.last.why, notch: st.notch };
   let max = st.max;
+  /* "this one hurt" of free workouts is about the last one. Kept, it would hold the machine */
+  if (loose && machine !== "run" && out.row === 2 && !own.at(-1)?.hurt)
+    out = { ...out, row: 11, kind: "go", why: WHY.sameAsLast };
   const limit = (m: number | null | undefined) => {
     if (m) max = Math.min(max || 5, m);
   };
@@ -187,7 +206,10 @@ export function next(
     if (!no) {
       limit(2);
       if (loose) {
-        out.min = Math.min(20, loose.t);
+        /* nor longer than the one that hurt, nor than after a break */
+        const sore = t.asked ? own.findLast((e) => e.hurt) : undefined;
+        out.min = Math.min(20, loose.t, sore ? sore.planned / 60 : Infinity);
+        if (t.asked) out.min = Math.min(out.min, shorter(loose.t, i));
         out.cut = true;
       }
     }
@@ -280,15 +302,7 @@ export function next(
     } else {
       const empties = all.some((e) => isCardio(e) && e.free);
       /* nor does it make the way back longer */
-      const base =
-        p || !empties
-          ? before
-          : free(
-              machine,
-              all.filter((e) => !(isCardio(e) && e.free)),
-              t.t,
-              t.skip,
-            ).t;
+      const base = p || !empties ? before : minutes(all.filter((e) => !(isCardio(e) && e.free)));
       const n = since.filter((e) => isCardio(e) && e.machine === machine && good(e)).length;
       if (n < 2) {
         const part = Math.round(base * (n ? 0.75 : 0.5));

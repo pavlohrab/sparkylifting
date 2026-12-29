@@ -51,7 +51,7 @@ describe("an empty workout and the next length", () => {
   test("next time is as long as was done, rounded down", async () => {
     const p = person();
     await p.empty("tread", 27);
-    expect(await p.minutes("tread")).toBe(20);
+    expect(await p.minutes("tread")).toBe(26);
     await p.empty("tread", 34);
     expect(await p.minutes("tread")).toBe(30);
   });
@@ -62,7 +62,7 @@ describe("an empty workout and the next length", () => {
     await p.empty("bike", 12);
     await p.empty("bike", 40, "hard");
     await p.empty("row", 9);
-    expect([await p.minutes("bike"), await p.minutes("row")]).toEqual([20, 10]);
+    expect([await p.minutes("bike"), await p.minutes("row")]).toEqual([22, 10]);
     expect((await p.cardio.suggest(p.today(), "row")).first).toBe("row-r1");
   });
 
@@ -198,7 +198,7 @@ describe("the reason of what comes next", () => {
     });
     expect((await p.train("tread", "hard")).notch).toBe(-1);
     expect(await p.offer("tread")).toMatchObject({
-      ...{ min: 20, why: "It was too hard twice, so it gets shorter." },
+      ...{ min: 28, why: "It was too hard twice, so it gets shorter." },
     });
   });
 

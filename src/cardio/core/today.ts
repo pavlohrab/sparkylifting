@@ -152,7 +152,8 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
       const sub = SUB[sw.instead ?? ""];
       if (!sub) return done("closed", ses, CHECK.shut(reason, noun), false, injury);
       const other = sessionById(minutesOf(ses) <= 10 ? sub[1] : sub[0]);
-      run = cut(easyVersion(other, { walk: true }), 20);
+      /* not longer than the one that it stands in for, and never under 10 minutes */
+      run = cut(easyVersion(other, { walk: true }), Math.min(20, Math.max(10, minutesOf(ses))));
       /* a pain closes this one and something else stands in its place: then it says why */
       shut = CHECK.shut(reason, noun);
       why = "";

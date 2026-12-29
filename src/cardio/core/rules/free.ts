@@ -4,7 +4,7 @@ import { sessionById } from "../sessions";
 import type { Entry, Machine } from "../types";
 import { WHY } from "../words";
 import { gap, level, onMachine, shorter } from "./breaks";
-import { isCardio, sorted } from "./effort";
+import { isCardio } from "./effort";
 import { LADDER } from "./numbers";
 import { lighterDone, type Last } from "./plan";
 
@@ -185,51 +185,4 @@ export function free(machine: Machine, log: readonly Entry[], t0 = 10, skip = 0)
     st.seen = [...st.seen, e];
   }
   return st;
-}
-
-export type Length = 10 | 20 | 30;
-export const LENGTHS: readonly Length[] = [10, 20, 30];
-
-/**
- * The suggested easy length without a plan: the last one without a pain that was not eased, and one
- * longer after "Too easy" twice in a row at that length. Never longer after a pain or a break, or while `hold` says that something limits
- * the machine.
- */
-export function easyLen(
-  machine: string,
-  log: readonly Entry[],
-  today: number,
-  hold = false,
-): Length {
-  const all = sorted(log);
-  /* an eased workout can stand in for another machine, so it says nothing about the length. One with
-     a pain neither, but it still breaks the row of two */
-  const own = all
-    .filter(isCardio)
-    .filter((e) => e.machine === machine && e.day <= today && (e.hurt || !e.eased));
-  /* an empty workout is never rounded up to more than was done */
-  const of = (e: { planned: number; free?: true }) =>
-    e.free
-      ? (LENGTHS.findLast((n) => n * 60 <= e.planned) ?? 10)
-      : LENGTHS.reduce((a, b) =>
-          Math.abs(b * 60 - e.planned) < Math.abs(a * 60 - e.planned) ? b : a,
-        );
-  /* an empty workout only makes it longer, and not when it was too hard or eased. The first one after
-     a break starts anew, and that one is eased */
-  let len: Length = 10;
-  for (const e of all.filter(isCardio)) {
-    if (e.machine !== machine || e.day > today || e.hurt || (e.eased && !e.free)) continue;
-    const isBack = !!e.free && level(gap(machine, all.slice(0, all.indexOf(e)), e.day).days) >= 2;
-    const counts = e.feel !== "hard" && !e.eased;
-    if (!e.free) len = of(e);
-    else if (isBack) len = counts || of(e) < len ? of(e) : len;
-    else if (counts && of(e) > len) len = of(e);
-  }
-  if (hold || level(gap(machine, all, today).days)) return len;
-  const two = own.slice(-2);
-  const good =
-    two.length === 2 &&
-    two.every((e) => e.feel === "easy" && !e.hurt && e.done >= 0.8 * e.planned && of(e) === len) &&
-    two[1]!.day - two[0]!.day < 10;
-  return good ? LENGTHS[Math.min(LENGTHS.indexOf(len) + 1, 2)]! : len;
 }

@@ -129,7 +129,7 @@ const strides = [
   ...rep(4, () => [r5(1 / 3, 4, STEP.quickRelaxed, "work", I4), r5(5 / 3, 2, STEP.easy, "easy")]),
   r5(2, 1, STEP.easy, "cool", JOG),
 ];
-/** Minutes of run A, the steps of run B and minutes of run C. 0 is the race. */
+/** Minutes of run A, the steps of run B and minutes of run C. 0 is the whole 5 km. */
 export const FIVE: readonly (readonly [a: number, b: Step[], far: number])[] = [
   [30, reps(4, 1, 8), 30],
   [30, reps(5, 1, 5), 33],
@@ -151,7 +151,7 @@ FIVE.forEach(([a, b, far], i) => {
     add(
       id("c"),
       "run",
-      [FIVE_K.race, line],
+      [FIVE_K.whole, line],
       "some",
       [
         {

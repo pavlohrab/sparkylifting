@@ -2,16 +2,19 @@
 import {
   CHECK,
   column,
+  door,
+  fit,
   easyId,
   judgeSession,
   length,
   locked,
   muscles,
+  nameNow,
   notRested,
-  good,
   planIds,
   planOpen,
   PROGRAMS,
+  shutFor,
   suggest,
   swap,
   isHard,
@@ -19,6 +22,7 @@ import {
   nextLength,
   nextSteady,
   programById,
+  replay,
   sessionById,
   timer,
   type Feel,
@@ -29,6 +33,7 @@ import {
   type Opening,
   type Session,
   type Track,
+  wayTo,
 } from "../core";
 import { WHY } from "../core/words";
 import { isArea, momentOf, musclesOf, type Body, type Mark } from "../../core/body";
@@ -237,11 +242,14 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   }
 
   /** The track of a machine: the plan that is followed, else free workouts. */
-  function trackOf(you: You, machine: Machine): Track {
-    if (you.plan && programById(you.plan.id).machine === machine)
-      return { id: you.plan.id, start: you.plan.week };
+  function trackOf({ plan }: You, machine: Machine, log: Record_[] = []): Track {
+    if (plan && programById(plan.id).machine === machine) {
+      const { id, week: start, after } = plan;
+      const isBefore = (e: Record_) => !!after && (e.finishedAt ?? e.startedAt) <= after;
+      return { id, start, skip: log.filter(isBefore).length };
+    }
     /* a run without a plan of your own is the walk and run plan */
-    return machine === "run" ? { id: "run", machine } : { machine };
+    return machine === "run" ? { id: "run", machine } : { machine, asked: true };
   }
 
   /** The core reads a log as it grew, so two workouts of one day need their order. */
@@ -305,7 +313,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     machine: Machine,
     log = a.log,
     day = a.day,
-    track = trackOf(a.you, machine),
+    track = trackOf(a.you, machine, a.log),
   ): NextResult {
     return next(track, log, day, {
       hurt: a.hurt,
@@ -318,7 +326,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   }
 
   /** The suggested easy length. Rows 1 to 5 of free workouts are what limits a machine. */
-  const isHeld = (a: Around, m: Machine) => upcoming(a, m, a.log, a.day, { machine: m }).row <= 5;
+  const isHeld = (a: Around, m: Machine) => {
+    const { row } = upcoming(a, m, a.log, a.day, { machine: m, asked: true });
+    return row === 4 ? "break" : row <= 5 ? "pain" : null;
+  };
   const lengthOf = (a: Around, m: Machine) => length(m, a.log, a.you.len, a.day, isHeld(a, m));
   /** A plan and a length that somebody tapped need no reason. */
   const lengthWhy = (a: Around, m: Machine) =>
@@ -352,6 +363,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       return (before?.week ?? 1) > (n.week ?? 1) ? n.why : "";
     }
     if (n.kind === "back" && (n.row === 8 || n.row === 9)) return n.why;
+    if (n.why === WHY.oneADay && newest?.kind !== "timer" && newest?.id === n.id) return n.why;
     if (n.row === 7 && newest?.kind !== "timer" && newest?.id === n.id) return WHY.stoppedRepeat;
     return "";
   }
@@ -372,7 +384,12 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   /** The timer is in no list of workouts, so it comes as it is. */
   function judged(a: Around, what: string | Session, n: NextResult | null) {
     const id = typeof what === "string" ? what : what.id;
-    const session = typeof what === "string" ? sessionById(what) : what;
+    /* a distance plan has its own limits of the day, which come before all the others */
+    const listed = typeof what === "string" ? sessionById(what) : what;
+    const { session, me, closed, why } = fit(listed, {
+      ...{ log: a.all, today: a.day, me: a.you.me, healed: a.place.healed },
+    });
+    if (closed) return { ...shutFor(id, session, closed), me };
     const injured = a.place.injured ?? [];
     // "Do as planned" never opens a machine that an injury closes
     const shut = injured.some((x) => swap(column(session), [x]).ok === "no");
@@ -383,12 +400,16 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         open: a.hurt,
         injured,
         day: a.place,
-        me: a.you.me,
+        me,
         own: !shut && a.you.asDone[id] === a.today,
       },
       n,
     );
-    const shown = { ...judged, ses: flatNames(judged.ses) };
+    const line = judged.line || (why ?? "");
+    const shown = { ...judged, line, ses: flatNames(judged.ses), me };
+    /* a run that was cut says the kilometres that are left */
+    if (clock.total(shown.ses.steps) !== clock.total(session.steps))
+      shown.ses = { ...shown.ses, name: nameNow(shown.ses, me) };
     return shut ? { ...shown, can: false } : shown;
   }
 
@@ -530,7 +551,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       }));
     },
     setLength: async (machine, min) => {
-      await changeYou((y) => ({ ...y, len: { ...y.len, [machine]: min } }));
+      await changeYou((y) => {
+        const { [machine]: _, ...others } = y.len;
+        return { ...y, len: min === null ? others : { ...others, [machine]: min } };
+      });
     },
     doAsPlanned: async (id, today) => {
       await changeYou((y) => ({ ...y, asDone: { ...y.asDone, [id]: today } }));
@@ -557,17 +581,36 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const plan = [a.you.plan?.id, ...plans.map((p) => p.id)].find(
         (p) => p && PROGRAMS[p]?.machine === machine && planOpen(p, a.opening),
       );
-      return { first: ids[0] ?? null, more: ids.slice(1, 3), plan: plan ?? null };
+      const own = trackOf(a.you, machine).id
+        ? null
+        : nextLength(machine, a.log, a.day, isHeld(a, machine)).len;
+      return { first: ids[0] ?? null, more: ids.slice(1, 3), plan: plan ?? null, length: own };
     },
     locked: async (today, ids) => {
       const { opening } = await around(today);
       return ids.filter((id) => locked(id, opening));
     },
     follow: (id) => {
-      programById(id);
-      return followPlan({ id, week: 1 });
+      const { machine } = programById(id);
+      // One that was finished before starts again. One that was stopped halfway goes on
+      return around(momentOf(new Date(now())).day).then((a) => {
+        const plan = { id, week: 1 };
+        const isDone = !!upcoming(a, machine, a.log, a.day, { id, start: 1 }).over;
+        return followPlan(isDone ? { ...plan, after: new Date(now()).toISOString() } : plan);
+      });
     },
     stopPlan: () => followPlan(null),
+    doors: async (today) => {
+      const a = await around(today);
+      const pace = a.you.me.easyrun ?? 7;
+      const facts = { log: a.all, today: a.day, pace, injuries: a.place.injuries };
+      return Object.fromEntries(
+        Object.keys(PROGRAMS).flatMap((id) => {
+          const found = door(id, facts);
+          return found ? [[id, { ...found, lead: found.ok ? null : wayTo(id, facts) }]] : [];
+        }),
+      );
+    },
     plan: async (today) => {
       const a = await around(today);
       if (!a.you.plan) return null;
@@ -578,8 +621,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const ids = program.weeks[week - 1]?.s ?? [];
       const left = [...ids];
       const done: string[] = [];
+      const { start, skip } = trackOf(a.you, program.machine, a.log);
+      const { counted } = replay(program, start ?? 1, a.log, skip);
       a.log.forEach((e, k) => {
-        if (e.kind === "timer" || !left.includes(e.id) || !good(e)) return;
+        if (e.kind === "timer" || !left.includes(e.id) || !counted.includes(e)) return;
         if (upcoming(a, program.machine, a.log.slice(0, k), e.day).week !== week) return;
         done.push(e.id);
         left.splice(left.indexOf(e.id), 1);
@@ -625,7 +670,14 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     start: async (what, today) => {
       if ("empty" in what) return startEmpty(what.empty, today);
       const a = await around(today);
-      let c: { id: string; kind: string; line: string; ses: Session; eased?: boolean };
+      let c: {
+        id: string;
+        kind: string;
+        line: string;
+        ses: Session;
+        eased?: boolean;
+        me: You["me"];
+      };
       let step = 0;
       if ("timer" in what) c = judged(a, timer(what.timer.pattern, what.timer.options), null);
       else {
@@ -653,10 +705,13 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         const kept = "id" in what ? ownName(c, what.id) : undefined;
         const named = c.kind === "swap" ? undefined : (what.name ?? kept);
         const plain: Running = {
-          ...runningOf(c, a.you.me, uid),
+          ...runningOf(c, c.me, uid),
           ...(named && { session: { ...c.ses, name: named }, named: true }),
         };
-        return step ? clock.notched(plain, step < 0 ? -1 : 1, now()) : plain;
+        if (!step) return plain;
+        const moved = clock.notched(plain, step < 0 ? -1 : 1, now());
+        const name = nameNow({ ...moved.session, steps: moved.steps }, moved.me);
+        return { ...moved, session: { ...moved.session, name } };
       });
     },
     running: async () => {
@@ -668,7 +723,14 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       return value ? clock.view(value, now()) : null;
     },
     pause: () => changeRunning((r) => clock.paused(r, now())),
-    goOn: () => changeRunning((r) => clock.goingOn(r, now())),
+    goOn: () =>
+      changeRunning((r) => {
+        const on = clock.goingOn(r, now());
+        if (on === r || !r.atFinish) return on;
+        // A time that was corrected at Finish is wrong once the clock goes on
+        const { minutes: _, ...atFinish } = r.atFinish;
+        return { ...on, atFinish };
+      }),
     skip: () => changeRunning((r) => (r.over ? r : clock.skipped(r, now()))),
     addPart: (machine, minutes) => putPart(free.freeStep(machine, minutes, newId())),
     removePart: (id) =>
@@ -737,7 +799,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
             return { changes: [], result: { state: "saved", entry: entryOf(saved.value) } };
           const r = running.value;
           if (!r || r.uid !== uid) return { changes: [], result: { state: "none" } };
-          const what = clock.measured(r, now(), said.km);
+          const what = clock.measured(r, now(), said.km, said.minutes);
           const { done } = what;
           const mine = await readYou();
           let you = told(mine.you, said.hurt);
@@ -760,6 +822,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           const hurt = r.hurt === "chest-pain" ? r.hurt : later;
           // Before `finishedAt`, so that the pain that is said here doesn't count as a later one
           const pain = await marking(said.hurt ?? null, r.marked);
+          const ended = endedEarlier(r, now());
           const common = {
             uid,
             date,
@@ -772,8 +835,12 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
             eased: r.eased,
             finishedAt: new Date(now()).toISOString(),
             marked: pain.marked,
-            ...endedEarlier(r, now()),
+            ...ended,
           };
+          // Done before it was written down, so it began earlier and doesn't end later than now
+          const began = Date.parse(ended.endedAt ?? common.finishedAt) - done * 1000;
+          if (said.minutes && began < Date.parse(r.startedAt))
+            common.startedAt = new Date(began).toISOString();
           const changes: CardioChange[] = [{ ...RUN, value: null, ifChange: running.change }];
           let entry: Record_;
           if (what.kind === "timer") entry = { ...common, ...what };

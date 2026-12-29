@@ -1,6 +1,7 @@
 /** The running workout as pure functions of saved timestamps. */
 import { adjust, little, logSteps, type Machine, settings, type CardioEntry } from "../core";
 import { easedFree, freeSteps } from "./free";
+import { stepsUpTo } from "./record";
 import { place, position, split, total } from "./time";
 import type { Running, RunStep, RunView } from "./types";
 
@@ -164,15 +165,30 @@ function most(steps: CardioEntry["steps"]): Machine {
   return [...sec].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "tread";
 }
 
-/** What was done, for the record of the workout and for its calories before it is saved. */
-export function measured(r: Running, now: number, km?: number) {
+/**
+ * With a corrected time the last part gets the difference, and a shorter one is taken from the end,
+ * as when the minutes are changed in Workouts.
+ */
+function corrected(r: Running, now: number, minutes?: number) {
   const { steps, all } = record(r, now);
+  if (!minutes || !(minutes >= 1)) return { steps, all };
+  if (!r.free) return { steps: stepsUpTo(all, minutes * 60), all };
+  // Finished at once, because it was done before: the part that is on takes it all
+  const begun = steps.length ? steps : freeSteps([place(r, position(r, now)).step]);
+  const long = stepsUpTo(begun, minutes * 60);
+  return { steps: long, all: long };
+}
+
+/** What was done, for the record of the workout and for its calories before it is saved. */
+export function measured(r: Running, now: number, km?: number, minutes?: number) {
+  const { steps, all } = corrected(r, now, minutes);
   const done = steps.reduce((a, s) => a + s.sec, 0);
   // Of an empty workout the machine with the most time
   const machine = r.free ? most(steps) : r.session.machine;
   if (machine === "timer") {
     const each = doneSteps(r, now);
-    const sec = r.steps.reduce((a, s, i) => a + (s.kind === "work" ? each[i]! : 0), 0);
+    const work = r.steps.reduce((a, s, i) => a + (s.kind === "work" ? each[i]! : 0), 0);
+    const sec = Math.round((work * done) / (total(record(r, now).steps) || 1));
     const { ex, effort } = r.session;
     return { kind: "timer" as const, ex, effort, sec, done };
   }

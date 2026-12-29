@@ -94,10 +94,10 @@ test("the easy workout of 10, 20 or 30 minutes, 10 for somebody new and then the
   expect(easyId("row", [], 10)).toBe("row-r1");
   expect(easyId("climb", [], 10)).toBe("climb-mini");
   expect(easyId("climb", [], 20)).toBe("climb-easy-20m");
-  const log = [done("tread-walk-20m", 1, { planned: 1200 })];
-  expect(length("tread", log, {}, 3, false)).toBe(20);
-  expect(length("tread", log, { tread: { len: 30, own: 1 } }, 3, false)).toBe(30);
-  expect(length("tread", log, { tread: { len: 30, own: 0 } }, 3, false)).toBe(20);
+  const log = [done("tread-walk-20m", 1, { planned: 1200, done: 1200 })];
+  expect(length("tread", log, {}, 3, null)).toBe(20);
+  expect(length("tread", log, { tread: { len: 30, own: 1 } }, 3, null)).toBe(30);
+  expect(length("tread", log, { tread: { len: 30, own: 0 } }, 3, null)).toBe(20);
 });
 
 test("a hard workout stays locked until six are saved without a pain", () => {

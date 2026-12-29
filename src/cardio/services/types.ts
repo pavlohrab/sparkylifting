@@ -33,6 +33,8 @@ export type DayFacts = DayPlace & {
   /** Which of them are injuries. */
   injured?: string[];
   healed?: Today["healed"];
+  /** Every injury with the day it has healed, or null while it is open. */
+  injuries?: { area: string; day: number | null }[];
   /** The marks that are open on this day. A pain can be over without a change in the store. */
   marks?: Mark[];
 };
@@ -74,7 +76,8 @@ export type You = {
   opened: string[];
   /** "Do as planned", by workout: the day it was said. */
   asDone: Record<string, string>;
-  plan: { id: string; week: number } | null;
+  /** `after`: when a finished plan was taken again. What was done before is of the last time. */
+  plan: { id: string; week: number; after?: string } | null;
   /** The last chest pain. It is written the moment it is tapped. */
   warning: Stamp | null;
   doctor: Stamp | null;
@@ -163,6 +166,8 @@ export type Said = {
   answer: SaidAtFinish["answer"];
   /** The distance as it was typed, in km. */
   km?: string;
+  /** The whole time as it was corrected, in minutes. */
+  minutes?: number;
 };
 
 export type RunView = {
@@ -238,16 +243,25 @@ export interface CardioServices {
   setSettings(next: Partial<CardioSettings>): Promise<void>;
   doctorSaidYes(): Promise<void>;
   setLevels(levels: Partial<Me>): Promise<void>;
-  setLength(machine: Machine, min: Length): Promise<void>;
+  /** Null: the suggested length again. */
+  setLength(machine: Machine, min: Length | null): Promise<void>;
   /** For today only. A warning sign is never skipped. */
   doAsPlanned(id: string, today: string): Promise<Undo>;
   suggest(
     today: string,
     machine: Machine,
-  ): Promise<{ first: string | null; more: string[]; plan: string | null }>;
+  ): Promise<{
+    first: string | null;
+    more: string[];
+    plan: string | null;
+    /** The minutes that the rules give, also while another length is tapped. Null in a plan. */
+    length: number | null;
+  }>;
   /** Of these workouts, those that are still locked. They are not shown. */
   locked(today: string, ids: string[]): Promise<string[]>;
   follow(program: string): Promise<Undo>;
+  /** The distance plans that ask for something first: whether it is there, else what is missing and the plan to it. */
+  doors(today: string): Promise<Record<string, { ok: boolean; line: string; lead: string | null }>>;
   stopPlan(): Promise<Undo>;
   plan(today: string): Promise<PlanView | null>;
 
@@ -287,7 +301,7 @@ export interface CardioServices {
   say(said: Said): Promise<void>;
   finish(
     uid: string,
-    said?: { feel?: Feel | null; hurt?: string | null; km?: number },
+    said?: { feel?: Feel | null; hurt?: string | null; km?: number; minutes?: number },
   ): Promise<Finished>;
   discard(): Promise<void>;
 

@@ -24,9 +24,9 @@ export const bk = (
   rpm: number,
   x?: Parameters<typeof st>[4],
 ) => st(min, effort, name, kind, { lvl, rpm, ...x });
-const bw = (m: number) => bk(m, 1, STEP.warmUp, "warm", -20, 65);
-const bc = (m: number) => bk(m, 1, STEP.coolDown, "cool", -20, 65);
-const be = (m: number, k: StepKind = "easy") => bk(m, 2, STEP.easy, k, -10, 70);
+export const bw = (m: number) => bk(m, 1, STEP.warmUp, "warm", -20, 65);
+export const bc = (m: number) => bk(m, 1, STEP.coolDown, "cool", -20, 65);
+export const be = (m: number, k: StepKind = "easy") => bk(m, 2, STEP.easy, k, -10, 70);
 const bs = (m: number, k: StepKind = "work") => bk(m, 3, STEP.steady, k, 0, 70);
 const bh = (m: number) => bk(m, 3, STEP.up, "work", 5, 60);
 const b4 = (m: number) => bk(m, 4, STEP.hard, "work", 10, 75);
