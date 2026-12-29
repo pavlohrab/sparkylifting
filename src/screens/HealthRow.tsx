@@ -1,10 +1,9 @@
 /** The switch in Settings for writing workouts into Health Connect. */
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useRef, useState } from "react";
-import { AppState, StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
-import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { SwitchRow } from "../ui/SwitchRow";
@@ -20,7 +19,6 @@ type Row = { on: boolean; lost: boolean; twice: boolean };
 
 export function HealthRow() {
   const { health } = useServices();
-  const { colors } = useTheme();
   const { show } = useToast();
   // Null until it is read, and on a phone without Health Connect.
   const [row, setRow] = useState<Row | null>(null);
@@ -94,15 +92,16 @@ export function HealthRow() {
 
   if (!row) return null;
   const isNotAllowed = !row.on && (row.lost || wasRefused);
-  const note = row.twice ? TWICE : isNotAllowed ? ALLOW : null;
+  const note = row.twice ? TWICE : isNotAllowed ? ALLOW : undefined;
   return (
     <View>
       <SwitchRow
         label="Health Connect"
         on={row.on}
         onPress={() => (row.on ? void change("off") : setIsAsking(true))}
+        note={note}
+        warns
       />
-      {note && <Text style={[styles.note, { color: colors.redInk }]}>{note}</Text>}
       {isNotAllowed && <Button kind="soft" label="Open Health Connect" onPress={openSettings} />}
       <Sheet
         title="Does the SparkyFitness app already write your workouts?"
@@ -119,6 +118,5 @@ export function HealthRow() {
 }
 
 const styles = StyleSheet.create({
-  note: { fontFamily: FONT.medium, fontSize: SIZE.small },
   ask: { gap: 10 },
 });

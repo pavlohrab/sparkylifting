@@ -124,12 +124,9 @@ export function TrainingRows() {
           label="Suggest the next weight"
           on={training.suggest}
           onPress={() => void suggest()}
+          note="We suggest weight and reps for each set. When this is off, we fill in your last sets."
         />
-        {note(
-          "We suggest weight and reps for each set. When this is off, we fill in your last sets.",
-        )}
         <ReminderSwitch />
-        {note("We remind you when a muscle got fewer than 4 sets in the last 8 days.")}
         {row("Effort after a set", EFFORT.find(([key]) => key === training.effort)![1], "effort")}
         {row("Muscles to watch", `${week.watched.length} of ${TRACKED.length}`, "watch")}
         {row("Weekly goal for each muscle", `${week.goal} sets`, "goal")}
