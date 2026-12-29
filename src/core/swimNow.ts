@@ -202,8 +202,7 @@ function held(rows: SwimRow[], plan: SwimPlan, state: Swimmer): SwimRow[] {
   const all = affected(state.body, state.comeback);
   const limits = limitsOf(state.rows);
   const { fast } = PARTS;
-  const soft =
-    plan.easy || limits.late({ ...fast.usual }) !== "" || waits("fast", state.back);
+  const soft = plan.easy || limits.late({ ...fast.usual }) !== "" || waits("fast", state.back);
   return rows.map((row, i) => {
     const { now, planned } = row;
     if (!now || plan.done[i]) return row;
