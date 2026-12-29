@@ -24,6 +24,8 @@ export function Hero(p: {
   rows: HeroRow[];
   onPress: () => void;
   onStart: (() => void) | undefined;
+  /** What the big button says, "Start" without it. */
+  go?: string | undefined;
   /** What belongs to Start and stands right under it. */
   under?: ReactNode;
 }) {
@@ -60,7 +62,7 @@ export function Hero(p: {
       </Press>
       {p.onStart && (
         <View style={styles.start}>
-          <Button kind="main" label="Start" onPress={p.onStart} />
+          <Button kind="main" label={p.go ?? "Start"} onPress={p.onStart} />
         </View>
       )}
       {p.under}

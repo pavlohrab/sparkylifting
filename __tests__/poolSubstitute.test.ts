@@ -48,7 +48,7 @@ type Expected = Partial<Record<PoolPartId, string>>;
 const INJURED_ARM: Expected = {
   flykick: `back breast fly pull catchup single scull side dribble medley medley2 strokes mednofly
     medfree mednobr mednoleg wallkick backpolo roll zigzag pickup easythrow`,
-  backkick: "four fast kick sprint turn stopgo repeat",
+  backkick: "four fast kick breastkick sprint turn stopgo repeat",
   lunge: "jump eggwall scissor shoot driveshot oneone kcorner",
   egg: "egghands eggball fake press post khands",
   steady: "headup break counter",
@@ -75,7 +75,7 @@ const INJURED_BACK: Expected = {
 };
 const INJURED_KNEE: Expected = {
   back: "breast",
-  pull: `fly kick backkick egg eggmove egghands eggball eggfwd jump scissor kcorner eggwall lunge
+  pull: `fly kick breastkick backkick egg eggmove egghands eggball eggfwd jump scissor kcorner eggwall lunge
     turn flykick wallkick backpolo stopgo fake shoot driveshot press post oneone kside khands`,
   scull: "side pickup easythrow",
   roll: "pass",

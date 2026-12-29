@@ -127,6 +127,12 @@ export const kick = (t: number): Pose => {
   return { ...P, a1: reach(s, [159, 52]), a2: reach(s, [163, 51]), board: true };
 };
 
+/** The arms on the board, the legs of breaststroke. */
+export const breastkick = (t: number): Pose => {
+  const { l1, l2 } = breast(t);
+  return { ...kick(t), l1, l2 };
+};
+
 /** The board becomes the wall. */
 export const wallkick = (t: number): Pose => {
   const [l1, l2] = flutter(t, 3, 7, 173, 8);
