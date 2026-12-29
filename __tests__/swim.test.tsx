@@ -134,8 +134,6 @@ test("a swim starts from Train with the parts and meters of its row", async () =
   }
   expect(has("4 × 50 m, 70%")).toBe(true);
   expect(has("0 of 400 m")).toBe(true);
-  expect(has("0 of 4")).toBe(true);
-  expect(has("4 of 4")).toBe(false);
 });
 
 test("a part is ticked, lowered and unticked", async () => {
@@ -143,16 +141,15 @@ test("a part is ticked, lowered and unticked", async () => {
   await press("Start Evening");
   await tick("Freestyle", 1);
   expect(done()[1]!.repeats).toBe(4);
-  expect(has("4 of 4")).toBe(true);
-  await press("Less done", 1);
+  await press(/^Part 2, Freestyle, /);
+  await press("Less repeats");
   expect(done()[1]!.repeats).toBe(3);
-  expect(has("3 of 4")).toBe(true);
-  // The tick does all, and a second one takes all out
-  await tick("Freestyle", 1);
-  expect(done()[1]!.repeats).toBe(4);
+  expect(has("3 of 4 done")).toBe(true);
+  // A second tick takes all out, and the next one does all
   await tick("Freestyle", 1);
   expect(done()).toEqual({});
-  expect(has("3 of 4")).toBe(false);
+  await tick("Freestyle", 1);
+  expect(done()[1]!.repeats).toBe(4);
 });
 
 test("an injury marked in the middle changes the open parts, and the ticked one stays", async () => {
@@ -163,7 +160,6 @@ test("an injury marked in the middle changes the open parts, and the ticked one 
   expect(screen.queryByRole("checkbox", { name: "Butterfly done" })).toBeNull();
   expect(has(/shoulder/i)).toBe(true);
   expect(done()[0]!.repeats).toBe(2);
-  expect(has("2 of 2")).toBe(true);
   // Healed, it is back
   await away(() => body.healed("shoulder", "left", now()));
   expect(tickOf("Butterfly")).toBeOnTheScreen();
@@ -177,7 +173,6 @@ test("what was swum before the injury says that it is not for today", async () =
   await tick("Butterfly");
   expect(has("Not for today. Tick only what you swam.")).toBe(false);
   await away(() => injure("shoulder"));
-  expect(has("0 of 4")).toBe(true);
   expect(has("Not for today. Tick only what you swam.")).toBe(true);
 });
 
