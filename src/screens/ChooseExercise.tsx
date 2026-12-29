@@ -1,6 +1,14 @@
 import { usePreventRemove } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { type ComponentRef, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import {
+  type ComponentRef,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Keyboard, StyleSheet, type TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CatalogExercise } from "../catalog/types";
@@ -13,6 +21,7 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToastAbove } from "../ui/Toast";
 import { useKeyboard } from "../ui/useKeyboard";
+import { useTaps } from "./ChangeSheets";
 import { counted } from "./ExerciseFilters";
 import { ExerciseFinder, useCramped } from "./Exercises";
 import { type Made, madeAsRow } from "./NewExerciseSheet";
@@ -32,6 +41,11 @@ export function ChooseExercise({
   /** Goes back without them. Set while it asks. */
   const [leave, setLeave] = useState<(() => void) | null>(null);
   const adds = useRef(false);
+  // It opens under the finger that gave up the running workout, and a second tap would start another
+  const { wait, isTooSoon } = useTaps();
+  useEffect(() => {
+    if (returnTo === "Tabs") wait();
+  }, [returnTo, wait]);
   const bring = useCallback(
     (chosen: readonly Made[]) => {
       // A second quick tap would add them again.
@@ -53,6 +67,7 @@ export function ChooseExercise({
   });
   const press = useCallback(
     (exercise: CatalogExercise) => {
+      if (isTooSoon()) return;
       if (one) return bring([exercise]);
       // Little fits, so the count and Add show only without the keyboard.
       if (cramped) Keyboard.dismiss();
@@ -61,7 +76,7 @@ export function ChooseExercise({
         return others.length < old.length ? others : [...old, exercise];
       });
     },
-    [bring, cramped, one],
+    [bring, cramped, isTooSoon, one],
   );
   const made = useCallback(
     (exercise: Made) => {

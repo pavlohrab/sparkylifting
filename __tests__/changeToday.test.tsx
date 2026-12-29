@@ -15,7 +15,7 @@ import { mockStore } from "../src/services/store/mockStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import type { WorkoutServices } from "../src/services/workoutTypes";
 import { drawScreen, moment } from "./helpers/drawScreen";
-import { openPlus } from "./helpers/plus";
+import { later, openPlus } from "./helpers/plus";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
@@ -100,6 +100,7 @@ async function chooseFirst(name: string, given = false) {
   if (given) await press("Discard Upper and start Lifting");
   fireEvent.changeText(screen.getByLabelText("Search exercises"), name);
   await moment();
+  later();
   await press(new RegExp(`^${name}`));
 }
 
@@ -212,6 +213,21 @@ test("the running workout stays when no exercise is chosen for the empty one", a
   await openPlus();
   await press("Start an empty workout");
   await press("Discard Upper and start Lifting");
+  expect(screen.getByLabelText("Search exercises")).toBeOnTheScreen();
+  expect(running()!.id).toBe(first);
+});
+
+test("a second quick tap on Discard chooses no exercise in the list that opens", async () => {
+  await draw(routineOf(BENCH));
+  const first = await runUpper();
+  await openPlus();
+  await press("Start an empty workout");
+  const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now());
+  await press("Discard Upper and start Lifting");
+  fireEvent.changeText(screen.getByLabelText("Search exercises"), "Barbell Bench Press");
+  await moment();
+  await press(/^Barbell Bench Press/);
+  clock.mockRestore();
   expect(screen.getByLabelText("Search exercises")).toBeOnTheScreen();
   expect(running()!.id).toBe(first);
 });
