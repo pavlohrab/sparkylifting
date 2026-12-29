@@ -114,7 +114,11 @@ export type NextAmounts = Partial<Record<PoolPartId, NextAmount>>;
  * For each part that was swum, its amounts for next time and why, from the last swim that had it.
  * A throw goes by the throwing ladder, so it has none.
  */
-export function nextAmounts(log: WorkoutRecord[], level: SwimLevel): NextAmounts {
+export function nextAmounts(
+  log: WorkoutRecord[],
+  level: SwimLevel,
+  poolMeters?: number,
+): NextAmounts {
   const swims = log
     .filter((w) => w.sport !== "lift")
     .sort((a, b) => a.finishedAt.localeCompare(b.finishedAt));
@@ -122,7 +126,7 @@ export function nextAmounts(log: WorkoutRecord[], level: SwimLevel): NextAmounts
   for (const [at, record] of swims.entries()) {
     const done = partsSwum(record.exercises);
     if (!done.length) continue;
-    const next = nextSwim(record, swims.slice(0, at), level);
+    const next = nextSwim(record, swims.slice(0, at), level, undefined, poolMeters);
     done.forEach((swum, i) => {
       if (PARTS[swum.part].loads.includes("throw")) return;
       const part = next.parts[i]!;

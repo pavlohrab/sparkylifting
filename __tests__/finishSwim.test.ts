@@ -631,3 +631,30 @@ test("an empty swim that did less than the routine leaves it as it was", async (
   await app.swims.finish(OK, dayOf(0));
   expect((await stored()).parts).toEqual(plain.sport === "lift" ? [] : plain.parts);
 });
+
+const sprints: Routine = {
+  ...{ id: "s1", name: "Sprints", folder: null, sport: "swim", place: "team", goal: "speed" },
+  parts: [part("fast", { repeats: 4, meters: 25, intensity: 100, restSeconds: 60 })],
+};
+
+test("the time of the last one is saved, and becomes the target of a speed part", async () => {
+  await save(sprints);
+  await app.swims.start(sprints, dayOf(0), false);
+  await app.swims.tick(0, 4, dayOf(0));
+  await app.swims.setTime(0, 27);
+  goTo(0, 30);
+  const { why } = await app.swims.finish(OK, dayOf(0));
+  expect(why).toBe("Your last one took 27 seconds. Next time, swim all 4 in 27 seconds or less.");
+  const [record] = await log();
+  expect(record!.exercises[0]).toMatchObject({ last: 27 });
+  expect(record!.exercises[0]).not.toHaveProperty("seconds");
+  expect((await stored()).parts[0]).toMatchObject({ repeats: 4, target: { seconds: 27 } });
+});
+
+test("a speed part of a routine gets no step while the shoulder is injured", async () => {
+  await save(sprints);
+  await app.body.mark(["front-delts"], "hurt", { day: dayOf(0), at: at(0).toISOString() });
+  await emptySwim([part("fast", { repeats: 6, meters: 25, intensity: 100 })]);
+  await app.swims.finish(OK, dayOf(0));
+  expect((await stored()).parts).toEqual((sprints as { parts: PoolPart[] }).parts);
+});

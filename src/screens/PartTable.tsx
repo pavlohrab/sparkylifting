@@ -4,6 +4,7 @@ import { intensityOf } from "../core/poolParts";
 import type { ShownRow } from "../core/poolRows";
 import type { PoolPart } from "../core/poolTypes";
 import type { SwimCard } from "../core/swimCards";
+import { isLastTime, targetText } from "../core/swimSpeed";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Cell, COLUMNS, SetRow } from "../ui/SetRow";
@@ -32,6 +33,10 @@ export function PartTable(p: {
   const column = columnOf(rows, p.poolMeters);
   const here = pad.cursor?.part === index ? pad.cursor : null;
   const next = rows.find((row) => !row.done);
+  // A speed part asks for the time of its last repeat, in place of the time of all of them
+  const isLast = isLastTime(card);
+  const name = isLast ? "Last one" : "Time";
+  const target = card.now ? targetText(card.now) : "";
   const fixed = column.key === "meters" && !!card.now && isMedley(card.now.part);
   return (
     <View style={styles.wrap}>
@@ -69,14 +74,21 @@ export function PartTable(p: {
         })}
       </Table>
       {card.canAddRow && <Button kind="soft" icon="plus" label="Add set" onPress={p.onAdd} />}
+      {target !== "" && <Text style={[styles.hint, { color: colors.ink }]}>{target}</Text>}
+      {isLast && !time && (
+        <Text style={[styles.hint, { color: colors.ink2 }]}>
+          Start when the clock on the wall shows a full minute, and look at it again when you touch
+          the wall.
+        </Text>
+      )}
       <View ref={here?.at === null ? pad.row : undefined} collapsable={false} style={styles.time}>
-        <Text style={[styles.label, { color: colors.ink }]}>Time</Text>
+        <Text style={[styles.label, { color: colors.ink }]}>{name}</Text>
         <View style={styles.field}>
           <Cell
-            value={time ? clock(time) : ""}
+            value={time ? (isLast ? `${time} s` : clock(time)) : ""}
             hint={time ? undefined : "Add"}
-            said={time ? timeSaid(time) : "not set"}
-            where={`${card.name}, time`}
+            said={time ? (isLast ? `${time} seconds` : timeSaid(time)) : "not set"}
+            where={`${card.name}, ${name.toLowerCase()}`}
             done={false}
             open={here?.at === null ? here : null}
             onPress={() => pad.openTime(index)}
@@ -91,5 +103,6 @@ const styles = StyleSheet.create({
   wrap: { gap: 8 },
   time: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 12 },
   label: { fontFamily: FONT.bold, fontSize: SIZE.text },
+  hint: { fontFamily: FONT.medium, fontSize: SIZE.small },
   field: { width: 96, marginRight: COLUMNS.tick.width - SIZE.gutter },
 });
