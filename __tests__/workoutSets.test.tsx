@@ -189,7 +189,8 @@ test("unknown muscles during an injury show their reason above the sets", async 
 });
 
 test("two lighter exercises each say only that", async () => {
-  await draw(routineOf(lift(BENCH), lift(INCLINE)), { injuries: [shoulder] });
+  const past = [done(BENCH, 3), done(INCLINE, 3)];
+  await draw(routineOf(lift(BENCH), lift(INCLINE)), { injuries: [shoulder] }, past);
   await start();
   const { changes, items } = workout.running()!.day;
   expect(changes).toHaveLength(2);

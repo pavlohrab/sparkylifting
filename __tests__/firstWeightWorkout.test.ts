@@ -1,6 +1,7 @@
 /** A new exercise starts with a guess from another one. Nobody lifted it until a set is ticked. */
 import { byId } from "../src/catalog/types";
 import { firstWeight } from "../src/core/firstWeight";
+import { guessedIds } from "../src/core/guess";
 import { lighterKg } from "../src/core/loads";
 import { NO_BODY } from "../src/core/body";
 import { routineExercise } from "../src/core/routineTypes";
@@ -264,6 +265,23 @@ describe("what is judged as a guess", () => {
     // The open sets get lighter from it, as from any weight of one's own
     expect(kgs(lifting)).toEqual(Array(2).fill(lighterKg(lift(NEW), GUESS.kg)));
     expect(lifting.running()!.hurt[0]!.pain.bar.map(({ kg }) => kg)).toEqual([GUESS.kg, GUESS.kg]);
+  });
+});
+
+describe("a set ticked without a weight", () => {
+  it("leaves the guess of the others, which a pain still empties", async () => {
+    const lifting = await started(lift(NEW));
+    const [first] = find(lifting).sets;
+    await lifting.change((r) => ({ ...r, session: changeSet(r.session, first!.id, { kg: 0 }) }));
+    await tickSet(lifting, 0);
+    const shown = guessedIds(lifting.running()!.session, NEW, target(lifting));
+    expect(shown).toEqual(
+      find(lifting)
+        .sets.slice(1)
+        .map(({ id }) => id),
+    );
+    await lifting.hurts(NEW, "shoulder", TODAY);
+    expect(kgs(lifting)).toEqual(three(0));
   });
 });
 

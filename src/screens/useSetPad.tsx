@@ -71,6 +71,8 @@ export function usePad<C>(id: (cursor: C) => string) {
       onLayout: (e: { nativeEvent: { layout: { height: number } } }) => {
         height.current = e.nativeEvent.layout.height;
         keepInView();
+        // Without animations the jump comes before the list has its new height, so once more
+        requestAnimationFrame(keepInView);
       },
     },
     content,

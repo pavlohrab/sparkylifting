@@ -99,7 +99,7 @@ export function Table(p: { heads: string[]; children: ReactNode }) {
     <View style={styles.table}>
       <View style={styles.row}>
         <Head style={[head, COLUMNS.number, styles.center]}>Set</Head>
-        <Head style={[head, COLUMNS.last]}>Previous</Head>
+        <Head style={[head, COLUMNS.last, styles.apart]}>Previous</Head>
         {p.heads.map((each) => (
           <Head key={each} style={[head, COLUMNS.field, styles.center]}>
             {each}
@@ -129,5 +129,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", paddingVertical: 4 },
   head: { fontFamily: FONT.semibold, fontSize: 13 },
   center: { textAlign: "center" },
+  // With large text "Previous" and "kg each" would read as one
+  apart: { paddingHorizontal: 6 },
   check: { width: COLUMNS.tick.width, alignItems: "center" },
 });

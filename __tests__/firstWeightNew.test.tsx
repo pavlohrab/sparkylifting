@@ -1,5 +1,5 @@
 /** "New exercises" in the sheet of a muscle says the same weight as a workout would. */
-import { fireEvent, screen } from "@testing-library/react-native";
+import { fireEvent, screen, within } from "@testing-library/react-native";
 import { Text } from "react-native";
 import shares from "../src/catalog/firstWeight.json";
 import { byId } from "../src/catalog/types";
@@ -7,6 +7,7 @@ import { dayBefore, momentOf } from "../src/core/body";
 import { routineExercise } from "../src/core/routineTypes";
 import type { RoutineExercise } from "../src/core/routineTypes";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "../src/core/workoutTypes";
+import { Icon } from "../src/ui/Icon";
 import { Progress } from "../src/screens/Progress";
 import { guessFor, newExercises } from "../src/services/firstWeights";
 import { liveBody, markChanges } from "../src/services/liveBody";
@@ -149,5 +150,16 @@ it("has no head when there is nothing to show", async () => {
 it("says each for the lunges too, as the workout does", async () => {
   await sheet("Quads", at(3, done("barbell-reverse-lunge", 60)));
   const lunges = screen.getAllByRole("button", { name: /^Dumbbell.*Lunge, / });
-  for (const { props } of lunges) expect(props.accessibilityLabel).toMatch(/ kg each × 8$/);
+  for (const { props } of lunges)
+    expect(props.accessibilityLabel).toMatch(/\u00a0kg\u00a0each\u00a0×\u00a08$/);
+});
+
+it("has an arrow on each row, and a set that stays on one line", async () => {
+  await sheet("Chest", BENCH);
+  const rows = screen.getAllByRole("button", { name: /\skg(\seach)?\s×\s8$/ });
+  expect(rows.length).toBeGreaterThan(0);
+  for (const one of rows) {
+    expect(one.props.accessibilityLabel).toMatch(/\u00a0×\u00a08$/);
+    expect(within(one).UNSAFE_getByType(Icon).props.name).toBe("chevron-right");
+  }
 });

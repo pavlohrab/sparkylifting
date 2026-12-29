@@ -21,9 +21,12 @@ const SAME = 5;
 
 function setText({ key, help }: Lifted, { kg, reps, seconds, missing }: Best): string {
   const amount = reps ? `${reps}` : `${seconds} s`;
-  if (help && !missing) return `${kg ? `${kg} kg help` : "No help"} × ${amount}`;
-  if (kg && !missing) return `${kg} kg${isSaidEach(key) ? " each" : ""} × ${amount}`;
-  return reps ? `${reps} ${reps === 1 ? "rep" : "reps"}` : amount;
+  const each = isSaidEach(key) ? " each" : "";
+  let text = reps ? `${reps} ${reps === 1 ? "rep" : "reps"}` : amount;
+  if (help && !missing) text = `${kg ? `${kg} kg help` : "No help"} × ${amount}`;
+  else if (kg && !missing) text = `${kg} kg${each} × ${amount}`;
+  // No-break spaces, so that a set stays on one line
+  return text.replaceAll(" ", "\u00a0");
 }
 
 /** Where it started and where it is, said once when that is the same. */

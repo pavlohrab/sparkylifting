@@ -27,7 +27,8 @@ type Show = (text: string, options?: { undo?: () => void }) => void;
 const TIME = 4500;
 /** Longer when there is something to take back. */
 const UNDO_TIME = 8000;
-const ToastContext = createContext<{ show: Show } | null>(null);
+type Toasts = { show: Show; hide: () => void };
+const ToastContext = createContext<Toasts | null>(null);
 
 /** The heights kept free below the toast, by footers and the bar of the tabs. The last one wins. */
 const AboveContext = createContext<((change: (old: Foot[]) => Foot[]) => void) | null>(null);
@@ -128,7 +129,7 @@ export function useToastAbove(height: number, under = false) {
   }, [change, height, under]);
 }
 
-export function useToast(): { show: Show } {
+export function useToast(): Toasts {
   const toast = useContext(ToastContext);
   if (!toast) throw new Error("ToastProvider is missing");
   return toast;
@@ -146,7 +147,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       setMessage({ id: count.current, text, undo: options?.undo });
       AccessibilityInfo.announceForAccessibility(text);
     };
-    return { show };
+    return { show, hide: () => setMessage(null) };
   }, []);
   useEffect(() => {
     if (!message) return;
@@ -225,6 +226,8 @@ function Toast({
           ? styles.inPlace
           : [styles.over, { bottom: (foot ?? (keyboard ? 0 : bottom)) + keyboard + 12 }],
         { backgroundColor: colors.ink },
+        // With Undo the room at the right is part of its button
+        !!undo && styles.withUndo,
         rising,
       ]}
     >
@@ -260,6 +263,7 @@ const styles = StyleSheet.create({
   },
   text: { fontFamily: FONT.semibold, fontSize: SIZE.text },
   message: { flex: 1, paddingVertical: 13 },
-  undo: { minWidth: SIZE.touch, minHeight: SIZE.touch, justifyContent: "center" },
+  withUndo: { paddingRight: 0 },
+  undo: { minWidth: SIZE.touch, minHeight: SIZE.touch, justifyContent: "center", paddingRight: 16 },
   underlined: { textAlign: "right", textDecorationLine: "underline" },
 });
