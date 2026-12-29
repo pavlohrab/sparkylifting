@@ -3,6 +3,8 @@ import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import type { StartWhat } from "../cardio/services/types";
+import { CardioSheet } from "../cardio/screens/Detail";
 import { isHelp } from "../core/assisted";
 import { momentOf } from "../core/body";
 import { isWeightMissing } from "../core/painCap";
@@ -19,6 +21,7 @@ import { doseText } from "../core/swim";
 import { swimSize } from "../core/swimNow";
 import type { Change, TargetView } from "../core/targetTypes";
 import type { Plan } from "../core/week";
+import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { isEmptyName } from "../services/exercisesTypes";
@@ -36,6 +39,8 @@ import { KeptButtons } from "./KeptButtons";
 import { needsBall, NoBall } from "./PoolPlans";
 import { Hero, HERO_HEIGHT, type HeroRow } from "./Hero";
 import type { HeroArt } from "./HeroArt";
+import { type Last, lastWorkout } from "./lastWorkout";
+import { WorkoutSheet } from "./WorkoutSheet";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { upNext } from "./upNext";
 import { useCardioRun } from "./useCardioRun";
@@ -51,7 +56,7 @@ export function setsText({ sets, repsMin, repsMax, timed }: RoutineExercise): st
 
 type Lift = Extract<Routine, { sport: "lift" }>;
 /** `planned` is today before Do as planned, and `view` with it. */
-type Next = { title: string } & (
+type Next = { title: string; again?: Again } & (
   | { routine: Lift; planned: DayView; view: DayView; stamp: string; canKeep: string[] }
   | {
       routine: PoolRoutine | CardioRoutine;
@@ -61,6 +66,13 @@ type Next = { title: string } & (
       changes: Change[];
     }
 );
+/** The last workout, offered again where no plan says what comes. */
+type Again = {
+  when: string;
+  done: { workout: WorkoutRecord } | { cardio: string };
+  /** What starts cardio, which has no routine. Not there when it can't be started. */
+  cardio?: { what: StartWhat; name: string } | undefined;
+};
 type Read = { line: string; next: Next | null };
 
 function planLine(plan: Plan, routines: Routine[]): string {
@@ -71,15 +83,18 @@ function planLine(plan: Plan, routines: Routine[]): string {
 }
 
 /**
- * `onDay` tells that today’s swim has changed. `startFor` gives what Start on the row of a routine
- * does, so the card starts the same.
+ * `onDay` tells that today’s swim or a workout has changed. `startFor` gives what Start on the row
+ * of a routine does, so the card starts the same.
  */
 export function YourPlan(p: {
   onDay: () => void;
+  /** Counts the changes that were made above the card. */
+  day: number;
   asPlanned: ReturnType<typeof useKept>;
-  startFor: (routineId: string) => (() => void) | undefined;
+  startFor: (routine: AnyRoutine) => (() => void) | undefined;
+  startCardio: (what: StartWhat, name: string) => void;
 }) {
-  const { onDay, startFor } = p;
+  const { onDay, startFor, startCardio } = p;
   const { kept, keep } = p.asPlanned;
   const { colors } = useTheme();
   const services = useServices();
@@ -91,6 +106,7 @@ export function YourPlan(p: {
   const today = momentOf(new Date()).day;
   const [again, setAgain] = useState(0);
   const [listing, setListing] = useState(false);
+  const [opened, setOpened] = useState<Again["done"] | null>(null);
   // While a workout runs, no card says what is next
   const running = useRunning();
   const cardioRun = useCardioRun(false);
@@ -104,47 +120,74 @@ export function YourPlan(p: {
       const line = found ? planLine(found.plan, found.saved) : "";
       const next = found?.next
         ? await readToday(found.next.routine, found.next.title)
-        : await longestAgo();
+        : ((await doAgain()) ?? (await firstRoutine()));
       return { line, next };
     };
     const readToday = async (routine: Routine, title: string): Promise<Next> =>
       isPool(routine)
         ? { title, routine, ...(await swim(routine)) }
         : { title, routine, ...(await liftToday(routine)) };
-    /**
-     * Without a plan: of the saved routines that can be started today, the one that was done the
-     * longest ago, or never.
-     */
-    const longestAgo = async (): Promise<Next | null> => {
-      const [all, done, { on }, rows, ran] = await Promise.all([
+    const doAgain = async (): Promise<Next | null> => {
+      const last = await lastWorkout(services, today);
+      if (!last) return null;
+      if (last.sport === "cardio") return cardioAgain(last);
+      const { workout: done, routine, when } = last;
+      if (isPool(routine) && !(await swims.settings()).on) return null;
+      const name = isEmptyName(routine.name) ? "New routine" : routine.name;
+      const next = await readToday(routine, name);
+      return { ...next, again: { when, done: { workout: done } } };
+    };
+    const cardioAgain = async (last: Extract<Last, { sport: "cardio" }>): Promise<Next> => {
+      const { record, when } = last;
+      const { uid: id, name } = record;
+      const machine = record.kind === "timer" ? "timer" : record.machine;
+      const free = record.kind !== "timer" && !!record.free;
+      const session = record.kind === "timer" || free ? null : record.id;
+      const offer =
+        session && record.kind !== "timer"
+          ? await cardio.today(today, record.machine, session)
+          : null;
+      const closed = offer?.state === "closed" ? offer.line : "";
+      const { catalogId } = MACHINES[machine];
+      // The timer has no screen to start it from
+      const what: StartWhat | null =
+        machine === "timer" || closed
+          ? null
+          : session
+            ? { id: session, name }
+            : { empty: machine, name };
+      return {
+        ...{ title: name, size: closed || when, rows: [], changes: [] },
+        routine: {
+          ...{ id, name, folder: null, sport: "cardio", workout: session },
+          machine: machine as CardioRoutine["machine"],
+        },
+        art: { kind: "lift", catalogId, kg: 0 },
+        again: {
+          when: closed || when,
+          done: { cardio: id },
+          cardio: what ? { what, name } : undefined,
+        },
+      };
+    };
+    /** Without a plan and before the first workout: the first saved routine that can be started. */
+    const firstRoutine = async (): Promise<Next | null> => {
+      const [all, { on }, rows] = await Promise.all([
         routines.list(),
-        plans.done("2000-01-01"),
         swims.settings(),
         readCardio(services),
-        cardio.list(),
       ]);
-      // A cardio workout keeps the name of its routine and not the id
-      const last = ({ id, name, sport }: AnyRoutine) =>
-        (sport === "cardio"
-          ? ran.filter((one) => one.name === name)
-          : done.filter((one) => one.routineId === id)
-        ).reduce((day, { date }) => (date > day ? date : day), "");
       const lifts = all
         .filter((each) => (isPool(each) ? on && each.parts.length : each.exercises.length))
-        .map((routine) => ({
-          routine: routine as AnyRoutine,
-          read: () => readToday(routine, isEmptyName(routine.name) ? "New routine" : routine.name),
-        }));
+        .map((routine) => () => {
+          const title = isEmptyName(routine.name) ? "New routine" : routine.name;
+          return readToday(routine, title);
+        });
       const machines = rows.flatMap((row) =>
-        "shows" in row && row.isSaved && !row.waits
-          ? [{ routine: row.routine as AnyRoutine, read: async () => cardioToday(row) }]
-          : [],
-      );
-      const sorted = [...lifts, ...machines].sort((a, b) =>
-        last(a.routine).localeCompare(last(b.routine)),
+        "shows" in row && row.isSaved && !row.waits ? [async () => cardioToday(row)] : [],
       );
       let first: Next | null = null;
-      for (const { read } of sorted) {
+      for (const read of [...lifts, ...machines]) {
         const next = await read();
         if (canStart(next)) return next;
         first ??= next;
@@ -225,6 +268,7 @@ export function YourPlan(p: {
     body,
     today,
     again,
+    p.day,
     kept,
   ]);
 
@@ -238,6 +282,16 @@ export function YourPlan(p: {
   }
   const { line, next } = read;
   const lift = next && "view" in next ? next : null;
+  const redo = next?.again;
+  const go = redo ? "Do it again" : undefined;
+  const startOfCard = (routine: Routine | CardioRoutine) =>
+    routine.sport === "cardio" && redo
+      ? redo.cardio && (() => startCardio(redo.cardio!.what, redo.cardio!.name))
+      : startFor(routine);
+  const changed = () => {
+    setAgain((n) => n + 1);
+    onDay();
+  };
   const changes = next && ("view" in next ? next.planned.changes : next.changes);
   const isKept = (change: Change) =>
     !!lift && keptKeys(kept[lift.routine.id], [change], lift.stamp).length > 0;
@@ -252,13 +306,15 @@ export function YourPlan(p: {
       {!isRunning && next && "rows" in next && (
         <Hero
           title={next.title}
-          plain={next.title === next.routine.name}
-          size={next.size}
+          plain={!redo && next.title === next.routine.name}
+          size={redo?.when ?? next.size}
+          go={go}
           art={next.art}
           rows={next.rows}
-          onStart={startFor(next.routine.id)}
+          onStart={startOfCard(next.routine)}
           under={lighter}
           onPress={() => {
+            if (redo) return setOpened(redo.done);
             const { id: routineId, sport } = next.routine;
             if (sport === "cardio") navigation.navigate("CardioRoutine", { routineId });
             else navigation.navigate("PoolRoutine", { routineId, sport });
@@ -266,24 +322,29 @@ export function YourPlan(p: {
         />
       )}
       {!isRunning && next && "rows" in next && isPool(next.routine) && needsBall(next.routine) && (
-        <NoBall
-          changed={() => {
-            setAgain((n) => n + 1);
-            onDay();
-          }}
-        />
+        <NoBall changed={changed} />
       )}
       {!isRunning && lift && (
         <Hero
           title={lift.title}
-          plain={lift.title === lift.routine.name}
-          size={aboutMinutes(lift.routine.exercises)}
+          plain={!redo && lift.title === lift.routine.name}
+          size={redo?.when ?? aboutMinutes(lift.routine.exercises)}
+          go={go}
           art={liftArt(lift.view)}
           rows={liftRows(lift.routine, lift.view)}
-          onStart={startFor(lift.routine.id)}
+          onStart={startFor(lift.routine)}
           under={lighter}
-          onPress={() => navigation.navigate("Builder", { routineId: lift.routine.id })}
+          onPress={() => {
+            if (redo) return setOpened(redo.done);
+            navigation.navigate("Builder", { routineId: lift.routine.id });
+          }}
         />
+      )}
+      {opened && "workout" in opened && (
+        <WorkoutSheet workout={opened.workout} onClose={() => setOpened(null)} onDone={changed} />
+      )}
+      {opened && "cardio" in opened && (
+        <CardioSheet uid={opened.cardio} onClose={() => setOpened(null)} onDone={changed} />
       )}
       <ChangedToday
         open={listing && !!changes?.length}

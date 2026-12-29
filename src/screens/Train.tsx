@@ -39,7 +39,8 @@ import { YourPlan } from "./YourPlan";
 
 const failed = (what: string, error: unknown) =>
   addLog(`[Lifting] Could not ${what}: ${error}`, "ERROR");
-type Read = { entries: Entry[]; swimming: boolean };
+/** `worked`: there is a finished workout of any sport. */
+type Read = { entries: Entry[]; swimming: boolean; worked: boolean };
 
 /** Each routine once, and after the saved ones those that were never saved. */
 async function read(services: LiftingServices): Promise<Read> {
@@ -76,7 +77,10 @@ async function read(services: LiftingServices): Promise<Read> {
   const unsaved = drafts.filter((draft) => !isIn(saved, draft));
   const entries = await Promise.all([...saved, ...unsaved].map(entry));
   const all = [...entries.flat(), ...(await readCardio(services))];
-  return { entries: all, swimming: !!settings?.on };
+  const past = await services.history
+    .past(1, momentOf(new Date()).day)
+    .catch((error: unknown) => failed("read the workouts", error));
+  return { entries: all, swimming: !!settings?.on, worked: !!past?.entries.length };
 }
 
 const listed = (entries: Entry[] | "failed") =>
@@ -100,6 +104,7 @@ export function Train() {
   const focused = useIsFocused();
   const [entries, setEntries] = useState<Entry[] | "failed" | null>(null);
   const [swimming, setSwimming] = useState(false);
+  const [worked, setWorked] = useState(false);
   const [tries, setTries] = useState(0);
   /** Counts the changes of what holds for today. */
   const [day, setDay] = useState(0);
@@ -134,6 +139,7 @@ export function Train() {
           if (now !== last) return;
           setEntries(next.entries);
           setSwimming(next.swimming);
+          setWorked(next.worked);
         },
         (error: unknown) => {
           failed("read the routines", error);
@@ -156,9 +162,9 @@ export function Train() {
       : isPool(routine)
         ? navigation.navigate("PoolRoutine", { routineId: routine.id, sport: routine.sport })
         : navigation.navigate("Builder", { routineId: routine.id });
-  const starter = (entry: Entry) => {
+  const starter = (entry: Pick<Entry, "routine" | "isSaved"> & { waits?: boolean }) => {
     const { isSaved, routine } = entry;
-    if ("waits" in entry && entry.waits) return undefined;
+    if (entry.waits) return undefined;
     const isFree = !running && !cardioRun && isSaved;
     if (!isFree || !hasWork(routine)) return undefined;
     return () => {
@@ -209,19 +215,26 @@ export function Train() {
           <Text accessibilityRole="header" style={[styles.title, { color: colors.onNow }]}>
             Train
           </Text>
-          {/* Before the first routine there is no week to look back on */}
-          {(entries === "failed" || !!entries?.length) && <Week />}
+          {/* Before the first routine and workout there is no week to look back on */}
+          {(entries === "failed" || !!entries?.length || worked) && (
+            <Week onChanged={() => setDay((n) => n + 1)} />
+          )}
         </View>
         {entries && (
           <View style={styles.inside}>
             <YourPlan
               key={`plan-${tries}`}
+              day={day}
               asPlanned={asPlanned}
               onDay={() => setDay((n) => n + 1)}
-              startFor={(id) => {
+              startFor={(routine) => {
                 if (entries === "failed") return undefined;
-                const entry = entries.find(({ routine }) => routine.id === id);
-                return entry && starter(entry);
+                // A workout that is done again can be without a row below
+                const entry = entries.find((each) => each.routine.id === routine.id);
+                return starter(entry ?? { routine, isSaved: true });
+              }}
+              startCardio={(what, name) => {
+                if (!isTooSoon()) void starting.startCardio(what, name);
               }}
             />
             <TodayCard key={`card-${tries}`} onTaken={wait} />
@@ -261,14 +274,17 @@ export function Train() {
               </>
             ) : (
               <View style={styles.few}>
-                <View style={[styles.invite, { backgroundColor: colors.now }]}>
-                  <Svg width="100%" height="100%" viewBox="-20 0 200 120">
-                    <BarSteel />
-                    {BARBELL.flat().map((plate, i) => (
-                      <Plate key={i} {...plate} />
-                    ))}
-                  </Svg>
-                </View>
+                {/* The card of the last workout is the big one then */}
+                {!worked && (
+                  <View style={[styles.invite, { backgroundColor: colors.now }]}>
+                    <Svg width="100%" height="100%" viewBox="-20 0 200 120">
+                      <BarSteel />
+                      {BARBELL.flat().map((plate, i) => (
+                        <Plate key={i} {...plate} />
+                      ))}
+                    </Svg>
+                  </View>
+                )}
                 <Text style={[styles.text, { color: colors.ink }]}>You have no routines yet.</Text>
                 <Button
                   kind="main"

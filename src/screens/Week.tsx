@@ -21,7 +21,8 @@ const NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const log = (error: unknown) =>
   addLog(`[Lifting] Could not read the workouts: ${String(error)}`, "ERROR");
 
-export function Week() {
+/** `onChanged`: a workout was corrected, deleted or brought back. */
+export function Week({ onChanged }: { onChanged: () => void }) {
   const { colors } = useTheme();
   const { history } = useServices();
   const { show: say } = useToast();
@@ -44,6 +45,10 @@ export function Week() {
     return () => change.remove();
   }, [load]);
 
+  const changed = () => {
+    load();
+    onChanged();
+  };
   const failed = (error: unknown) => {
     log(error);
     say("The workout couldn’t be opened. Try again.");
@@ -113,9 +118,9 @@ export function Week() {
         </Sheet>
       )}
       {open && (
-        <WorkoutSheet key={open.id} workout={open} onClose={() => setOpen(null)} onDone={load} />
+        <WorkoutSheet key={open.id} workout={open} onClose={() => setOpen(null)} onDone={changed} />
       )}
-      {cardio && <CardioSheet uid={cardio} onClose={() => setCardio(null)} onDone={load} />}
+      {cardio && <CardioSheet uid={cardio} onClose={() => setCardio(null)} onDone={changed} />}
     </View>
   );
 }

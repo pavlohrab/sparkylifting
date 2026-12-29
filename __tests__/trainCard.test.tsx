@@ -190,19 +190,15 @@ test("without a plan a routine that waits for the shoulder isn't the first card"
   expect(screen.getAllByRole("header").map(({ props }) => props.children)).toContain("Legs");
 });
 
-test("a cardio routine that was done the longest ago is the first card", async () => {
+test("without a plan the newest workout is offered again, also cardio", async () => {
   at(2026, 12, 27, 10);
-  const walk: CardioRoutine = {
-    ...{ id: "k", name: "My walk", folder: null, sport: "cardio", machine: "tread" },
-    workout: null,
-  };
   await draw({
-    ...{ routines: [lift("Push", BENCH)], cardio: [walk] },
-    workouts: [did("2026-12-25", BENCH, 60, 8)],
-    walks: [cardioDone("2026-12-20", "My walk")],
+    routines: [lift("Push", BENCH)],
+    workouts: [did("2026-12-20", BENCH, 60, 8)],
+    walks: [cardioDone("2026-12-25", "My walk")],
   });
-  expect(card("My walk")).toContain("min");
-  expect(screen.getAllByRole("button", { name: "Start" })[0]!).toBeTruthy();
+  expect(screen.getByRole("button", { name: "My walk, 25 Dec" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Do it again" })).toBeTruthy();
 });
 
 test("a card that can't be read leaves the routines and no empty blue place", async () => {
@@ -217,14 +213,12 @@ test("a card that can't be read leaves the routines and no empty blue place", as
   expect(screen.queryByTestId("held")).toBeNull();
 });
 
-test("one that was never done comes before one that was, and then the one done the longest ago", async () => {
+test("without a plan the card has the saved routine of the last workout", async () => {
   at(2026, 12, 27, 10);
   const routines = [lift("Push", BENCH), lift("Legs", "barbell-back-squat")];
   const push = did("2026-12-25", BENCH, 60, 8);
   const legs = did("2026-12-26", "barbell-back-squat", 60, 8, { routineId: "Legs" });
-  await draw({ routines, workouts: [push] });
-  expect(card("Legs")).toContain("Open Legs");
-  screen.unmount();
   await draw({ routines, workouts: [push, legs] });
-  expect(card("Push")).toContain("Open Push");
+  expect(screen.getByRole("button", { name: "Legs, Yesterday" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^Exercises: Barbell Back Squat/ })).toBeTruthy();
 });
