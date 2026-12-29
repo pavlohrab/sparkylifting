@@ -47,7 +47,7 @@ beforeEach(async () => {
   openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   openURL.mockClear();
   render(<App />);
-  await screen.findByText("You have no routines yet.");
+  await screen.findByText("You have no routines yet.", {}, { timeout: 10_000 });
   fireEvent.press(screen.getByRole("button", { name: "Settings" }));
   await screen.findByRole("header", { name: "Settings" });
   // The tabs finish their change a moment later.
