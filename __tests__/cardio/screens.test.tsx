@@ -680,6 +680,14 @@ test("where the machine is closed, the button of the sheet finishes", async () =
   expect(screen.getByRole("button", { name: "Save workout" })).toBeOnTheScreen();
 });
 
+/* at 0.8 of a second the change cuts the part just after the clock */
+test("Easier while paused shows the new speed at once", async () => {
+  await toPaused(90_600);
+  const speed = screen.getByText(/km\/h$/).props.children as string;
+  await press("Easier");
+  expect(screen.queryByText(speed)).toBeNull();
+});
+
 test.each(["Head", "Knee"])("Undo takes back %s and the workout stays paused", async (place) => {
   await toPaused(90_000);
   const before = (await cardio.running())!.running;

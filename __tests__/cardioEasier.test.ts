@@ -105,3 +105,17 @@ test("a place or Easier leaves the time that is left as it was", () => {
   }
   expect(wrong.slice(0, 20)).toEqual([]);
 });
+
+test("after a place or Easier the part on the screen is the changed one, also paused", () => {
+  const wrong: string[] = [];
+  for (const { session, start } of PARTS) {
+    const now = running(session, {}, start + 1.8);
+    for (const after of [eased(now, "knee", 0), notched(now, -1, 0)]) {
+      if (!after || after.steps.length === now.steps.length) continue;
+      const shown = view(after, 0);
+      if (!shown.step.same || shown.part !== view(now, 0).part)
+        wrong.push(`${session.id} at ${start}`);
+    }
+  }
+  expect(wrong.slice(0, 20)).toEqual([]);
+});
