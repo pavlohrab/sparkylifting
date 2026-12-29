@@ -1,7 +1,7 @@
 /** What the first card of Train draws: the number to load, and the bar, the thing or the swimmer. */
 import { Image } from "expo-image";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import Animated, { FadeInRight } from "react-native-reanimated";
+import Animated, { FadeInRight, useReducedMotion } from "react-native-reanimated";
 import { still } from "../catalog/media";
 import { byId } from "../catalog/types";
 import { gearOf } from "../core/gear";
@@ -89,6 +89,7 @@ function Load({ catalogId, kg }: { catalogId: string; kg: number }) {
 
 /** The right end of the bar, which runs off both edges. */
 function Bar({ plates }: { plates: (keyof typeof PLATES)[] }) {
+  const reduced = useReducedMotion();
   return (
     <View
       style={styles.bar}
@@ -104,7 +105,7 @@ function Bar({ plates }: { plates: (keyof typeof PLATES)[] }) {
           return (
             <Animated.View
               key={i}
-              entering={FadeInRight.delay(i * 70)}
+              entering={reduced ? undefined : FadeInRight.delay(i * 70)}
               style={[styles.plate, look]}
             >
               <Text style={[styles.mark, { color: ink }]} maxFontSizeMultiplier={1}>

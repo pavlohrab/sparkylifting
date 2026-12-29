@@ -279,7 +279,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
                     styles.big,
                     {
                       fontSize: bigSize,
-                      lineHeight: bigSize * 0.95,
+                      lineHeight: bigSize * 1.15,
                       letterSpacing: bigSize * -0.06,
                     },
                     ink,

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { MOST_SETS, type RoutineExercise } from "../core/routineTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "../ui/Press";
@@ -127,8 +127,10 @@ export function BuilderEdit(p: BuilderRowProps) {
 
 /** What can be changed in an open row. */
 export function Cells({ children }: { children: ReactNode }) {
+  // With the animations of the phone off, the view could stay at the start of its own
+  const reduced = useReducedMotion();
   return (
-    <Animated.View entering={FadeIn.duration(160)} style={styles.edit}>
+    <Animated.View entering={reduced ? undefined : FadeIn.duration(160)} style={styles.edit}>
       {children}
     </Animated.View>
   );
