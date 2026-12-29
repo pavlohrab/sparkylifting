@@ -86,6 +86,7 @@ export function useDragRows(follow: ReturnType<typeof useFollow>) {
   };
   const stop = () => {
     if (held.current) clearInterval(held.current.timer);
+    held.current = null;
   };
   useEffect(() => stop, []);
 
@@ -95,8 +96,14 @@ export function useDragRows(follow: ReturnType<typeof useFollow>) {
     onScroll: draw,
     /** A row has a new height or place. */
     onPlace: draw,
-    /** Before a row is opened or moved another way, so that it moves as usual. */
-    rest: () => setDrawn(null),
+    /**
+     * Before a row is opened, removed or moved another way, so that it moves as usual. It ends a
+     * drag, because its places are those of the old list.
+     */
+    rest: () => {
+      stop();
+      setDrawn(null);
+    },
     /** How a row is drawn. */
     look: (index: number) => {
       const air = drawn === "dropped" ? null : drawn;
@@ -131,7 +138,6 @@ export function useDragRows(follow: ReturnType<typeof useFollow>) {
       if (now?.index !== index) return;
       const { order } = dragRows(now.rows(), now.index, wanted(now));
       stop();
-      held.current = null;
       setDrawn("dropped");
       if (!canceled && order.some((from, at) => from !== at)) now.onDrop(order);
     },

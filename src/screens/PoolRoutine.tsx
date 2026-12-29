@@ -220,11 +220,13 @@ function Parts(p: {
   };
   const move = (index: number, by: -1 | 1) => {
     const part = parts[index]!;
-    // It goes past its neighbor
-    p.follow.move(by * (heights.current.get(keys[index + by]!) ?? 0));
     p.drag.rest();
+    if (openRow === index) {
+      // It goes past its neighbor
+      p.follow.move(by * (heights.current.get(keys[index + by]!) ?? 0));
+      setOpenRow(index + by);
+    } else openOnly(null); // Moved by the action of its handle
     onParts((old) => old.toSpliced(index, 1).toSpliced(index + by, 0, old[index]!));
-    setOpenRow(index + by);
     AccessibilityInfo.announceForAccessibility(
       `${formed(part).name}, ${index + by + 1} of ${parts.length}`,
     );

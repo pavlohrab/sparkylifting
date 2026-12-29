@@ -27,8 +27,8 @@ export type BuilderRowProps = {
   onChange: (next: (exercise: RoutineExercise) => RoutineExercise) => void;
   onRemove: () => void;
   onSwap: () => void;
-  /** `null` when it can't. */
   drag: RowDrag;
+  /** `null` when it can't. */
   onUp: (() => void) | null;
   onDown: (() => void) | null;
   onSuperset: (() => void) | null;

@@ -195,10 +195,12 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
     const list = moveExercise(old, index, by);
     const at = list.indexOf(exercise);
     const moved = topOf(list, at) - topOf(old, index);
-    follow.move(moved);
     drag.rest();
+    if (openRow === index) {
+      follow.move(moved);
+      setOpenRow(at);
+    } else openOnly(null); // Moved by the action of its handle
     setExercises(list);
-    setOpenRow(at);
     AccessibilityInfo.announceForAccessibility(`${exercise.name}, ${at + 1} of ${list.length}`);
   };
   /** Nothing when it changes nothing. */

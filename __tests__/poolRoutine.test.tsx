@@ -517,3 +517,24 @@ test("a part is dragged by its handle, and Undo puts a removed one back", async 
   await go("Undo");
   expect(names()).toEqual(["Freestyle", "Breaststroke", "Backstroke"]);
 });
+
+test("Undo with a second finger ends the drag, and no part gets lost", async () => {
+  await start([pool("Two", [PARTS.steady.usual, PARTS.back.usual, PARTS.breast.usual])]);
+  await go(/^Two, /);
+  fireEvent.press(row("Breaststroke"));
+  await go("Remove");
+  screen
+    .getAllByTestId("name")
+    .forEach((name, at) =>
+      fireEvent(name, "layout", { nativeEvent: { layout: { y: at * 74, height: 74 } } }),
+    );
+  const finger = createGestureController(getByGestureTestId("drag Freestyle") as PanGesture);
+  act(() => {
+    finger.begin();
+    finger.activate({ translationY: 0, absoluteY: 400 });
+    finger.update({ translationY: 74, absoluteY: 400 });
+  });
+  await go("Undo");
+  act(() => finger.end({ translationY: 74, absoluteY: 400 }));
+  expect(names()).toEqual(["Freestyle", "Backstroke", "Breaststroke"]);
+});

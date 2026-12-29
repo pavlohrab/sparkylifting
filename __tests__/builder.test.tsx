@@ -1228,6 +1228,29 @@ describe("dragging by the handle", () => {
     expect(names()).toEqual([nameOf(CURL), nameOf(RAISE), nameOf(PRESS)]);
   });
 
+  test("Undo with a second finger ends the drag, and the next one works", async () => {
+    await open3();
+    await go(row(PRESS));
+    await go("Remove");
+    placeRows();
+    const letGo = drag(nameOf(CURL), -74, { hold: true });
+    await go("Undo");
+    letGo();
+    expect(names()).toEqual([nameOf(PRESS), nameOf(RAISE), nameOf(CURL)]);
+    placeRows();
+    drag(nameOf(PRESS), 200);
+    expect(names()).toEqual([nameOf(RAISE), nameOf(CURL), nameOf(PRESS)]);
+  });
+
+  test("the actions of the handle leave a closed row closed", async () => {
+    await open3();
+    fireEvent(screen.getByLabelText(`Move ${nameOf(PRESS)}`), "accessibilityAction", {
+      nativeEvent: { actionName: "down" },
+    });
+    expect(names()).toEqual([nameOf(RAISE), nameOf(PRESS), nameOf(CURL)]);
+    expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
+  });
+
   test("near the edge the list scrolls", async () => {
     await open3();
     const scrolled = watchScroll();

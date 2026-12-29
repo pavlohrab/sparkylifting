@@ -32,8 +32,8 @@ export function PoolPartRow(p: {
   onToggle: () => void;
   /** Gets the part as it is by then. */
   onChange: (next: (part: PoolPart) => PoolPart) => void;
-  /** `null` when it can't. */
   drag: RowDrag;
+  /** `null` when it can't. */
   onUp: (() => void) | null;
   onDown: (() => void) | null;
   onRemove: () => void;
