@@ -1,6 +1,7 @@
 /** Days, records of an older version, and the numbers that are worked out from a record. */
 import { calories, type CardioEntry, type Me } from "../core";
 import { isRun } from "./free";
+import { total } from "./time";
 import type { Record_, Said, SavedCardio, You } from "./types";
 
 export const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
@@ -72,17 +73,36 @@ export function entryOf(stored: Record_): Record_ {
 
 export const isFree = (e: Record_): e is SavedCardio => e.kind !== "timer" && !!e.free;
 
-/**
- * The log that plans and suggestions read. An empty workout is no step of them, and of one only a
- * pain stays, as an entry that did no work.
- */
-export const forRules = (log: Record_[]): Record_[] =>
-  log.flatMap((e): Record_[] => {
+/** The shortest workout that the coach gives. Less on a machine says nothing about the next one. */
+const COUNTS_FROM = 600;
+
+/** Each machine of an empty workout, as a workout of its own. */
+function machinesOf(e: SavedCardio): SavedCardio[] {
+  const clocked = total(e.steps);
+  const on = [...new Set(e.steps.map((s) => s.machine ?? e.machine))];
+  return on.flatMap((machine) => {
+    const steps = e.steps.filter((s) => (s.machine ?? e.machine) === machine);
+    // The saved time can be a corrected one, which the steps may not know
+    const done = clocked ? Math.round((total(steps) * e.done) / clocked) : 0;
+    return done < COUNTS_FROM ? [] : [{ ...e, machine, steps, all: steps, done, planned: done }];
+  });
+}
+
+/** Of an empty workout with a pain only the pain stays, as an entry that did no work. */
+function withFree(log: Record_[], given: (e: SavedCardio) => Record_[]): Record_[] {
+  return log.flatMap((e): Record_[] => {
     if (!isFree(e)) return [e];
     const { uid, date, day, startedAt, name, hurt, better, id } = e;
     const about = { uid, date, day, startedAt, name, hurt, better, id };
-    return hurt ? [{ ...about, kind: "timer", sec: 0, done: 0 }] : [];
+    return hurt ? [{ ...about, kind: "timer", sec: 0, done: 0 }] : given(e);
   });
+}
+
+/** The log that plans and suggestions read. An empty workout counts for each machine in it. */
+export const forRules = (log: Record_[]): Record_[] => withFree(log, machinesOf);
+
+/** The log that the level of a machine is read from. Nobody knows which one an empty workout had. */
+export const forLevels = (log: Record_[]): Record_[] => withFree(log, () => []);
 
 /** The steps up to `sec` seconds. Longer than planned lengthens the last one. */
 export function stepsUpTo(all: CardioEntry["steps"], sec: number): CardioEntry["steps"] {

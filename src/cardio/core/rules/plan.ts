@@ -3,7 +3,7 @@ import { at } from "../at";
 import { SESSIONS } from "../sessions";
 import type { CardioEntry, Entry, NextKind, Program, Session } from "../types";
 import { WHY } from "../words";
-import { backWeek, gap, level } from "./breaks";
+import { backWeek, gap, level, onMachine } from "./breaks";
 import { idOf, isCardio } from "./effort";
 import { stepsOf } from "./muscles";
 import { loads } from "./pain";
@@ -134,7 +134,9 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
     const own = idOf(e);
     const eid = own === "row-30" && p.id === "row-5k" ? "row-t3" : own;
     const mine = st.queue.includes(eid) || p.weeks.some((w) => w.s.includes(eid));
-    if (mine) breakAt(e.day, hist, e.ill);
+    /* an empty workout ends a break, so the way back is worked out there */
+    const isEmpty = isCardio(e) && !!e.free && onMachine(e, p.machine);
+    if (mine || isEmpty) breakAt(e.day, hist, e.ill);
     st.seen = [...hist, e];
     if (e.hurt) {
       /* running: the first time back after a pain is one week back, and nothing else */

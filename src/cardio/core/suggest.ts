@@ -5,6 +5,7 @@ import { met } from "./rules/targets";
 import { offerTest } from "./rules/start";
 import { SESSIONS } from "./sessions";
 import type { CardioEntry, Entry, Machine, Me, NextResult } from "./types";
+import { WHY } from "./words";
 
 /** The shape before: a tapped length with the number of workouts saved on the machine then. */
 export type Tapped = { len: Length; own: number };
@@ -26,7 +27,23 @@ const cardio = (log: readonly Entry[]) => log.filter((e): e is CardioEntry => e.
 
 /** The saved workouts on the machine. */
 const savedOn = (m: Machine, log: readonly Entry[]) =>
-  cardio(log).filter((e) => e.machine === m).length;
+  cardio(log).filter((e) => e.machine === m && !e.free).length;
+
+/** The length that the rules give, and why it is another one than last time, or "". */
+export function nextLength(m: Machine, log: readonly Entry[], today: number, hold: boolean) {
+  const len = easyLen(m, log, today, hold);
+  const [before, newest] = cardio(log)
+    .filter((e) => e.machine === m && e.day <= today && !e.eased && !e.hurt)
+    .slice(-2);
+  const isHard = (e?: CardioEntry) => e?.feel === "hard" && !e.free;
+  const isAgain = isHard(before) && isHard(newest) && before!.planned === newest!.planned;
+  if (isAgain && len > 10) {
+    return { len: LENGTHS[LENGTHS.indexOf(len) - 1]!, why: WHY.shorter };
+  }
+  /* only "Too easy" twice makes it longer than the last ones */
+  const isLonger = !!newest && len > easyLen(m, log, today, true);
+  return { len, why: isLonger ? WHY.easyTwice : "" };
+}
 
 /**
  * A tapped length holds until the next saved workout there, which forgets it. Then the rule says it.
@@ -41,7 +58,7 @@ export function length(
 ): Length {
   const pick = len[m];
   if (typeof pick === "number") return pick;
-  return pick?.own === savedOn(m, log) ? pick.len : easyLen(m, log, today, hold);
+  return pick?.own === savedOn(m, log) ? pick.len : nextLength(m, log, today, hold).len;
 }
 
 export function easyId(m: Machine, log: readonly Entry[], min: Length): string | undefined {

@@ -20,6 +20,60 @@ import { SESSIONS, timer } from "../../src/cardio/core/sessions";
 import { PLACE, WHY } from "../../src/cardio/core/words";
 import golden from "./golden/golden.json";
 
+/* The mock says an effort by what somebody can still say. The app names the effort, as the pool does. */
+jest.mock("../../src/cardio/core/words", () => {
+  const app = jest.requireActual("../../src/cardio/core/words");
+  const said = new Map([
+    ["Find an easy pace", "Find a pace at which you can talk"],
+    ["Hold it steady", "Hold effort 3"],
+    ["Ten minutes at a steady pace", "Ten minutes at a pace at which you can say a short sentence"],
+    ["Light. Very easy.", "Light. You could sing."],
+    ["A bit heavier. Steady.", "A bit heavier. Short sentences."],
+    ["Heavier. This is hard.", "Heavier. Only a few words."],
+    [
+      "This should feel easy. If it doesn’t, slow down.",
+      "This should feel easy. You can still talk in full sentences.",
+    ],
+    [
+      "This should feel steady. If it is hard, go down 1%.",
+      "Short sentences should still work here. If they don't, go down 1%.",
+    ],
+    [
+      "Halfway. It is fine if this is hard.",
+      "Halfway. If you can only say a few words now, that is fine.",
+    ],
+    [
+      "3 minutes of full strokes. This should feel easy.",
+      "3 minutes of full strokes. You should be able to talk in full sentences.",
+    ],
+    [
+      "This should feel steady. If it is hard, slow down.",
+      "Short sentences should still work here.",
+    ],
+    [
+      "This should feel hard. Ease off whenever you need.",
+      "This is hard. A few words at a time is fine.",
+    ],
+    [
+      "Tap the button when it gets hard.",
+      "Tap the button when you can only talk in short sentences.",
+    ],
+  ]);
+  const mock = (x: unknown): unknown => {
+    if (typeof x === "string")
+      return (
+        said.get(x) ??
+        x.replace("minutes, until it is hard", "minutes until you tap Talking is hard now")
+      );
+    if (Array.isArray(x)) return x.map(mock);
+    if (typeof x === "function")
+      return (...given: unknown[]) => mock((x as (...a: unknown[]) => unknown)(...given));
+    if (!x || typeof x !== "object") return x;
+    return Object.fromEntries(Object.entries(x).map(([key, value]) => [key, mock(value)]));
+  };
+  return mock(app);
+});
+
 type Kit = {
   makeCases: (api: object) => unknown[];
   hashes: (api: object, cases: unknown[]) => Record<string, string>;
@@ -65,6 +119,11 @@ test("every case answers as the mock does", () => {
     WHY,
     "lighter",
     "That was too hard, so the same again a little lighter. Rest or go easy the day after.",
+  );
+  jest.replaceProperty(
+    WHY,
+    "longWhile",
+    "It has been a long while, so we check your level and start again.",
   );
   jest.replaceProperty(WHY, "stepShorter", "Twice too hard, so one step shorter.");
   jest.replaceProperty(

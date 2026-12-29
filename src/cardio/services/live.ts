@@ -16,6 +16,7 @@ import {
   swap,
   isHard,
   next,
+  nextLength,
   nextSteady,
   programById,
   sessionById,
@@ -29,6 +30,7 @@ import {
   type Session,
   type Track,
 } from "../core";
+import { WHY } from "../core/words";
 import { isArea, momentOf, musclesOf, type Body, type Mark } from "../../core/body";
 import { areasOf } from "../../core/bodyState";
 import { markChanges, saidHurts, withMark } from "../../services/liveBody";
@@ -40,8 +42,8 @@ import {
   dayNumber,
   endOf,
   entryOf,
+  forLevels,
   forRules,
-  isFree,
   kcal,
   saidPlaces,
   stepsUpTo,
@@ -316,10 +318,11 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   }
 
   /** The suggested easy length. Rows 1 to 5 of free workouts are what limits a machine. */
-  function lengthOf(a: Around, m: Machine) {
-    const free = upcoming(a, m, a.log, a.day, { machine: m });
-    return length(m, a.log, a.you.len, a.day, free.row <= 5);
-  }
+  const isHeld = (a: Around, m: Machine) => upcoming(a, m, a.log, a.day, { machine: m }).row <= 5;
+  const lengthOf = (a: Around, m: Machine) => length(m, a.log, a.you.len, a.day, isHeld(a, m));
+  /** A plan and a length that somebody tapped need no reason. */
+  const lengthWhy = (a: Around, m: Machine) =>
+    trackOf(a.you, m).id || a.you.len[m] ? "" : nextLength(m, a.log, a.day, isHeld(a, m)).why;
 
   /** A plan gives its next workout, without one it is the easy workout of the length. */
   function pick(a: Around, machine: Machine, n: NextResult): string {
@@ -328,6 +331,43 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       (planned ? n.id : easyId(machine, a.log, lengthOf(a, machine))) ?? n.id ?? "tread-walk-10m"
     );
   }
+
+  /** A step up or down that the rules give the suggested workout. */
+  const notchOf = (n: NextResult | null, kind: string, isSuggested: boolean) =>
+    (kind === "go" && isSuggested && n?.notch) || 0;
+
+  /** Why the suggested workout is another one than last time, or "". */
+  function reason(a: Around, machine: Machine, n: NextResult, c: ReturnType<typeof judged>) {
+    if (c.kind !== "go") return "";
+    if (notchOf(n, c.kind, true) < 0 && n.row === 8 && n.kind !== "back") {
+      const plain = runningOf(c, a.you.me, "");
+      const isLighter = clock.moves(plain, clock.notched(plain, -1, now())).down.length > 0;
+      // Its length can get shorter as well, and says so
+      return lengthWhy(a, machine) || (isLighter ? WHY.sameLengthLighter : "");
+    }
+    if (!trackOf(a.you, machine).id) return lengthWhy(a, machine);
+    const newest = a.log.findLast((e) => e.kind !== "timer" && e.machine === machine);
+    if (n.kind === "back" && n.row === 4) {
+      const before = newest && upcoming(a, machine, a.log, newest.day);
+      return (before?.week ?? 1) > (n.week ?? 1) ? n.why : "";
+    }
+    if (n.kind === "back" && (n.row === 8 || n.row === 9)) return n.why;
+    if (n.row === 7 && newest?.kind !== "timer" && newest?.id === n.id) return WHY.stoppedRepeat;
+    return "";
+  }
+
+  /** The workout as it starts, without a name or a step of its own. */
+  const runningOf = (
+    c: { id: string; ses: Session; eased?: boolean },
+    me: You["me"],
+    uid: string,
+  ) =>
+    ({
+      ...{ uid, asked: c.id, startedAt: new Date(now()).toISOString() },
+      ...{ session: c.ses, steps: c.ses.steps, me, at: 0, since: now(), skipped: [] },
+      ...{ planned: clock.total(c.ses.steps), notch: 0, eased: !!c.eased || !!c.ses.eased },
+      ...{ hurt: null, over: false },
+    }) satisfies Running;
 
   /** The timer is in no list of workouts, so it comes as it is. */
   function judged(a: Around, what: string | Session, n: NextResult | null) {
@@ -381,7 +421,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         const value = make(old);
         const changes: CardioChange[] = [];
         if (value.kind !== "timer" && value.steady && value.feel !== old.feel) {
-          const log = forRules(await list());
+          const log = forLevels(await list());
           const newest = log.find((e) => e.kind !== "timer" && e.machine === value.machine);
           const { you, change } = await readYou();
           const { key, from } = value.steady;
@@ -566,7 +606,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const a = await around(today);
       if (a.warned) return { state: "closed", line: CHECK.warning };
       // A machine that is asked for has its workout also after one today
-      if (!machine && a.all.some((e) => e.date === today && !isFree(e))) return { state: "done" };
+      if (!machine && a.log.some((e) => e.date === today && (e.kind !== "timer" || e.done > 0)))
+        return { state: "done" };
       const m = machine ?? usual(a.you, a.log);
       if (!m) return { state: "never" };
       const n = upcoming(a, m);
@@ -576,7 +617,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       // The name that it will run with
       const name = picked && ownName(c, picked);
       const session = name ? { ...c.ses, name } : c.ses;
-      return { state: "offer", asked, session, min, line, eased, can, injury };
+      const why = picked ? "" : reason(a, m, n, c);
+      return { state: "offer", asked, session, min, line, why, eased, can, injury };
     },
 
     start: async (what, today) => {
@@ -602,8 +644,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           id = pick(a, machine, n);
         }
         c = judged(a, id, n);
-        // A step up or down that the rules give this workout
-        if (c.kind === "go" && n?.id === id) step = n.notch ?? 0;
+        step = notchOf(n, c.kind, n?.id === id || (!!machine && !!n && pick(a, machine, n) === id));
       }
       if (c.kind === "closed") return { state: "closed", line: c.line };
       return begin((uid) => {
@@ -611,21 +652,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         const kept = "id" in what ? ownName(c, what.id) : undefined;
         const named = c.kind === "swap" ? undefined : (what.name ?? kept);
         const plain: Running = {
-          uid,
-          asked: c.id,
-          startedAt: new Date(now()).toISOString(),
-          session: named ? { ...c.ses, name: named } : c.ses,
-          ...(named && { named: true }),
-          steps: c.ses.steps,
-          me: a.you.me,
-          at: 0,
-          since: now(),
-          skipped: [],
-          planned: clock.total(c.ses.steps),
-          notch: 0,
-          eased: !!c.eased || !!c.ses.eased,
-          hurt: null,
-          over: false,
+          ...runningOf(c, a.you.me, uid),
+          ...(named && { session: { ...c.ses, name: named }, named: true }),
         };
         return step ? clock.notched(plain, step < 0 ? -1 : 1, now()) : plain;
       });
@@ -761,7 +789,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
             const from = (key && you.me[key]) || null;
             const to =
               key &&
-              (nextSteady(machine, from, [...forRules(await history()), value], you.me) as
+              (nextSteady(machine, from, [...forLevels(await history()), value], you.me) as
                 number | null);
             if (key && (from !== null || to)) {
               // Also when it stays, because a changed feel may move it later
@@ -836,7 +864,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           const { key, from, to } = entry.steady;
           const { you, change } = await readYou();
           // Not when a later workout or the person has moved it since
-          const later = forRules(await list()).some(
+          const later = forLevels(await list()).some(
             (e) =>
               e.kind !== "timer" && e.machine === entry.machine && e.startedAt > entry.startedAt,
           );

@@ -135,8 +135,8 @@ export function MachinePage(p: {
   const offer = shown?.offer;
   const session =
     offer?.state === "offer" ? offer.session : !p.id && shown?.id ? sessionById(shown.id) : null;
-  // Why it is easier, or nothing
-  const line = offer?.state === "offer" ? offer.line : "";
+  // Why it is easier, or another one than last time, or nothing
+  const line = offer?.state === "offer" ? offer.line || (offer.why ?? "") : "";
   const can = offer?.state === "offer" && offer.can;
   const min = session ? Math.round(session.steps.reduce((a, s) => a + s.sec, 0) / 60) : 0;
   const injury = offer?.state === "offer" && offer.injury;
