@@ -66,14 +66,15 @@ export function CardioToday(p: {
     );
   }
   if (offer?.state !== "offer" || p.listed.includes(offer.session.id)) return null;
-  const { session, min, line } = offer;
+  const { session, min } = offer;
+  const reason = offer.line || offer.why;
   const { machine } = session;
   const isOfPlan = !!plan && (offer.asked ?? session.id) === plan.next;
-  const text = line || `${MACHINES[machine].name}, ${min} min`;
+  const text = `${MACHINES[machine].name}, ${min} min`;
   return (
     <View style={[styles.row, isLarge && styles.wraps, { borderColor: colors.line }]}>
       <Press
-        label={`${session.name}, ${text}`}
+        label={[session.name, text, reason].filter(Boolean).join(", ")}
         onPress={() => navigation.navigate("Cardio", { machine })}
         scale={0.98}
         style={isLarge ? { ...styles.open, ...styles.alone } : styles.open}
@@ -89,6 +90,7 @@ export function CardioToday(p: {
               {`${plan.name}, week ${plan.week}`}
             </Text>
           )}
+          {!!reason && <Text style={[styles.sub, { color: colors.ink2 }]}>{reason}</Text>}
         </View>
       </Press>
       {machine !== "timer" && (

@@ -130,7 +130,7 @@ test("the running and the Finish screen of cardio say when they can't be read", 
   expect(screen.getByText(ONE)).toBeOnTheScreen();
   again.mockRestore();
   await press("Try again");
-  expect(screen.getByText("A workout under one minute isn’t saved.")).toBeOnTheScreen();
+  expect(screen.getByText("Set the time to save it.")).toBeOnTheScreen();
 });
 
 test("a machine that can't be read says so, and so does a length that can't be saved", async () => {

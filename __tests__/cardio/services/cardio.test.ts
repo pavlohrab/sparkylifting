@@ -193,6 +193,19 @@ describe("a typed time at Finish", () => {
     expect(Date.parse(entry.startedAt)).toBe(t.clock.now - 1_800_000);
   });
 
+  test("is forgotten when the workout goes on, and the other answers stay", async () => {
+    const t = setup();
+    const cardio = t.open();
+    await cardio.start({ empty: "run" }, DAY);
+    t.wait(5);
+    await cardio.pause();
+    await cardio.say({ feel: "easy", answer: { chosen: {} }, minutes: 8 });
+    expect((await cardio.running())!.running.atFinish).toMatchObject({ minutes: 8 });
+    await cardio.goOn();
+    const { atFinish } = (await cardio.running())!.running;
+    expect(atFinish).toEqual({ feel: "easy", answer: { chosen: {} } });
+  });
+
   test("without one a workout under a minute is still not saved", async () => {
     const t = setup();
     await t.open().start({ empty: "run" }, DAY);

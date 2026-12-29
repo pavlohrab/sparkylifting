@@ -128,7 +128,8 @@ export function FinishCardio(p: {
   // An empty workout that ran out still takes another part
   const canBack = !run.over || (!!running.free && !running.over);
   const minutes = given.minutes ?? Math.round(done / 60);
-  const unit = `minute${minutes === 1 ? "" : "s"}`;
+  const shown = short ? 0 : minutes;
+  const unit = `minute${shown === 1 ? "" : "s"}`;
   const back = () => {
     if (!saving.current && !isTooSoon()) p.onBack();
   };
@@ -235,7 +236,7 @@ export function FinishCardio(p: {
       <Page>
         <View style={{ gap: 8 }}>
           {/* The card says the minutes, and under it they can be corrected */}
-          <DoneCard value={String(short ? 0 : minutes)} unit={unit} />
+          <DoneCard value={String(shown)} unit={unit} />
           {time}
           {kcal > 0 && <Note>{kcalText(kcal)}</Note>}
         </View>
@@ -253,7 +254,7 @@ export function FinishCardio(p: {
             <PartTime key={i} name={machineName(part.machine)} sec={part.sec} />
           ))
         ) : (
-          <Shape steps={steps} at={run.position} />
+          <Shape steps={steps} at={given.minutes ? given.minutes * 60 : run.position} />
         )}
         {!short && hasDistance && (
           <SheetInput

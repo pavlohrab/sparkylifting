@@ -2,11 +2,13 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { PROGRAMS, sessionById } from "../src/cardio/core";
+import type { CardioRoutine } from "../src/core/routineTypes";
 import { Cardio } from "../src/cardio/screens/Cardio";
 import { planFacts } from "../src/cardio/screens/planWords";
 import { Train } from "../src/screens/Train";
 import { liveAppCardio } from "../src/services/cardioApp";
 import { mockBody } from "../src/services/mockBody";
+import { cardioRoutines } from "../src/services/liveRoutines";
 import { mockWorkout } from "../src/services/mockWorkout";
 import { mockStore } from "../src/services/store/mockStore";
 import { drawScreen } from "./helpers/drawScreen";
@@ -29,13 +31,21 @@ const tap = async (name: string | RegExp) => {
   fireEvent.press(await screen.findByRole("button", { name }));
 };
 
-async function draw(plan?: string) {
+type App = ReturnType<typeof liveAppCardio>;
+async function draw(
+  plan?: string,
+  before?: (cardio: App) => unknown,
+  routines: CardioRoutine[] = [],
+) {
   const store = mockStore();
   const body = mockBody();
   const workout = mockWorkout(store, body);
   const cardio = liveAppCardio(store, { body, workout });
   if (plan) await cardio.follow(plan);
-  await drawScreen(Tabs, { Ready, Cardio }, { body, workout, cardio });
+  await before?.(cardio);
+  const own = cardioRoutines(store);
+  for (const each of routines) await own.save(each);
+  await drawScreen(Tabs, { Ready, Cardio }, { body, workout, cardio, cardioRoutines: own });
   return cardio;
 }
 const planOf = async (cardio: Awaited<ReturnType<typeof draw>>) => (await cardio.you()).plan?.id;
@@ -112,4 +122,43 @@ test("every workout in the list says what it is for", async () => {
   expect(
     await screen.findByRole("button", { name: new RegExp(`^${name}, .*${line}`) }),
   ).toBeTruthy();
+});
+
+/** Today as it is, with one more thing said. */
+const saying = (more: { line?: string; why?: string }) => (cardio: App) => {
+  const today = cardio.today.bind(cardio);
+  jest.spyOn(cardio, "today").mockImplementation(async (...given) => {
+    const offer = await today(...given);
+    return offer.state === "offer" ? { ...offer, ...more } : offer;
+  });
+};
+
+test.each([{ why: "Longer, because it was too easy twice." }, { line: "Your legs are sore." }])(
+  "the row on Train says %j, and the machine and the minutes stay",
+  async (more) => {
+    await draw("walk", saying(more));
+    expect(await screen.findByText(Object.values(more)[0]!)).toBeTruthy();
+    expect(screen.getByText("Treadmill, 20 min")).toBeTruthy();
+  },
+);
+
+test("under the big card the reason stands too", async () => {
+  const routine: CardioRoutine = {
+    ...{ id: "c1", name: "Morning", folder: null, sport: "cardio" },
+    ...{ machine: "bike", workout: null },
+  };
+  const why = "Longer, because it was too easy twice.";
+  await draw(undefined, saying({ why }), [routine]);
+  expect(await screen.findByText(why)).toBeTruthy();
+  expect(screen.getAllByText(/Bike, \d+ min/).length).toBeGreaterThan(0);
+});
+
+test("running without a plan of your own says which one it follows, until you choose", async () => {
+  const says = `Follows the plan “${PROGRAMS["run"]!.name}” until you choose one.`;
+  const cardio = await draw();
+  await plus("Cardio", "Ready-made routines");
+  await tap("Run");
+  expect(await screen.findByText(says)).toBeTruthy();
+  await cardio.follow("runs");
+  await waitFor(() => expect(screen.queryByText(says)).toBeNull());
 });

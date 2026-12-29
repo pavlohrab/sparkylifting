@@ -215,6 +215,9 @@ export function MachinePage(p: {
           <>
             <Shape steps={session.steps} />
             <Note>{`${what(session)}, ${min} min`}</Note>
+            {machine === "run" && !p.id && !shown?.mine && !done && (
+              <Note>{`Follows the plan “${programById("run").name}” until you choose one.`}</Note>
+            )}
           </>
         )}
         {shown?.mine && (

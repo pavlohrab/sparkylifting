@@ -668,7 +668,14 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       return value ? clock.view(value, now()) : null;
     },
     pause: () => changeRunning((r) => clock.paused(r, now())),
-    goOn: () => changeRunning((r) => clock.goingOn(r, now())),
+    goOn: () =>
+      changeRunning((r) => {
+        const on = clock.goingOn(r, now());
+        if (on === r || !r.atFinish) return on;
+        // A time that was corrected at Finish is wrong once the clock goes on
+        const { minutes: _, ...atFinish } = r.atFinish;
+        return { ...on, atFinish };
+      }),
     skip: () => changeRunning((r) => (r.over ? r : clock.skipped(r, now()))),
     addPart: (machine, minutes) => putPart(free.freeStep(machine, minutes, newId())),
     removePart: (id) =>
