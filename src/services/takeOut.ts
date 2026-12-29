@@ -23,16 +23,23 @@ function undoer(workout: WorkoutServices, before: Running, key: string, back: Ba
   };
 }
 
+/** `removed` counts the planned sets that leave with it. */
 function takeOut(
   workout: WorkoutServices,
   r: Running,
   key: string,
   less: LiveSession,
   back: Back,
+  removed = 0,
 ): () => void {
-  const undo = undoer(workout, r, key, back);
-  void workout.change((now) => ({ ...now, session: less }));
-  return undo;
+  const undoSets = undoer(workout, r, key, back);
+  const count = (now: Running, by: number) =>
+    by ? { ...now.removed, [key]: (now.removed?.[key] ?? 0) + by } : now.removed;
+  void workout.change((now) => ({ ...now, session: less, removed: count(now, removed) }));
+  return () => {
+    undoSets();
+    if (removed) void workout.change((now) => ({ ...now, removed: count(now, -removed) }));
+  };
 }
 
 /** `swap` of the service, with an Undo when the exercise came in. */
@@ -42,7 +49,7 @@ export async function swapOut(
   to: RoutineExercise,
   today: string,
   asPlanned: boolean,
-): Promise<AddResult & { undo?: () => void; kept?: boolean }> {
+): Promise<AddResult & { undo?: () => void; kept?: boolean; added?: boolean }> {
   const result = await workout.swap(entryId, to, today, asPlanned);
   if (result.state !== "added" || !result.before) return result;
   const { before } = result;
@@ -71,19 +78,27 @@ export async function swapOut(
           },
     );
   };
-  return { ...result, undo, kept: old.sets.some((set) => set.completedAt !== null) };
+  const kept = old.sets.some((set) => set.completedAt !== null);
+  // With every set ticked nothing gives way, so the new one only comes on top
+  return { ...result, undo, kept, added: old.sets.every((set) => set.completedAt !== null) };
 }
 
-/** `place` is the one of the set in its exercise, or `null` when there is no set to take. */
-export function takeSetOut(workout: WorkoutServices, entryId: string) {
+/** `number` is the one of the set among the working sets, or "W" for a warm-up. */
+export function takeSetOut(workout: WorkoutServices, entryId: string, setId: string) {
   const r = workout.running();
   const exercise = r?.session.exercises.find((e) => e.entryId === entryId);
-  const set = exercise && removableSet(exercise);
+  const set = exercise && removableSet(exercise, setId);
   if (!r || !exercise || !set) return null;
-  const undo = takeOut(workout, r, exercise.key, removeSet(r.session, set.id), (now, before) =>
-    putSetBack(now, before, set.id),
+  const working = exercise.sets.filter((one) => !one.warmup);
+  const had = r.planned[exercise.key];
+  // A set that the person removes isn't missing. One that they had added wasn't planned
+  const isPlanned = !set.warmup && had !== undefined && working.length <= had;
+  const undo = takeOut(
+    ...([workout, r, exercise.key, removeSet(r.session, set.id)] as const),
+    (now, before) => putSetBack(now, before, set.id),
+    isPlanned ? 1 : 0,
   );
-  return { place: exercise.sets.indexOf(set), undo };
+  return { number: set.warmup ? "W" : `${working.indexOf(set) + 1}`, undo };
 }
 
 export function takeExerciseOut(workout: WorkoutServices, entryId: string) {

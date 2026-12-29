@@ -135,6 +135,8 @@ export function Workout() {
   const [why, setWhy] = useState<Why | null>(null);
   const [listing, setListing] = useState(false);
   const [swapping, setSwapping] = useState<string | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [chosenSet, setChosenSet] = useState<{ entryId: string; setId: string } | null>(null);
   const forgetAdded = useCallback(() => navigation.setParams({ added: undefined }), [navigation]);
   const [burst, setBurst] = useState<{ id: string; x: number; y: number; big: boolean } | null>(
     null,
@@ -262,7 +264,11 @@ export function Workout() {
                   onWhy={() => asRoutine && setWhy({ exercise: asRoutine, reason })}
                   onOptions={() => {
                     pad.hide();
-                    setSwapping(exercise.entryId);
+                    setMenu(exercise.entryId);
+                  }}
+                  onSet={({ id }) => {
+                    pad.hide();
+                    setChosenSet({ entryId: exercise.entryId, setId: id });
                   }}
                   onAsPlanned={
                     asRoutine && canDoAsPlanned(running, exercise)
@@ -321,6 +327,12 @@ export function Workout() {
         own={own}
         swapping={swapping}
         onSwapping={setSwapping}
+        menu={menu}
+        chosenSet={chosenSet}
+        onClose={() => {
+          setMenu(null);
+          setChosenSet(null);
+        }}
         added={added}
         onAddedUsed={forgetAdded}
       />

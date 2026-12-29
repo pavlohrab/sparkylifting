@@ -142,6 +142,8 @@ describe("Swap", () => {
     await draw([BENCH], [done(BENCH, 3)]);
     const other = similar(BENCH, { injuries: [], marks: [], trained: {} } as never)[0]!;
     await options(BENCH);
+    await press("Swap");
+    later();
     await press(row(other.name));
     expect(keys()).toEqual([other.id]);
   });
@@ -149,6 +151,8 @@ describe("Swap", () => {
   it("takes an own exercise", async () => {
     await draw([BENCH]);
     await options(BENCH);
+    await press("Swap");
+    later();
     await search("My pull");
     await press(row(OWN.name));
     expect(keys()).toEqual([OWN.id]);
@@ -158,6 +162,8 @@ describe("Swap", () => {
     await draw([PRESS]);
     await injure();
     await options(PRESS);
+    await press("Swap");
+    later();
     expect(screen.queryByRole("button", { name: /Overhead Press|Shoulder Press/ })).toBeNull();
   });
 
@@ -165,6 +171,8 @@ describe("Swap", () => {
     await draw([CURL]);
     await injure();
     await options(CURL);
+    await press("Swap");
+    later();
     await search(nameOf(PRESS));
     await press(row(nameOf(PRESS)));
     expect(screen.getByText("Not today. It loads your left shoulder.")).toBeOnTheScreen();

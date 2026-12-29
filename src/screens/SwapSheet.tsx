@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { byId, type CatalogExercise } from "../catalog/types";
 import { fitsBody } from "../core/liftRules";
@@ -27,7 +27,6 @@ export function SwapSheet(p: {
   onChoose: (exercise: CatalogExercise | OwnExercise) => void;
   /** Other movements, on top while nothing is typed. */
   first?: CatalogExercise[];
-  footer?: ReactNode;
 }) {
   const { colors } = useTheme();
   const { exercises } = useServices();
@@ -88,7 +87,7 @@ export function SwapSheet(p: {
     </Text>
   );
   return (
-    <Sheet title={`Swap ${old?.name ?? ""}`} open={open} onClose={p.onClose} footer={p.footer}>
+    <Sheet title={`Swap ${old?.name ?? ""}`} open={open} onClose={p.onClose}>
       <SheetInput label="Search exercises" value={typed} onChangeText={setTyped} />
       <View style={styles.list}>
         {first.length > 0 && head("Swap for another movement")}

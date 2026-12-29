@@ -1,9 +1,10 @@
 import { useNavigation } from "@react-navigation/native";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { byId } from "../src/catalog/types";
 import { momentOf } from "../src/core/body";
 import { routineExercise } from "../src/core/routineTypes";
+import { similar } from "../src/core/similar";
 import { Workout } from "../src/screens/Workout";
 import { liveBody } from "../src/services/liveBody";
 import { mockExercises } from "../src/services/mockExercises";
@@ -19,6 +20,7 @@ jest.mock("expo-keep-awake", () => ({ useKeepAwake: jest.fn() }));
 
 const BENCH = "barbell-bench-press";
 const NAME = byId(BENCH)!.name;
+const SQUAT = "barbell-overhead-press";
 
 let workout: WorkoutServices;
 let clock = 0;
@@ -63,23 +65,32 @@ const tickSet = async (number: number) => {
 };
 const options = () => press(`Options for ${NAME}`);
 
-it("removes a set from the options, and Undo brings it back", async () => {
-  await draw();
-  const before = sets();
+const number = (n: number) => press(`Options for ${NAME}, set ${n}`);
+const remove = async () => {
   await options();
+  await press("Remove exercise");
+};
+
+it("removes the set whose number was tapped, ticked or not, and Undo brings it back", async () => {
+  await draw();
+  await tickSet(1);
+  const before = sets();
+  await number(1);
   await press("Remove set");
-  expect(screen.getByText(`Set 3 of ${NAME} removed.`)).toBeOnTheScreen();
-  expect(sets()).toHaveLength(2);
+  expect(screen.getByText(`Set 1 of ${NAME} removed.`)).toBeOnTheScreen();
+  expect(sets().map((s) => s.id)).toEqual([before[1]!.id, before[2]!.id]);
+  // A removed set isn't missing
+  expect(workout.running()!.removed?.[BENCH]).toBe(1);
   await press("Undo");
   expect(sets()).toEqual(before);
+  expect(workout.running()!.removed?.[BENCH]).toBe(0);
 });
 
 it("removes an exercise with its ticked sets, and Undo brings it back", async () => {
   await draw();
   await tickSet(1);
   const before = sets();
-  await options();
-  await press("Remove exercise");
+  await remove();
   expect(screen.getByText(`${NAME} removed.`)).toBeOnTheScreen();
   expect(sets()).toHaveLength(0);
   expect(screen.getByRole("button", { name: "Add exercise" })).toBeOnTheScreen();
@@ -87,19 +98,34 @@ it("removes an exercise with its ticked sets, and Undo brings it back", async ()
   expect(sets()).toEqual(before);
 });
 
-it("does not offer Remove set when every set is ticked", async () => {
+it("moves an exercise down, and the next set follows", async () => {
+  await draw();
+  await press("Add exercise");
+  await act(async () => {
+    await workout.add(routineExercise(byId(SQUAT)!), momentOf(new Date()).day, false);
+  });
+  await options();
+  expect(screen.getByRole("button", { name: "Move up" })).toBeDisabled();
+  await press("Move down");
+  expect(workout.running()!.session.exercises.map((e) => e.key)).toEqual([SQUAT, BENCH]);
+});
+
+it("says Added when a swap finds every set ticked", async () => {
   await draw();
   for (const n of [1, 2, 3]) await tickSet(n);
   await options();
-  expect(screen.queryByRole("button", { name: "Remove set" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Remove exercise" })).toBeOnTheScreen();
+  await press("Swap");
+  const other = similar(BENCH, { injuries: [], marks: [], trained: {} } as never)[0]!;
+  await press(new RegExp(`^${other.name}`));
+  expect(screen.getByText("Added.")).toBeOnTheScreen();
 });
 
 it("says kg in the empty weight field of a ticked set", async () => {
   await draw();
-  expect(screen.queryByText("kg", { exact: true })).not.toBeNull();
+  expect(screen.queryAllByText("kg", { exact: true })).not.toHaveLength(0);
   const words = () => screen.queryAllByText("kg").length;
   const atStart = words();
   await tickSet(1);
-  expect(words()).toBe(atStart + 1);
+  // Every empty field says it, also before the tick
+  expect(words()).toBe(atStart);
 });

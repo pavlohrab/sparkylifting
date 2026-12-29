@@ -505,14 +505,15 @@ describe("the exercises", () => {
   });
 
   test("the steppers change sets, rest and reps, and the fewest never passes the most", async () => {
-    await edit(routine([{ ...lift(CURL), repsMin: 8, repsMax: 8, restSeconds: 75 }]));
+    await edit(routine([{ ...lift(CURL), repsMin: 8, repsMax: 9, restSeconds: 75 }]));
     await go(row(CURL));
     await go("More sets");
     await go("More rest");
     await go("More fewest reps");
     expect(screen.getByText("4 × 9, rest 1:30")).toBeTruthy();
+    // The most stops at the fewest
     await go("Less most reps");
-    expect(screen.getByText("4 × 8, rest 1:30")).toBeTruthy();
+    expect(screen.getByText("4 × 9, rest 1:30")).toBeTruthy();
     for (let times = 0; times < 3; times++) await go("Less sets");
     expect(button("Less sets")).toBeDisabled();
   });

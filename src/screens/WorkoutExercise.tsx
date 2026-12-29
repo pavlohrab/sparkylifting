@@ -21,8 +21,10 @@ type Props = {
   nextId: string | undefined;
   onOpen: () => void;
   onWhy: () => void;
-  /** Swap and It hurts. */
+  /** The menu of the exercise. */
   onOptions: () => void;
+  /** A tap on the number of a set. */
+  onSet: (set: LiveSet) => void;
   /** Only for a lift that is lighter after a long break. */
   onAsPlanned: (() => void) | undefined;
   onTick: (set: LiveSet) => void;
@@ -108,6 +110,7 @@ export function WorkoutExercise(p: Props) {
         orMore={p.orMore}
         nextId={p.nextId}
         onTick={p.onTick}
+        onSet={p.onSet}
         typing={p.typing}
       />
       {offer && !p.kept?.includes(offer.after) && (

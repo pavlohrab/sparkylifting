@@ -210,6 +210,23 @@ export function reorder(s: LiveSession, keys: string[]): LiveSession {
   return { ...s, exercises: [...named, ...others] };
 }
 
+/** The entries after one moved a place up or down. A superset moves as one, and is passed as one. */
+export function movedOrder({ exercises }: LiveSession, entryId: string, by: -1 | 1): string[] {
+  const blocks: LiveExercise[][] = [];
+  for (const e of exercises) {
+    const last = blocks.at(-1);
+    if (e.supersetGroup !== null && last?.[0]?.supersetGroup === e.supersetGroup) last.push(e);
+    else blocks.push([e]);
+  }
+  const from = blocks.findIndex((block) => block.some((e) => e.entryId === entryId));
+  const [block, passed] = [blocks[from], blocks[from + by]];
+  if (block && passed) {
+    blocks[from] = passed;
+    blocks[from + by] = block;
+  }
+  return blocks.flat().map((e) => e.entryId);
+}
+
 /** Off: they stand alone again, and so does a partner that is left over. */
 export function superset(s: LiveSession, keys: string[], on: boolean): LiveSession {
   const places = placesOf(s, keys);

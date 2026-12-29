@@ -4,9 +4,8 @@ import { byId, type CatalogExercise } from "../catalog/types";
 import { momentOf, type InjuryArea } from "../core/body";
 import { notToday } from "../core/dayPlan";
 import { type OwnExercise, type RoutineExercise, routineExercise } from "../core/routineTypes";
-import type { LiveExercise } from "../core/running";
+import { type LiveExercise, movedOrder, reorder } from "../core/running";
 import { otherMovement } from "../core/similar";
-import { removableSet } from "../core/takeOut";
 import { addLog } from "../log";
 import { swapOut, takeExerciseOut, takeSetOut } from "../services/takeOut";
 import { type LiftingServices, useServices } from "../services/types";
@@ -101,12 +100,17 @@ type Props = {
   /** The `entryId` of the exercise whose Swap sheet is open. */
   swapping: string | null;
   onSwapping: (entryId: string | null) => void;
+  /** The `entryId` of the exercise whose menu is open. */
+  menu: string | null;
+  /** The set whose number was tapped. */
+  chosenSet: { entryId: string; setId: string } | null;
+  onClose: () => void;
   /** What came back from the full list, used once. */
   added: RoutineExercise[] | undefined;
   onAddedUsed: () => void;
 };
 
-/** Swap, It hurts, Remove, and the question for an exercise that the body leaves out. */
+/** The menu of an exercise and of a set, Swap, It hurts, and the question for an exercise that the body leaves out. */
 export function ChangeSheets(p: Props) {
   const { colors } = useTheme();
   const { workout, body } = useServices();
@@ -159,7 +163,11 @@ export function ChangeSheets(p: Props) {
     const to = routineExercise(p.own.find((one) => one.id === chosen.id) ?? byId(chosen.id)!);
     void bring(to, async (asPlanned) => {
       const result = await swapOut(workout, from, to, today(), asPlanned);
-      const said = result.kept ? "Swapped. Your finished sets stay." : "Swapped for today.";
+      const said = result.added
+        ? "Added."
+        : result.kept
+          ? "Swapped. Your finished sets stay."
+          : "Swapped for today.";
       if (result.undo) show(said, { undo: result.undo });
       return result;
     });
@@ -181,19 +189,46 @@ export function ChangeSheets(p: Props) {
     onSwapping(entryId);
   };
 
-  const name = p.own.find((one) => one.id === swapped?.key)?.name ?? swapped?.name;
-  const remove = (what: "set" | "exercise") => {
-    const entryId = swapping;
+  const nameOf = (entryId: string | undefined) => {
+    const exercise = exercises.find((e) => e.entryId === entryId);
+    return p.own.find((one) => one.id === exercise?.key)?.name ?? exercise?.name ?? "";
+  };
+  const inMenu = exercises.find((e) => e.entryId === p.menu);
+  const moves = (by: -1 | 1) =>
+    !!inMenu &&
+    movedOrder(running.session, inMenu.entryId, by).some((id, i) => id !== exercises[i]?.entryId);
+  /** What the menu does with its exercise. */
+  const chosen = (call: (entryId: string) => void) => () => {
+    const entryId = p.menu;
     if (!entryId || isTooSoon()) return;
     wait();
-    onSwapping(null);
-    if (what === "set") {
-      const taken = takeSetOut(workout, entryId);
-      if (taken) show(`Set ${taken.place + 1} of ${name} removed.`, { undo: taken.undo });
-    } else {
-      const taken = takeExerciseOut(workout, entryId);
-      if (taken) show(`${name} removed.`, { undo: taken.undo });
-    }
+    p.onClose();
+    call(entryId);
+  };
+  const move = (by: -1 | 1) =>
+    chosen((entryId) => {
+      void workout.change((r) => ({
+        ...r,
+        session: reorder(r.session, movedOrder(r.session, entryId, by)),
+      }));
+    });
+  const removeExercise = chosen((entryId) => {
+    const taken = takeExerciseOut(workout, entryId);
+    if (taken) show(`${nameOf(entryId)} removed.`, { undo: taken.undo });
+  });
+  const ofSet = p.chosenSet ? exercises.find((e) => e.entryId === p.chosenSet?.entryId) : undefined;
+  const setPlace = ofSet?.sets.filter((set) => !set.warmup) ?? [];
+  const setNumber = setPlace.findIndex((set) => set.id === p.chosenSet?.setId) + 1;
+  const setName = setNumber ? `Set ${setNumber}` : "Warm-up";
+  const removeSet = () => {
+    if (!p.chosenSet || isTooSoon()) return;
+    const { entryId, setId } = p.chosenSet;
+    wait();
+    p.onClose();
+    const taken = takeSetOut(workout, entryId, setId);
+    if (!taken) return;
+    const which = taken.number === "W" ? "Warm-up set" : `Set ${taken.number}`;
+    show(`${which} of ${nameOf(entryId)} removed.`, { undo: taken.undo });
   };
 
   const current = leftOut[0];
@@ -216,31 +251,29 @@ export function ChangeSheets(p: Props) {
 
   return (
     <>
+      <Sheet title={nameOf(p.menu ?? undefined)} open={!!inMenu} onClose={p.onClose}>
+        <View style={styles.ask}>
+          <Button kind="soft" label="Swap" onPress={chosen(onSwapping)} />
+          <Button kind="soft" label="Move up" disabled={!moves(-1)} onPress={move(-1)} />
+          <Button kind="soft" label="Move down" disabled={!moves(1)} onPress={move(1)} />
+          <Button kind="soft" label="Remove exercise" onPress={removeExercise} />
+          {/* Last, where it has always been */}
+          <Button kind="quiet" label="It hurts" onPress={chosen(setWhere)} />
+        </View>
+      </Sheet>
+      <Sheet
+        title={ofSet ? `${setName} of ${nameOf(ofSet.entryId)}` : ""}
+        open={!!ofSet}
+        onClose={p.onClose}
+      >
+        <Button kind="soft" label="Remove set" onPress={removeSet} />
+      </Sheet>
       <SwapSheet
         exercise={asRoutine}
         has={has}
         first={first}
         onClose={() => onSwapping(null)}
         onChoose={swap}
-        footer={
-          <View style={styles.ask}>
-            {swapped && removableSet(swapped) && (
-              <Button kind="soft" label="Remove set" onPress={() => remove("set")} />
-            )}
-            <Button kind="soft" label="Remove exercise" onPress={() => remove("exercise")} />
-            {/* Last, where it has always been */}
-            <Button
-              kind="quiet"
-              label="It hurts"
-              onPress={() => {
-                if (isTooSoon()) return;
-                wait();
-                setWhere(swapping);
-                onSwapping(null);
-              }}
-            />
-          </View>
-        }
       />
       <WhereSheet
         open={where !== null}
