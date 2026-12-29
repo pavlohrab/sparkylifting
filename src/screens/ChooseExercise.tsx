@@ -110,12 +110,12 @@ export function ChooseExercise({
         onClose={() => setLeave(null)}
         footer={
           <>
-            <Button kind="soft" label="Keep choosing" onPress={() => setLeave(null)} />
             <Button
               kind="danger"
               label="Leave"
               onPress={() => navigation.isFocused() && leave?.()}
             />
+            <Button kind="soft" label="Keep choosing" onPress={() => setLeave(null)} />
           </>
         }
       >
@@ -142,7 +142,7 @@ function Foot({ children }: { children: ReactNode }) {
       onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
       style={{ paddingBottom: keyboard || bottom }}
     >
-      {children && !(cramped && keyboard) && (
+      {!(cramped && keyboard) && (
         <View style={[styles.button, { borderColor: colors.line }]}>{children}</View>
       )}
     </View>

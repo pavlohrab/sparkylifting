@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
-import { ScrollView, StyleSheet } from "react-native";
+import { AccessibilityInfo, ScrollView, StyleSheet } from "react-native";
 import { MUSCLE_NAME } from "../src/catalog/labels";
 import type { Body } from "../src/core/body";
 import { EGG_HANDS_LOW, fitToLevel, PARTS } from "../src/core/poolParts";
@@ -501,6 +501,16 @@ test("the note of a part to add is about the intensity that was chosen", async (
   expect(add.getByText(/^Today .*, 90%\.$/)).toBeTruthy();
 });
 
+test("the amounts of a part stand together, and Remove is under them", async () => {
+  await start([pool("Two", [PARTS.steady.usual])]);
+  await go(/^Two, /);
+  fireEvent.press(row("Freestyle"));
+  await moment();
+  const labels = screen.getAllByRole("button").map((each) => each.props.accessibilityLabel);
+  expect(labels.indexOf("Intensity 50%")).toBeGreaterThan(labels.indexOf("More rest"));
+  expect(labels.indexOf("Remove")).toBeGreaterThan(labels.indexOf("Intensity 100%"));
+});
+
 test("a part is dragged by its handle, and Undo puts a removed one back", async () => {
   await start([pool("Two", [PARTS.steady.usual, PARTS.back.usual, PARTS.breast.usual])]);
   await go(/^Two, /);
@@ -541,4 +551,24 @@ test("Undo with a second finger ends the drag, and no part gets lost", async () 
   await go("Undo");
   act(() => finger.end({ translationY: 74, absoluteY: 400 }));
   expect(names()).toEqual(["Freestyle", "Backstroke", "Breaststroke"]);
+});
+
+test("with a screen reader on, dragged rows are laid out in their new order", async () => {
+  const reader = jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
+  await start([pool("Two", [PARTS.steady.usual, PARTS.back.usual])]);
+  await go(/^Two, /);
+  const rows = () => screen.getAllByTestId("row");
+  rows().forEach((each, at) =>
+    fireEvent(each, "layout", { nativeEvent: { layout: { y: at * 74, height: 74 } } }),
+  );
+  const finger = createGestureController(getByGestureTestId("drag Backstroke") as PanGesture);
+  act(() => {
+    finger.begin({ absoluteY: 400 });
+    finger.activate({ translationY: 0, absoluteY: 400 });
+    finger.update({ translationY: -74, absoluteY: 400 });
+    finger.end({ translationY: -74, absoluteY: 400 });
+  });
+  expect(names()).toEqual(["Backstroke", "Freestyle"]);
+  expect(rows().map((each) => Math.abs(StyleSheet.flatten(each.props.style).top))).toEqual([0, 0]);
+  reader.mockRestore();
 });

@@ -375,3 +375,24 @@ test("a part with 1 of 2 done is over, and the one after it is the next", async 
   await draw();
   expect(screen.getByTestId("next-part")).toHaveProp("accessibilityLabel", "Backstroke");
 });
+
+test("an empty training says so and shows no meters, also when its last part was removed", async () => {
+  await swims.startEmpty(today());
+  await draw();
+  expect(has("No parts yet.")).toBe(true);
+  expect(has("Swum")).toBe(false);
+  await press("Add part");
+  await addPart("Freestyle");
+  await press("Done");
+  expect(has("No parts yet.")).toBe(false);
+  expect(has("Swum")).toBe(true);
+  await press("Remove");
+  expect(has("No parts yet.")).toBe(true);
+  expect(has("Swum")).toBe(false);
+});
+
+test("a training without meters shows none", async () => {
+  await started([part("egg")]);
+  await draw();
+  expect(has("Swum")).toBe(false);
+});

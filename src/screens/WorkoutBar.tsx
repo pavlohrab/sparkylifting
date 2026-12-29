@@ -51,7 +51,7 @@ function CardioBar({ view, onHeight }: { view: RunView; onHeight: (height: numbe
       session={view.running.session}
       onHeight={onHeight}
       screen="CardioRun"
-      text={`part ${view.part} of ${view.parts}`}
+      text={view.parts > 1 ? `part ${view.part} of ${view.parts}` : ""}
     >
       {view.paused
         ? "Paused"

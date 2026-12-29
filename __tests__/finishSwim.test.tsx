@@ -187,8 +187,9 @@ test("with every part ticked Finish says nothing of open ones", async () => {
 test("with nothing ticked there is no save, and the swim can be discarded", async () => {
   await draw(false);
   await press("Finish");
-  expect(has("No part is ticked yet")).toBe(true);
+  expect(has("No parts are ticked yet")).toBe(true);
   expect(button("Save workout")).toBe(false);
+  expect(has("Go back and tick the parts you did.")).toBe(true);
   expect(button("Back to Evening")).toBe(true);
   await new Promise((done) => setTimeout(done, 600));
   await press("Discard workout");
@@ -231,7 +232,8 @@ test("the time at Finish is the clock's, and the one that is said is saved", asy
   expect(has("45 min")).toBe(true);
   await press("Less time");
   await press("Less time");
-  expect(has("43:00")).toBe(true);
+  expect(has("43 min")).toBe(true);
+  expect(screen.getAllByText("Time")).toHaveLength(1);
   await press("Save workout");
   const [saved] = await log();
   expect(Date.parse(saved!.finishedAt) - Date.parse(saved!.startedAt)).toBe(43 * 60_000);

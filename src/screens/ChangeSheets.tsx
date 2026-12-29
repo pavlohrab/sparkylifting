@@ -264,7 +264,7 @@ export function ChangeSheets(p: Props) {
           <Button kind="soft" label="Swap" onPress={chosen(onSwapping)} />
           <Button kind="soft" label="Move up" disabled={!moves(-1)} onPress={move(-1)} />
           <Button kind="soft" label="Move down" disabled={!moves(1)} onPress={move(1)} />
-          <Button kind="soft" label="Remove exercise" onPress={removeExercise} />
+          <Button kind="danger" label="Remove exercise" onPress={removeExercise} />
           {/* Last, where it has always been */}
           <Button kind="quiet" label="It hurts" onPress={chosen(setWhere)} />
         </View>
@@ -274,7 +274,7 @@ export function ChangeSheets(p: Props) {
         open={!!ofSet}
         onClose={p.onClose}
       >
-        <Button kind="soft" label="Remove set" onPress={removeSet} />
+        <Button kind="danger" label="Remove set" onPress={removeSet} />
       </Sheet>
       <SwapSheet
         exercise={asRoutine}
@@ -295,7 +295,7 @@ export function ChangeSheets(p: Props) {
               {asking ? current.ask : current.note}
             </Text>
             <Button
-              kind="soft"
+              kind={asking ? "danger" : "soft"}
               label={asking ? "Do it anyway" : "Do as planned"}
               onPress={asPlanned}
             />

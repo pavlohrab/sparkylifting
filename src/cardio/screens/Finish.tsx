@@ -180,9 +180,7 @@ export function FinishCardio(p: {
       <BackBar title={`Finish ${name}`} onBack={canBack ? back : p.onGone} />
       <Page
         foot={
-          !short ? undefined : canBack ? (
-            <Button kind="soft" label={`Back to ${name}`} onPress={back} />
-          ) : (
+          !short || canBack ? undefined : (
             // Under a minute and over: there is nothing to lose, and one way out
             <Button kind="main" label="Close" onPress={() => void close()} />
           )
@@ -218,6 +216,7 @@ export function FinishCardio(p: {
           </Note>
         )}
         {short && <Note>A workout under one minute isn’t saved.</Note>}
+        {short && canBack && <Button kind="soft" label={`Back to ${name}`} onPress={back} />}
         {/* After chest pain nothing is asked */}
         {!short && !chest && (
           <FinishQuestions

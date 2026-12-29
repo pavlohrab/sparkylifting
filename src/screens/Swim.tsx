@@ -84,7 +84,7 @@ export function Swim() {
       await work();
     } catch (error) {
       addLog(`[Lifting] Could not change the swim: ${error}`, "ERROR");
-      show("The swim couldn’t be changed. Try again.");
+      show("The workout couldn’t be changed. Try again.");
     } finally {
       busy.current = false;
     }
@@ -97,13 +97,13 @@ export function Swim() {
     // Every tap is kept, also while the one before it is saved
     swims.tick(index, repeats, momentOf(new Date()).day).catch((error: unknown) => {
       addLog(`[Lifting] Could not tick the part: ${error}`, "ERROR");
-      show("The swim couldn’t be changed. Try again.");
+      show("The workout couldn’t be changed. Try again.");
     });
   };
   const correct = (index: number, next: (part: PoolPart) => PoolPart) => {
     swims.correctPart(index, next, momentOf(new Date()).day).catch((error: unknown) => {
       addLog(`[Lifting] Could not correct the part: ${error}`, "ERROR");
-      show("The swim couldn’t be changed. Try again.");
+      show("The workout couldn’t be changed. Try again.");
     });
   };
   const choose = (index: number, what: "keep" | "notHere") =>
@@ -136,6 +136,11 @@ export function Swim() {
       </Screen>
     );
   }
+  const isEmpty = plan.parts.every((_, i) => plan.removed?.includes(i));
+  /** The meters of the whole training. Water polo can have none. */
+  const planned = metersOf(cards ?? [], swimmer?.pace ?? null, (card) =>
+    card.closed ? card.ticked : card.of,
+  );
   // The open part is the first one after the last that was ticked
   const isOpen = (card: SwimCard) => card.ticked === 0 && card.of > 0 && !!card.now && !card.closed;
   const last = cards?.reduce((found, card, i) => (card.ticked > 0 ? i : found), 0) ?? 0;
@@ -153,7 +158,8 @@ export function Swim() {
         right={
           <View style={styles.right}>
             <Button
-              kind="main"
+              // Add part is the main one while there is nothing to finish
+              kind={isEmpty ? "soft" : "main"}
               small
               label="Finish"
               onPress={() => navigation.navigate("Finish")}
@@ -178,7 +184,7 @@ export function Swim() {
           {failed && (
             <>
               <Text style={[styles.text, { color: colors.redInk }]}>
-                The swim couldn’t be opened.
+                The workout couldn’t be opened.
               </Text>
               <Button kind="soft" label="Try again" onPress={again} />
             </>
@@ -187,16 +193,13 @@ export function Swim() {
             <>
               <View style={[styles.stats, { borderColor: colors.line }]}>
                 <Time startedAt={running.session.startedAt} />
-                <Stat
-                  name="Swum"
-                  value={`${metersOf(cards, swimmer.pace, (card) => card.ticked)} of ${metersOf(cards, swimmer.pace, (card) => (card.closed ? card.ticked : card.of))} m`}
-                />
+                {!isEmpty && planned !== "0" && (
+                  <Stat
+                    name="Swum"
+                    value={`${metersOf(cards, swimmer.pace, (card) => card.ticked)} of ${planned} m`}
+                  />
+                )}
               </View>
-              {cards.length > 0 && (
-                <Text style={[styles.note, { color: colors.ink2 }]}>
-                  Tick a part when you are back at the wall.
-                </Text>
-              )}
               {cards.map((card, i) => {
                 if (plan.removed?.includes(i)) return null;
                 // A part that went into another one has no amounts of its own
@@ -269,7 +272,7 @@ export function Swim() {
                           onChange={(next) => {
                             swims.changePart(i, next).catch((error: unknown) => {
                               addLog(`[Lifting] Could not change the part: ${error}`, "ERROR");
-                              show("The swim couldn’t be changed. Try again.");
+                              show("The workout couldn’t be changed. Try again.");
                             });
                           }}
                           most={mostIntensity(plan, i, swimmer)}
@@ -280,8 +283,9 @@ export function Swim() {
                   />
                 );
               })}
+              {isEmpty && <Text style={[styles.text, { color: colors.ink2 }]}>No parts yet.</Text>}
               <Button
-                kind={cards.length === 0 ? "main" : "soft"}
+                kind={isEmpty ? "main" : "soft"}
                 icon="plus"
                 label="Add part"
                 onPress={() => setAdding(true)}
@@ -302,7 +306,7 @@ export function Swim() {
           onAdd={(part) => {
             swims.addPart(part).catch((error: unknown) => {
               addLog(`[Lifting] Could not add the part: ${error}`, "ERROR");
-              show("The swim couldn’t be changed. Try again.");
+              show("The workout couldn’t be changed. Try again.");
             });
           }}
         />
@@ -350,6 +354,5 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   right: { flexDirection: "row", alignItems: "center", gap: 4 },
-  note: { fontFamily: FONT.medium, fontSize: SIZE.small },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
 });

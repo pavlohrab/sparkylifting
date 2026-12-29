@@ -146,6 +146,7 @@ export function PartButtons(p: {
         <View style={styles.half}>
           <Button
             kind="soft"
+            icon="plus"
             label="Add part"
             onPress={() => {
               setMachine(step.machine!);

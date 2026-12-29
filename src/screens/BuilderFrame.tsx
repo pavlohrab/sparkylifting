@@ -375,13 +375,14 @@ export function BuilderFrame<R extends AnyRoutine>(p: {
         open={sheet === "leave"}
         onClose={() => setSheet(null)}
         footer={
+          // The safe one is at the bottom, as in every other question
           <>
-            <Button kind="soft" label="Keep editing" onPress={() => setSheet(null)} />
             <Button
               kind="danger"
               label={isSaved ? "Discard changes" : "Discard routine"}
               onPress={() => void discard()}
             />
+            <Button kind="soft" label="Keep editing" onPress={() => setSheet(null)} />
           </>
         }
       >
@@ -393,8 +394,8 @@ export function BuilderFrame<R extends AnyRoutine>(p: {
         onClose={() => setSheet(null)}
         footer={
           <>
-            <Button kind="soft" label="Keep it" onPress={() => setSheet(null)} />
             <Button kind="danger" label="Delete" onPress={() => void remove()} />
+            <Button kind="soft" label="Keep it" onPress={() => setSheet(null)} />
           </>
         }
       >

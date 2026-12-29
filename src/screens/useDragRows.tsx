@@ -1,6 +1,6 @@
 /** The rows of a builder, dragged by the handle at each of them. */
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Keyboard, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { type SharedValue, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -59,11 +59,23 @@ export type RowToDrag = {
   onDrop: (order: number[]) => void;
 };
 
+function useScreenReader(): boolean {
+  const [isOn, setOn] = useState(false);
+  useEffect(() => {
+    // Without an answer the rows are drawn as for everybody
+    AccessibilityInfo.isScreenReaderEnabled().then(setOn, () => {});
+    const listener = AccessibilityInfo.addEventListener("screenReaderChanged", setOn);
+    return () => listener.remove();
+  }, []);
+  return isOn;
+}
+
 export function useDragRows(follow: ReturnType<typeof useFollow>) {
   const [drawn, setDrawn] = useState<{ shifts: number[]; lifted: number[] } | "dropped" | null>(
     null,
   );
   const [bases, setBases] = useState<Record<string, number>>({});
+  const isRead = useScreenReader();
   const held = useRef<Held | null>(null);
   const finger = useSharedValue(0);
   const screen = useWindowDimensions().height;
@@ -116,7 +128,8 @@ export function useDragRows(follow: ReturnType<typeof useFollow>) {
     look: (index: number, key: string) => {
       const air = drawn === "dropped" ? null : drawn;
       return {
-        base: bases[key] ?? 0,
+        // A screen reader goes by where the rows are laid out, so for it they are laid out in order
+        base: isRead ? 0 : (bases[key] ?? 0),
         shift: air?.shifts[index] ?? 0,
         finger,
         lifted: !!air?.lifted.includes(index),
