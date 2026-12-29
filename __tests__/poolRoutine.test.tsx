@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { AccessibilityInfo, ScrollView, StyleSheet } from "react-native";
 import { MUSCLE_NAME } from "../src/catalog/labels";
 import type { Body } from "../src/core/body";
-import { EGG_HANDS_LOW, fitToLevel, PARTS } from "../src/core/poolParts";
+import { EGG_HANDS_LOW, fitToLevel, intensityOf, PARTS } from "../src/core/poolParts";
 import { lacking } from "../src/core/poolPlace";
 import { READY, readyRoutine } from "../src/core/poolReady";
 import type { PoolPart } from "../src/core/poolTypes";
@@ -131,7 +131,7 @@ test("with swimming off, Train shows nothing of the pool", async () => {
   expect(screen.queryByRole("tab", { name: "Pool" })).toBeNull();
 });
 
-test("the level is asked before the first routine", async () => {
+test("the level is asked before the ready-made routines", async () => {
   await start([], { level: null });
   await plus("Pool", "Ready-made routines");
   expect(screen.queryByRole("button", { name: /^All strokes/ })).toBeNull();
@@ -144,6 +144,45 @@ test("the level is asked before the first routine", async () => {
   typeName("Short");
   await go("Save");
   expect(await routines.list()).toMatchObject([{ parts: [fitToLevel(PARTS.steady.usual, 100)] }]);
+});
+
+test("a new empty routine asks no level and takes the shortest one, as the running training", async () => {
+  await start([], { level: null });
+  await make("Swimming");
+  expect(screen.queryByText("How far can you swim without stopping?")).toBeNull();
+  await go("Add parts");
+  await add("Butterfly");
+  await add("Freestyle");
+  await go("Done");
+  typeName("Careful");
+  await go("Save");
+  expect(await routines.list()).toMatchObject([
+    { parts: [fitToLevel(PARTS.fly.usual, 25), fitToLevel(PARTS.steady.usual, 25)] },
+  ]);
+});
+
+test("a saved routine still asks the level", async () => {
+  await start([pool("Legs", [PARTS.steady.usual])], { level: null });
+  await go(/^Legs, /);
+  expect(screen.getByText("How far can you swim without stopping?")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Add parts" })).toBeNull();
+});
+
+test("without a level no part is longer or harder than at the shortest one", () => {
+  for (const { usual } of Object.values(PARTS)) {
+    const least = fitToLevel(usual, 25);
+    for (const level of [50, 100, 200, 400] as const) {
+      const more = fitToLevel(usual, level);
+      const each = (part: PoolPart) => (part.meters ?? part.seconds ?? 0) * (part.reps ?? 1);
+      expect(each(least)).toBeLessThanOrEqual(each(more));
+      expect(least.repeats * each(least)).toBeLessThanOrEqual(more.repeats * each(more));
+      expect(intensityOf(least)).toBeLessThanOrEqual(intensityOf(more));
+      // In all, because a medley at this level is four lengths with a stop after each
+      expect(least.repeats * least.restSeconds).toBeGreaterThanOrEqual(
+        Math.min(more.repeats, least.repeats) * more.restSeconds,
+      );
+    }
+  }
 });
 
 test("the parts are saved in the order that they have on the screen", async () => {
