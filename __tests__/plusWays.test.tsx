@@ -1,6 +1,6 @@
 /** The ways through the plus on Train that a person can take wrong, too quickly or in between. */
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { StyleSheet, Text } from "react-native";
+import { Button, StyleSheet, Text } from "react-native";
 import { PARTS } from "../src/core/poolParts";
 import { Plans } from "../src/screens/Plans";
 import { PoolRoutine } from "../src/screens/PoolRoutine";
@@ -11,7 +11,7 @@ import { mockStore } from "../src/services/store/mockStore";
 import { mockSwims } from "../src/services/mockSwims";
 import { mockWorkout } from "../src/services/mockWorkout";
 import { drawScreen, moment } from "./helpers/drawScreen";
-import { later, openPlus, plus } from "./helpers/plus";
+import { later, openPlus, plus, startMuscles } from "./helpers/plus";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
@@ -126,4 +126,16 @@ test("a plan of which nothing is left today leads to the ready-made routines", a
   expect(header("Left out today")).toBeTruthy();
   await press("Ready-made routines");
   expect(header("Ready-made routines")).toBeTruthy();
+});
+
+test("Back from a workout that began in the ready-made ones leads to Train", async () => {
+  const Workout = ({ navigation }: { navigation: { goBack: () => void } }) => (
+    <Button title="Back from the workout" onPress={navigation.goBack} />
+  );
+  await drawScreen(Train, { Ready, Workout });
+  await act(moment);
+  await startMuscles();
+  await press("Back from the workout");
+  expect(header("Ready-made routines")).toBeNull();
+  expect(header("Train")).toBeTruthy();
 });

@@ -1,4 +1,4 @@
-import { useNavigation } from "@react-navigation/native";
+import { CommonActions, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRef, useState } from "react";
 import { StyleSheet, Text } from "react-native";
@@ -44,6 +44,13 @@ export function useStart() {
   const [refused, setRefused] = useState<Refused | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const starting = useRef(false);
+  /** Back from it leads to Train, also when it was started in the ready-made ones. */
+  const goTo = (name: "Workout" | "Swim" | "CardioRun") => {
+    const tabs = navigation.getState().routes.find((route) => route.name === "Tabs");
+    // On Train itself this is the navigation of the tabs
+    if (!tabs) return navigation.navigate(name);
+    navigation.dispatch(CommonActions.reset({ index: 1, routes: [tabs, { name }] }));
+  };
   /** Asks or says what the body leaves out. */
   const tell = async (routine: Routine, how: How, items: DayItem[], today: string) => {
     const [first] = routine.sport === "lift" ? routine.exercises : [];
@@ -85,7 +92,7 @@ export function useStart() {
       const result = isPool(routine)
         ? await swims.start(routine, today, easy)
         : await workout.start(routine, today, asPlanned);
-      if (result.state === "started") navigation.navigate(isPool(routine) ? "Swim" : "Workout");
+      if (result.state === "started") goTo(isPool(routine) ? "Swim" : "Workout");
       else if (result.state === "running") {
         const replace = () => void discardAndStart(routine, how);
         setBusy({ running: result.name, next: routine.name, replace });
@@ -131,7 +138,7 @@ export function useStart() {
     try {
       const result = await cardio.start(what, momentOf(new Date()).day);
       if (result.state === "started") {
-        if (replace) navigation.replace("CardioRun");
+        if (replace) goTo("CardioRun");
         else navigation.navigate("CardioRun");
       } else if (result.state === "locked") show("Not open yet");
       else if (result.state === "closed") show(result.line);
