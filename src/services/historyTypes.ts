@@ -51,7 +51,7 @@ export interface HistoryServices {
   lastSets(today: string): Promise<LastSet[]>;
   /** The workouts of every sport, newest first, 20 on a page. */
   past(pages: number, today: string): Promise<Past>;
-  /** As `change`, with the parts of `swimParts` in the same order and other `done` and `meters`. */
+  /** As `change`, with the parts of `changeableParts` in the same order. */
   changeSwim(sessionId: string, parts: DonePart[]): Promise<{ undo(): Promise<void> }>;
   onDay(date: string): Promise<WorkoutEntry[]>;
   strength(today: string): Promise<{ lines: StrengthLine[]; bests: Best[] }>;

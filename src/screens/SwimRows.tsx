@@ -16,7 +16,8 @@ import { Sheet } from "../ui/Sheet";
 import { SheetInput } from "../ui/SheetInput";
 import { useToast } from "../ui/Toast";
 
-type Open = "level" | "shorter" | "pace" | null;
+type Open = "level" | "shorter" | "pace" | "pool" | null;
+const POOLS = [25, 50];
 
 const minutes = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -45,7 +46,7 @@ export function SwimRows() {
   );
 
   if (!settings?.on) return null;
-  const { level, pace } = settings;
+  const { level, pace, poolMeters } = settings;
 
   const save = async (work: () => Promise<Open>) => {
     try {
@@ -87,11 +88,24 @@ export function SwimRows() {
           onPress={() => setOpen("pace")}
         />
       )}
-      {level !== null && level < 400 && (
-        <Text style={[styles.sub, { color: colors.ink2 }]}>
-          Swim at a pace where you can still talk.
-        </Text>
-      )}
+      <Row label="Pool length" value={`${poolMeters} m`} onPress={() => setOpen("pool")} />
+      <Sheet title="Pool length" open={open === "pool"} onClose={close}>
+        <View style={styles.sheet}>
+          {POOLS.map((meters) => (
+            <Button
+              key={meters}
+              kind={meters === poolMeters ? "main" : "soft"}
+              label={`${meters} m`}
+              onPress={() =>
+                void save(async () => {
+                  await swims.set({ poolMeters: meters });
+                  return null;
+                })
+              }
+            />
+          ))}
+        </View>
+      </Sheet>
       <Sheet
         title={open === "shorter" ? "Make your pool routines shorter too?" : LEVEL_QUESTION}
         open={open === "level" || open === "shorter"}

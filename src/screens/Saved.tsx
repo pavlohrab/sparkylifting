@@ -72,7 +72,15 @@ export function Saved({
     if (!sessionId || given) return;
     history.workout(sessionId).then(
       (record) => {
-        setSummary(record ? summaryOf(record, "") : "failed");
+        const show = (pace: number | null) =>
+          setSummary(record ? summaryOf(record, "", pace) : "failed");
+        // The pace makes the meters of what was swum by time
+        if (!record || record.sport === "lift") show(null);
+        else
+          void services.swims.settings().then(
+            ({ pace }) => show(pace),
+            () => show(null),
+          );
         // After the workout, so that the muscles can't hold it back
         if (record) {
           workedIn(record, exercises.muscles).then(setMuscles, (error: unknown) =>
@@ -85,7 +93,7 @@ export function Saved({
         setSummary("failed");
       },
     );
-  }, [sessionId, given, history, exercises, tries]);
+  }, [sessionId, given, history, exercises, services.swims, tries]);
 
   useEffect(() => {
     if (!sessionId || !isCardio) return;

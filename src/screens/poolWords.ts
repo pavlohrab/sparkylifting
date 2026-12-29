@@ -1,7 +1,7 @@
 /** What the builder and Train say about a pool routine, from the rows of `show`. */
 import type { SwimLevel } from "../core/poolParts";
 import { partText } from "../core/poolParts";
-import { type Need, type Place, publicForm } from "../core/poolPlace";
+import { atWall, type Need, type Place, publicForm } from "../core/poolPlace";
 import type { PoolPart, PoolPartId, Sport } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
 import { doseText } from "../core/swim";
@@ -39,7 +39,9 @@ export const planOf = (parts: PoolPart[], place: Place): Parameters<SwimServices
 
 /** The part as it is written, in the form of the place. */
 export function formOf(part: PoolPart, place: Place, poolMeters: number, level: SwimLevel) {
-  return place === "alone" ? publicForm(part, poolMeters, level) : { part, ...partText(part) };
+  return place === "alone"
+    ? publicForm(part, poolMeters, level)
+    : { part: atWall(part, poolMeters, level), ...partText(part) };
 }
 
 /** "1,200 m, about 35 min" */

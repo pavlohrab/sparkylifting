@@ -1,8 +1,12 @@
 /** Finished swims in Workouts: what a person sees and corrects, and what the body makes of them. */
 import { fireEvent, screen } from "@testing-library/react-native";
 import { dayBefore, momentOf } from "../src/core/body";
-import { swimParts } from "../src/core/pastSwims";
+import { changeableParts, swimParts } from "../src/core/pastSwims";
+import { MUSCLE_NAME } from "../src/catalog/labels";
+import type { Muscle } from "../src/catalog/types";
 import { PARTS } from "../src/core/poolParts";
+import { summaryOf, workedInSwim } from "../src/core/saved";
+import { metersSwum } from "../src/core/swimNow";
 import type { PoolRoutine } from "../src/core/routineTypes";
 import { setsPerMuscle } from "../src/core/volume";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "../src/core/workoutTypes";
@@ -64,10 +68,12 @@ test("a correction changes repeats and meters, keeps every part and the pain, an
     ["egg", 6, undefined],
   ]);
 
-  const [steady, egg] = parts;
+  // The open part is there with 0 repeats
+  const [steady, egg, fly] = changeableParts(evening.exercises);
   const { undo } = await history.changeSwim("Evening", [
     { ...steady!, repeats: 6, done: 6, meters: 25 },
     { ...egg!, repeats: 0, done: 0 },
+    fly!,
   ]);
   const changed = (await store.get<WorkoutRecord>("workout", "Evening"))!;
   expect(changed.pain).toBe(true);
@@ -94,7 +100,7 @@ test("a correction leaves the sets of what is not a part as they are", async () 
 
 test("a correction that would leave nothing is refused", async () => {
   const history = liveHistory(mockStore(rows(evening)), mockExercises());
-  const none = swimParts(evening.exercises).map((p) => ({ ...p, repeats: 0, done: 0 }));
+  const none = changeableParts(evening.exercises).map((p) => ({ ...p, repeats: 0, done: 0 }));
   await expect(history.changeSwim("Evening", none)).rejects.toThrow("delete the swim");
 });
 
@@ -180,7 +186,9 @@ test("a swim opened in Workouts shows its parts and muscles", async () => {
   await press(/^Evening, /);
   expect(screen.getByText("4 × 50 m, 70%")).toBeTruthy();
   expect(screen.getByText("6 × 30 s, 70%")).toBeTruthy();
-  expect(screen.getByText("Not done")).toBeTruthy();
+  // A part without a tick isn't shown, as with lifting
+  expect(screen.queryByText("Not done")).toBeNull();
+  expect(screen.queryByText(PARTS.fly.name)).toBeNull();
   expect(screen.getByLabelText(/Quads/i)).toBeTruthy();
   // As on Saved
   expect(screen.getByLabelText(/Helping: /)).toBeTruthy();
@@ -240,9 +248,81 @@ test("a deleted swim takes back its dot and finish, and Undo brings all of it ba
   expect(await marks()).not.toEqual([]);
 });
 
+test("a swim has the same main muscles in Workouts as on Saved", async () => {
+  const swum = record("Swum", [
+    part("pool:steady", PARTS.steady.name, sets(2, 50)),
+    part("pool:kick", PARTS.kick.name, sets(4, 25)),
+  ]);
+  await draw(true, mockStore(rows(swum)));
+  await press("Workouts");
+  await press(/^Swum, /);
+  const said = screen.getByRole("image").props.accessibilityLabel as string;
+  const saved = workedInSwim(swimParts(swum.exercises));
+  const main = /Main: ([^.]*)/.exec(said)![1]!.toLowerCase().split(", ").sort();
+  const expected = Object.entries(saved)
+    .filter(([, level]) => level === "main")
+    .map(([muscle]) => MUSCLE_NAME[muscle as Muscle].toLowerCase());
+  expect(main).toEqual(expected.sort());
+});
+
+test("a part that wasn't ticked is not shown, and can be filled in with its intensity", async () => {
+  const forgotten = part("pool:back", PARTS.back.name, [], {
+    planned: 4,
+    dose: { meters: 25, restSeconds: 20, intensity: 60 },
+  });
+  const value = record("Forgot", [part("pool:steady", PARTS.steady.name, sets(2, 50)), forgotten]);
+  const store = await draw(true, mockStore(rows(value)));
+  await press("Workouts");
+  await press(/^Forgot, /);
+  expect(screen.queryByText(PARTS.back.name)).toBeNull();
+  expect(screen.queryByText("Not done")).toBeNull();
+
+  await press("Change swim");
+  fireEvent.changeText(screen.getByLabelText(`${PARTS.back.name}, repeats`), "3");
+  fireEvent.press(screen.getAllByRole("button", { name: "Intensity 90%" })[1]!);
+  await press("Save changes");
+  const [steady, back] = (await store.get<WorkoutRecord>("workout", "Forgot"))!.exercises;
+  expect(steady).toEqual(value.exercises[0]);
+  expect(back!.sets.map(({ meters, restSeconds, rpe }) => [meters, restSeconds, rpe])).toEqual(
+    Array(3).fill([25, 20, 9]),
+  );
+});
+
+test("only the intensity of a past part can be changed", async () => {
+  const store = await draw(true);
+  await press("Workouts");
+  await press(/^Evening, /);
+  await press("Change swim");
+  fireEvent.press(screen.getAllByRole("button", { name: "Intensity 50%" })[0]!);
+  await press("Save changes");
+  const changed = (await store.get<WorkoutRecord>("workout", "Evening"))!;
+  expect(changed.exercises[0]!.sets.map((s) => s.rpe)).toEqual([5, 5, 5, 5]);
+  expect(changed.exercises[1]).toEqual(evening.exercises[1]);
+});
+
 test("a swim opened in Workouts shows the calories that Saved showed", async () => {
   await draw(true, mockStore(rows({ ...evening, kcal: 180 })));
   await press("Workouts");
   await press(/^Evening, /);
   expect(screen.getByText("About 180 kcal")).toBeTruthy();
+});
+
+test("two parts with one name are numbered in Change swim", async () => {
+  const two = record("Two", [
+    part("pool:easy", PARTS.easy.name, sets(1, 200)),
+    part("pool:steady", PARTS.steady.name, sets(2, 50)),
+  ]);
+  await draw(true, mockStore(rows(two)));
+  await press("Workouts");
+  await press(/^Two, /);
+  await press("Change swim");
+  expect(screen.getByLabelText("Freestyle, repeats")).toBeTruthy();
+  expect(screen.getByLabelText("Freestyle 2, repeats")).toBeTruthy();
+});
+
+test("Saved counts the meters that were swum by time, as Finish does", () => {
+  const timed = record("Timed", [part("pool:four", PARTS.four.name, sets(2, null, 240))]);
+  const { meters } = metersSwum(swimParts(timed.exercises), 118);
+  expect(meters).toBeGreaterThan(0);
+  expect(summaryOf(timed, "", 118).big).toEqual({ value: meters, unit: "m swum", isAbout: true });
 });

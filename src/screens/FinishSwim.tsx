@@ -147,6 +147,7 @@ export function FinishSwim({ running }: { running: Running }) {
           )}
           <FinishQuestions
             water
+            saidAsText
             feel={feel}
             onFeel={(next) => say({ feel: next })}
             names={names}

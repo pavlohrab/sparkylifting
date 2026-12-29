@@ -114,6 +114,8 @@ test("About names what comes from others, with authors, licenses and our changes
       "Swimming",
       "Your level",
       "Not set",
+      "Pool length",
+      "25 m",
       "Save a copy",
       "Bring a copy back",
       "Import",

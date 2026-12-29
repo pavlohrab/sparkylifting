@@ -92,10 +92,18 @@ test("a shorter level changes the saved pool routines only after yes", async () 
   expect(changed).toMatchObject({ parts: [{ part: "steady", meters: 25 }] });
 });
 
-test("below 400 m you go by the talk test, without a pace", async () => {
+test("below 400 m there is no pace and no word about talking", async () => {
   await settingsWith({ level: 200, pace: 118 });
   expect(screen.queryByText(/per 100 m/)).toBeNull();
-  expect(screen.getByText("Swim at a pace where you can still talk.")).toBeTruthy();
+  expect(screen.queryByText(/talk/i)).toBeNull();
+});
+
+test("the pool length is 25 m until 50 m is chosen", async () => {
+  const { swims } = await settingsWith({ level: 200 });
+  await go(/^Pool length, 25 m/);
+  await go("50 m");
+  expect((await swims.settings()).poolMeters).toBe(50);
+  expect(await screen.findByText("50 m")).toBeTruthy();
 });
 
 test("3:40 and 7:36 give a pace of 1:58 per 100 m", async () => {

@@ -25,6 +25,8 @@ type Props = {
   onAnswer: (answer: Answer) => void;
   /** A swim: the chips are places, so only "Something else" asks where. */
   water?: boolean;
+  /** What was said already is written out, in place of a chip that nothing happens to. */
+  saidAsText?: boolean;
 };
 
 export function FinishQuestions(p: Props) {
@@ -61,14 +63,21 @@ export function FinishQuestions(p: Props) {
       </View>
       {open && (
         <View style={styles.chips}>
-          {all.map(({ key, name }) => (
-            <Chip
-              key={key}
-              label={name}
-              on={said.includes(key) || answer.chosen[key] !== undefined}
-              onPress={() => !said.includes(key) && p.onAnswer(tap(key))}
-            />
-          ))}
+          {all.map(({ key, name }) =>
+            // A place said in the water stands, so it is no button
+            p.saidAsText && said.includes(key) ? (
+              <View key={key} style={[styles.said, { backgroundColor: colors.soft }]}>
+                <Text style={[styles.text, { color: colors.ink }]}>{`${name}, already said`}</Text>
+              </View>
+            ) : (
+              <Chip
+                key={key}
+                label={name}
+                on={said.includes(key) || answer.chosen[key] !== undefined}
+                onPress={() => !said.includes(key) && p.onAnswer(tap(key))}
+              />
+            ),
+          )}
         </View>
       )}
       {open &&
@@ -109,6 +118,7 @@ const styles = StyleSheet.create({
   // Its words start where those above do, not the space around them
   hurt: { alignSelf: "flex-start", marginLeft: -18 },
   where: { gap: 8, marginTop: 8 },
+  said: { justifyContent: "center", minHeight: SIZE.touch, paddingHorizontal: 4 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   note: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, marginTop: 16 },
   strong: { fontFamily: FONT.bold, fontSize: SIZE.text },

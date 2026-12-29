@@ -1,12 +1,13 @@
 /** A part of a pool routine in the builder, with its drawing and what can be changed. */
 import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import type { SwimLevel } from "../core/poolParts";
+import { intensityOf, type SwimLevel } from "../core/poolParts";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import { doseText } from "../core/swim";
 import type { SwimRow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
+import { IntensityRow } from "../ui/IntensityRow";
 import { PoolFigure } from "../ui/PoolFigure";
 import { Action, Cell, Cells } from "./BuilderEdit";
 import { RowShell } from "./BuilderRow";
@@ -60,9 +61,6 @@ export function PoolPartRow(p: {
     >
       {open && (
         <View style={styles.open}>
-          <Figure {...drawing} moving large />
-          <Text style={[styles.how, { color: colors.ink }]}>{howOf(p.today, part, how)}</Text>
-          {lengths !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{lengths}</Text>}
           <Cells>
             <PartSteppers
               part={p.part}
@@ -81,6 +79,13 @@ export function PoolPartRow(p: {
               <Action label="Remove" onPress={p.onRemove} danger />
             </Cell>
           </Cells>
+          <IntensityRow
+            value={intensityOf(p.part)}
+            onChange={(intensity) => p.onChange((old) => ({ ...old, intensity }))}
+          />
+          <Figure {...drawing} moving large />
+          <Text style={[styles.how, { color: colors.ink }]}>{howOf(p.today, part, how)}</Text>
+          {lengths !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{lengths}</Text>}
         </View>
       )}
     </RowShell>

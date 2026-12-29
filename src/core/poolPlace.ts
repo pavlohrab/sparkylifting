@@ -138,6 +138,31 @@ export function lacking(
   });
 }
 
+const ofStrokes = ({ part }: PoolPart) => part === "strokes" || part.startsWith("med");
+
+/**
+ * The part with each repeat ending at a wall, and never more meters than it had. It stays as it is
+ * when that can't be done: the length is more than the person swims without stopping, or there
+ * is less than one length of it. A medley stays, because each stroke of it has its own distance.
+ */
+export function atWall(part: PoolPart, poolMeters: number, level: SwimLevel): PoolPart {
+  const { repeats, meters, seconds } = part;
+  if (!meters || seconds || poolMeters <= 25 || meters % poolMeters === 0) return part;
+  const longer = Math.ceil(meters / poolMeters) * poolMeters;
+  const times = Math.floor((repeats * meters) / longer);
+  if (longer > level || times === 0 || ofStrokes(part)) return part;
+  return { ...part, repeats: times, meters: longer };
+}
+
+/** The part as it is done in this place. */
+export const inPlace = (
+  part: PoolPart,
+  place: Place,
+  poolMeters: number,
+  level: SwimLevel,
+): PoolPart =>
+  place === "alone" ? publicForm(part, poolMeters, level).part : atWall(part, poolMeters, level);
+
 /** The part as it is done in a public pool. */
 export function publicForm(
   part: PoolPart,
@@ -147,9 +172,14 @@ export function publicForm(
   const info = PARTS[part.part];
   const form = FORMS[part.part] ?? {};
   const text = partText(part);
-  const done = { ...part };
+  const done = { ...(form.length ? part : atWall(part, poolMeters, level)) };
   if (form.length) {
-    done.meters = Math.max(25, poolMeters);
+    // A longer pool has fewer lengths, so that it isn't more meters
+    const length = Math.max(25, poolMeters);
+    // In a 25 m pool a repeat is 25 m. One that has this length already was counted for it
+    if (length > 25 && part.meters !== length)
+      done.repeats = Math.max(1, Math.floor((part.repeats * 25) / length));
+    done.meters = length;
     delete done.seconds;
   }
   if (form.rest) done.restSeconds = Math.max(form.rest, part.restSeconds);

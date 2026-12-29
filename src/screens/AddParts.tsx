@@ -95,8 +95,8 @@ function Choices({ sport, parts, place, swimmer, onAdd }: Props) {
   const offers = useMemo(() => {
     const all = affected(swimmer.body, swimmer.comeback);
     const limits = limitsOf(swimmer.rows);
-    const offer = ({ id, usual }: PartInfo) => {
-      const part = fitToLevel(usual, swimmer.level);
+    const offer = ({ id, usual }: PartInfo, intensity?: Intensity) => {
+      const part = { ...fitToLevel(usual, swimmer.level), ...(intensity && { intensity }) };
       const form = formOf(part, place, swimmer.poolMeters, swimmer.level);
       const plan = { ...planOf([part], place), noBall: false, easy: false, done: {} };
       const rows = swimNow(plan, swimmer);
@@ -106,7 +106,10 @@ function Choices({ sport, parts, place, swimmer, onAdd }: Props) {
         : limits.late(usual) || noteOf(rows, 0, form.part);
       return { part, form, note, how: howOf(rows[0], form.part, form.how) };
     };
-    return new Map(Object.values(PARTS).map((info) => [info.id, offer(info)]));
+    const each = Object.values(PARTS).map(
+      (info) => [info.id, (intensity?: Intensity) => offer(info, intensity)] as const,
+    );
+    return new Map(each.map(([id, at]) => [id, { usual: at(), at }]));
   }, [swimmer, place]);
   const lowHands = hasLowHands(swimmer);
   return (
@@ -137,7 +140,7 @@ function Choices({ sport, parts, place, swimmer, onAdd }: Props) {
                 <Choice
                   key={info.id}
                   info={info}
-                  offer={offers.get(info.id)!}
+                  offers={offers.get(info.id)!}
                   lowHands={lowHands}
                   alone={place === "alone"}
                   count={parts.filter(({ part }) => part === info.id).length}
@@ -154,10 +157,13 @@ function Choices({ sport, parts, place, swimmer, onAdd }: Props) {
   );
 }
 
+/** `part`: what a tap adds. `form`: as the pool has it. */
+type Offer = { part: PoolPart; form: ReturnType<typeof formOf>; note: string; how: string };
+
 function Choice(p: {
   info: PartInfo;
-  /** `part`: at the level of the person. `form`: as the pool has it. */
-  offer: { part: PoolPart; form: ReturnType<typeof formOf>; note: string; how: string };
+  /** `usual`: at the level of the person. `at`: with a chosen intensity. */
+  offers: { usual: Offer; at: (intensity: Intensity) => Offer };
   lowHands: boolean;
   alone: boolean;
   /** How often it is in the routine. */
@@ -168,12 +174,11 @@ function Choice(p: {
 }) {
   const { colors } = useTheme();
   const { info, count, open, lowHands, alone } = p;
-  const { form, note, how } = p.offer;
   const [intensity, setIntensity] = useState<Intensity | null>(null);
-  const part = intensity ? { ...p.offer.part, intensity } : p.offer.part;
+  const { part, form, note, how } = intensity ? p.offers.at(intensity) : p.offers.usual;
   const { name } = form;
   const muscles = info.main.map((muscle) => MUSCLE_NAME[muscle]).join(", ");
-  const about = `${doseText({ ...form.part, ...(intensity && { intensity }) })}. ${muscles}`;
+  const about = `${doseText(form.part)}. ${muscles}`;
   return (
     <View testID={`add-${info.id}`} style={[styles.row, { borderColor: colors.line }]}>
       <View style={styles.head}>
@@ -186,6 +191,11 @@ function Choice(p: {
         >
           <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
           <Text style={[styles.sub, { color: colors.ink2 }]}>{about}</Text>
+          {count > 0 && (
+            <Text style={[styles.sub, { color: colors.ink }]}>
+              {count > 1 ? `Added ${count} times` : "Added"}
+            </Text>
+          )}
           {note !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{note}</Text>}
         </Press>
         <Press
@@ -193,9 +203,7 @@ function Choice(p: {
           onPress={() => p.onAdd(part)}
           style={{ ...styles.add, backgroundColor: colors.soft }}
         >
-          <Text style={[styles.addText, { color: colors.ink }]}>
-            {count ? `Added${count > 1 ? ` ${count}×` : ""}` : "Add"}
-          </Text>
+          <Text style={[styles.addText, { color: colors.ink }]}>{count ? "Add again" : "Add"}</Text>
         </Press>
       </View>
       {open && (

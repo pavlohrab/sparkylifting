@@ -4,7 +4,7 @@
  */
 import type { InjuryArea } from "./body";
 import type { BodyState } from "./bodyState";
-import type { Sport } from "./poolTypes";
+import type { PoolPart, Sport } from "./poolTypes";
 import type { LoggedSet, TargetSet } from "./targetTypes";
 
 export type Feel = "easy" | "ok" | "hard";
@@ -25,6 +25,8 @@ export type DoneSet = LoggedSet & {
  * that were open at that moment, or the ones that were done and are no longer in the workout.
  */
 export type PainSaid = { after: number; bar: TargetSet[] };
+
+export type PoolDose = Pick<PoolPart, "meters" | "seconds" | "reps" | "restSeconds" | "intensity">;
 
 export type DoneExercise = {
   entryId: string;
@@ -53,6 +55,8 @@ export type DoneExercise = {
    * without this field counts for nothing.
    */
   step?: 1 | 2 | 3 | 4 | 5 | null;
+  /** A part in the pool without sets keeps its dose, so that it can be filled in later. */
+  dose?: PoolDose;
   /** Only finished sets. It is empty when the exercise hurt, or a part in the pool was skipped. */
   sets: DoneSet[];
 };

@@ -2,6 +2,7 @@
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { byId } from "../catalog/types";
 import { isHelp } from "../core/assisted";
+import type { Intensity } from "../core/poolTypes";
 import type { SetsChange } from "../core/pastWorkouts";
 import { routineExercise } from "../core/routineTypes";
 import type { LoggedSet } from "../core/targetTypes";
@@ -12,8 +13,11 @@ import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { useMine } from "./useMine";
 
-/** `timed` is only on a set that was added, which counts seconds then. */
-type Typed = { kg: string; amount: string; timed?: boolean };
+/**
+ * `timed` is only on a set that was added, which counts seconds then. `intensity` is only for a
+ * part in the pool.
+ */
+type Typed = { kg: string; amount: string; timed?: boolean; intensity?: Intensity };
 /** By entry and place. A field that nobody touched has no entry. */
 export type Edits = Record<string, Typed>;
 
