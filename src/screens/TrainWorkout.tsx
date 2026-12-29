@@ -82,7 +82,7 @@ export function useStart() {
     const rows = await swims.show(planOf(routine.parts, placeOf(routine)), today);
     const wait = await waiting(routine, how, today);
     const changes = rows.map((row, i): Change => {
-      const why = how.easy ? "Only the easy parts today." : wait || row.why;
+      const why = how.easy ? "Only the light parts today." : wait || row.why;
       return { key: String(i), name: row.name, kind: "out", why };
     });
     setLeftOut({ changes, items: [] });

@@ -629,7 +629,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     ball: true,
   },
   easythrow: {
-    name: "Easy throws",
+    name: "Light throws",
     how: "Half your strength, from 3 to 4 m. Your legs lift you first, then you throw.",
     group: "With the ball",
     sport: "polo",

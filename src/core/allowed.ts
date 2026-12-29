@@ -154,8 +154,8 @@ const OPENS: Record<InjuryArea, Partial<Record<Stage, Load[]>>> = {
 
 /** The five throwing steps. `name` is what a text calls the next one. */
 export const THROW_STEPS = [
-  { repeats: 3, reps: 8, name: "easy throws, 3 to 4 m" },
-  { repeats: 4, reps: 10, name: "easy throws, 5 m" },
+  { repeats: 3, reps: 8, name: "light throws, 3 to 4 m" },
+  { repeats: 4, reps: 10, name: "light throws, 5 m" },
   { repeats: 5, reps: 10, name: "throws, 8 m" },
   { repeats: 4, reps: 8, name: "harder throws, 8 to 10 m" },
   { repeats: 4, reps: 5, name: "shots, 5 m" },

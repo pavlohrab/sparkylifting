@@ -287,7 +287,7 @@ export function Train() {
         {menu && menu.routine.sport !== "cardio" && starter(menu) && (
           <Action
             icon="timer"
-            label={isPool(menu.routine) ? "Easy parts only" : "I have less time"}
+            label={isPool(menu.routine) ? "Light parts only" : "I have less time"}
             onPress={fromMenu(({ routine }) => {
               if (isPool(routine)) void start(routine, { easy: true });
               else if (routine.sport === "lift") setShort(routine);

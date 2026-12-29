@@ -614,9 +614,9 @@ describe("throws after a shoulder or an arm has healed", () => {
       limitsOf(rowsAfter(swims.slice(0, n))).late(part(id));
     expect(late(2, "pass")).toBe("Not yet. It comes back after more good swims.");
     expect(late(3, "pass")).toBe(
-      "Throws come back in five steps. Next: 3 × 8 easy throws, 3 to 4 m.",
+      "Throws come back in five steps. Next: 3 × 8 light throws, 3 to 4 m.",
     );
-    expect(late(5, "press")).toBe("Throws come back in five steps. Next: 4 × 10 easy throws, 5 m.");
+    expect(late(5, "press")).toBe("Throws come back in five steps. Next: 4 × 10 light throws, 5 m.");
     expect(late(7, "shoot")).toBe("Throws come back in five steps. Next: 5 × 10 throws, 8 m.");
     expect(late(9, "shoot")).toBe(
       "Throws come back in five steps. Next: 4 × 8 harder throws, 8 to 10 m.",
@@ -711,7 +711,7 @@ describe("a healed shoulder or arm of somebody who only swims", () => {
 
   it("says why a part still waits", () => {
     const limits = (n: number) => limitsOf(rowsAfter(days(n)));
-    const steps = "Throws come back in five steps. Next: 3 × 8 easy throws, 3 to 4 m.";
+    const steps = "Throws come back in five steps. Next: 3 × 8 light throws, 3 to 4 m.";
     for (const id of words(back)) {
       expect(limits(1).late(part(id))).toBe("Not yet. It comes back after more good swims.");
       expect(limits(5).late(part(id))).toBe("Keep your hands low for now.");

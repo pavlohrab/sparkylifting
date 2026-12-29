@@ -297,7 +297,7 @@ test("in the first stage the swim is saved as Easy swim", async () => {
   await swim(swimOf([part("easy"), part("steady")]));
   await app.swims.finish(OK, dayOf(0));
 
-  expect((await log())[0]!.name).toBe("Easy swim");
+  expect((await log())[0]!.name).toBe("Light swim");
 });
 
 test("a medley without some strokes is saved under that name", async () => {

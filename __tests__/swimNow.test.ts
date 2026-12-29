@@ -465,7 +465,7 @@ describe("an easy swim", () => {
   it("keeps only the easy parts", () => {
     const rows = swimNow(planOf(["easy", "fly", "backkick", "egg"], { easy: true }), swimmer());
     expect(idsOf(rows)).toEqual(["easy", null, "backkick", "egg"]);
-    expect(rows[1]!.why).toBe("Only the easy parts today.");
+    expect(rows[1]!.why).toBe("Only the light parts today.");
   });
 
   it("gives a row with a reason for each part when nothing is left", () => {
@@ -480,7 +480,7 @@ describe("an easy swim", () => {
   it("has its own title in stage 1", () => {
     const plan = planOf(["easy", "fly"]);
     const rows = swimNow(plan, SHOULDER);
-    expect(swimTitle(rows, "Swim A", SHOULDER)).toEqual({ title: "Easy swim", small: "Swim A" });
+    expect(swimTitle(rows, "Swim A", SHOULDER)).toEqual({ title: "Light swim", small: "Swim A" });
     const third = comeback("shoulder", 3);
     expect(swimTitle(rows, "Swim A", third)).toEqual({ title: "Swim A", small: null });
     const well = swimNow(plan, swimmer());

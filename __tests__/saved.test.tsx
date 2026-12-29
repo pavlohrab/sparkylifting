@@ -173,7 +173,7 @@ test("a pain and what has no finished set are not in it", async () => {
 
 test("a swim of 600 m shows 600 m on the same screen, and can be shared", async () => {
   const exercises = [
-    done("easy", "Easy swim", [set(0, null, { meters: 400 }), set(0, null, { meters: 200 })]),
+    done("easy", "Light swim", [set(0, null, { meters: 400 }), set(0, null, { meters: 200 })]),
   ];
   await open(workout({ sport: "swim", name: "Swim", exercises }));
   expect(screen.getByRole("header", { name: "Saved" })).toBeTruthy();

@@ -277,16 +277,16 @@ test("discarding asks first", async () => {
 test("a swim with nothing left says why and starts nothing", async () => {
   await draw(swimOf([part("fly")]));
   await press("More for Evening");
-  await press("Easy parts only");
+  await press("Light parts only");
   expect(has("Left out today")).toBe(true);
-  expect(has("Only the easy parts today.")).toBe(true);
+  expect(has("Only the light parts today.")).toBe(true);
   expect(workout.running()).toBeNull();
 });
 
-test("Easy parts only starts the easy version", async () => {
+test("Light parts only starts the easy version", async () => {
   await draw();
   await press("More for Evening");
-  await press("Easy parts only");
+  await press("Light parts only");
   expect(tickOf("Freestyle")).toBeOnTheScreen();
   expect(screen.queryByRole("checkbox", { name: "Butterfly done" })).toBeNull();
 });

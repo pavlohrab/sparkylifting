@@ -45,7 +45,7 @@ export type SwimPlan = {
   parts: PoolPart[];
   place: Place;
   noBall: boolean;
-  /** Only the easy parts today. */
+  /** Only the light parts today. */
   easy: boolean;
   /** Parts that were taken out of the running swim. They keep their place, so no number moves. */
   removed?: number[];
@@ -354,7 +354,7 @@ function changed(plan: SwimPlan, state: Swimmer, today: Today): SwimRow[] {
       joined: null,
       ...more,
     });
-    if (easy && !EASY.includes(id)) return row(null, { why: "Only the easy parts today." });
+    if (easy && !EASY.includes(id)) return row(null, { why: "Only the light parts today." });
 
     const kept = asPlanned.includes(i);
     const corner = noCornerFrom === null || i < noCornerFrom;
@@ -491,7 +491,7 @@ export function swimTitle(
   const left = swum(rows);
   const isEasy = left.every(({ part }) => [...first!.parts, ...first!.legs].includes(part));
   return isFirst && left.length > 0 && isEasy
-    ? { title: "Easy swim", small: name }
+    ? { title: "Light swim", small: name }
     : { title: name, small: null };
 }
 
