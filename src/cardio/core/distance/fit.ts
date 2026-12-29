@@ -165,7 +165,9 @@ export function fit(s: Session, { log, today, me: own }: Day): Fitted {
   const pain = painDay(log, today);
   const free = (km: number, why = "", eased = false) => {
     const name = long ? SESSION.long(km) : SESSION.easy(km);
-    return { session: made(s, name, km, v, s.line ?? "", eased), me, why };
+    /* from 90 minutes on a run needs food and drink */
+    const food = long && (km / v) * 60 >= 90 ? SESSION.food : "";
+    return { session: made(s, name, km, v, s.line ?? "", eased), me, why: why || food };
   };
 
   /* the easy week after a break: every run a share of one of the last week before it */

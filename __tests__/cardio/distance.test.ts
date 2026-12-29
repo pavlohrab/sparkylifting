@@ -287,3 +287,14 @@ test.each(["run-10", "run-21", "run-42"])(
     expect(checked).toBeGreaterThan(50);
   },
 );
+
+test("a run of 90 minutes or more says to take food along", () => {
+  const out = fit(sessionById("run-42-w15-c"), {
+    log: habit(30, 6, 100, 8),
+    today: 100,
+    me: {},
+  });
+  expect(out.why).toBeTruthy();
+  const short = fit(sessionById("run-10-w7-c"), { log: habit(9), today: 100, me: {} });
+  expect(short.why).toBe("");
+});

@@ -22,6 +22,7 @@ export const SESSION = {
   afterBreak: "An easy, shorter week after your break",
   afterPain: "Shorter after the pain",
   week: "Shorter today, so that the week doesn’t grow too fast",
+  food: "A long one. Take food and drink along",
   time: "Shorter than the plan: a long run stops at 3 hours 30 minutes",
 };
 
