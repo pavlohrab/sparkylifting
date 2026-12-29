@@ -101,3 +101,12 @@ test("an added part says what was added, the last one and how often", async () =
   await press("Add 4 × 50 m");
   expect(row().getByText("Added 2 times, last 4 × 50 m, 70%")).toBeTruthy();
 });
+
+test("a number that is still typed is in the part that the button adds", async () => {
+  await open();
+  await press(/^Backstroke, /);
+  fireEvent.press(screen.getByRole("adjustable", { name: "Repeats, 4" }));
+  fireEvent.changeText(screen.getByLabelText("Repeats"), "6");
+  await press("Add 4 × 50 m");
+  expect(parts()).toMatchObject([{ part: "back", repeats: 6 }]);
+});

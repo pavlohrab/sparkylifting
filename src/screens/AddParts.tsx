@@ -76,9 +76,15 @@ export function AddParts(
   /** The open part, and its amounts once one was changed. */
   const [shown, setShown] = useState<PartInfo["id"] | null>(null);
   const [chosen, setChosen] = useState<PoolPart | null>(null);
+  /** The newest one. A tap on Add first takes a number that is still typed, before a new draw. */
+  const newest = useRef<PoolPart | null>(null);
+  const choose = (part: PoolPart | null) => {
+    newest.current = part;
+    setChosen(part);
+  };
   const show = (id: PartInfo["id"] | null) => {
     setShown(id);
-    setChosen(null);
+    choose(null);
     added.current = false;
   };
   const offers = useMemo(() => swimmer && offersOf(swimmer, place), [swimmer, place]);
@@ -105,10 +111,11 @@ export function AddParts(
             label={`Add ${amountsText(now.form.part)}`}
             onPress={() => {
               if (added.current) return;
+              const part = newest.current ?? now.part;
               show(null);
               added.current = true;
               taps.wait();
-              onAdd(now.part);
+              onAdd(part);
             }}
           />
         ) : (
@@ -132,7 +139,7 @@ export function AddParts(
           shown={shown}
           chosen={chosen}
           onShow={show}
-          onChange={(next) => setChosen((old) => next(old ?? offer!.usual.part))}
+          onChange={(next) => choose(next(newest.current ?? offer!.usual.part))}
           scroll={scroll}
         />
       )}
