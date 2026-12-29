@@ -282,3 +282,18 @@ it("has a folder of its own when there is one with the name", async () => {
   await plan.bringIn(four, weekly, today);
   expect((await store.get<Routine>("routine", "upper"))!.folder).toBe("Winter 2");
 });
+
+it("keeps the days a week and the folders that a copied plan says", async () => {
+  const given = [{ ...lift("upper"), folder: "Mine" }, lift("lower")];
+  const copied: PlanDraft = {
+    ...draft("in-order", [
+      ["upper", null],
+      ["lower", null],
+    ]),
+    daysPerWeek: 3,
+    keepsFolders: true,
+  };
+  await plan.bringIn(given, copied, today);
+  expect(await plan.read()).toMatchObject({ daysPerWeek: 3 });
+  expect(await routines.list()).toEqual(expect.arrayContaining(given));
+});

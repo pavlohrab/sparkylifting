@@ -148,7 +148,7 @@ test("the preview shows the days, the note, what is left out and what loads an i
   expect(screen.getByText("Rest on Sunday.")).toBeTruthy();
   expect(screen.getByText("We don’t know “nothing”, so we leave it out.")).toBeTruthy();
   expect(screen.getAllByText("Not today. It loads your left shoulder.")).toHaveLength(1);
-  expect(screen.getByText("This replaces your plan.")).toBeTruthy();
+  expect(screen.getByText(/This replaces your plan/)).toBeTruthy();
   expect(await routines.list()).toHaveLength(1);
 });
 
@@ -191,4 +191,10 @@ test("a dose of jumps reads as it does in a swim", async () => {
   await draw();
   await check(file([["jump", "pool:jump"]]));
   expect(screen.getByText("8 jumps, 90%")).toBeTruthy();
+});
+
+test("the check says the days a week when they change", async () => {
+  await draw();
+  await check(gym);
+  expect(screen.getByText("This replaces your plan. It has 2 days a week, not 1.")).toBeTruthy();
 });
