@@ -2,12 +2,15 @@
  * A first weight for a new exercise in a workout. It goes around `prepare`, so Train, the preview of
  * Finish and the review stay without it.
  */
+import shares from "../catalog/firstWeight.json";
+import { byId } from "../catalog/types";
 import type { Body } from "../core/body";
 import { keyOf, stateToday } from "../core/dayPlan";
 import { firstWeight, type Guess } from "../core/firstWeight";
 import { lighterKg } from "../core/loads";
+import { rowOf } from "../core/muscleStrength";
 import { liftDays } from "../core/painCap";
-import type { RoutineExercise } from "../core/routineTypes";
+import { routineExercise, type RoutineExercise } from "../core/routineTypes";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import type { DayView } from "./workoutTypes";
 
@@ -30,6 +33,31 @@ export function guessFor(
   const guess = firstWeight({ key: catalogId, repsMin, stepKg }, workouts, today);
   if (!guess || state === null) return guess;
   return { ...guess, kg: lighterKg(e, guess.kg) };
+}
+
+export type NewExercise = { key: string; name: string; kg: number };
+
+const NEW_MOST = 3;
+/** The reps that the weight of a new exercise is said for. */
+export const NEW_REPS = 8;
+
+/**
+ * Common exercises of a muscle that weren't done yet, with the weight that a workout would start
+ * them with. One from the same move comes first, then the more common one. `done` has the keys of
+ * those that are listed as done.
+ */
+export function newExercises(muscle: string, from: From, done: string[] = []): NewExercise[] {
+  const found = Object.entries(shares).flatMap(([key, { move }]) => {
+    const exercise = byId(key);
+    if (!exercise || exercise.rank <= 0 || done.includes(key)) return [];
+    if (rowOf(key, exercise.primary) !== muscle) return [];
+    const guess = guessFor({ ...routineExercise(exercise), repsMin: NEW_REPS }, from);
+    if (!guess) return [];
+    const far = shares[guess.from as keyof typeof shares].move !== move;
+    return [{ one: { key, name: exercise.name, kg: guess.kg }, far, rank: exercise.rank }];
+  });
+  found.sort((a, b) => Number(a.far) - Number(b.far) || b.rank - a.rank);
+  return found.slice(0, NEW_MOST).map(({ one }) => one);
 }
 
 export async function withFirstWeights(day: DayView, from: From): Promise<DayView> {

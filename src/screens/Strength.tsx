@@ -1,6 +1,6 @@
 /** The Strength part of Progress: how each muscle got on, and its exercises in a sheet. */
 import { useFocusEffect } from "@react-navigation/native";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import type { Best, Lifted, MuscleRow } from "../core/muscleStrength";
@@ -13,6 +13,7 @@ import { NotOpened } from "../ui/NotOpened";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { NewBests } from "./NewBests";
+import { NewExercises } from "./NewExercises";
 
 /** Less up or down than this says nothing. */
 const SAME = 5;
@@ -42,6 +43,8 @@ export function Strength() {
   const [read, setRead] = useState<Read | null>(null);
   const [isUnread, setUnread] = useState(false);
   const [open, setOpen] = useState<MuscleRow | null>(null);
+  // The same list while the sheet stays, so that the new exercises are worked out once
+  const done = useMemo(() => open?.exercises.map(({ key }) => key) ?? [], [open]);
   const load = useCallback(() => {
     history.strength(momentOf(new Date()).day).then(setRead, (error: unknown) => {
       addLog(`[Lifting] Could not read the strength: ${String(error)}`, "ERROR");
@@ -83,6 +86,7 @@ export function Strength() {
         {open?.exercises.map((one) => (
           <Exercise key={one.key} one={one} />
         ))}
+        {open && <NewExercises muscle={open.muscle} done={done} onOpen={() => setOpen(null)} />}
       </Sheet>
     </>
   );

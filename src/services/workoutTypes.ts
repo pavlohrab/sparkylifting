@@ -1,3 +1,4 @@
+import type { From } from "./firstWeights";
 import type { Body, InjuryArea, Mark, Moment } from "../core/body";
 import type { BodyState } from "../core/bodyState";
 import type { Sport } from "../core/poolTypes";
@@ -185,6 +186,8 @@ export interface WorkoutServices {
    * has the ids of sets that come back after a Remove, which don't count as new after a pain.
    */
   change(f: (r: Running) => Running, back?: string[]): Promise<void>;
+  /** What a first weight is worked out from, as a workout that starts today does it. */
+  firstFrom(today: string): Promise<From>;
   /** After Suggest the next weight was switched. Only the exercises that aren't started change. */
   suggestChanged(today: string): Promise<void>;
   /**

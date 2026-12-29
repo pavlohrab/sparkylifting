@@ -197,6 +197,13 @@ function liftedOf({ key, name, kind, days }: Exercise, from: string): Lifted {
   };
 }
 
+/** The row of an exercise with these main muscles. */
+export function rowOf(key: string, main: readonly Muscle[]): string | undefined {
+  // Its main muscles start with the glutes, but it is the hamstrings that people train it for
+  if (key.includes("deadlift")) return "Hamstrings and glutes";
+  return ROWS.find(([, muscles]) => muscles.some((muscle) => main.includes(muscle)))?.[0];
+}
+
 /** `own` has the main muscles of the exercises that aren't in the catalog. */
 export function muscleRows(
   all: WorkoutRecord[],
@@ -215,13 +222,10 @@ export function muscleRows(
     // The main exercise first: the most workouts, then the latest
     .sort((a, b) => b.count - a.count || b.e.days.at(-1)!.date.localeCompare(a.e.days.at(-1)!.date))
     .map(({ e }) => e);
-  const rowOf = ({ key }: Exercise): string | undefined => {
-    // Its main muscles start with the glutes, but it is the hamstrings that people train it for
-    if (key.includes("deadlift")) return "Hamstrings and glutes";
-    const main = byId(key)?.primary ?? own[key] ?? [];
-    return ROWS.find(([, muscles]) => muscles.some((muscle) => main.includes(muscle)))?.[0];
-  };
-  const placed = shown.map((e) => ({ e, row: rowOf(e) }));
+  const placed = shown.map((e) => ({
+    e,
+    row: rowOf(e.key, byId(e.key)?.primary ?? own[e.key] ?? []),
+  }));
   const rows = ROWS.flatMap(([muscle]) => {
     const inRow = placed.filter(({ row }) => row === muscle).map(({ e }) => e);
     if (!inRow.length) return [];

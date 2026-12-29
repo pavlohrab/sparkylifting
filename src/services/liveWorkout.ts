@@ -42,7 +42,7 @@ import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
 import { previewOf } from "./finishPreview";
-import { withFirstWeights } from "./firstWeights";
+import { type From, withFirstWeights } from "./firstWeights";
 import {
   chosenHurt,
   finishWorkout,
@@ -227,6 +227,15 @@ export function liveWorkout(
     const all = await finished();
     const now = current && painRecord(current);
     return now ? [...all, now] : all;
+  }
+
+  async function firstFrom(today: string): Promise<From> {
+    const [workouts, bodyNow, { suggest }] = await Promise.all([
+      known(),
+      body.read(today),
+      readTraining(store),
+    ]);
+    return { workouts, body: bodyNow, today, suggest };
   }
 
   /** The open marks, also those that aren't saved yet. */
@@ -645,12 +654,8 @@ export function liveWorkout(
         if (cardio) return { state: "running", name: cardio };
 
         const prepared = await services.prepare(routine, today, asPlanned);
-        const [workouts, bodyNow, { suggest }] = await Promise.all([
-          known(),
-          body.read(today),
-          readTraining(store),
-        ]);
-        const from = { workouts, body: bodyNow, today, suggest };
+        const from = await firstFrom(today);
+        const { body: bodyNow } = from;
         const day = await lighterDay(store, await withFirstWeights(prepared, from));
         // `prepare` has thrown for a swim
         if (routine.sport !== "lift") throw new Error("start is for lifts and not for a swim");
@@ -721,16 +726,12 @@ export function liveWorkout(
         void alarm.set(null);
         tellAll();
       }),
+    firstFrom,
     suggestChanged: async (today) => {
       const r = current ?? (await savedRunning(store))?.value;
       if (!r || r.day.routine.sport !== "lift") return;
       const prepared = await services.prepare(r.day.routine, today, r.asPlanned);
-      const [workouts, bodyNow, { suggest }] = await Promise.all([
-        known(),
-        body.read(today),
-        readTraining(store),
-      ]);
-      const day = await withFirstWeights(prepared, { workouts, body: bodyNow, today, suggest });
+      const day = await withFirstWeights(prepared, await firstFrom(today));
       await services.change((now) => retarget(now, day));
     },
     change: async (f, back) => {
