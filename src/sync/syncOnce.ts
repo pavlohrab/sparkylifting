@@ -62,7 +62,11 @@ export async function syncOnce(
   });
   // For the calories of a swim on the phone
   await part("body weight", async () => {
-    const kg = await server.weight(today);
+    // A key may lack the right to read it, as cardio knows too
+    const kg = await server.weight(today).catch((error: unknown) => {
+      if (error instanceof ApiError && [403, 404].includes(error.statusCode)) return null;
+      throw error;
+    });
     if (kg && kg !== (await store.get<number>("setting", "body-weight"))) {
       await store.write([{ kind: "setting", id: "body-weight", value: kg }]);
     }

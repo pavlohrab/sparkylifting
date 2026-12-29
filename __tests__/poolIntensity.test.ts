@@ -2,7 +2,8 @@ import { poolKcal } from "../src/core/poolCalories";
 import { intensityOf, PARTS } from "../src/core/poolParts";
 import { partsOf } from "../src/core/pastSwims";
 import { readPlanFile, writePlanFile } from "../src/core/planFile";
-import type { Plan, PoolRoutine } from "../src/core/routineTypes";
+import type { PoolRoutine } from "../src/core/routineTypes";
+import type { Plan } from "../src/core/week";
 import { fromPoolSession, toPoolSession } from "../src/core/poolSession";
 import type { PoolPartId } from "../src/core/poolTypes";
 import { doseText } from "../src/core/swim";
@@ -55,6 +56,7 @@ test("old data has the usual intensity, and a changed one stays in a saved copy"
     name: "Mine",
     sport: "swim",
     place: "team",
+    folder: null,
     parts: [{ ...PARTS.steady.usual, intensity: 90 }],
   };
   const file = writePlanFile([routine], { order: ["r"], days: {} } as unknown as Plan);
