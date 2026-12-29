@@ -38,7 +38,7 @@ import { Button } from "../ui/Button";
 import { RestBar } from "../ui/RestBar";
 import { Screen } from "../ui/Screen";
 import { Stat } from "../ui/Stat";
-import { useToast } from "../ui/Toast";
+import { ToastSlot, useToast } from "../ui/Toast";
 import { ChangedToday } from "./ChangedToday";
 import { ChangeSheets } from "./ChangeSheets";
 import { DiscardMenu } from "./DiscardMenu";
@@ -314,6 +314,7 @@ export function Workout() {
             />
           </View>
         </ScrollView>
+        <ToastSlot bottom={!session.rest && !pad.pad} />
         {session.rest && (
           <RestBar
             session={session}

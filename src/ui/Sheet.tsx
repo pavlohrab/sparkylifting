@@ -38,7 +38,7 @@ import { addLog } from "../log";
 import { FONT, SHEET_SPRING, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
-import { useToastAbove } from "./Toast";
+import { useToastAbove, useToastOverSheet } from "./Toast";
 import { useKeyboard } from "./useKeyboard";
 
 type SheetProps = {
@@ -260,6 +260,7 @@ function Layer({
     lift.set(reduced ? covered : withTiming(covered, SLIDE));
   }, [covered, lift, reduced]);
   useToastAbove(front && footer ? foot : 0);
+  useToastOverSheet(shown);
 
   const swipe = usePanGesture({
     testID: "swipe",

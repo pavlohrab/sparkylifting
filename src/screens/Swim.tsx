@@ -20,7 +20,7 @@ import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { Stat } from "../ui/Stat";
-import { useToast } from "../ui/Toast";
+import { ToastSlot, useToast } from "../ui/Toast";
 import { AddParts } from "./AddParts";
 import { useTaps } from "./ChangeSheets";
 import { DiscardMenu, partsLost } from "./DiscardMenu";
@@ -295,6 +295,7 @@ export function Swim() {
           <SwimHurts />
         </View>
       </ScrollView>
+      <ToastSlot bottom />
       {swimmer && (
         <AddParts
           sport={running.sport === "polo" ? "polo" : "swim"}

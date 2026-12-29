@@ -13,7 +13,7 @@ import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { Sheet } from "../../ui/Sheet";
-import { useToast } from "../../ui/Toast";
+import { ToastSlot, useToast } from "../../ui/Toast";
 import { stepValues } from "../core";
 import { eased, moves, notched } from "../services/clock";
 import type { RunStep, RunView, Undo } from "../services/types";
@@ -312,6 +312,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
         ) : (
           <Shape steps={steps} at={run.position} />
         )}
+        <ToastSlot />
         {paused ? (
           <>
             <Button kind="main" label="Go on" onPress={() => void tap(() => cardio.goOn())} />
