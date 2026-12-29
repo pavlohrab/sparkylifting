@@ -1,7 +1,7 @@
 /** One past workout: what was done, and how to correct or delete it. */
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { changeableParts } from "../core/pastSwims";
+import { savedParts } from "../core/pastSwims";
 import { NothingLeft } from "../core/nothingLeft";
 import { entriesOf } from "../core/pastWorkouts";
 import { kcalText } from "../core/poolCalories";
@@ -14,7 +14,8 @@ import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { ChangeSets, changesOf, type Edits } from "./ChangeSets";
 import { dayText, factsOf, setText } from "./pastWords";
-import { ChangeSwim, swimChanges, SwimDone } from "./SwimSheetParts";
+import { ChangeSwim, PadFoot, useSwimEdit } from "./ChangeSwim";
+import { SwimDone } from "./SwimSheetParts";
 
 type View_ = "show" | "delete" | "change";
 
@@ -38,8 +39,9 @@ export function WorkoutSheet({
   const { id, name, date, sport, exercises } = workout;
   const lift = sport === "lift";
   const changes = view === "change" && lift ? changesOf(workout, edits) : null;
-  const parts = view === "change" && !lift ? swimChanges(workout, edits) : null;
-  const canSave = lift ? !!changes?.length : Array.isArray(parts);
+  const swim = useSwimEdit(workout);
+  const { parts } = swim;
+  const canSave = lift ? !!changes?.length : !!parts;
   // The meters of a part swum by time are worked out from the pace. `undefined` until it is read
   const [pace, setPace] = useState<number | null>();
   useEffect(() => {
@@ -85,15 +87,14 @@ export function WorkoutSheet({
   const save = () =>
     run(
       () =>
-        lift
-          ? services.history.change(id, changes!)
-          : services.history.changeSwim(id, parts as Exclude<typeof parts, "wrong" | null>),
+        lift ? services.history.change(id, changes!) : services.history.changeSwim(id, parts!),
       "Workout changed",
       "The change couldn’t be saved. Try again.",
     );
   const open = (next: View_) => {
     setFailure(null);
     setEdits({});
+    swim.reset();
     setView(next);
   };
 
@@ -106,7 +107,7 @@ export function WorkoutSheet({
         </Half>
         {/* Also empty, so that Delete is as wide as Keep it after it */}
         <Half>
-          {(lift || changeableParts(exercises).length > 0) && (
+          {(lift || savedParts(exercises).length > 0) && (
             <Button
               kind="soft"
               label={lift ? "Change sets" : "Change parts"}
@@ -146,14 +147,19 @@ export function WorkoutSheet({
   const title = { show: name, delete: "Delete this workout?", change }[view];
 
   return (
-    <Sheet title={title} open onClose={onClose} footer={footer}>
+    <Sheet
+      title={title}
+      open
+      onClose={onClose}
+      footer={view === "change" && swim.pad.pad ? <PadFoot edit={swim} /> : footer}
+      scroll={swim.pad.list.ref}
+      onScrollLayout={swim.pad.list.onLayout}
+    >
       {failure && <Text style={[styles.text, { color: colors.redInk }]}>{failure}</Text>}
       {view === "change" && lift && (
         <ChangeSets workout={workout} edits={edits} onEdit={setEdits} />
       )}
-      {view === "change" && !lift && (
-        <ChangeSwim workout={workout} edits={edits} onEdit={setEdits} />
-      )}
+      {view === "change" && !lift && <ChangeSwim edit={swim} />}
       {view !== "change" && (
         <>
           <Text style={[styles.text, { color: colors.ink2 }]}>

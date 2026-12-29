@@ -2,6 +2,7 @@ import { rowsNow } from "../core/allowed";
 import { momentOf } from "../core/body";
 import { fitToLevel, type SwimLevel } from "../core/poolParts";
 import { inPlace, type Place } from "../core/poolPlace";
+import { changedRows, lastRows, putBack, storedRows } from "../core/poolRows";
 import { waitText } from "../core/poolReady";
 import type { PoolPart } from "../core/poolTypes";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
@@ -26,6 +27,8 @@ const START: SwimSettings = {
   noBallOn: null,
   atTeamOn: null,
 };
+
+const MOST_SECONDS = 600 * 60;
 
 /** Without a level nobody has said yet how far they swim. */
 const SHORTEST: SwimLevel = 25;
@@ -69,6 +72,9 @@ export function runningSwim(
   | "addPart"
   | "changePart"
   | "correctPart"
+  | "changeRows"
+  | "setTime"
+  | "lastRows"
   | "removePart"
   | "running"
   | "tick"
@@ -175,6 +181,63 @@ export function runningSwim(
         const form = (part: PoolPart) => inPlace(part, plan.place, poolMeters, level);
         await change(session.id, (now) => corrected(now, cards, index, next, form));
       }),
+    changeRows: (index, what, today) =>
+      withSwim(nothing, async ({ session }, plan) => {
+        const cards = await look(plan, today);
+        const card = cards[index];
+        const rows = card && changedRows(plan, card, index, what);
+        if (!card || !rows) return nothing;
+        const sets = (now: SwimPlan) => ({ ...now, sets: { ...now.sets, [index]: rows } });
+        const count = rows.rows.filter((row) => row.done).length;
+        await change(session.id, (now) => {
+          const next = sets(now);
+          if (count === card.ticked) return next;
+          // The count goes on as with a tick of the part, and the rows stay as they are
+          const { sets: _, ...without } = next;
+          const free = { ...card, free: card.free || count <= card.rows.length };
+          const all = cards.map((other, i) => (i === index ? free : other));
+          all[index] = { ...free, of: Math.max(free.of, count) };
+          return { ...ticked(without, all, index, count), sets: next.sets };
+        });
+        /** The rows and the count of this part as they were. */
+        const back = (now: SwimPlan): SwimPlan => {
+          const { [index]: mine, ...sets } = now.sets ?? {};
+          const { [index]: ticks, ...done } = now.done;
+          const [old, was] = [plan.sets?.[index], plan.done[index]];
+          if (what.kind === "remove" && mine && JSON.stringify(mine) !== JSON.stringify(rows)) {
+            // Something was ticked or changed since, and only the row comes back
+            const row = card.rows.find((each) => each.at === what.at);
+            const removed = storedRows(plan, card, index)[what.at]!;
+            const all = putBack(mine, removed, what.at);
+            const repeats = all.rows.filter((each) => each.done).length;
+            const from = ticks ?? (row?.done ? was : undefined);
+            return {
+              ...now,
+              sets: { ...sets, [index]: all },
+              done: from && repeats ? { ...done, [index]: { ...from, repeats } } : done,
+            };
+          }
+          return {
+            ...now,
+            sets: old ? { ...sets, [index]: old } : sets,
+            done: was ? { ...done, [index]: was } : done,
+          };
+        };
+        return { undo: () => inTurn(() => change(session.id, back).then(() => {})) };
+      }),
+    setTime: (index, seconds) =>
+      withSwim(undefined, async ({ session }) => {
+        await change(session.id, (now) => {
+          const { [index]: _, ...times } = now.times ?? {};
+          // As long as Finish can say
+          const most = Math.min(seconds ?? 0, MOST_SECONDS);
+          return { ...now, times: most ? { ...times, [index]: most } : times };
+        });
+      }),
+    lastRows: async (before) => {
+      const log = await store.list<WorkoutRecord>("workout");
+      return lastRows(before ? log.filter(({ finishedAt }) => finishedAt < before) : log);
+    },
     removePart: (index) =>
       withSwim(nothing, async ({ session }, plan) => {
         if (plan.done[index] || !plan.parts[index]) return nothing;

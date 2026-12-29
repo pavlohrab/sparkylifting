@@ -15,7 +15,6 @@ import { affected, loadedBy } from "../core/poolSubstitute";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
-import { amountsText, doseText } from "../core/swim";
 import { placesOf, type Swimmer, swimNow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -23,7 +22,16 @@ import { Chip } from "../ui/Chip";
 import { Sheet } from "../ui/Sheet";
 import { useTaps } from "./ChangeSheets";
 import { PartChoice } from "./PartChoice";
-import { formOf, hasLowHands, howOf, noteOf, planOf, SPORT_NAME } from "./poolWords";
+import {
+  formOf,
+  hasLowHands,
+  howOf,
+  lengthsSaid,
+  noteOf,
+  partSaid,
+  planOf,
+  SPORT_NAME,
+} from "./poolWords";
 
 type PoolSport = PoolRoutine["sport"];
 type Props = {
@@ -108,7 +116,7 @@ export function AddParts(
         now ? (
           <Button
             kind="main"
-            label={`Add ${amountsText(now.form.part)}`}
+            label={`Add ${lengthsSaid(now.form.part, swimmer!.poolMeters)}`}
             onPress={() => {
               if (added.current) return;
               const part = newest.current ?? now.part;
@@ -173,7 +181,8 @@ function addedText(parts: PoolPart[], id: PartInfo["id"], place: Place, swimmer:
   const mine = parts.filter(({ part }) => part === id);
   const last = mine.at(-1);
   if (!last) return "";
-  const dose = doseText(formOf(last, place, swimmer.poolMeters, swimmer.level).part);
+  const { poolMeters, level } = swimmer;
+  const dose = partSaid(formOf(last, place, poolMeters, level).part, poolMeters);
   return mine.length > 1 ? `Added ${mine.length} times, last ${dose}` : `Added ${dose}`;
 }
 

@@ -7,7 +7,7 @@ import { liveBody } from "../src/services/liveBody";
 import { liveHealth, writingHealth } from "../src/services/liveHealth";
 import { liveHistory } from "../src/services/liveHistory";
 import { liveSwims } from "../src/services/liveSwims";
-import { changeableParts } from "../src/core/pastSwims";
+import { savedParts } from "../src/core/pastSwims";
 import { PARTS } from "../src/core/poolParts";
 import { liveWorkout } from "../src/services/liveWorkout";
 import { mockExercises } from "../src/services/mockExercises";
@@ -15,6 +15,7 @@ import { type Backup, readBackup, replaceAll, writeBackup } from "../src/service
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import { createRawTestDb } from "./helpers/testDb";
+import { withSets } from "./helpers/savedRows";
 
 const mockSwitch = { CARDIO: false };
 jest.mock("../src/cardio/switch", () => ({
@@ -627,8 +628,8 @@ test.each([
 
   goTo("12:00");
   const saved = (await store.get<WorkoutRecord>("workout", id))!;
-  const [part] = changeableParts(saved.exercises);
-  await phone.history.changeSwim(id, [{ ...part!, repeats: 3, done: 3 }]);
+  const [part] = savedParts(saved.exercises);
+  await phone.history.changeSwim(id, [withSets(part!, 3)]);
   await settle();
   check(3);
 });

@@ -5,11 +5,12 @@ import { StackActions, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useKeepAwake } from "expo-keep-awake";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
+import { groups, type RowChange } from "../core/poolRows";
 import type { PoolPart } from "../core/poolTypes";
 import { hasNoParts, type SwimCard } from "../core/swimCards";
-import { metersSwum, mostIntensity, swimNow } from "../core/swimNow";
+import { metersSwum, swimNow } from "../core/swimNow";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import type { Repeats } from "../services/swimsTypes";
@@ -27,15 +28,20 @@ import { DiscardMenu, partsLost } from "./DiscardMenu";
 import { hasLowHands } from "./poolWords";
 import { SwimHurts } from "./SwimHurts";
 import { SwimPartCard } from "./SwimPartCard";
-import { SwimPartChange, SwumAmounts } from "./SwimPartChange";
+import { PartSteppers } from "./PartSteppers";
+import { PartTable } from "./PartTable";
+import { usePartPad } from "./usePartPad";
 import { useRunning } from "./useRunning";
 import { allDone, useSwim } from "./useSwim";
 import { Time } from "./Time";
 
-const metersOf = (cards: SwimCard[], pace: number | null, repeats: (card: SwimCard) => number) => {
-  const parts = cards.flatMap((card) =>
-    card.now ? [{ ...card.now, repeats: repeats(card) }] : [],
-  );
+/** The meters of these rows of all parts, as they are shown. */
+const metersOf = (cards: SwimCard[], pace: number | null, only: "done" | "all") => {
+  const parts = cards.flatMap((card) => {
+    // What today closes counts only as far as it was swum
+    const rows = card.rows.filter((row) => row.done || (only === "all" && !card.closed));
+    return groups(rows);
+  });
   const { meters, isAbout } = metersSwum(parts, pace);
   return `${isAbout ? "about " : ""}${meters.toLocaleString("en")}`;
 };
@@ -46,7 +52,7 @@ export function Swim() {
   const { show } = useToast();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList, "Swim">>();
   const running = useRunning();
-  const { cards, swimmer, failed, again } = useSwim();
+  const { cards, swimmer, last, failed, again } = useSwim();
   const [asking, setAsking] = useState<number | null>(null);
   const [undo, setUndo] = useState<{ index: number; run: () => Promise<void> } | null>(null);
   const [adding, setAdding] = useState(false);
@@ -54,7 +60,6 @@ export function Swim() {
   const [shown, setShown] = useState<number | null>(null);
   const busy = useRef(false);
   const { isTooSoon, wait } = useTaps();
-  const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   /** The place of each card, and the one that was ticked last. */
   const places = useRef<Record<number, number>>({});
@@ -65,7 +70,7 @@ export function Swim() {
     places.current[index] = y;
     if (tapped.current !== index || !by) return;
     tapped.current = null;
-    scroll.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: false });
+    list.ref.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: false });
   };
   useKeepAwake();
   // A link can be tapped after its swim was discarded
@@ -106,6 +111,44 @@ export function Swim() {
       show("The workout couldn’t be changed. Try again.");
     });
   };
+  const report = (work: Promise<unknown>) =>
+    void work.catch((error: unknown) => {
+      addLog(`[Lifting] Could not change the part: ${error}`, "ERROR");
+      show("The workout couldn’t be changed. Try again.");
+    });
+  /** The part whose table was used stays open. */
+  const changeRows = (index: number, what: RowChange) => {
+    setShown(index);
+    setUndo(null);
+    report(swims.changeRows(index, what, momentOf(new Date()).day));
+  };
+  const [chosenRow, setChosenRow] = useState<{ part: number; at: number } | null>(null);
+  const removeRow = () => {
+    if (!chosenRow || isTooSoon()) return;
+    wait();
+    const { part, at } = chosenRow;
+    const card = cards?.[part];
+    const number = (card?.rows.findIndex((each) => each.at === at) ?? 0) + 1;
+    setChosenRow(null);
+    setShown(part);
+    void change(async () => {
+      const day = momentOf(new Date()).day;
+      const { undo: run } = await swims.changeRows(part, { kind: "remove", at }, day);
+      show(`Set ${number} of ${card?.name} removed.`, { undo: () => void change(run) });
+    });
+  };
+  const pad = usePartPad({
+    cards,
+    poolMeters: swimmer?.poolMeters ?? 25,
+    onValue: (index, at, key, value, also) =>
+      changeRows(index, { kind: "value", at, key, value, also }),
+    onTime: (index, seconds) => {
+      setShown(index);
+      report(swims.setTime(index, seconds));
+    },
+    onDone: (index, at) => changeRows(index, { kind: "tick", at }),
+  });
+  const { list, content } = pad;
   const choose = (index: number, what: "keep" | "notHere") =>
     void change(async () => {
       const { undo: run } = await swims[what](index);
@@ -138,14 +181,17 @@ export function Swim() {
   }
   const isEmpty = hasNoParts(plan);
   /** The meters of the whole training. Water polo can have none. */
-  const planned = metersOf(cards ?? [], swimmer?.pace ?? null, (card) =>
-    card.closed ? card.ticked : card.of,
-  );
+  const planned = metersOf(cards ?? [], swimmer?.pace ?? null, "all");
   // The open part is the first one after the last that was ticked
-  const isOpen = (card: SwimCard) => card.ticked === 0 && card.of > 0 && !!card.now && !card.closed;
-  const last = cards?.reduce((found, card, i) => (card.ticked > 0 ? i : found), 0) ?? 0;
-  const later = cards?.findIndex((card, i) => i >= last && isOpen(card)) ?? -1;
-  const next = later >= 0 ? later : cards?.findIndex(isOpen);
+  const isOpen = (card: SwimCard, i: number) =>
+    !!card.now &&
+    !card.closed &&
+    (running.pool?.sets?.[i] ? card.ticked < card.rows.length : card.ticked === 0 && card.of > 0);
+  const last_ = cards?.reduce((found, card, i) => (card.ticked > 0 ? i : found), 0) ?? 0;
+  const later = cards?.findIndex((card, i) => i >= last_ && isOpen(card, i)) ?? -1;
+  const found = later >= 0 ? later : (cards?.findIndex(isOpen) ?? -1);
+  // With all of them done the last one stays open, for its time
+  const next = found >= 0 ? found : last_;
   const ticked = cards?.filter((card) => card.ticked > 0).length ?? 0;
   const question = asking === null ? null : (cards?.[asking]?.ask ?? null);
   return (
@@ -174,13 +220,13 @@ export function Swim() {
         }
       />
       <ScrollView
-        ref={scroll}
+        {...list}
         scrollEventThrottle={16}
         onScroll={(e) => {
           offset.current = e.nativeEvent.contentOffset.y;
         }}
       >
-        <View style={styles.page}>
+        <View style={styles.page} ref={content}>
           {failed && (
             <>
               <Text style={[styles.text, { color: colors.redInk }]}>
@@ -196,7 +242,7 @@ export function Swim() {
                 {!isEmpty && planned !== "0" && (
                   <Stat
                     name="Swum"
-                    value={`${metersOf(cards, swimmer.pace, (card) => card.ticked)} of ${planned} m`}
+                    value={`${metersOf(cards, swimmer.pace, "done")} of ${planned} m`}
                   />
                 )}
               </View>
@@ -252,32 +298,43 @@ export function Swim() {
                       hasAmounts && i !== next ? () => setShown(shown === i ? null : i) : undefined
                     }
                     amounts={
-                      !isShown ? null : card.ticked > 0 ? (
-                        <SwumAmounts
-                          card={card}
-                          now={card.now!}
-                          place={plan.place}
-                          poolMeters={swimmer.poolMeters}
-                          level={swimmer.level}
-                          onTick={(repeats) => tick(i, repeats)}
-                          onChange={(next) => correct(i, next)}
-                        />
-                      ) : (
-                        <SwimPartChange
-                          part={part!}
-                          today={card.now && { ...card.now, repeats: card.of }}
-                          place={plan.place}
-                          poolMeters={swimmer.poolMeters}
-                          level={swimmer.level}
-                          onChange={(next) => {
-                            swims.changePart(i, next).catch((error: unknown) => {
-                              addLog(`[Lifting] Could not change the part: ${error}`, "ERROR");
-                              show("The workout couldn’t be changed. Try again.");
-                            });
-                          }}
-                          most={mostIntensity(plan, i, swimmer)}
-                          onRemove={() => remove(i, card.name)}
-                        />
+                      !isShown ? null : (
+                        <View style={styles.open}>
+                          <PartTable
+                            card={card}
+                            index={i}
+                            poolMeters={swimmer.poolMeters}
+                            last={last[card.now?.part ?? plan.parts[i]!.part] ?? []}
+                            pad={pad}
+                            onTick={(row) => {
+                              tapped.current = i;
+                              changeRows(i, { kind: "tick", at: row.at });
+                            }}
+                            onAdd={() => changeRows(i, { kind: "add" })}
+                            onRemove={(row) => {
+                              pad.hide();
+                              setChosenRow({ part: i, at: row.at });
+                            }}
+                          />
+                          <PartSteppers
+                            only="restSeconds"
+                            part={card.ticked > 0 ? card.now! : part!}
+                            place={plan.place}
+                            poolMeters={swimmer.poolMeters}
+                            level={swimmer.level}
+                            onChange={(next) => {
+                              if (card.ticked > 0) return correct(i, next);
+                              report(swims.changePart(i, next));
+                            }}
+                          />
+                          {card.ticked === 0 && (
+                            <Button
+                              kind="danger"
+                              label="Remove"
+                              onPress={() => remove(i, card.name)}
+                            />
+                          )}
+                        </View>
                       )
                     }
                   />
@@ -295,6 +352,7 @@ export function Swim() {
           <SwimHurts />
         </View>
       </ScrollView>
+      {pad.pad}
       <ToastSlot bottom />
       {swimmer && (
         <AddParts
@@ -312,6 +370,17 @@ export function Swim() {
           }}
         />
       )}
+      <Sheet
+        title={
+          chosenRow
+            ? `Set ${(cards?.[chosenRow.part]?.rows.findIndex((r) => r.at === chosenRow.at) ?? 0) + 1} of ${cards?.[chosenRow.part]?.name}`
+            : ""
+        }
+        open={chosenRow !== null}
+        onClose={() => setChosenRow(null)}
+      >
+        <Button kind="danger" label="Remove set" onPress={removeRow} />
+      </Sheet>
       <Sheet
         title={question ?? ""}
         open={question !== null}
@@ -357,4 +426,5 @@ const styles = StyleSheet.create({
   },
   right: { flexDirection: "row", alignItems: "center", gap: 4 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
+  open: { gap: 8 },
 });
