@@ -157,3 +157,36 @@ describe("the screens", () => {
     expect(await cardio.list()).toHaveLength(1);
   });
 });
+
+test("after a visit to the running workout the discard is asked again", async () => {
+  jest.useFakeTimers({ now: new Date("2026-12-28T10:00:00") });
+  const wait = () => act(() => jest.advanceTimersByTimeAsync(600));
+  const press = async (name: string) => {
+    fireEvent.press(screen.getByRole("button", { name }));
+    await wait();
+  };
+  const cardio = { ...mockCardio(), onChange: () => () => {} };
+  await cardio.start({ empty: "row" }, DAY);
+  type Nav = { navigate(name: string, p?: object): void; goBack(): void };
+  let navigation!: Nav;
+  // As the plus sheet leaves it, after its yes
+  const Go = () => {
+    const own = useNavigation<Nav>();
+    useEffect(() => {
+      navigation = own;
+      own.navigate("Cardio", { empty: true, instead: "Cardio" });
+    }, [own]);
+    return null;
+  };
+  drawScreen(Go, { Cardio, Workout: () => null }, { cardio });
+  await wait();
+  await act(async () => navigation.navigate("Workout"));
+  await wait();
+  await act(async () => navigation.goBack());
+  await wait();
+  await press("Bike");
+  await press("Start");
+  expect(screen.getByText("Cardio is still running")).toBeTruthy();
+  expect((await cardio.running())!.step.machine).toBe("row");
+  jest.useRealTimers();
+});
