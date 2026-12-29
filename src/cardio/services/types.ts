@@ -252,8 +252,8 @@ export interface CardioServices {
     first: string | null;
     more: string[];
     plan: string | null;
-    /** The minutes that the rules give, also while another length is tapped. */
-    length: number;
+    /** The minutes that the rules give, also while another length is tapped. Null in a plan. */
+    length: number | null;
   }>;
   /** Of these workouts, those that are still locked. They are not shown. */
   locked(today: string, ids: string[]): Promise<string[]>;

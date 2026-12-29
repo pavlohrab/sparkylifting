@@ -567,7 +567,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const plan = [a.you.plan?.id, ...plans.map((p) => p.id)].find(
         (p) => p && PROGRAMS[p]?.machine === machine && planOpen(p, a.opening),
       );
-      const own = nextLength(machine, a.log, a.day, isHeld(a, machine)).len;
+      const own = trackOf(a.you, machine).id
+        ? null
+        : nextLength(machine, a.log, a.day, isHeld(a, machine)).len;
       return { first: ids[0] ?? null, more: ids.slice(1, 3), plan: plan ?? null, length: own };
     },
     locked: async (today, ids) => {

@@ -107,7 +107,7 @@ const PROGRAMS = Object.fromEntries(
  * The lengths that grow without a plan and the mock doesn't have: a longer walk stays an easy one, and
  * the bike has the same small steps as the others.
  */
-const OURS = /^(tread-walk-(22|24|26|28|33|36|39|42|45)|bike-easy-\d+)m$/;
+const OURS = /^(tread-walk-(22|24|26|28|33|36|39|42|45)|bike-easy-\d+|climb-easy-18)m$/;
 
 const api = {
   CD: {

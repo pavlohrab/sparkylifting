@@ -98,7 +98,7 @@ for (const n of [22, 24, 26, 28, 30, 33, 36, 39, 42, 45])
 /* the rides between those in the list, so that none is much longer than the one before */
 for (const n of [14, 16, 18, 22, 24, 26, 28, 33, 36, 39, 42])
   hidden(`bike-easy-${n}m`, "bike", BIKE.easy![0], [bw(3), be(n - 5), bc(2)]);
-for (const n of [10, 20, 30])
+for (const n of [10, 18, 20, 30])
   hidden(
     `climb-easy-${n}m`,
     "climb",

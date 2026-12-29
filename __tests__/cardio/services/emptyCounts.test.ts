@@ -85,7 +85,7 @@ describe("an empty workout and the next length", () => {
     p.clock.now += 11 * 60_000;
     await p.cardio.finish((await p.cardio.running())!.running.uid, { feel: "ok" });
     p.later(2);
-    expect([await p.minutes("bike"), await p.minutes("ellip")]).toEqual([22, 10]);
+    expect([await p.minutes("bike"), await p.minutes("ellip")]).toEqual([20, 10]);
   });
 
   test("a short one after a long break doesn't bring the old length back", async () => {

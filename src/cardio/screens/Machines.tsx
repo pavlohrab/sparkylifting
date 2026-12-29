@@ -55,7 +55,7 @@ type Shown = {
   /** The plan of this machine, when it is finished. */
   done: PlanView | null;
   /** The length that the rules give. */
-  own: number | undefined;
+  own: number | null;
   /** The plan that is followed on this machine. */
   mine: PlanView | null;
 };
@@ -87,8 +87,7 @@ export function MachinePage(p: {
     const mine = plan && programById(plan.id).machine === machine ? plan : null;
     const done = mine?.over ? mine : null;
     const yours = mine && !mine.over && !p.id ? mine : null;
-    if (p.id)
-      return { offer, id: p.id, lengths: [], lit: undefined, own: undefined, done, mine: yours };
+    if (p.id) return { offer, id: p.id, lengths: [], lit: undefined, own: null, done, mine: yours };
     const suggested = await cardio.suggest(today(), machine);
     const id =
       offer.state === "offer"
@@ -99,7 +98,7 @@ export function MachinePage(p: {
     const log = forRules(await cardio.list());
     // The suggested length stands between them, so that there is a way back to it after a tap
     const own = suggested.length;
-    const all = [...new Set([...LENGTHS, own])].sort((a, b) => a - b);
+    const all = [...new Set([...LENGTHS, own ?? 10])].sort((a, b) => a - b);
     const ids = all.map((n) => easyId(machine, log, n));
     // Where the body allows only less, a longer one isn't offered
     const fits = await Promise.all(

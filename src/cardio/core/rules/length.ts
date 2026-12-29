@@ -16,7 +16,7 @@ const MINUTES: Record<Machine, readonly number[]> = {
   ellip: LADDER,
   row: upTo(42),
   bike: [...upTo(42), 45],
-  climb: [10, 12, 14, 16, 20, 30],
+  climb: [10, 12, 14, 16, 18, 20, 30],
   run: LENGTHS,
 };
 /** The stairs have nothing between 20 and 30 minutes, so 30 is only for who taps it. */
@@ -42,6 +42,8 @@ export function standing(machine: Machine, log: readonly Entry[], today: number)
   let isHard = false;
   let [good, hard, stops, count, longest] = [0, 0, 0, 0, 0];
   let grew = -Infinity;
+  /** A day counts once, as in a plan. */
+  let counted = -Infinity;
   /** The last workout, when it was a shorter one that somebody chose. */
   let chose = false;
   let easy: { min: number; day: number } | null = null;
@@ -76,9 +78,10 @@ export function standing(machine: Machine, log: readonly Entry[], today: number)
     const isDone = e.done >= 0.8 * e.planned;
     const done = e.free ? Math.min(e.done / 60, Math.max(EMPTY_MOST, longest)) : e.planned / 60;
     const len = floor(done);
+    // The way back from a pain or a break made it shorter, so it is no workout of this length
+    if (!e.free && done < min && (SESSIONS[e.id]?.min ?? 0) > done + 1) return;
     if (len < min) {
-      // An empty one, or one that the way back from a pain or a break made shorter
-      if (e.free || (SESSIONS[e.id]?.min ?? 0) > e.planned / 60 + 1) return;
+      if (e.free) return;
       if (isDone && !isHard) {
         easy = null;
         // One shorter workout is a choice for that day, and the second one is the new length
@@ -117,8 +120,10 @@ export function standing(machine: Machine, log: readonly Entry[], today: number)
     }
     stops = 0;
     light = false;
-    good++;
     if (!e.free) longest = Math.max(longest, len);
+    if (e.day === counted) return;
+    counted = e.day;
+    good++;
     if (e.feel === "easy" && !e.free) {
       const tapped = LENGTHS.indexOf(min as Length);
       const again = easy?.min === min && e.day - easy.day < 10;
@@ -136,7 +141,8 @@ export function standing(machine: Machine, log: readonly Entry[], today: number)
     // Short walks a step a day at most, everything else a step in 7 days
     const wait = machine === "tread" && min < 20 ? 1 : 7;
     if (e.day - grew < wait) return;
-    up(next, e.day, WHY.finished(next - min));
+    // Who just did more than that in an empty workout doesn't hear that it gets longer
+    up(next, e.day, e.free && e.done / 60 >= next ? "" : WHY.finished(next - min));
   }
 
   let seen: Entry[] = [];

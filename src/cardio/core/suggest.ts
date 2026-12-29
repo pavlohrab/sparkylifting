@@ -61,6 +61,7 @@ export function easyId(m: Machine, log: readonly Entry[], min: number): string |
   if (m === "run") return undefined;
   if (m === "tread") return `tread-walk-${min}m`;
   if (m === "bike") return SESSIONS[`bike-easy${min}`] ? `bike-easy${min}` : `bike-easy-${min}m`;
+  if (m === "climb" && min === 18) return "climb-easy-18m";
   const tapped = LENGTHS.indexOf(min as Length);
   return tapped < 0 ? freeId(m, min) : EASY[m][tapped];
 }

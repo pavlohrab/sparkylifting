@@ -78,6 +78,26 @@ test("the length is a choice that is kept", async () => {
   expect((await cardio.you()).len.tread).toBe(20);
 });
 
+test("a suggested length between the three is lit, and comes back after another one", async () => {
+  for (let i = 0; i < 2; i++) {
+    const day = momentOf(new Date()).day;
+    const started = await cardio.start({ machine: "tread" }, day);
+    if (started.state !== "started") throw new Error(started.state);
+    await wait(600_000);
+    await cardio.finish(started.uid, { feel: "ok" });
+    await wait(2 * 86_400_000);
+  }
+  await draw();
+  await press("Treadmill");
+  expect(screen.getByRole("button", { name: "12 min" })).toBeSelected();
+  const why = "You finished everything, so it gets 2 minutes longer.";
+  expect(screen.getByText(why)).toBeOnTheScreen();
+  await press("20 min");
+  expect((await cardio.you()).len.tread).toBe(20);
+  await press("12 min");
+  expect((await cardio.you()).len.tread).toBeUndefined();
+});
+
 test("the clock is right after time away and the screen opens on the running workout", async () => {
   await toRunning();
   screen.unmount();

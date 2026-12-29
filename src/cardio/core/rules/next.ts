@@ -204,7 +204,10 @@ export function next(
     if (!no) {
       limit(2);
       if (loose) {
-        out.min = Math.min(20, loose.t);
+        /* nor longer than the one that hurt, nor than after a break */
+        const sore = t.asked ? own.findLast((e) => e.hurt) : undefined;
+        out.min = Math.min(20, loose.t, sore ? sore.planned / 60 : Infinity);
+        if (t.asked) out.min = Math.min(out.min, shorter(loose.t, i));
         out.cut = true;
       }
     }
