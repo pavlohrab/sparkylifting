@@ -26,7 +26,7 @@ import { DiscardMenu } from "./DiscardMenu";
 import { hasLowHands } from "./poolWords";
 import { SwimHurts } from "./SwimHurts";
 import { SwimPartCard } from "./SwimPartCard";
-import { SwimPartChange } from "./SwimPartChange";
+import { SwimPartChange, SwumRepeats } from "./SwimPartChange";
 import { useRunning } from "./useRunning";
 import { useSwim } from "./useSwim";
 import { Time } from "./Time";
@@ -50,6 +50,8 @@ export function Swim() {
   const [asking, setAsking] = useState<number | null>(null);
   const [undo, setUndo] = useState<{ index: number; run: () => Promise<void> } | null>(null);
   const [adding, setAdding] = useState(false);
+  /** The part that was tapped to see its amounts. The next one shows them without. */
+  const [shown, setShown] = useState<number | null>(null);
   const busy = useRef(false);
   const { isTooSoon, wait } = useTaps();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -128,8 +130,8 @@ export function Swim() {
       </Screen>
     );
   }
-  // A part stays the open one until it is all done or a later one is ticked
-  const isOpen = (card: SwimCard) => card.ticked < card.of && !!card.now && !card.closed;
+  // The open part is the first one after the last that was ticked
+  const isOpen = (card: SwimCard) => card.ticked === 0 && card.of > 0 && !!card.now && !card.closed;
   const last = cards?.reduce((found, card, i) => (card.ticked > 0 ? i : found), 0) ?? 0;
   const later = cards?.findIndex((card, i) => i >= last && isOpen(card)) ?? -1;
   const next = later >= 0 ? later : cards?.findIndex(isOpen);
@@ -195,6 +197,10 @@ export function Swim() {
               )}
               {cards.map((card, i) => {
                 if (plan.removed?.includes(i)) return null;
+                // A part that went into another one has no amounts of its own
+                const part = card.joined === null ? plan.parts[i] : undefined;
+                const hasAmounts = card.ticked > 0 ? card.of > 0 : !!part;
+                const isShown = hasAmounts && (i === next || i === shown);
                 return (
                   <SwimPartCard
                     key={i}
@@ -237,12 +243,16 @@ export function Swim() {
                           }
                         : undefined
                     }
-                    change={
-                      card.ticked === 0 &&
-                      card.joined === null &&
-                      plan.parts[i] && (
+                    onToggle={
+                      hasAmounts && i !== next ? () => setShown(shown === i ? null : i) : undefined
+                    }
+                    amounts={
+                      !isShown ? null : card.ticked > 0 ? (
+                        <SwumRepeats card={card} onTick={(repeats) => tick(i, repeats)} />
+                      ) : (
                         <SwimPartChange
-                          part={plan.parts[i]}
+                          part={part!}
+                          today={card.now && { ...card.now, repeats: card.of }}
                           place={plan.place}
                           poolMeters={swimmer.poolMeters}
                           level={swimmer.level}
@@ -252,7 +262,7 @@ export function Swim() {
                               show("The swim couldn’t be changed. Try again.");
                             });
                           }}
-                          most={() => mostIntensity(plan, i, swimmer)}
+                          most={mostIntensity(plan, i, swimmer)}
                           onRemove={() => remove(i, card.name)}
                         />
                       )

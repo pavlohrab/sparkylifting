@@ -119,7 +119,11 @@ export function swimFinisher(
       [planned, part].some((each) => PARTS[each.part].sport === "polo"),
     );
     const sport = isPolo ? "polo" : "swim";
-    const exercises = doneExercises(swum, sport, now.at, steadyPace(state.pace));
+    // The phone lay in the bag, so the person can say how long it took. The start stays.
+    const endedAt = a.minutes
+      ? new Date(Date.parse(r.session.startedAt) + a.minutes * 60_000).toISOString()
+      : now.at;
+    const exercises = doneExercises(swum, sport, endedAt, steadyPace(state.pace));
 
     const said = Array.isArray(a.hurt) ? a.hurt : [];
     // Marked on the body while the swim was going on, whatever is said at Finish
@@ -144,6 +148,7 @@ export function swimFinisher(
     const kcal = poolKcal(done, state.pace, kg);
     const record = {
       ...base.record,
+      finishedAt: endedAt,
       name,
       sport,
       pain,

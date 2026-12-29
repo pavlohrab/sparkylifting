@@ -56,9 +56,12 @@ function amount({ part, meters, seconds, reps }: PoolPart): string {
   return `${meters} m`;
 }
 
-/** How much of a part there is, such as `4 × 25 m`. */
-export const doseText = (part: PoolPart) =>
-  (part.repeats > 1 ? `${part.repeats} × ` : "") + `${amount(part)}, ${intensityOf(part)}%`;
+/** The repeats and their length, such as `4 × 25 m`. */
+export const amountsText = (part: PoolPart) =>
+  (part.repeats > 1 ? `${part.repeats} × ` : "") + amount(part);
+
+/** How much of a part there is, such as `4 × 25 m, 70%`. */
+export const doseText = (part: PoolPart) => `${amountsText(part)}, ${intensityOf(part)}%`;
 
 const name = (part: PoolPart) => partText(part).name.toLowerCase();
 

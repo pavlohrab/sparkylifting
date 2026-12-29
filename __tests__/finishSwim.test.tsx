@@ -223,3 +223,28 @@ test("a place said in the water reads as said at Finish and is no button", async
   expect(screen.queryByRole("button", { name: "Shoulder" })).toBeNull();
   expect(has("Shoulder, already said")).toBe(true);
 });
+
+test("the time at Finish is the clock's, and the one that is said is saved", async () => {
+  await draw();
+  clock += 45 * 60_000;
+  await press("Finish");
+  expect(has("45 min")).toBe(true);
+  await press("Less time");
+  await press("Less time");
+  expect(has("43:00")).toBe(true);
+  const { startedAt } = workout.running()!.session;
+  await press("Save workout");
+  const [saved] = await log();
+  expect(saved!.startedAt).toBe(startedAt);
+  expect(Date.parse(saved!.finishedAt) - Date.parse(startedAt)).toBe(43 * 60_000);
+});
+
+test("a said time is still there after leaving Finish", async () => {
+  await draw();
+  clock += 45 * 60_000;
+  await press("Finish");
+  await press("More time");
+  await press("Back");
+  await press("Finish");
+  expect(has("46 min")).toBe(true);
+});

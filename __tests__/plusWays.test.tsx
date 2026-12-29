@@ -91,7 +91,8 @@ test("a water polo part makes the new pool routine water polo, and the parts kee
   expect(header("New pool routine")).toBeTruthy();
   const before = sportColor();
   await press("Add parts");
-  await press("Add Eggbeater hold");
+  await press(/^Eggbeater hold, /);
+  await press(/^Add \d/);
   expect(header("From water polo")).toBeTruthy();
   await press("Done");
   expect(sportColor()).not.toBe(before);

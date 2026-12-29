@@ -89,4 +89,6 @@ export type FinishAnswers = {
   hurt: "no" | { key: string | null; area: InjuryArea }[] | null;
   /** The keys of the exercises to do with the same sets next time. */
   repeat: string[];
+  /** How long it took, when the person corrected the clock. Only a pool training has it. */
+  minutes?: number;
 };
