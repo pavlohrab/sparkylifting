@@ -223,6 +223,7 @@ function doneExercise(
     state: stronger(r.states[key] ?? null, e ? stateToday(e, body, now.day) : null),
     program: !!e?.program,
     planned,
+    ...(working > planned - (target?.left ?? 0) && { had: working }),
     asked: target?.sets ?? null,
     ...(target?.left && { left: target.left }),
     full: target?.full ?? null,

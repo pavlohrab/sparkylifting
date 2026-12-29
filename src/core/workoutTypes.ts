@@ -40,6 +40,8 @@ export type DoneExercise = {
   program: boolean;
   /** How many sets the routine has. */
   planned: number;
+  /** How many sets the workout had, only when some were added. It is for what is said alone. */
+  had?: number;
   /** How many of them the lighter workout of the week left out. Those weren't asked for. */
   left?: number;
   /** How many of them weren’t in the workout at the end: removed, or left out of a repeat. */
