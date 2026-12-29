@@ -241,7 +241,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     if (you.plan && programById(you.plan.id).machine === machine)
       return { id: you.plan.id, start: you.plan.week };
     /* a run without a plan of your own is the walk and run plan */
-    return machine === "run" ? { id: "run", machine } : { machine };
+    return machine === "run" ? { id: "run", machine } : { machine, asked: true };
   }
 
   /** The core reads a log as it grew, so two workouts of one day need their order. */
@@ -318,7 +318,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   }
 
   /** The suggested easy length. Rows 1 to 5 of free workouts are what limits a machine. */
-  const isHeld = (a: Around, m: Machine) => upcoming(a, m, a.log, a.day, { machine: m }).row <= 5;
+  const isHeld = (a: Around, m: Machine) => {
+    const { row } = upcoming(a, m, a.log, a.day, { machine: m, asked: true });
+    return row === 4 ? "break" : row <= 5 ? "pain" : null;
+  };
   const lengthOf = (a: Around, m: Machine) => length(m, a.log, a.you.len, a.day, isHeld(a, m));
   /** A plan and a length that somebody tapped need no reason. */
   const lengthWhy = (a: Around, m: Machine) =>
@@ -530,7 +533,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       }));
     },
     setLength: async (machine, min) => {
-      await changeYou((y) => ({ ...y, len: { ...y.len, [machine]: min } }));
+      await changeYou((y) => {
+        const { [machine]: _, ...others } = y.len;
+        return { ...y, len: min === null ? others : { ...others, [machine]: min } };
+      });
     },
     doAsPlanned: async (id, today) => {
       await changeYou((y) => ({ ...y, asDone: { ...y.asDone, [id]: today } }));
@@ -557,7 +563,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const plan = [a.you.plan?.id, ...plans.map((p) => p.id)].find(
         (p) => p && PROGRAMS[p]?.machine === machine && planOpen(p, a.opening),
       );
-      return { first: ids[0] ?? null, more: ids.slice(1, 3), plan: plan ?? null };
+      const own = nextLength(machine, a.log, a.day, isHeld(a, machine)).len;
+      return { first: ids[0] ?? null, more: ids.slice(1, 3), plan: plan ?? null, length: own };
     },
     locked: async (today, ids) => {
       const { opening } = await around(today);

@@ -240,13 +240,20 @@ export interface CardioServices {
   setSettings(next: Partial<CardioSettings>): Promise<void>;
   doctorSaidYes(): Promise<void>;
   setLevels(levels: Partial<Me>): Promise<void>;
-  setLength(machine: Machine, min: Length): Promise<void>;
+  /** Null: the suggested length again. */
+  setLength(machine: Machine, min: Length | null): Promise<void>;
   /** For today only. A warning sign is never skipped. */
   doAsPlanned(id: string, today: string): Promise<Undo>;
   suggest(
     today: string,
     machine: Machine,
-  ): Promise<{ first: string | null; more: string[]; plan: string | null }>;
+  ): Promise<{
+    first: string | null;
+    more: string[];
+    plan: string | null;
+    /** The minutes that the rules give, also while another length is tapped. */
+    length: number;
+  }>;
   /** Of these workouts, those that are still locked. They are not shown. */
   locked(today: string, ids: string[]): Promise<string[]>;
   follow(program: string): Promise<Undo>;

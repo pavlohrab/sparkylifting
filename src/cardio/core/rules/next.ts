@@ -7,6 +7,7 @@ import { DOING, WHY } from "../words";
 import { backWeek, gap, level, MAXB, onMachine, shorter } from "./breaks";
 import { isCardio, mins, sorted } from "./effort";
 import { free, freeId } from "./free";
+import { standing } from "./length";
 import { hasRun } from "./muscles";
 import { down, last } from "./numbers";
 import { area, loads, TABLE, type PainRow, worst } from "./pain";
@@ -71,6 +72,19 @@ export function next(
   const all = sorted(log).filter((e) => e.day <= today);
   const planned = p ? replay(p, t.start || 1, all, t.skip) : null;
   const loose = p ? null : free(machine, all, t.t, t.skip);
+  /* the length that the app stands at, see length.ts */
+  const minutes = (log: readonly Entry[]) =>
+    t.asked ? standing(machine, log, today).held : free(machine, log, t.t, t.skip).t;
+  if (loose && t.asked) {
+    loose.t = minutes(all);
+    loose.id = freeId(machine, loose.t);
+    const { light, isHard } = standing(machine, all, today);
+    loose.notch = light ? -1 : 0;
+    if (isHard && loose.last.kind !== "lighter")
+      loose.last = { row: 8, kind: "down", why: WHY.sameLengthLighter };
+    else if (!isHard && loose.last.row === 8)
+      loose.last = { row: 11, kind: "same", why: WHY.sameAsLast };
+  }
   const st = (planned ?? loose)!;
   if (p && planned?.over) {
     const after = NEXT[p.id];
@@ -283,15 +297,7 @@ export function next(
     } else {
       const empties = all.some((e) => isCardio(e) && e.free);
       /* nor does it make the way back longer */
-      const base =
-        p || !empties
-          ? before
-          : free(
-              machine,
-              all.filter((e) => !(isCardio(e) && e.free)),
-              t.t,
-              t.skip,
-            ).t;
+      const base = p || !empties ? before : minutes(all.filter((e) => !(isCardio(e) && e.free)));
       const n = since.filter((e) => isCardio(e) && e.machine === machine && good(e)).length;
       if (n < 2) {
         const part = Math.round(base * (n ? 0.75 : 0.5));

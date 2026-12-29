@@ -117,7 +117,7 @@ describe("what grows and what doesn't", () => {
     p.later(2);
     expect(await p.offer()).toEqual({
       min: 12,
-      why: "You finished it, so it gets 2 minutes longer.",
+      why: "You finished everything, so it gets 2 minutes longer.",
     });
   });
 
@@ -158,7 +158,7 @@ describe("what grows and what doesn't", () => {
     const p = person();
     await p.empty(27);
     p.later(2);
-    expect((await p.offer()).min).toBe(20);
+    expect((await p.offer()).min).toBe(26);
     await p.empty(35);
     await p.train("easy");
     p.later(2);

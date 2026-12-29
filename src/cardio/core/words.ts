@@ -348,7 +348,7 @@ export const WHY = {
   weekly: "It gets longer once a week at most.",
   longer: "A little longer, because it went well.",
   easyTwice: "Longer, because it was too easy twice.",
-  finished: (min: number) => `You finished it, so it gets ${min} minutes longer.`,
+  finished: (min: number) => `You finished everything, so it gets ${min} minutes longer.`,
   longEnough: "This is long enough, so the length stays the same.",
   stoppedNothing: "You stopped early, so nothing changes.",
   warning: "You marked a warning sign. Talk to a doctor before you go on.",

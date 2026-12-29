@@ -22,7 +22,6 @@ import {
   sessionById,
 } from "../core";
 import { WHY } from "../core/words";
-import { FREE } from "../core/rules/free";
 import { forRules } from "../services/record";
 import type { Session } from "../core/types";
 import type { CardioServices, Offer, PlanView, StartWhat } from "../services/types";
@@ -50,11 +49,13 @@ type Shown = {
   /** The workout on the page, or null when a pain leaves nothing. */
   id: string | null;
   /** The lengths that start as they say today, where the workout is a plain easy one. */
-  lengths: { length: Length; min: number }[];
+  lengths: { length: number; min: number }[];
   /** The one of them that starts now. */
-  lit: Length | undefined;
+  lit: number | undefined;
   /** The plan of this machine, when it is finished. */
   done: PlanView | null;
+  /** The length that the rules give. */
+  own: number | undefined;
   /** The plan that is followed on this machine. */
   mine: PlanView | null;
 };
@@ -86,32 +87,36 @@ export function MachinePage(p: {
     const mine = plan && programById(plan.id).machine === machine ? plan : null;
     const done = mine?.over ? mine : null;
     const yours = mine && !mine.over && !p.id ? mine : null;
-    if (p.id) return { offer, id: p.id, lengths: [], lit: undefined, done, mine: yours };
+    if (p.id)
+      return { offer, id: p.id, lengths: [], lit: undefined, own: undefined, done, mine: yours };
+    const suggested = await cardio.suggest(today(), machine);
     const id =
       offer.state === "offer"
         ? offer.session.id
         : offer.state === "closed"
           ? null
-          : (await cardio.suggest(today(), machine)).first;
+          : suggested.first;
     const log = forRules(await cardio.list());
-    const ids = LENGTHS.map((n) => easyId(machine, log, n));
+    // The suggested length stands between them, so that there is a way back to it after a tap
+    const own = suggested.length;
+    const all = [...new Set([...LENGTHS, own])].sort((a, b) => a - b);
+    const ids = all.map((n) => easyId(machine, log, n));
     // Where the body allows only less, a longer one isn't offered
     const fits = await Promise.all(
       ids.map(async (each) => {
-        // The offer can be a step of the ladder between the three
-        if (!each || !id || !(ids.includes(id) || FREE[machine].includes(id))) return false;
+        if (!each || !id || mine || machine === "run") return false;
         const got = await cardio.today(today(), machine, each);
         return got.state === "offer" && got.min >= sessionById(each).min;
       }),
     );
     // The very first one on the stairs has 9 minutes, so a chip says what its workout has
-    const lengths = LENGTHS.flatMap((length, i) =>
+    const lengths = all.flatMap((length, i) =>
       fits[i] ? [{ length, min: Math.round(sessionById(ids[i]!).min) }] : [],
     );
     const lit =
       lengths.find(({ length }) => easyId(machine, log, length) === id) ??
       lengths.find(({ min }) => offer.state === "offer" && offer.min === min);
-    return { offer, id, lengths, lit: lit?.length, done, mine: yours };
+    return { offer, id, lengths, lit: lit?.length, own, done, mine: yours };
   }, [cardio, machine, p.id]);
   const [isUnread, setUnread] = useState(false);
   const read = useCallback(
@@ -240,7 +245,11 @@ export function MachinePage(p: {
                 key={length}
                 label={`${min} min`}
                 on={shown.lit === length}
-                onPress={() => change(cardio.setLength(machine, length))}
+                onPress={() =>
+                  change(
+                    cardio.setLength(machine, length === shown.own ? null : (length as Length)),
+                  )
+                }
               />
             ))}
           </View>

@@ -103,9 +103,15 @@ const PROGRAMS = Object.fromEntries(
   ]),
 );
 
+/**
+ * The lengths that grow without a plan and the mock doesn't have: a longer walk stays an easy one, and
+ * the bike has the same small steps as the others.
+ */
+const OURS = /^(tread-walk-(22|24|26|28|33|36|39|42|45)|bike-easy-\d+)m$/;
+
 const api = {
   CD: {
-    sessions: SESSIONS,
+    sessions: Object.fromEntries(Object.entries(SESSIONS).filter(([id]) => !OURS.test(id))),
     programs: PROGRAMS,
     timer,
   },
@@ -159,7 +165,10 @@ test("every case answers as the mock does", () => {
   jest.replaceProperty(WHY, "notRested", "You are not rested, so the easy version today.");
   jest.replaceProperty(PLACE, "legsNotRested", "Your legs are not rested.");
   const expected: Record<string, string> = golden.hashes;
-  const actual = kit.hashes(api, kit.makeCases(api));
-  const names = [...new Set([...Object.keys(expected), ...Object.keys(actual)])];
+  // The length without a plan is not the mock's any more, see services/grows.test.ts
+  const isShared = (name: string) => !name.startsWith("easyLen ");
+  const cases = kit.makeCases(api).filter((c) => isShared((c as [string])[0]));
+  const actual = kit.hashes(api, cases);
+  const names = [...new Set([...Object.keys(expected).filter(isShared), ...Object.keys(actual)])];
   expect(names.filter((name) => actual[name] !== expected[name])).toEqual([]);
 });

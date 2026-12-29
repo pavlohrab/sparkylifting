@@ -1,7 +1,7 @@
 /** A start for everyone (9-start.md, section 2): the one-minute ladder and the free workouts. */
 import type { Machine, Session, Step, Who } from "../types";
-import { FREE_WORDS, LADDER_NAMES, LADDER_WORDS, STEP } from "../words";
-import { bk, cl, rung } from "./other";
+import { BIKE, FREE_WORDS, LADDER_NAMES, LADDER_WORDS, STEP } from "../words";
+import { bc, be, bk, bw, cl, rung } from "./other";
 import { el, ec, ee, ew } from "./ellip";
 import { between, E, E8, ER, JOG, rn, session, st, ST, w } from "./kit";
 import { rc, re, rw } from "./row";
@@ -88,12 +88,16 @@ for (const n of STEPS) {
   }
 }
 
-/* the easy lengths of the machine page that no workout has yet */
-hidden("tread-walk-30m", "tread", FREE_WORDS.walk, [
-  w(2, 1, STEP.warmUp, "warm", E8),
-  w(26, 2, STEP.easyWalk, "easy", E),
-  w(2, 1, STEP.coolDown, "cool", E8),
-]);
+/* the easy lengths of the machine page that no workout has yet. A longer walk stays an easy one */
+for (const n of [22, 24, 26, 28, 30, 33, 36, 39, 42, 45])
+  hidden(`tread-walk-${n}m`, "tread", FREE_WORDS.walk, [
+    w(2, 1, STEP.warmUp, "warm", E8),
+    w(n - 4, 2, STEP.easyWalk, "easy", E),
+    w(2, 1, STEP.coolDown, "cool", E8),
+  ]);
+/* the rides between those in the list, so that none is much longer than the one before */
+for (const n of [14, 16, 18, 22, 24, 26, 28, 33, 36, 39, 42])
+  hidden(`bike-easy-${n}m`, "bike", BIKE.easy![0], [bw(3), be(n - 5), bc(2)]);
 for (const n of [10, 20, 30])
   hidden(
     `climb-easy-${n}m`,

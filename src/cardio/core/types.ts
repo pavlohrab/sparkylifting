@@ -226,6 +226,8 @@ export type Track = {
   /** Minutes that free workouts start at. */
   t?: number;
   skip?: number;
+  /** Free workouts as the app offers them. `next` then works with their length. */
+  asked?: boolean;
 };
 
 export type Today = {
