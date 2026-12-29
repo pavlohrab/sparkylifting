@@ -100,6 +100,7 @@ describe("work outside a routine counts for it", () => {
     const view = await target([ownHeavy, other]);
     expect(view.sets).toEqual(times(5, 102.5, 5));
     expect(view.why).toContain("102.5 kg");
+    expect(view.why).toContain("You did 3 of 5 sets");
   });
 
   it("goes up a step from all sets done", async () => {
@@ -144,6 +145,17 @@ describe("work outside a routine counts for it", () => {
   it("keeps the weight when it was too hard and reps were missing", async () => {
     const view = await target([ownHeavy, free(times(3, 100, 3), { feel: "hard" })]);
     expect(heaviest(view.sets)).toBeLessThanOrEqual(100);
+  });
+
+  it("counts for a timed hold and for one without weight", async () => {
+    const hold = (seconds: number) => ({ kg: 0, reps: null, seconds });
+    const plank = lift({ sets: 3, repsMin: 30, repsMax: 60, timed: true, stepKg: 0 });
+    const own = workout(OWN, [hold(40), hold(40), hold(40)]);
+    const longer = free([hold(50), hold(50), hold(50)]);
+    expect((await target([own, longer], plank)).sets).toEqual([hold(55), hold(55), hold(55)]);
+    const bodyweight = lift({ sets: 3, repsMin: 8, repsMax: 15, stepKg: 0 });
+    const more = await target([workout(OWN, times(3, 0, 10)), free(times(3, 0, 12))], bodyweight);
+    expect(more.sets).toEqual(times(3, 0, 13));
   });
 
   it("is in order before the last day of the routine", async () => {
