@@ -141,6 +141,8 @@ test("a set without a known weight has an empty weight field, and it can be tick
   await draw(routineOf(lift(BENCH)));
   await start();
   expect(screen.getAllByLabelText("Weight not set")).toHaveLength(3);
+  // It shows where to type, before any tick
+  expect(screen.getAllByLabelText("Weight not set")[0]).toHaveTextContent("kg");
   expect(screen.queryByText("0")).toBeNull();
   fireEvent.press(tickBox("Barbell Bench Press, set 1 done"));
   expect(sets()[0]!.completedAt).not.toBeNull();

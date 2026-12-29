@@ -2,7 +2,7 @@ import type { ComponentRef, RefObject } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { LiveSet } from "../core/running";
 import type { LoggedSet } from "../core/targetTypes";
-import { FONT, SIZE, useTheme } from "../theme";
+import { FONT, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
 
@@ -20,8 +20,6 @@ type Props = {
   /** Do as many reps as you can, and the number is the least. */
   orMore?: boolean;
   weighted: boolean;
-  /** The exercise has a weight, and this set has none. */
-  noWeight: boolean;
   /** The first open set of the workout. */
   next: boolean;
   onTick: () => void;
@@ -74,9 +72,9 @@ export function SetRow(p: Props) {
           // A weight of 0 isn't known, so its field is empty
           value={`${set.kg || ""}`}
           said={set.kg ? `${set.kg} kg` : "Weight not set"}
-          // Only after the tick, without a question
-          hint={p.noWeight && done ? "kg" : undefined}
+          hint={set.kg ? undefined : "kg"}
           where={`${exercise}, ${said}`}
+          done={done}
           open={open?.field === "kg" ? open : null}
           onPress={() => p.onCell("kg")}
         />
@@ -85,6 +83,7 @@ export function SetRow(p: Props) {
         value={`${amount ?? ""}${more ? "+" : ""}`}
         said={`${amount ?? "no"} ${more ? "or more " : ""}${unit}`}
         where={`${exercise}, ${said}`}
+        done={done}
         open={open?.field === "amount" ? open : null}
         onPress={() => p.onCell("amount")}
       />
@@ -99,10 +98,8 @@ export function SetRow(p: Props) {
         <View
           style={[
             styles.circle,
-            {
-              borderColor: done ? colors.green : colors.soft2,
-              backgroundColor: done ? colors.green : colors.bg,
-            },
+            !done && styles.empty,
+            { backgroundColor: done ? colors.green : colors.soft2 },
           ]}
         >
           <Icon name="check" color={done ? colors.onAction : colors.ink2} />
@@ -119,6 +116,8 @@ function Cell(p: {
   hint?: string | undefined;
   said: string;
   where: string;
+  /** The field of an open set is pale, so that it is seen that it can be tapped. */
+  done: boolean;
   open: { text: string | null } | null;
   onPress: () => void;
 }) {
@@ -131,7 +130,11 @@ function Cell(p: {
         label={`${p.where}, ${p.said}`}
         state={{ selected: p.open !== null }}
         onPress={p.onPress}
-        style={{ ...styles.cell, backgroundColor: p.open ? colors.goal : "transparent" }}
+        hitSlop={TOUCH_SLOP}
+        style={{
+          ...styles.cell,
+          backgroundColor: p.open ? colors.goal : p.done ? "transparent" : colors.soft,
+        }}
       >
         <Text
           accessibilityLabel={p.said}
@@ -172,9 +175,10 @@ const styles = StyleSheet.create({
   last: { ...COLUMNS.last, fontFamily: FONT.medium, fontSize: SIZE.small },
   field: COLUMNS.field,
   cell: {
-    alignSelf: "stretch",
-    minHeight: SIZE.button,
-    borderRadius: SIZE.fieldRadius,
+    width: "100%",
+    maxWidth: 72,
+    minHeight: SIZE.touch,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -185,8 +189,8 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    borderWidth: 2,
     alignItems: "center",
     justifyContent: "center",
   },
+  empty: { width: 36, height: 36, borderRadius: 18 },
 });
