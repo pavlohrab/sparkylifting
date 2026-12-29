@@ -18,7 +18,8 @@ import * as clock from "../services/clock";
 import { parts } from "../services/free";
 import type { Record_, RunView, Said } from "../services/types";
 import { Note, Page, Shape } from "./parts";
-import { clockText, machineName } from "./words";
+import { PartTime } from "./PartTime";
+import { machineName } from "./words";
 
 const NOTHING_SAID: Said = { feel: null, answer: { chosen: {} } };
 
@@ -61,7 +62,7 @@ export function FinishCardio(p: {
   // The Back button of the phone does what the arrow does
   const onBack = useEffectEvent(() => {
     if (saving.current) return true;
-    if (run && !run.over) p.onBack();
+    if (run && (!run.over || (run.running.free && !run.running.over))) p.onBack();
     else p.onGone();
     return true;
   });
@@ -105,14 +106,15 @@ export function FinishCardio(p: {
   const said = !where ? [] : [where === "other" ? "" : where];
   const short = done < 60;
   const chest = running.hurt === "chest-pain";
-  const canBack = !run.over;
+  // An empty workout that ran out still takes another part
+  const canBack = !run.over || (!!running.free && !running.over);
   const minutes = short ? Math.round(done) : Math.round(done / 60);
   const unit = `${short ? "second" : "minute"}${minutes === 1 ? "" : "s"}`;
   const back = () => {
     if (!saving.current && !isTooSoon()) p.onBack();
   };
   /* the time of each part of an empty workout */
-  const times = running.free ? parts(clock.record(running, 0).steps) : [];
+  const times = running.free ? parts(running.steps, clock.doneSteps(running, 0)) : [];
   const hasDistance = times.some((t) => ["tread", "run", "row"].includes(t.machine));
   const save = async () => {
     if (saving.current || isTooSoon()) return;
@@ -187,10 +189,7 @@ export function FinishCardio(p: {
         </View>
         {running.free ? (
           times.map((part, i) => (
-            <View key={i} accessible style={styles.part}>
-              <Text style={[styles.unit, { color: colors.ink }]}>{machineName(part.machine)}</Text>
-              <Text style={[styles.unit, { color: colors.ink2 }]}>{clockText(part.sec)}</Text>
-            </View>
+            <PartTime key={i} name={machineName(part.machine)} sec={part.sec} />
           ))
         ) : (
           <Shape steps={steps} at={run.position} />
@@ -230,6 +229,5 @@ export function FinishCardio(p: {
 
 const styles = StyleSheet.create({
   big: { textAlign: "center", fontFamily: FONT.bold, fontSize: SIZE.h2 * 2 },
-  part: { flexDirection: "row", justifyContent: "space-between" },
   unit: { textAlign: "center", fontFamily: FONT.medium, fontSize: SIZE.text },
 });

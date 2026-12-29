@@ -152,5 +152,7 @@ export function record(r: Running, now: number) {
         (s, i) => ({ ...s, run: !!r.steps[i]?.run, arms: !!r.steps[i]?.arms }),
       );
   const done = doneSteps(r, now);
-  return { all, steps: all.flatMap((s, i) => (done[i] ? [{ ...s, sec: done[i]! }] : [])) };
+  const steps = all.flatMap((s, i) => (done[i] ? [{ ...s, sec: done[i]! }] : []));
+  // An empty workout planned nothing, so what was done is all of it
+  return { all: r.free ? steps : all, steps };
 }

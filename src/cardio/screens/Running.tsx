@@ -16,10 +16,10 @@ import { Sheet } from "../../ui/Sheet";
 import { useToast } from "../../ui/Toast";
 import { stepValues } from "../core";
 import { eased, moves, notched } from "../services/clock";
-import type { RunView, Undo } from "../services/types";
+import type { RunStep, RunView, Undo } from "../services/types";
 import { FreeRun, PartButtons } from "./FreeRun";
 import { Note, Page, Shape } from "./parts";
-import { clockText } from "./words";
+import { clockText, machineName } from "./words";
 
 /** What of the workout is on the screen. It changes with the time once a second, and not paused. */
 const drawn = (v: RunView | null) => v && JSON.stringify([v.running, v.over, Math.ceil(v.left)]);
@@ -62,7 +62,9 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
   const tick = useEffectEvent((view: RunView | null) => {
     keep(view);
     if (!view) return p.onGone();
-    if (view.over && sheet !== "chest") p.onFinish();
+    // Back from Finish, an empty workout that ran out still takes a part
+    const canAdd = view.running.free && !view.running.over && view.paused;
+    if (view.over && !canAdd && sheet !== "chest") p.onFinish();
   });
   useEffect(() => {
     wait();
@@ -105,6 +107,19 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
       show("That couldn’t be saved. Try again.");
     }
   };
+
+  const removePart = ({ id, machine }: RunStep) =>
+    tap(async () => {
+      const taken = await cardio.removePart(id!);
+      if (!taken) return;
+      show(`${machineName(machine!)} removed.`, {
+        undo: () =>
+          void tap(async () => {
+            const back = await taken.undo();
+            if (back.state === "closed") show(back.line);
+          }),
+      });
+    });
 
   /** The stop card shows at once, also when the pain can't be written. */
   const tapChest = async () => {
@@ -214,16 +229,17 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
           {free ? (
             <FreeRun
               run={run}
-              onSet={(key, value) => {
+              onSet={(key, value, part) => {
                 // Not through `tap`: a held button steps fast
                 void cardio
-                  .setNumber(key, value)
+                  .setNumber(key, value, part)
                   .then(() => cardio.running())
                   .then(keep, (error: unknown) => {
                     addLog(`[Cardio] Could not set the number: ${error}`, "ERROR");
                     show("That couldn’t be saved. Try again.");
                   });
               }}
+              onRemove={(part) => void removePart(part)}
             />
           ) : paused ? (
             <>

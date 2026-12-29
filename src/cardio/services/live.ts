@@ -40,6 +40,7 @@ import { flatNames } from "./flat";
 import { dayNumber, endOf, entryOf, kcal, stepsUpTo, youOf } from "./record";
 import type { CardioChange, CardioStore } from "./store";
 import type {
+  Added,
   CardioDeps,
   CardioServices,
   DayFacts,
@@ -47,6 +48,7 @@ import type {
   Marked,
   Record_,
   Running,
+  RunStep,
   SavedCardio,
   Started,
   Undo,
@@ -149,7 +151,20 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       return { changes: [youChange(f(you), change)], result: you };
     });
 
-  const readRunning = () => store.read<Running>(RUN.kind, RUN.id);
+  /** Where the clock was at the last look, for a phone clock that is set back while it runs. */
+  let seen: { uid: string; since: number; time: number; at: number } | null = null;
+  async function readRunning() {
+    const { value: r, change } = await store.read<Running>(RUN.kind, RUN.id);
+    if (!r || r.since === null) return { value: r, change, isBack: false };
+    const time = now();
+    const last = seen?.uid === r.uid && seen.since === r.since ? seen : null;
+    if (time < r.since || (last && time < last.time)) {
+      // The workout goes on from there, or it would stand still or lose time
+      return { value: { ...r, at: last?.at ?? r.at, since: time }, change, isBack: true };
+    }
+    seen = { uid: r.uid, since: r.since, time, at: clock.position(r, time) };
+    return { value: r, change, isBack: false };
+  }
   const changeRunning = (f: (r: Running) => Running) =>
     atomically(async () => {
       const { value, change } = await readRunning();
@@ -438,6 +453,22 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     });
   }
 
+  /** Adds a part to the empty workout that runs, or puts one back before the parts `before`. */
+  async function putPart(step: RunStep, uid?: string, before?: string[]): Promise<Added> {
+    const open = closedBy(await around(momentOf(new Date(now())).day), step.machine!);
+    if ("closed" in open) return { state: "closed", line: open.closed! };
+    return atomically<Added>(async () => {
+      const { value: r, change } = await readRunning();
+      const isGone = !r?.free || r.over || (uid !== undefined && r.uid !== uid);
+      if (isGone || r.steps.some((s) => s.id === step.id))
+        return { changes: [], result: { state: "none" } };
+      const easy = open.eased || r.eased;
+      const added = easy ? free.lighter(step, r.me.easy ?? 3.6) : step;
+      const value = free.withPart(r, added, now(), before);
+      return { changes: [{ ...RUN, value, ifChange: change }], result: { state: "added" } };
+    });
+  }
+
   /** Writes the new workout, unless another one of any kind is going on. */
   async function begin(make: (uid: string) => Running): Promise<Started> {
     const other = await deps.other?.runningName();
@@ -545,7 +576,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const a = await around(today);
       if (a.warned) return { state: "closed", line: CHECK.warning };
       // A machine that is asked for has its workout also after one today
-      if (!machine && a.all.some((e) => e.date === today)) return { state: "done" };
+      if (!machine && a.all.some((e) => e.date === today && !isFree(e))) return { state: "done" };
       const m = machine ?? usual(a.you, a.log);
       if (!m) return { state: "never" };
       const n = upcoming(a, m);
@@ -610,10 +641,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       });
     },
     running: async () => {
-      let { value } = await readRunning();
-      // The phone clock was set back: the workout goes on from here, or it would stand still
-      if (value && value.since !== null && now() < value.since) {
-        await changeRunning((r) => (r.since === null ? r : { ...r, since: now() }));
+      let { value, isBack } = await readRunning();
+      if (isBack) {
+        await changeRunning((r) => r);
         ({ value } = await readRunning());
       }
       return value ? clock.view(value, now()) : null;
@@ -621,22 +651,18 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     pause: () => changeRunning((r) => clock.paused(r, now())),
     goOn: () => changeRunning((r) => clock.goingOn(r, now())),
     skip: () => changeRunning((r) => (r.over ? r : clock.skipped(r, now()))),
-    addPart: async (machine, minutes) => {
-      const open = closedBy(await around(momentOf(new Date(now())).day), machine);
-      if ("closed" in open) return { state: "closed", line: open.closed! };
-      return atomically<{ state: "added" | "none" }>(async () => {
+    addPart: (machine, minutes) => putPart(free.freeStep(machine, minutes, newId())),
+    removePart: (id) =>
+      atomically(async () => {
         const { value: r, change } = await readRunning();
-        if (!r?.free || r.over) return { changes: [], result: { state: "none" } };
-        const step = free.freeStep(machine, minutes);
-        const easy = open.eased || r.eased;
-        const added = easy ? free.lighter(step, r.me.easy ?? 3.6) : step;
-        const value = { ...r, steps: [...r.steps, added] };
-        return { changes: [{ ...RUN, value, ifChange: change }], result: { state: "added" } };
-      });
-    },
+        const taken = r?.free && !r.over ? free.withoutPart(r, id, now()) : null;
+        if (!taken) return { changes: [], result: null };
+        const undo = () => putPart(taken.step, r!.uid, taken.after);
+        return { changes: [{ ...RUN, value: taken.r, ifChange: change }], result: { undo } };
+      }),
     nextPart: () => changeRunning((r) => (r.free ? free.nextPart(r, now()) : r)),
-    setNumber: (key, value) =>
-      changeRunning((r) => (r.free && !r.over ? free.withNumber(r, key, value, now()) : r)),
+    setNumber: (key, value, part) =>
+      changeRunning((r) => (r.free && !r.over ? free.withNumber(r, key, value, now(), part) : r)),
     change: (by) => changeRunning((r) => (r.over ? r : clock.notched(r, by, now()))),
     hurt: (where, how, keep) =>
       again(() =>
@@ -658,7 +684,11 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
             return done(changes, "stop");
           }
           const easy = how === "little" ? clock.eased(r, where, now()) : null;
-          const value = easy ?? { ...clock.paused(r, now()), hurt: where, over: how === "worse" };
+          const value = easy ?? {
+            ...clock.paused(free.onlyOpen(r, where, now()), now()),
+            hurt: where,
+            over: how === "worse",
+          };
           changes.push({ ...RUN, value: { ...value, marked }, ifChange: change });
           return done(changes, easy ? "eased" : "stop");
         }),

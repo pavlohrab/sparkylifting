@@ -116,6 +116,8 @@ export type RunStep = Step & {
   /** Of an empty workout: the machine of this part and the numbers that the person set. */
   machine?: Machine;
   set?: Numbers;
+  /** Of a part that was added, so that Remove takes the right one. */
+  id?: string;
   /** Without a length. It runs until "Next part" or "Finish". */
   open?: boolean;
   /** As it was before Easier or Harder. */
@@ -215,6 +217,8 @@ export type Started =
 
 export type Finished = { state: "saved"; entry: Record_ } | { state: "short" } | { state: "none" };
 
+export type Added = { state: "added" } | { state: "closed"; line: string } | { state: "none" };
+
 export type Undo = { undo(): Promise<void> };
 
 export type PlanView = {
@@ -255,14 +259,20 @@ export interface CardioServices {
   goOn(): Promise<void>;
   skip(): Promise<void>;
   /** Of an empty workout: a part behind the last one. Null minutes: until "Next part". */
-  addPart(
-    machine: Machine,
-    minutes: number | null,
-  ): Promise<{ state: "added" } | { state: "closed"; line: string } | { state: "none" }>;
+  addPart(machine: Machine, minutes: number | null): Promise<Added>;
+  /** Null: the part has begun or is gone. */
+  removePart(id: string): Promise<{ undo(): Promise<Added> } | null>;
   /** Of an empty workout: ends the part that is on and starts the next one. */
   nextPart(): Promise<void>;
-  /** Of an empty workout: a number of the machine of the part that is on. */
-  setNumber(key: keyof Numbers, value: number): Promise<void>;
+  /**
+   * Of an empty workout: a number of the machine. `part` is the one that was on the screen, counted
+   * from 1. A function gets the number as it is by then.
+   */
+  setNumber(
+    key: keyof Numbers,
+    value: number | ((old: number | undefined) => number),
+    part?: number,
+  ): Promise<void>;
   /** -1 is easier, 1 is harder. */
   change(by: -1 | 1): Promise<void>;
   /** Marked on the body at once. "stop": not even an easy version, so only finishing is left. */

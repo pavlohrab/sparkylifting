@@ -3,11 +3,12 @@ import { useState } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { FONT, SIZE, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
+import { Action } from "../../screens/BuilderEdit";
 import { Sheet } from "../../ui/Sheet";
 import { SheetInput } from "../../ui/SheetInput";
 import { Stepper } from "../../ui/Stepper";
 import type { Machine } from "../core";
-import type { Numbers, RunView } from "../services/types";
+import type { Numbers, RunStep, RunView } from "../services/types";
 import { MachineChips } from "./MachineChips";
 import { clockText, machineName } from "./words";
 
@@ -18,17 +19,25 @@ type Field = {
   step: number;
   /** Where the first step goes from "Not set". */
   from: number;
+  min: number;
   max: number;
 };
 
 const speed = (from: number): Field => ({
-  ...{ key: "speed", label: "Speed", unit: "km/h", step: 0.5, max: 25 },
+  ...{ key: "speed", label: "Speed", unit: "km/h", step: 0.5, min: 0.5, max: 25 },
   from,
 });
 const incline: Field = {
-  ...{ key: "inc", label: "Incline", unit: "%", step: 0.5, from: 1, max: 30 },
+  ...{ key: "inc", label: "Incline", unit: "%", step: 0.5, from: 1, min: 0, max: 30 },
 };
-const level = (label: string): Field => ({ key: "level", label, step: 1, from: 5, max: 40 });
+const level = (label: string): Field => ({
+  key: "level",
+  label,
+  step: 1,
+  from: 5,
+  min: 1,
+  max: 40,
+});
 
 const FIELDS: Record<Machine, Field[]> = {
   tread: [speed(5), incline],
@@ -39,12 +48,18 @@ const FIELDS: Record<Machine, Field[]> = {
   climb: [level("Level")],
 };
 
-export function FreeRun(p: { run: RunView; onSet: (key: keyof Numbers, value: number) => void }) {
+type Change = number | ((old: number | undefined) => number);
+
+export function FreeRun(p: {
+  run: RunView;
+  onSet: (key: keyof Numbers, value: Change, part: number) => void;
+  onRemove: (part: RunStep) => void;
+}) {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const { step, running } = p.run;
   const machine = step.machine!;
-  const next = running.steps.slice(running.steps.indexOf(step) + 1).find((s) => !s.same);
+  const waiting = running.steps.slice(running.steps.indexOf(step) + 1).filter((s) => !s.same);
   const ink = { color: colors.ink };
   /* after a pain the belt stays flat */
   const fields = FIELDS[machine].filter((f) => !(running.eased && f.key === "inc"));
@@ -67,28 +82,45 @@ export function FreeRun(p: { run: RunView; onSet: (key: keyof Numbers, value: nu
       </View>
       {fields.map((f) => {
         const value = step.set?.[f.key];
+        const { part } = p.run;
+        // From the number as it is by then, so that two quick taps count twice
         const move = (by: number) =>
-          p.onSet(f.key, value === undefined ? f.from : Math.round((value + by) * 10) / 10);
+          p.onSet(
+            f.key,
+            (old) =>
+              old === undefined
+                ? f.from
+                : Math.min(f.max, Math.max(f.min, Math.round((old + by) * 10) / 10)),
+            part,
+          );
         return (
           <Stepper
-            key={f.key}
+            key={`${part} ${f.key}`}
             label={f.label}
             value={value === undefined ? "Not set" : `${value}`}
             unit={value === undefined ? undefined : f.unit}
-            min={0}
+            min={f.min}
             max={f.max}
-            onLess={value === undefined || value <= 0 ? null : () => move(-f.step)}
+            onLess={value === undefined || value <= f.min ? null : () => move(-f.step)}
             onMore={value !== undefined && value >= f.max ? null : () => move(f.step)}
-            onType={(typed) => p.onSet(f.key, typed)}
+            onType={(typed) => p.onSet(f.key, typed, part)}
           />
         );
       })}
-      {next && (
-        <Text style={[styles.title, ink]}>
-          {`Next: ${machineName(next.machine!)}`}
-          {next.open ? "" : `, ${Math.round(next.sec / 60)} min`}
-        </Text>
-      )}
+      {waiting.map((s, i) => (
+        <View key={s.id ?? i} style={styles.waiting}>
+          <Text style={[styles.name, ink]}>
+            {`${i === 0 ? "Next: " : ""}${machineName(s.machine!)}`}
+            {s.open ? "" : `, ${Math.round(s.sec / 60)} min`}
+          </Text>
+          <Action
+            label="Remove"
+            spoken={`Remove ${machineName(s.machine!)}`}
+            onPress={() => p.onRemove(s)}
+            danger
+          />
+        </View>
+      ))}
     </>
   );
 }
@@ -158,6 +190,8 @@ export function PartButtons(p: {
 const styles = StyleSheet.create({
   title: { textAlign: "center", fontFamily: FONT.bold, fontSize: SIZE.text },
   clock: { textAlign: "center", fontFamily: FONT.bold, fontVariant: ["tabular-nums"] },
+  waiting: { flexDirection: "row", alignItems: "center", gap: 10 },
+  name: { flex: 1, fontFamily: FONT.bold, fontSize: SIZE.text },
   duo: { flexDirection: "row", gap: 10 },
   half: { flex: 1 },
 });
