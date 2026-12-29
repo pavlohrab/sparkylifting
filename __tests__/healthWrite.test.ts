@@ -6,6 +6,9 @@ import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { liveBody } from "../src/services/liveBody";
 import { liveHealth, writingHealth } from "../src/services/liveHealth";
 import { liveHistory } from "../src/services/liveHistory";
+import { liveSwims } from "../src/services/liveSwims";
+import { changeableParts } from "../src/core/pastSwims";
+import { PARTS } from "../src/core/poolParts";
 import { liveWorkout } from "../src/services/liveWorkout";
 import { mockExercises } from "../src/services/mockExercises";
 import { type Backup, readBackup, replaceAll, writeBackup } from "../src/services/store/backup";
@@ -583,4 +586,49 @@ test("cardio from another phone, or with cardio off, is not written", async () =
   expect(mockKept.map((r) => r.metadata.clientRecordId)).toEqual([
     expect.stringContaining(record!.uid),
   ]);
+});
+
+/** A pool training that ran from 10:00 to 10:40, with the time that was said at Finish. */
+async function poolTraining(phone: ReturnType<typeof app>, minutes: number) {
+  const body = liveBody(phone.written, mockExercises());
+  const swims = liveSwims(phone.written, body, phone.workout);
+  goTo("10:00");
+  await swims.startEmpty(DAY);
+  await swims.addPart({ ...PARTS.steady.usual, repeats: 4, meters: 50 });
+  await swims.tick(0, 4, DAY);
+  goTo("10:40");
+  const answers = { feel: "ok" as const, hurt: "no" as const, repeat: [], minutes };
+  const { sessionId } = await swims.finish(answers, DAY);
+  await settle();
+  return sessionId;
+}
+
+type Session = Kept & { segments: { startTime: string; endTime: string }[] };
+
+test.each([
+  ["a start that moved back", 60, "09:40", "10:40"],
+  ["a shorter time", 20, "10:00", "10:20"],
+])("a pool training with %s is one record, also when changed", async (_, minutes, from, to) => {
+  const phone = app();
+  await phone.health.turnOn();
+  const id = await poolTraining(phone, minutes);
+  const check = (parts: number) => {
+    expect(sessions()).toEqual([id]);
+    expect(mockKept.map((r) => [r.recordType, r.startTime, r.endTime])).toEqual([
+      ["ExerciseSession", at(from), at(to)],
+      ["Distance", at(from), at(to)],
+    ]);
+    const { segments } = mockKept[0] as Session;
+    expect(segments).toHaveLength(parts);
+    expect(segments[0]!.startTime >= at(from)).toBe(true);
+    expect(segments.at(-1)!.endTime <= at(to)).toBe(true);
+  };
+  check(4);
+
+  goTo("12:00");
+  const saved = (await store.get<WorkoutRecord>("workout", id))!;
+  const [part] = changeableParts(saved.exercises);
+  await phone.history.changeSwim(id, [{ ...part!, repeats: 3, done: 3 }]);
+  await settle();
+  check(3);
 });

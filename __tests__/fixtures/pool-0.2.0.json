@@ -1,0 +1,40 @@
+{
+  "store_rows": [
+    {
+      "kind": "setting",
+      "id": "swim",
+      "value": "{\"on\":true,\"level\":400,\"pace\":120,\"poolMeters\":25,\"noBallOn\":null,\"atTeamOn\":null}",
+      "shape": 1,
+      "change": 1
+    },
+    {
+      "kind": "routine",
+      "id": "s1",
+      "value": "{\"id\":\"s1\",\"name\":\"Evening\",\"folder\":null,\"sport\":\"swim\",\"place\":\"team\",\"parts\":[{\"part\":\"easy\",\"repeats\":2,\"meters\":50,\"restSeconds\":0},{\"part\":\"steady\",\"repeats\":2,\"meters\":100,\"restSeconds\":20}]}",
+      "shape": 1,
+      "change": 1
+    },
+    {
+      "kind": "running",
+      "id": "current",
+      "value": "{\"session\":{\"id\":\"af059059-e83a-4457-bc46-1d58ddbd8091\",\"name\":\"Evening\",\"startedAt\":\"2026-12-27T10:00:00.000Z\",\"exercises\":[],\"rest\":null},\"routineId\":\"s1\",\"sport\":\"swim\",\"asPlanned\":[],\"day\":{\"routine\":{\"id\":\"s1\",\"name\":\"Evening\",\"folder\":null,\"sport\":\"swim\",\"place\":\"team\",\"parts\":[{\"part\":\"easy\",\"repeats\":2,\"meters\":50,\"restSeconds\":0},{\"part\":\"steady\",\"repeats\":2,\"meters\":100,\"restSeconds\":20}]},\"items\":[],\"changes\":[],\"targets\":{}},\"states\":{},\"planned\":{},\"hurt\":[],\"pool\":{\"parts\":[{\"part\":\"easy\",\"repeats\":2,\"meters\":50,\"restSeconds\":0},{\"part\":\"steady\",\"repeats\":2,\"meters\":100,\"restSeconds\":20}],\"place\":\"team\",\"noBall\":false,\"easy\":false,\"noCornerFrom\":null,\"asPlanned\":[],\"accepted\":{},\"done\":{\"0\":{\"planned\":{\"part\":\"easy\",\"repeats\":2,\"meters\":50,\"restSeconds\":0},\"now\":{\"part\":\"easy\",\"repeats\":2,\"meters\":50,\"restSeconds\":0},\"name\":\"Freestyle\",\"how\":\"Swim relaxed with long strokes.\",\"loads\":[],\"lacks\":[],\"why\":\"\",\"ask\":null,\"joined\":null,\"repeats\":2},\"1\":{\"planned\":{\"part\":\"steady\",\"repeats\":2,\"meters\":100,\"restSeconds\":20},\"now\":{\"part\":\"steady\",\"repeats\":2,\"meters\":100,\"restSeconds\":20},\"name\":\"Freestyle\",\"how\":\"Swim every repeat at the same pace.\",\"loads\":[],\"lacks\":[],\"why\":\"\",\"ask\":null,\"joined\":null,\"repeats\":1}},\"most\":{\"0\":{\"0\":{\"planned\":{\"part\":\"easy\",\"repeats\":2,\"meters\":50,\"restSeconds\":0},\"now\":{\"part\":\"easy\",\"repeats\":2,\"meters\":50,\"restSeconds\":0},\"name\":\"Freestyle\",\"how\":\"Swim relaxed with long strokes.\",\"loads\":[],\"lacks\":[],\"why\":\"\",\"ask\":null,\"joined\":null,\"repeats\":2}},\"1\":{\"1\":{\"planned\":{\"part\":\"steady\",\"repeats\":2,\"meters\":100,\"restSeconds\":20},\"now\":{\"part\":\"steady\",\"repeats\":2,\"meters\":100,\"restSeconds\":20},\"name\":\"Freestyle\",\"how\":\"Swim every repeat at the same pace.\",\"loads\":[],\"lacks\":[],\"why\":\"\",\"ask\":null,\"joined\":null,\"repeats\":1}}}}}",
+      "shape": 1,
+      "change": 7
+    },
+    {
+      "kind": "workout",
+      "id": "a901a8a8-8cd9-4ad8-9757-3dc515e8a7d6",
+      "value": "{\"id\":\"a901a8a8-8cd9-4ad8-9757-3dc515e8a7d6\",\"date\":\"2026-12-25\",\"startedAt\":\"2026-12-25T10:00:00.000Z\",\"finishedAt\":\"2026-12-25T10:30:00.000Z\",\"name\":\"Evening\",\"sport\":\"swim\",\"routineId\":\"s1\",\"feel\":\"ok\",\"pain\":false,\"exercises\":[{\"entryId\":\"81707c76-8669-468a-a369-f2544200518d\",\"key\":\"pool:easy\",\"name\":\"Freestyle\",\"supersetGroup\":null,\"pain\":null,\"state\":null,\"program\":false,\"asked\":null,\"full\":null,\"planned\":2,\"sets\":[{\"meters\":50,\"seconds\":null,\"reps\":null,\"restSeconds\":0,\"startedAt\":\"2026-12-25T10:25:45.000Z\",\"completedAt\":\"2026-12-25T10:26:52.500Z\",\"kg\":0,\"warmup\":false,\"setType\":null,\"rir\":null,\"rpe\":5},{\"meters\":50,\"seconds\":null,\"reps\":null,\"restSeconds\":0,\"startedAt\":\"2026-12-25T10:26:52.500Z\",\"completedAt\":\"2026-12-25T10:28:00.000Z\",\"kg\":0,\"warmup\":false,\"setType\":null,\"rir\":null,\"rpe\":5}]},{\"entryId\":\"632ee67e-ff3f-448f-bcdb-13b41d022104\",\"key\":\"pool:steady\",\"name\":\"Freestyle\",\"supersetGroup\":null,\"pain\":null,\"state\":null,\"program\":false,\"asked\":null,\"full\":null,\"planned\":2,\"sets\":[{\"meters\":100,\"seconds\":null,\"reps\":null,\"restSeconds\":20,\"startedAt\":\"2026-12-25T10:28:00.000Z\",\"completedAt\":\"2026-12-25T10:30:00.000Z\",\"kg\":0,\"warmup\":false,\"setType\":null,\"rir\":null,\"rpe\":7}]}],\"kcal\":30}",
+      "shape": 1,
+      "change": 1
+    },
+    {
+      "kind": "snapshot",
+      "id": "a901a8a8-8cd9-4ad8-9757-3dc515e8a7d6",
+      "value": "{\"sessionId\":\"a901a8a8-8cd9-4ad8-9757-3dc515e8a7d6\",\"finishedAt\":\"2026-12-25T10:30:00.000Z\",\"holds\":{},\"marks\":{\"opened\":[],\"closed\":[]},\"choice\":null,\"parts\":null}",
+      "shape": 1,
+      "change": 1
+    }
+  ],
+  "store_links": []
+}
