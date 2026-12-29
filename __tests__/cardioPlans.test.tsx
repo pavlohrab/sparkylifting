@@ -98,12 +98,28 @@ test("the row on Train names the plan, and its menu stops it", async () => {
   const cardio = await draw("walk");
   const { name } = sessionById(PROGRAMS["walk"]!.weeks[0]!.s[0]!);
   expect(await screen.findByText("Eight weeks of walking, week 1")).toBeTruthy();
+  // A screen reader hears it as well
+  expect(
+    screen.getByRole("button", { name: /^Easy walk, .* min, Eight weeks of walking, week 1/ }),
+  ).toBeTruthy();
   await tap(`More for ${name}`);
   await tap("Stop this plan");
   await waitFor(async () => expect(await planOf(cardio)).toBeUndefined());
   await waitFor(() => expect(screen.queryByText("Eight weeks of walking, week 1")).toBeNull());
   await tap("Undo");
   await waitFor(async () => expect(await planOf(cardio)).toBe("walk"));
+});
+
+test("a routine on Train keeps its machine and minutes beside the reason", async () => {
+  const routine: CardioRoutine = {
+    ...{ id: "c1", name: "Morning", folder: null, sport: "cardio" },
+    ...{ machine: "bike", workout: null },
+  };
+  const line = "Your legs are sore.";
+  await draw("walk", saying({ line }), [routine]);
+  expect(
+    await screen.findByRole("button", { name: /^Morning, Bike, \d+ min, Your legs are sore\.$/ }),
+  ).toBeTruthy();
 });
 
 test("the menu on Train opens the plan itself", async () => {

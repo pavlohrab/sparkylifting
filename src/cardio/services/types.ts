@@ -74,7 +74,8 @@ export type You = {
   opened: string[];
   /** "Do as planned", by workout: the day it was said. */
   asDone: Record<string, string>;
-  plan: { id: string; week: number } | null;
+  /** `after`: when a finished plan was taken again. What was done before is of the last time. */
+  plan: { id: string; week: number; after?: string } | null;
   /** The last chest pain. It is written the moment it is tapped. */
   warning: Stamp | null;
   doctor: Stamp | null;

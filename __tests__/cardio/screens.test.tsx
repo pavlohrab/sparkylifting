@@ -231,6 +231,18 @@ test("the time at Finish can be corrected, and stays after the app was stopped",
   expect((await cardio.list())[0]!.done).toBe(360);
 });
 
+test("Save takes the time that is still in the field", async () => {
+  await toRunning();
+  await wait(5 * 60_000);
+  await press("Pause");
+  await press("Finish");
+  fireEvent.press(screen.getByRole("adjustable", { name: /^Time, / }));
+  await wait();
+  fireEvent.changeText(screen.getByLabelText("Time"), "9");
+  await press("Save workout");
+  expect((await cardio.list())[0]!.done).toBe(540);
+});
+
 test("under a minute the plus begins with what was planned", async () => {
   await toRunning();
   await press("Pause");

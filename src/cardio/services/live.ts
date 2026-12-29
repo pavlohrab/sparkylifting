@@ -8,7 +8,6 @@ import {
   locked,
   muscles,
   notRested,
-  good,
   planIds,
   planOpen,
   PROGRAMS,
@@ -19,6 +18,7 @@ import {
   nextLength,
   nextSteady,
   programById,
+  replay,
   sessionById,
   timer,
   type Feel,
@@ -237,9 +237,12 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   }
 
   /** The track of a machine: the plan that is followed, else free workouts. */
-  function trackOf(you: You, machine: Machine): Track {
-    if (you.plan && programById(you.plan.id).machine === machine)
-      return { id: you.plan.id, start: you.plan.week };
+  function trackOf({ plan }: You, machine: Machine, log: Record_[] = []): Track {
+    if (plan && programById(plan.id).machine === machine) {
+      const { id, week: start, after } = plan;
+      const isBefore = (e: Record_) => !!after && (e.finishedAt ?? e.startedAt) <= after;
+      return { id, start, skip: log.filter(isBefore).length };
+    }
     /* a run without a plan of your own is the walk and run plan */
     return machine === "run" ? { id: "run", machine } : { machine, asked: true };
   }
@@ -305,7 +308,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     machine: Machine,
     log = a.log,
     day = a.day,
-    track = trackOf(a.you, machine),
+    track = trackOf(a.you, machine, a.log),
   ): NextResult {
     return next(track, log, day, {
       hurt: a.hurt,
@@ -355,6 +358,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       return (before?.week ?? 1) > (n.week ?? 1) ? n.why : "";
     }
     if (n.kind === "back" && (n.row === 8 || n.row === 9)) return n.why;
+    if (n.why === WHY.oneADay && newest?.kind !== "timer" && newest?.id === n.id) return n.why;
     if (n.row === 7 && newest?.kind !== "timer" && newest?.id === n.id) return WHY.stoppedRepeat;
     return "";
   }
@@ -571,8 +575,13 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       return ids.filter((id) => locked(id, opening));
     },
     follow: (id) => {
-      programById(id);
-      return followPlan({ id, week: 1 });
+      const { machine } = programById(id);
+      // One that was finished before starts again. One that was stopped halfway goes on
+      return around(momentOf(new Date(now())).day).then((a) => {
+        const plan = { id, week: 1 };
+        const isDone = !!upcoming(a, machine, a.log, a.day, { id, start: 1 }).over;
+        return followPlan(isDone ? { ...plan, after: new Date(now()).toISOString() } : plan);
+      });
     },
     stopPlan: () => followPlan(null),
     plan: async (today) => {
@@ -585,8 +594,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const ids = program.weeks[week - 1]?.s ?? [];
       const left = [...ids];
       const done: string[] = [];
+      const { start, skip } = trackOf(a.you, program.machine, a.log);
+      const { counted } = replay(program, start ?? 1, a.log, skip);
       a.log.forEach((e, k) => {
-        if (e.kind === "timer" || !left.includes(e.id) || !good(e)) return;
+        if (e.kind === "timer" || !left.includes(e.id) || !counted.includes(e)) return;
         if (upcoming(a, program.machine, a.log.slice(0, k), e.day).week !== week) return;
         done.push(e.id);
         left.splice(left.indexOf(e.id), 1);
