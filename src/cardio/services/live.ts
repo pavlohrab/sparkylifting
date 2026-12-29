@@ -20,7 +20,6 @@ import {
   programById,
   sessionById,
   timer,
-  type CardioEntry,
   type Feel,
   type Machine,
   type MuscleMinutes,
@@ -78,13 +77,6 @@ function usedUp(you: You, id: string | undefined): You {
 function endedEarlier(r: Running, now: number): { endedAt?: string } {
   const ran = r.since === null ? now : r.since + (clock.total(r.steps) - r.at) * 1000;
   return now - ran > 60_000 ? { endedAt: new Date(ran).toISOString() } : {};
-}
-
-/** The machine that the most seconds were on. */
-function most(steps: CardioEntry["steps"]): Machine {
-  const sec = new Map<Machine, number>();
-  for (const s of steps) sec.set(s.machine!, (sec.get(s.machine!) ?? 0) + s.sec);
-  return [...sec].sort((a, b) => b[1] - a[1])[0]![0];
 }
 
 export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioServices {
@@ -704,8 +696,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
             return { changes: [], result: { state: "saved", entry: entryOf(saved.value) } };
           const r = running.value;
           if (!r || r.uid !== uid) return { changes: [], result: { state: "none" } };
-          const { steps, all } = clock.record(r, now());
-          const done = steps.reduce((a, s) => a + s.sec, 0);
+          const what = clock.measured(r, now(), said.km);
+          const { done } = what;
           const mine = await readYou();
           let you = told(mine.you, said.hurt);
           if (done < 60) {
@@ -743,26 +735,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           };
           const changes: CardioChange[] = [{ ...RUN, value: null, ifChange: running.change }];
           let entry: Record_;
-          // Of an empty workout the machine with the most time
-          const machine = r.free ? most(steps) : r.session.machine;
-          if (machine === "timer") {
-            const each = clock.doneSteps(r, now());
-            const sec = r.steps.reduce((a, s, i) => a + (s.kind === "work" ? each[i]! : 0), 0);
-            const { ex, effort } = r.session;
-            entry = { ...common, kind: "timer", ex, effort, sec, done };
-          } else {
-            const value: SavedCardio = {
-              ...common,
-              id: r.session.id,
-              machine,
-              hill: !!r.session.hill,
-              planned: r.free ? done : r.planned,
-              ...(r.free && { free: true }),
-              ...(!!said.km && said.km > 0 && { km: said.km }),
-              done,
-              steps,
-              all,
-            };
+          if (what.kind === "timer") entry = { ...common, ...what };
+          else {
+            const value: SavedCardio = { ...common, ...what };
+            const { machine } = what;
             const key = r.free
               ? null
               : machine === "bike"

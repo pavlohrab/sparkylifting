@@ -5,6 +5,7 @@ import * as Notifications from "expo-notifications";
 import { CardioRun } from "../src/cardio/screens/CardioRun";
 import { Cardio } from "../src/cardio/screens/Cardio";
 import type { Routine } from "../src/core/routineTypes";
+import { Ready } from "../src/screens/Ready";
 import { Saved } from "../src/screens/Saved";
 import { Train } from "../src/screens/Train";
 import { Workout } from "../src/screens/Workout";
@@ -15,6 +16,7 @@ import { mockRoutines } from "../src/services/mockRoutines";
 import { mockWorkout } from "../src/services/mockWorkout";
 import { mockStore } from "../src/services/store/mockStore";
 import { drawScreen } from "./helpers/drawScreen";
+import { plus } from "./helpers/plus";
 import { Shape } from "../src/cardio/screens/parts";
 import { StyleSheet } from "react-native";
 import { StartSheets, useStart } from "../src/screens/TrainWorkout";
@@ -57,15 +59,14 @@ async function draw(store = mockStore(), body = mockBody()) {
   const workout = mockWorkout(store, body);
   const cardio = liveAppCardio(store, { body, workout });
   const services = { body, workout, cardio, routines: mockRoutines({ routines: [push] }) };
-  drawScreen(Tabs, { Workout, Cardio, CardioRun, Saved }, services);
+  drawScreen(Tabs, { Workout, Ready, Cardio, CardioRun, Saved }, services);
   await wait();
   return { body, cardio, workout, store };
 }
 
 /** From Train to a running treadmill, by taps. */
 async function toRunning() {
-  await press("Something else today");
-  await press("Cardio");
+  await plus("Cardio", "Ready-made routines");
   await press("Treadmill");
   await press("Start");
   await wait();
@@ -86,8 +87,7 @@ test("with an injured knee only lengths that start are offered, and the lit one 
   const { cardio, body } = await draw();
   await injureKnee(body);
   await cardio.setLength("tread", 30);
-  await press("Something else today");
-  await press("Cardio");
+  await plus("Cardio", "Ready-made routines");
   await press("Treadmill");
   expect(chip(10)).toBeSelected();
   expect(chip(20)).toBeNull();
@@ -105,8 +105,7 @@ test("with an injured knee only lengths that start are offered, and the lit one 
 
 test("without an injury all three lengths are offered", async () => {
   const { cardio } = await draw();
-  await press("Something else today");
-  await press("Cardio");
+  await plus("Cardio", "Ready-made routines");
   await press("Treadmill");
   await press("30 min");
   expect(chip(10)).not.toBeSelected();

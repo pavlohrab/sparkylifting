@@ -2,6 +2,7 @@
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRef, useState } from "react";
+import { kcalText } from "../../core/poolCalories";
 import { longDay } from "../../core/saved";
 import type { LiftingStackParamList } from "../../navigation";
 import { Screen } from "../../ui/Screen";
@@ -20,7 +21,7 @@ export function CardioRun() {
     left.current = true;
     navigation.goBack();
   };
-  const saved = (entry: Record_) => {
+  const saved = (entry: Record_, kcal: number) => {
     const minutes = Math.round(entry.done / 60);
     navigation.replace("Saved", {
       summary: {
@@ -29,15 +30,19 @@ export function CardioRun() {
         name: entry.name,
         date: longDay(entry.date),
         big: { value: minutes, unit: minutes === 1 ? "minute" : "minutes" },
-        facts:
-          entry.kind === "timer" ? [] : [{ label: "Machine", value: machineName(entry.machine) }],
+        facts: [
+          ...(entry.kind === "timer"
+            ? []
+            : [{ label: "Machine", value: machineName(entry.machine) }]),
+          ...(kcal > 0 ? [{ label: "Calories", value: kcalText(kcal) }] : []),
+        ],
         parts: [],
         next: "",
       },
     });
   };
   return (
-    <Screen>
+    <Screen top={isFinishing ? "bg" : "now"}>
       {isFinishing ? (
         <FinishCardio onBack={() => setFinishing(false)} onGone={leave} onSaved={saved} />
       ) : (

@@ -5,6 +5,7 @@ import { CardioRun } from "../../src/cardio/screens/CardioRun";
 import { mockCardio } from "../../src/cardio/services/mock";
 import type { AppCardio } from "../../src/services/cardioApp";
 import { planOpen, PROGRAMS, SESSIONS, sessionById } from "../../src/cardio/core";
+import { sentKcal } from "../../src/cardio/services/record";
 import { useKeepAwake } from "expo-keep-awake";
 import { useNavigation } from "@react-navigation/native";
 import { useEffect } from "react";
@@ -426,12 +427,12 @@ test("a program that is not open can't be used", async () => {
   expect(use).not.toHaveBeenCalled();
 });
 
-test("the screen stays on, shows what comes next and has one button", async () => {
+test("the screen stays on, shows what comes next, with Pause and Finish", async () => {
   await toRunning();
   expect(useKeepAwake).toHaveBeenCalled();
   expect(screen.getByText(/^(Next: |Then you are done)/)).toBeOnTheScreen();
   expect(isThere("Pause")).toBe(true);
-  for (const name of ["Finish", "It hurts", "Easier", "Go on"]) expect(isThere(name)).toBe(false);
+  for (const name of ["It hurts", "Easier", "Go on"]) expect(isThere(name)).toBe(false);
 });
 
 test("a paused workout is not drawn again as the time passes", async () => {
@@ -763,4 +764,18 @@ test("a picked workout that another one replaces shows that one, and can be done
   expect(screen.queryByText(`Rower, ${Math.round(picked.min)} min`)).toBeNull();
   await press("Do as planned");
   expect(screen.getByText(`Rower, ${Math.round(picked.min)} min`)).toBeOnTheScreen();
+});
+
+test("Finish and Saved say the same calories, those that are sent", async () => {
+  first = "CardioRun";
+  await cardio.start({ id: "tread-walk-20m" }, momentOf(new Date()).day);
+  drawScreen(Home, { Cardio, CardioRun, Saved }, { cardio });
+  await wait();
+  await wait(10 * 60_000);
+  await press("Finish");
+  const said = screen.getByText(/^About \d+0 kcal$/).props.children as string;
+  await press("Save workout");
+  const entry = (await cardio.list())[0]!;
+  expect(said).toBe(`About ${sentKcal(entry)} kcal`);
+  expect(screen.getByRole("image", { name: new RegExp(said) })).toBeOnTheScreen();
 });

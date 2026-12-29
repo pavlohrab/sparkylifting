@@ -1,6 +1,7 @@
 /** The end of a cardio workout: the minutes, the two questions and Save. */
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { BackHandler, StyleSheet, Text, View } from "react-native";
+import { BackHandler, View } from "react-native";
+import { kcalText } from "../../core/poolCalories";
 import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
 import { DiscardMenu } from "../../screens/DiscardMenu";
@@ -8,31 +9,40 @@ import { FinishFoot } from "../../screens/FinishFoot";
 import { FinishQuestions } from "../../screens/FinishQuestions";
 import { PLACES } from "../../screens/places";
 import { useServices } from "../../services/types";
-import { FONT, SIZE, useTheme } from "../../theme";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
+import { DoneCard } from "../../ui/DoneCard";
 import { SheetInput } from "../../ui/SheetInput";
 import { NotOpened } from "../../ui/NotOpened";
 import { useToast } from "../../ui/Toast";
 import * as clock from "../services/clock";
 import { parts } from "../services/free";
+import { sentKcal } from "../services/record";
 import type { Record_, RunView, Said } from "../services/types";
 import { Note, Page, Shape } from "./parts";
 import { PartTime } from "./PartTime";
-import { machineName } from "./words";
+import { clockText, machineName } from "./words";
 
 const NOTHING_SAID: Said = { feel: null, answer: { chosen: {} } };
 
 export function FinishCardio(p: {
   onBack: () => void;
   onGone: () => void;
-  onSaved: (entry: Record_) => void;
+  /** `kcal` is 0 when there is none to show. */
+  onSaved: (entry: Record_, kcal: number) => void;
 }) {
-  const { cardio } = useServices();
-  const { colors } = useTheme();
+  const { cardio, settings } = useServices();
   const { show } = useToast();
   const { isTooSoon, wait } = useTaps();
   const [run, setRun] = useState<RunView | null>(null);
+  // `undefined` until it is read, so the calories never change under the eye
+  const [kg, setKg] = useState<number | null>();
+  useEffect(() => {
+    settings.weightKg().then(setKg, (error: unknown) => {
+      addLog(`[Cardio] Could not read the body weight: ${error}`, "ERROR");
+      setKg(null);
+    });
+  }, [settings]);
   const [isUnread, setUnread] = useState(false);
   const [tries, setTries] = useState(0);
   // Also kept with the running workout. Here it shows at once
@@ -113,9 +123,18 @@ export function FinishCardio(p: {
   const back = () => {
     if (!saving.current && !isTooSoon()) p.onBack();
   };
+  const distance = () => {
+    const typed = Number(km.trim().replace(",", "."));
+    return typed > 0 ? typed : undefined;
+  };
   /* the time of each part of an empty workout */
   const times = running.free ? parts(running.steps, clock.doneSteps(running, 0)) : [];
   const hasDistance = times.some((t) => ["tread", "run", "row"].includes(t.machine));
+  // Of the workout as it would be saved now. It is over or paused, so the time changes nothing
+  const kcal =
+    !short && kg !== undefined
+      ? sentKcal(clock.measured(running, 0, distance()) as Record_, kg ?? undefined)
+      : 0;
   const save = async () => {
     if (saving.current || isTooSoon()) return;
     saving.current = true;
@@ -132,14 +151,15 @@ export function FinishCardio(p: {
     try {
       // The workout holds one place. The others go on the body first
       for (const area of more) await cardio.hurt(area, "worse");
-      const distance = Number(km.trim().replace(",", "."));
+      const length = distance();
       const result = await cardio.finish(running.uid, {
         ...{ feel, hurt },
-        ...(distance > 0 && { km: distance }),
+        ...(length !== undefined && { km: length }),
       });
       if (result.state === "saved") {
         setState("saved");
-        return p.onSaved(result.entry);
+        const weight = await settings.weightKg().catch(() => null);
+        return p.onSaved(result.entry, sentKcal(result.entry, weight ?? undefined));
       }
       p.onGone();
     } catch (error) {
@@ -183,9 +203,13 @@ export function FinishCardio(p: {
           )
         }
       >
-        <View accessible>
-          <Text style={[styles.big, { color: colors.ink }]}>{minutes}</Text>
-          <Text style={[styles.unit, { color: colors.ink2 }]}>{unit}</Text>
+        <View>
+          <DoneCard
+            value={String(minutes)}
+            unit={unit}
+            stats={[{ name: "Time", value: clockText(done) }]}
+          />
+          {kcal > 0 && <Note>{kcalText(kcal)}</Note>}
         </View>
         {running.free ? (
           times.map((part, i) => (
@@ -226,8 +250,3 @@ export function FinishCardio(p: {
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  big: { textAlign: "center", fontFamily: FONT.bold, fontSize: SIZE.h2 * 2 },
-  unit: { textAlign: "center", fontFamily: FONT.medium, fontSize: SIZE.text },
-});

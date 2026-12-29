@@ -42,7 +42,7 @@ const NUMBERS = {
 export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: () => void }) {
   useKeepAwake();
   const { cardio } = useServices();
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
   const { width } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const { show } = useToast();
@@ -136,7 +136,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
   if (!run) {
     return (
       <>
-        <BackBar icon="chevron-down" onBack={p.onLeave} />
+        <BackBar back="now" icon="chevron-down" onBack={p.onLeave} />
         {isUnread && (
           <Page>
             <Note>The workout couldn’t be opened. Go back and try again.</Note>
@@ -197,30 +197,47 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
       closeSheet();
     });
   const ink = { color: colors.ink };
+  // On the orange of the rest time, with its ink. Paused, the clock stands and has no color
+  const onTimer = { color: dark ? colors.bg : colors.ink };
   const timeLeft = (
-    <View accessible style={styles.time}>
+    <View
+      accessible
+      style={[styles.time, !paused && [styles.band, { backgroundColor: colors.timer }]]}
+    >
       <Text
         maxFontSizeMultiplier={1.2}
-        style={[styles.left, { fontSize: width <= 380 ? 54 : 64 }, ink]}
+        style={[styles.left, { fontSize: width <= 380 ? 54 : 64 }, paused ? ink : onTimer]}
       >
         {clockText(run.left)}
       </Text>
-      <Text style={[styles.unit, { color: colors.ink2 }]}>left</Text>
+      <Text style={[styles.unit, paused ? { color: colors.ink2 } : onTimer]}>left</Text>
     </View>
   );
+  const bigSize = Math.min(168, width * 0.42);
   return (
     <>
       <BackBar
+        back="now"
         title={session.name}
         icon="chevron-down"
         onBack={p.onLeave}
         right={
-          <DiscardMenu
-            name={session.name}
-            lost="It won’t be saved."
-            discard={() => cardio.discard()}
-            onGone={p.onGone}
-          />
+          <View style={styles.right}>
+            <Button
+              kind="main"
+              small
+              label="Finish"
+              onPress={() => {
+                if (!isTooSoon()) p.onFinish();
+              }}
+            />
+            <DiscardMenu
+              name={session.name}
+              lost="It won’t be saved."
+              discard={() => cardio.discard()}
+              onGone={p.onGone}
+            />
+          </View>
         }
       />
       <View style={[styles.body, { paddingBottom: bottom + 16 }]}>
@@ -258,7 +275,15 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   maxFontSizeMultiplier={1}
-                  style={[styles.big, { fontSize: Math.min(168, width * 0.42) }, ink]}
+                  style={[
+                    styles.big,
+                    {
+                      fontSize: bigSize,
+                      lineHeight: bigSize * 0.95,
+                      letterSpacing: bigSize * -0.06,
+                    },
+                    ink,
+                  ]}
                 >
                   {main?.big}
                 </Text>
@@ -310,13 +335,6 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
                 </View>
               </View>
             )}
-            <Button
-              kind="soft"
-              label="Finish"
-              onPress={() => {
-                if (!isTooSoon()) p.onFinish();
-              }}
-            />
             <Button
               kind="quiet"
               label="It hurts"
@@ -413,11 +431,13 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
 const styles = StyleSheet.create({
   body: { flex: 1, gap: 10, paddingHorizontal: SIZE.gutter },
   numbers: { gap: 8 },
-  big: { textAlign: "center", fontFamily: FONT.bold },
+  big: { textAlign: "center", fontFamily: FONT.bold, includeFontPadding: false },
   words: { textAlign: "center", fontFamily: FONT.bold, fontSize: 44 },
   unit: { textAlign: "center", fontFamily: FONT.semibold, fontSize: 22 },
   time: { flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 12 },
+  band: { flexWrap: "wrap", borderRadius: 22, paddingVertical: 6, paddingHorizontal: 14 },
   left: { fontFamily: FONT.bold },
+  right: { flexDirection: "row", alignItems: "center", gap: 4 },
   next: { textAlign: "center", fontFamily: FONT.bold, fontSize: 24 },
   what: { textAlign: "center", fontFamily: FONT.medium, fontSize: SIZE.text },
   grow: { flex: 1 },
