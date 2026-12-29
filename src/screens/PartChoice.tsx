@@ -29,19 +29,20 @@ export function PartChoice(p: {
   poolMeters: number;
   level: SwimLevel;
   lowHands: boolean;
-  /** How often it is in the routine. */
-  count: number;
+  /** What of it is in the routine, or empty. */
+  added: string;
   open: boolean;
   onToggle: () => void;
   onChange: (next: (old: PoolPart) => PoolPart) => void;
   onLayout: (e: LayoutChangeEvent) => void;
 }) {
   const { colors } = useTheme();
-  const { info, count, open, lowHands } = p;
+  const { info, added, open, lowHands } = p;
   const { part, form, note, how } = p.offer;
   const { name } = form;
   const muscles = info.main.map((muscle) => MUSCLE_NAME[muscle]).join(", ");
-  const about = `${doseText(form.part)}. ${muscles}`;
+  // Closed, an added part shows what was added and not the usual amounts
+  const about = added && !open ? muscles : `${doseText(form.part)}. ${muscles}`;
   return (
     <View
       testID={`add-${info.id}`}
@@ -49,7 +50,7 @@ export function PartChoice(p: {
       style={[styles.row, { borderColor: colors.line }]}
     >
       <Press
-        label={[name, about, note].filter(Boolean).join(", ")}
+        label={[name, about, added, note].filter(Boolean).join(", ")}
         state={{ expanded: open }}
         onPress={p.onToggle}
         scale={0.98}
@@ -60,11 +61,7 @@ export function PartChoice(p: {
           <Icon name={open ? "chevron-up" : "chevron-down"} />
         </View>
         <Text style={[styles.sub, { color: colors.ink2 }]}>{about}</Text>
-        {count > 0 && (
-          <Text style={[styles.sub, { color: colors.ink }]}>
-            {count > 1 ? `Added ${count} times` : "Added"}
-          </Text>
-        )}
+        {added !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{added}</Text>}
         {note !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{note}</Text>}
       </Press>
       {open && (

@@ -86,3 +86,18 @@ test("an opened part is scrolled to, so that its name and amounts are seen", asy
   expect(scroll.mock.calls).toEqual([[{ y: 300, animated: true }]]);
   scroll.mockRestore();
 });
+
+test("an added part says what was added, the last one and how often", async () => {
+  await open();
+  const row = () => within(screen.getByTestId("add-back"));
+  await press(/^Backstroke, /);
+  await press("Less repeats");
+  await press("Intensity 80%");
+  await press("Add 3 × 50 m");
+  expect(row().getByText("Added 3 × 50 m, 80%")).toBeTruthy();
+  // Not the usual amounts above it
+  expect(row().queryByText(/4 × 50 m/)).toBeNull();
+  await press(/^Backstroke, /);
+  await press("Add 4 × 50 m");
+  expect(row().getByText("Added 2 times, last 4 × 50 m, 70%")).toBeTruthy();
+});

@@ -81,7 +81,7 @@ const makePolo = async () => {
 };
 /** Opens a part in Add parts and taps the button that names its amounts. */
 const add = async (name: string) => {
-  await go(new RegExp(`^${name}, .*%\\. `));
+  await go(new RegExp(`^${name}, .*(%\\. |, Added )`));
   await go(/^Add \d/);
   // Done under the finger takes no second quick tap
   await act(() => new Promise((done) => setTimeout(done, 600)));
@@ -459,9 +459,9 @@ test("the part that was added says so", async () => {
   await go("Add parts");
   await add("Backstroke");
   const row2 = within(screen.getByTestId("add-back"));
-  expect(row2.getByText("Added")).toBeTruthy();
+  expect(row2.getByText(/^Added \d.*%$/)).toBeTruthy();
   await add("Backstroke");
-  expect(row2.getByText("Added 2 times")).toBeTruthy();
+  expect(row2.getByText(/^Added 2 times, last /)).toBeTruthy();
 });
 
 test("an open part has its amounts before the large drawing and its text", async () => {

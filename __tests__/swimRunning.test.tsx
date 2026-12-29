@@ -348,7 +348,7 @@ test("a tap on a part opens its amounts, and the button adds exactly those", asy
   await press("Add 5 × 100 m");
   expect(workout.running()!.pool!.parts[0]).toMatchObject({ repeats: 5, intensity: 90 });
   expect(screen.queryByRole("button", { name: /^Add 5/ })).toBeNull();
-  expect(has("Added")).toBe(true);
+  expect(has("Added 5 × 100 m, 90%")).toBe(true);
   expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
 });
 

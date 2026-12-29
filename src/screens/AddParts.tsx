@@ -15,7 +15,7 @@ import { affected, loadedBy } from "../core/poolSubstitute";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
-import { amountsText } from "../core/swim";
+import { amountsText, doseText } from "../core/swim";
 import { placesOf, type Swimmer, swimNow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -161,6 +161,15 @@ function offersOf(swimmer: Swimmer, place: Place) {
   return new Map(each.map(([id, at]) => [id, { usual: at(), at }]));
 }
 
+/** What was added of this part last, and how often. Empty when it isn't there. */
+function addedText(parts: PoolPart[], id: PartInfo["id"], place: Place, swimmer: Swimmer) {
+  const mine = parts.filter(({ part }) => part === id);
+  const last = mine.at(-1);
+  if (!last) return "";
+  const dose = doseText(formOf(last, place, swimmer.poolMeters, swimmer.level).part);
+  return mine.length > 1 ? `Added ${mine.length} times, last ${dose}` : `Added ${dose}`;
+}
+
 function Choices(
   p: Pick<Props, "sport" | "parts" | "place"> & {
     swimmer: Swimmer;
@@ -234,7 +243,7 @@ function Choices(
                     place={place}
                     poolMeters={swimmer.poolMeters}
                     level={swimmer.level}
-                    count={parts.filter(({ part }) => part === info.id).length}
+                    added={addedText(parts, info.id, place, swimmer)}
                     open={shown === info.id}
                     onToggle={() => {
                       wanted.current = shown === info.id ? null : info.id;
