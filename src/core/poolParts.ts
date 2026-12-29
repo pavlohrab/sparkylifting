@@ -546,7 +546,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
   },
   break: {
     name: "Counterattack",
-    how: "Head up and fast to the middle. Five strokes on your back, then sprint to the wall. Easy for the last 5 m. Wait for a gap.",
+    how: "Head up and fast to the middle. Five strokes on your back, then sprint to the wall. Slow down for the last 5 m. Wait for a gap.",
     group: "Water polo swimming",
     sport: "polo",
     trains: "power",

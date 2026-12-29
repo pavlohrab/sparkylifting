@@ -76,14 +76,13 @@ function changedExercise(e: DoneExercise, parts: DonePart[], old: DonePart[], at
   return { ...rest, sets: all, ...(all.length === 0 && { dose: doseOfPart(parts[0]!) }) };
 }
 
-/**
- * `parts` are those of `changeableParts`, in the same order, with other `done`, `meters` and
- * `intensity`. Every
- * exercise stays, also one without sets, so that no part and no pain gets lost.
- */
 const same = (a: DonePart, b: DonePart) =>
   a.done === b.done && a.meters === b.meters && intensityOf(a) === intensityOf(b);
 
+/**
+ * `parts` are those of `changeableParts`, in the same order, with other `done`, `meters` and
+ * `intensity`. Every exercise stays, also one without sets, so that no part and no pain gets lost.
+ */
 export function changedSwim(w: WorkoutRecord, parts: DonePart[]): WorkoutRecord {
   if (w.sport === "lift") throw new Error("The workout is not a swim");
   let next = 0;
@@ -99,7 +98,7 @@ export function changedSwim(w: WorkoutRecord, parts: DonePart[]): WorkoutRecord 
   });
   if (next !== parts.length) throw new Error("The workout has changed");
   if (!exercises.some(({ sets }) => sets.length > 0)) {
-    throw new NothingLeft("One repeat has to stay. To remove everything, delete the swim.");
+    throw new NothingLeft("One repeat has to stay. To remove everything, delete the workout.");
   }
   // The weight of that day isn't kept, so the calories change by as much as the swim did
   const [before, after] = [w.exercises, exercises].map((list) =>

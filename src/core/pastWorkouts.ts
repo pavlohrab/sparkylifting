@@ -6,7 +6,9 @@ import { isHelp } from "./assisted";
 import { dayBefore } from "./body";
 import { byId } from "../catalog/types";
 import { gearOf, type GearKind } from "./gear";
+import { swimParts } from "./pastSwims";
 import type { Sport } from "./poolTypes";
+import { metersSwum } from "./swimNow";
 import type { LoggedSet } from "./targetTypes";
 import { workoutKg } from "./volume";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
@@ -19,6 +21,8 @@ export type WorkoutEntry = {
   minutes: number;
   kgLifted: number;
   meters: number;
+  /** Some meters were swum by time and are an estimate. */
+  isAbout?: true;
   /** The drawings of its first three exercises that have one. */
   gear: GearKind[];
 };
@@ -59,17 +63,28 @@ const newestFirst = (a: Placed, b: Placed): number =>
 
 export const oldestFirst = (a: Placed, b: Placed): number => newestFirst(b, a);
 
-export const metersOf = (exercises: DoneExercise[]): number =>
-  exercises.flatMap(({ sets }) => sets).reduce((sum, set) => sum + (set.meters ?? 0), 0);
+/** As Finish and Saved have them. What a swim did by time is an estimate from the pace. */
+export function metersOf(
+  { sport, exercises }: WorkoutRecord,
+  pace: number | null,
+): { meters: number; isAbout: boolean } {
+  const counted = exercises
+    .flatMap(({ sets }) => sets)
+    .reduce((sum, set) => sum + (set.meters ?? 0), 0);
+  const estimate = sport === "lift" ? null : metersSwum(swimParts(exercises), pace);
+  return estimate?.isAbout ? estimate : { meters: counted, isAbout: false };
+}
 
-function entryOf(w: WorkoutRecord): WorkoutEntry {
+function entryOf(w: WorkoutRecord, pace: number | null): WorkoutEntry {
   const { id, date, name, sport, startedAt, finishedAt, exercises } = w;
+  const { meters, isAbout } = metersOf(w, pace);
   const time = Date.parse(finishedAt) - Date.parse(startedAt);
   return {
     ...{ sessionId: id, date, name, sport },
     minutes: Math.max(1, Math.round(time / 60_000)),
     kgLifted: workoutKg(exercises),
-    meters: metersOf(exercises),
+    meters,
+    ...(isAbout && { isAbout }),
     gear: exercises.flatMap(({ key }) => gearFor(key)).slice(0, 3),
   };
 }
@@ -80,9 +95,10 @@ export const entriesOf = (
   from = 0,
   to = Infinity,
   cardio: CardioDone[] = [],
+  pace: number | null = null,
 ): WorkoutEntry[] =>
   [
-    ...all.map((w) => ({ ...w, entry: () => entryOf(w) })),
+    ...all.map((w) => ({ ...w, entry: () => entryOf(w, pace) })),
     ...cardio.map(({ uid, date, name, finishedAt, minutes }) => {
       const same = { date, name, minutes, sport: "cardio" as const, kgLifted: 0, meters: 0 };
       return { id: uid, date, finishedAt, entry: () => ({ sessionId: uid, ...same, gear: [] }) };

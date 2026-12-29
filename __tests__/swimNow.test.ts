@@ -312,7 +312,7 @@ describe("the stages", () => {
     const step: PoolPart = { ...usual("easythrow"), repeats: 4, step: true };
     const arm = comeback("shoulder", 4, { throwStep: 2 });
     expect(one(step, arm).now).toEqual(step);
-    expect(one(step, arm).how).toBe("Easy throws from 5 m, half your strength.");
+    expect(one(step, arm).how).toBe("Light throws from 5 m, half your strength.");
     expect(one("easythrow", arm).now!.part).not.toBe("easythrow");
     expect(one(step, comeback("shoulder", 4)).now!.part).not.toBe("easythrow");
     const pain = swimmer(bodyWith([["shoulder", null]], ["side-delts"]), arm.comeback);
@@ -333,7 +333,7 @@ describe("the stages", () => {
     ]) {
       const row = one(harder, state);
       expect(row.now).toMatchObject({ part: "easythrow", repeats: 3, reps: 8, step: true });
-      expect(row.how).toBe("Easy throws from 3 to 4 m, half your strength.");
+      expect(row.how).toBe("Light throws from 3 to 4 m, half your strength.");
       expect(row.why).toBe("Your next throws are 3 × 8 easy throws, 3 to 4 m.");
     }
     expect(one(harder, comeback("shoulder", 4, { throwStep: 4 }))).toMatchObject({
@@ -352,7 +352,7 @@ describe("the stages", () => {
       restSeconds: 60,
       step: true,
     });
-    expect(rows[0]!.how).toBe("Easy throws from 5 m, half your strength.");
+    expect(rows[0]!.how).toBe("Light throws from 5 m, half your strength.");
     expect(rows[1]!.now!.part).toBe("egg");
     // Shots wait for the last stage
     const early = one("shoot", healed("shoulder", 4, { throwStep: 5 }));

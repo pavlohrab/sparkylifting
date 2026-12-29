@@ -19,6 +19,7 @@ import { written } from "./livePlan";
 import type { Change, LocalStore } from "./store/storeTypes";
 import type { BodyServices } from "./bodyTypes";
 import { liveBody } from "./liveBody";
+import type { SwimSettings } from "./swimsTypes";
 import { repeatFollows } from "./takeBackHolds";
 import { isWorkout } from "./workoutRow";
 
@@ -36,6 +37,9 @@ export function liveHistory(
     });
 
   const all = () => workoutsSince("");
+
+  const swimPace = async () =>
+    (await store.get<Partial<SwimSettings>>("setting", "swim"))?.pace ?? null;
 
   const cardioRecords = async (): Promise<Record_[]> =>
     CARDIO ? withoutDoubles((await store.list<Record_>("cardio")).map(entryOf)) : [];
@@ -122,11 +126,11 @@ export function liveHistory(
       return correct(id, (before) => changedSwim(before, said));
     },
     past: async (pages, today) =>
-      pastOf(await all(), pages, today, cardioDone(await cardioRecords())),
+      pastOf(await all(), pages, today, cardioDone(await cardioRecords()), await swimPace()),
     onDay: async (date) => {
       const lifted = (await workoutsSince(date)).filter((workout) => workout.date === date);
       const cardio = (await cardioRecords()).filter((record) => record.date === date);
-      return entriesOf(lifted, 0, Infinity, cardioDone(cardio));
+      return entriesOf(lifted, 0, Infinity, cardioDone(cardio), await swimPace());
     },
     strength: async (today) => {
       // One read for both

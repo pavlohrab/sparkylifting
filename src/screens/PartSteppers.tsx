@@ -1,6 +1,6 @@
 /** The amounts of a pool part that can be changed, in the builder and in the running swim. */
 import type { SwimLevel } from "../core/poolParts";
-import { atWall, type Place } from "../core/poolPlace";
+import { asShown, type Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import { Stepper } from "../ui/Stepper";
 import { Cell } from "./BuilderEdit";
@@ -67,7 +67,7 @@ export function PartSteppers(p: {
   /** The part with another amount, or `null` when that changes nothing. */
   const withAmount = (given: PoolPart, key: Amount, value: number): PoolPart | null => {
     // A step starts from what is on the screen, which in a long pool ends at a wall
-    const old = atWall(given, poolMeters, level);
+    const old = asShown(given, place, poolMeters, level);
     const least = leastOf(key, old, poolMeters);
     const next = { ...old, [key]: Math.min(MOST[key], Math.max(least, value)) };
     // The form of a public pool can keep an amount as it is

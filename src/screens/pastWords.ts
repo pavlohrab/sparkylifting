@@ -12,9 +12,9 @@ export function dayText(date: string): string {
   return `${day} ${MONTHS[(month ?? 1) - 1]}`;
 }
 
-export function factsOf({ minutes, kgLifted, meters }: WorkoutEntry): string {
+export function factsOf({ minutes, kgLifted, meters, isAbout }: WorkoutEntry): string {
   const lifted = kgLifted > 0 ? `, ${kgLifted} kg` : "";
-  return `${minutes} min${lifted}${meters > 0 ? `, ${meters} m` : ""}`;
+  return `${minutes} min${lifted}${meters > 0 ? `, ${isAbout ? "about " : ""}${meters} m` : ""}`;
 }
 
 const kgText = (key: string, kg: number) => `${kg} kg${isHelp(key) ? " help" : ""}`;

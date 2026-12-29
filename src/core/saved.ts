@@ -7,10 +7,11 @@ import { type Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
 import { kcalText } from "./poolCalories";
 import { swimParts } from "./pastSwims";
+import { metersOf } from "./pastWorkouts";
 import { poolMinutes } from "./poolParts";
 import { poolPartOf } from "./poolSession";
 import type { PoolPart, PoolPartId, Sport } from "./poolTypes";
-import { metersSwum, steadyPace } from "./swimNow";
+import { steadyPace } from "./swimNow";
 import type { ExerciseMuscles } from "./routineTypes";
 import { setsPerMuscle, workoutKg } from "./volume";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
@@ -84,11 +85,7 @@ export function summaryOf(
   if (sport !== "lift") {
     const parts = done.map(({ key }) => poolPartOf(key)).filter((part) => part !== null);
     summary.parts = [...new Set(parts)];
-    // With parts by time it is the estimate of Finish
-    const counted = done.flatMap(working).reduce((sum, set) => sum + (set.meters ?? 0), 0);
-    const estimate = metersSwum(swimParts(done), pace);
-    const { isAbout } = estimate;
-    const meters = isAbout ? estimate.meters : counted;
+    const { meters, isAbout } = metersOf(record, pace);
     const count = summary.parts.length;
     summary.big = meters
       ? { value: meters, unit: "m swum", ...(isAbout && { isAbout }) }

@@ -80,7 +80,7 @@ const HAS: Record<Place, Need[]> = {
 };
 
 const GAP = "Wait for a gap.";
-const LAST5 = "Easy for the last 5 m.";
+const LAST5 = "Slow down for the last 5 m.";
 const FRONT = "Roll onto your front before the wall.";
 const DEEP = "Deep end, within reach of the edge. Hold it to rest.";
 const NEAR_WALL = "An arm’s length from the wall.";
@@ -102,7 +102,7 @@ type Form = {
 const FORMS: Partial<Record<PoolPartId, Form>> = {
   sprint: {
     length: true,
-    how: `Start floating next to the wall. Sprint to about 15 m, then swim easy to the other side. ${GAP}`,
+    how: `Start floating next to the wall. Sprint to about 15 m, then swim slowly to the other side. ${GAP}`,
   },
   repeat: {
     length: true,
@@ -112,9 +112,11 @@ const FORMS: Partial<Record<PoolPartId, Form>> = {
   turn: {
     length: true,
     rest: 45,
-    how: `Start upright with your face to the wall. Sit up for 3 seconds, turn, sprint 5 m, then swim easy to the other side. ${GAP}`,
+    how: `Start upright with your face to the wall. Sit up for 3 seconds, turn, sprint 5 m, then swim slowly to the other side. ${GAP}`,
   },
-  stopgo: { how: "Swim 5 m fast, then easy. At the wall, sit up in the eggbeater for 3 seconds." },
+  stopgo: {
+    how: "Swim 5 m fast, then slowly. At the wall, sit up in the eggbeater for 3 seconds.",
+  },
   eggmove: { hold: true, how: "Stay at the edge. Move one meter to the side and back." },
   eggfwd: { hold: true, how: "Stay at the edge. Move one meter forward and back." },
   kside: {
@@ -163,6 +165,20 @@ export const inPlace = (
 ): PoolPart =>
   place === "alone" ? publicForm(part, poolMeters, level).part : atWall(part, poolMeters, level);
 
+/**
+ * What a change by hand starts from, as it is on the screen: with whole lengths, a longer pool has
+ * fewer repeats than the part is written with.
+ */
+export function asShown(part: PoolPart, place: Place, poolMeters: number, level: SwimLevel) {
+  if (place === "team" || poolMeters <= 25 || !FORMS[part.part]?.length)
+    return atWall(part, poolMeters, level);
+  return { ...publicForm(part, poolMeters, level).part, restSeconds: part.restSeconds };
+}
+
+/** Whether a repeat ends between two walls of a pool longer than 25 m. */
+export const isHalfway = ({ meters, seconds }: PoolPart, poolMeters: number): boolean =>
+  poolMeters > 25 && !!meters && !seconds && meters % poolMeters !== 0;
+
 /** The part as it is done in a public pool. */
 export function publicForm(
   part: PoolPart,
@@ -172,15 +188,14 @@ export function publicForm(
   const info = PARTS[part.part];
   const form = FORMS[part.part] ?? {};
   const text = partText(part);
-  const done = { ...(form.length ? part : atWall(part, poolMeters, level)) };
+  let done = { ...(form.length ? part : atWall(part, poolMeters, level)) };
   if (form.length) {
-    // A longer pool has fewer lengths, so that it isn't more meters
-    const length = Math.max(25, poolMeters);
-    // In a 25 m pool a repeat is 25 m. One that has this length already was counted for it
-    if (length > 25 && part.meters !== length)
-      done.repeats = Math.max(1, Math.floor((part.repeats * 25) / length));
-    done.meters = length;
-    delete done.seconds;
+    const { seconds: _, ...length } = { ...part, meters: 25 };
+    // One that has this length already was counted for it
+    done =
+      poolMeters > 25 && part.meters === poolMeters
+        ? { ...length, meters: poolMeters }
+        : atWall(length, poolMeters, level);
   }
   if (form.rest) done.restSeconds = Math.max(form.rest, part.restSeconds);
   if (form.hold) {
