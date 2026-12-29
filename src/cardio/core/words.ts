@@ -251,7 +251,10 @@ export const RUN_WORDS = {
 };
 export const RUN_PLAN: Record<string, Title> = {
   run: ["Run 30 minutes, 12 weeks", "For beginners, with walks between the runs at first"],
-  runs: ["Run 30 minutes, 20 weeks", "For beginners who want to take it slower, with days of walking"],
+  runs: [
+    "Run 30 minutes, 20 weeks",
+    "For beginners who want to take it slower, with days of walking",
+  ],
   "run-ext": ["From 30 minutes to 5 km", "For running farther after the first 30 minutes"],
   "run-5k": ["5 km, 8 weeks", "For somebody who already runs 30 minutes"],
 };
@@ -295,7 +298,10 @@ export const CLIMB: Record<string, Title> = {
   steady: ["Steady stairs", "One steady speed for 14 minutes"],
   six: ["Six fast minutes", "Six times one minute fast and one easy"],
 };
-export const CLIMB_PLAN: Title = ["16 minutes of stairs", "For beginners, with rests between the climbs at first"];
+export const CLIMB_PLAN: Title = [
+  "16 minutes of stairs",
+  "For beginners, with rests between the climbs at first",
+];
 
 /** The one-minute ladder and the free workouts. */
 export const LADDER_NAMES = [

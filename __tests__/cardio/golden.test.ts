@@ -26,10 +26,33 @@ type Kit = {
 };
 const kit: Kit = require("./golden/make.mjs");
 
+/** The app says what a plan is for and counts its weeks itself. The mock has both in the line. */
+const MOCK_LINES: Record<string, string> = {
+  walk: "Three walks a week, from 20 to 45 minutes",
+  "ellip-1": "3 workouts a week, 8 weeks",
+  "ellip-2": "One harder workout a week for eight weeks",
+  "row-learn": "6 weeks, for beginners",
+  "row-fit": "Eight weeks, up to 37 minutes",
+  "row-2k": "Eight weeks to a 2 km test",
+  "row-5k": "Eight weeks to a 5 km test",
+  run: "Three times a week, from one-minute runs to 30 minutes",
+  runs: "The slower way, with a walk as the third day",
+  "run-ext": "One longer run a week until it reaches 5 km",
+  "bike-1": "Three rides a week, 8 weeks",
+  "bike-2": "Two rides a week, 8 weeks",
+  "climb-16": "Three times a week, 8 weeks",
+};
+const PROGRAMS = Object.fromEntries(
+  Object.entries(programs.PROGRAMS).map(([id, one]) => [
+    id,
+    { ...one, line: MOCK_LINES[id] ?? one.line },
+  ]),
+);
+
 const api = {
   CD: {
     sessions: SESSIONS,
-    programs: programs.PROGRAMS,
+    programs: PROGRAMS,
     timer,
   },
   CR: {

@@ -185,13 +185,80 @@ test("under a minute there is nothing to save", async () => {
   await press("Finish");
   // The same head, text and way back as after a lift and a swim
   expect(screen.getByText("Under one minute")).toBeOnTheScreen();
-  expect(screen.getByText("A workout under one minute isn’t saved.")).toBeOnTheScreen();
+  expect(screen.getByText("Set the time to save it.")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Save workout" })).toBeNull();
   // Back belongs to the text, as after a lift, and only Discard stands at the bottom
   const back = screen.getByRole("button", { name: /^Back to / });
   let above = back.parent;
   while (above && !above.props.contentContainerStyle) above = above.parent;
   expect(above).not.toBeNull();
+});
+
+const typeTime = async (minutes: string) => {
+  fireEvent.press(screen.getByRole("adjustable", { name: /^Time, / }));
+  await wait();
+  fireEvent.changeText(screen.getByLabelText("Time"), minutes);
+  fireEvent(screen.getByLabelText("Time"), "submitEditing");
+  await wait();
+};
+
+test("a run that was done without the phone is saved with its time", async () => {
+  first = "CardioRun";
+  await cardio.start({ empty: "run" }, momentOf(new Date()).day);
+  await draw();
+  await press("Finish");
+  await typeTime("30");
+  // Part of the workout, and asked like any other
+  expect(screen.getByText("30:00")).toBeOnTheScreen();
+  await press("Just right");
+  expect(screen.getByRole("adjustable", { name: "Time, 30 min" })).toBeOnTheScreen();
+  await press("Save workout");
+  expect((await cardio.list())[0]).toMatchObject({ done: 1800, machine: "run", feel: "ok" });
+});
+
+test("the time at Finish can be corrected, and stays after the app was stopped", async () => {
+  await toRunning();
+  await wait(5 * 60_000);
+  await press("Pause");
+  await press("Finish");
+  await press("More time");
+  screen.unmount();
+  first = "CardioRun";
+  await draw();
+  await press("Finish");
+  expect(screen.getByRole("adjustable", { name: "Time, 6 min" })).toBeOnTheScreen();
+  await press("Save workout");
+  expect((await cardio.list())[0]!.done).toBe(360);
+});
+
+test("under a minute the plus begins with what was planned", async () => {
+  await toRunning();
+  await press("Pause");
+  await press("Finish");
+  await press("More time");
+  expect(screen.getByRole("adjustable", { name: "Time, 10 min" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Save workout" })).toBeOnTheScreen();
+});
+
+test("a paused part keeps its name", async () => {
+  first = "CardioRun";
+  await cardio.start({ empty: "run" }, momentOf(new Date()).day);
+  await cardio.pause();
+  await draw();
+  expect(screen.getByText("Run, paused")).toBeOnTheScreen();
+});
+
+test("Saved names every part of an empty workout", async () => {
+  first = "CardioRun";
+  await cardio.start({ empty: "tread" }, momentOf(new Date()).day);
+  await cardio.addPart("bike", null);
+  drawScreen(Home, { Cardio, CardioRun, Saved }, { cardio });
+  await wait(4 * 60_000);
+  await act(async () => cardio.nextPart());
+  await wait(3 * 60_000);
+  await press("Finish");
+  await press("Save workout");
+  expect(screen.getByRole("image", { name: /Treadmill.*4:0\d.*Bike.*3:0\d/s })).toBeOnTheScreen();
 });
 
 test("the menu discards after one question", async () => {

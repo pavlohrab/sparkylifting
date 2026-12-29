@@ -67,8 +67,13 @@ export function FreeRun(p: {
   return (
     <>
       <Text style={[styles.title, ink]}>
-        {p.run.paused ? "Paused" : machineName(machine)}
-        {p.run.parts > 1 ? `, part ${p.run.part} of ${p.run.parts}` : ""}
+        {[
+          machineName(machine),
+          p.run.parts > 1 && `part ${p.run.part} of ${p.run.parts}`,
+          p.run.paused && "paused",
+        ]
+          .filter(Boolean)
+          .join(", ")}
       </Text>
       <View accessible>
         <Text

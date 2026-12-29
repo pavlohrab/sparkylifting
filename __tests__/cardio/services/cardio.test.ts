@@ -172,3 +172,91 @@ test("a changed feel moves the level, and Undo moves it back", async () => {
   await undo();
   expect((await cardio.you()).me.bikeS).toBe(6);
 });
+
+describe("a typed time at Finish", () => {
+  const entryOf = async (t: ReturnType<typeof setup>, said: object) => {
+    const result = await t.open().finish("c1", said);
+    if (result.state !== "saved") throw new Error(result.state);
+    return result.entry as SavedCardio;
+  };
+  const sum = (steps: { sec: number }[]) => steps.reduce((a, s) => a + s.sec, 0);
+
+  test("saves a run that was done without the phone", async () => {
+    const t = setup();
+    await t.open().start({ empty: "run" }, DAY);
+    const entry = await entryOf(t, { minutes: 30, km: 5 });
+    expect(entry).toMatchObject({ done: 1800, planned: 1800, km: 5, date: DAY });
+    expect(entry.steps).toHaveLength(1);
+    expect(entry.steps[0]).toMatchObject({ machine: "run", sec: 1800 });
+    // It was over when it was saved, so it began before that and never ends later than now
+    expect(Date.parse(entry.finishedAt!)).toBe(t.clock.now);
+    expect(Date.parse(entry.startedAt)).toBe(t.clock.now - 1_800_000);
+  });
+
+  test("without one a workout under a minute is still not saved", async () => {
+    const t = setup();
+    await t.open().start({ empty: "run" }, DAY);
+    expect(await t.open().finish("c1")).toEqual({ state: "short" });
+  });
+
+  test("gives the difference to the last part, and takes from the end when it is shorter", async () => {
+    const two = async (minutes: number) => {
+      const t = setup();
+      const cardio = t.open();
+      await cardio.start({ empty: "tread" }, DAY);
+      await cardio.addPart("bike", null);
+      t.wait(10);
+      await cardio.nextPart();
+      t.wait(5);
+      const { steps, done } = await entryOf(t, { minutes });
+      expect(sum(steps)).toBe(done);
+      return steps.map(({ machine, sec }) => [machine, sec]);
+    };
+    expect(await two(40)).toEqual([
+      ["tread", 600],
+      ["bike", 1800],
+    ]);
+    expect(await two(12)).toEqual([
+      ["tread", 600],
+      ["bike", 120],
+    ]);
+    expect(await two(6)).toEqual([["tread", 360]]);
+  });
+
+  test("of a guided workout it is as long as a change in Workouts would make it", async () => {
+    const t = setup();
+    const cardio = await started(t, "tread-walk-20m");
+    t.wait(20);
+    const whole = await entryOf(t, {});
+    await cardio.setMinutes("c1", 8);
+    const changed = (await cardio.get("c1")) as SavedCardio;
+    const other = setup();
+    await started(other, "tread-walk-20m");
+    const entry = await entryOf(other, { minutes: 8 });
+    expect(entry.steps).toEqual(changed.steps);
+    expect(entry).toMatchObject({ done: 480, planned: whole.planned });
+  });
+
+  test("a workout of a plan counts once, and only when it was long enough", async () => {
+    for (const [minutes, done] of [
+      [5, 0],
+      [20, 1],
+      [600, 1],
+    ] as const) {
+      const t = setup();
+      const cardio = t.open();
+      await cardio.follow("walk");
+      await cardio.start({ machine: "tread" }, DAY);
+      await entryOf(t, { minutes });
+      const plan = (await cardio.plan(DAY))!;
+      expect(plan.week).toBe(1);
+      expect(plan.workouts.filter((one) => one.done)).toHaveLength(done);
+    }
+  });
+
+  test.each([0, -5, Number.NaN, 0.4])("%s is no time", async (minutes) => {
+    const t = setup();
+    await t.open().start({ empty: "run" }, DAY);
+    expect(await t.open().finish("c1", { minutes })).toEqual({ state: "short" });
+  });
+});
