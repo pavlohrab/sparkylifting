@@ -302,22 +302,6 @@ describe("a corrected workout that is repeated", () => {
   });
 });
 
-describe("Strength", () => {
-  it("has no line for one workout, and less help is better", async () => {
-    const history = historyOf(
-      mockStore(
-        rows(
-          workout("a", ago(14), [done(HELPED, [set(30, 8)]), done(BENCH, [set(60, 8)])]),
-          workout("b", ago(1), [done(HELPED, [set(25, 8), set(35, 8)])]),
-        ),
-      ),
-    );
-    expect((await history.strength(TODAY)).lines).toEqual([
-      { key: HELPED, name: HELPED, help: true, kgs: [30, 25] },
-    ]);
-  });
-});
-
 describe("Progress", () => {
   async function draw(...all: WorkoutRecord[]) {
     const store = mockStore(rows(...all));
@@ -442,14 +426,5 @@ describe("Progress", () => {
     await press(/Workouts of/);
     expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /^Pu(sh|ll)/ }).length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("shows the strength of an exercise with two workouts", async () => {
-    await draw(workout("a", ago(14)), workout("b", ago(0), [done(BENCH, [set(65, 8)])]));
-    await press("Strength");
-    // Once in its line and once as a new best
-    expect(screen.getAllByText("Bench press")).toHaveLength(2);
-    expect(screen.getAllByText("65 kg")).toHaveLength(2);
-    expect(screen.getByText("+5 kg")).toBeTruthy();
   });
 });

@@ -1,5 +1,6 @@
 import type { Best, Numbers } from "../core/lookingBack";
-import type { SetsChange, StrengthLine, WorkoutEntry } from "../core/pastWorkouts";
+import type { Lifted, MuscleRow } from "../core/muscleStrength";
+import type { SetsChange, WorkoutEntry } from "../core/pastWorkouts";
 import type { Muscle } from "../catalog/types";
 import type { SavedPart } from "../core/pastSwims";
 import type { DonePart } from "../core/swim";
@@ -7,7 +8,10 @@ import type { LastSet } from "../core/planGuide";
 import type { ExerciseMuscles } from "../core/routineTypes";
 import type { WorkoutRecord } from "../core/workoutTypes";
 
-export type { Best, Numbers, SetsChange, StrengthLine, WorkoutEntry };
+export type { Best, Numbers, SetsChange, WorkoutEntry };
+
+/** What Strength shows. `lifted`: a set was ever done. `bests` are those of this month. */
+export type Strength = { rows: MuscleRow[]; others: Lifted[]; lifted: boolean; bests: Best[] };
 
 /** What the list of workouts shows. */
 export type Past = {
@@ -55,7 +59,7 @@ export interface HistoryServices {
   /** As `change`, with parts of `savedParts` that have other rows or another time. */
   changeSwim(sessionId: string, parts: SavedPart[]): Promise<{ undo(): Promise<void> }>;
   onDay(date: string): Promise<WorkoutEntry[]>;
-  strength(today: string): Promise<{ lines: StrengthLine[]; bests: Best[] }>;
+  strength(today: string): Promise<Strength>;
   /**
    * Replaces the sets of the named exercises and leaves the others. Throws when no set would be
    * left, with a message for the person.

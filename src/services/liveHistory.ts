@@ -1,12 +1,13 @@
-import type { Muscle } from "../catalog/types";
+import { byId, type Muscle } from "../catalog/types";
 import { muscles as cardioMinutes } from "../cardio/core/rules/muscles";
 import { entryOf } from "../cardio/services/record";
 import type { Record_ } from "../cardio/services/types";
 import { withoutDoubles } from "../cardio/services/watch";
 import { CARDIO } from "../cardio/switch";
 import { dayBefore } from "../core/body";
-import { changedWorkout, entriesOf, strengthOf } from "../core/pastWorkouts";
+import { changedWorkout, entriesOf } from "../core/pastWorkouts";
 import { newBests, pastOf } from "../core/lookingBack";
+import { muscleRows } from "../core/muscleStrength";
 import { changedSwim, swimParts } from "../core/pastSwims";
 import { lastSetsOf } from "../core/planGuide";
 import type { ExerciseMuscles } from "../core/routineTypes";
@@ -135,7 +136,16 @@ export function liveHistory(
     strength: async (today) => {
       // One read for both
       const found = await all();
-      return { lines: strengthOf(found, today), bests: newBests(found, today) };
+      const done = found.filter(({ sport }) => sport === "lift").flatMap((w) => w.exercises);
+      const own: Record<string, Muscle[]> = {};
+      for (const key of new Set(done.map((e) => e.key))) {
+        if (!byId(key)) own[key] = (await musclesOf(key))?.main ?? [];
+      }
+      return {
+        ...muscleRows(found, today, own),
+        lifted: done.some(({ sets }) => sets.length > 0),
+        bests: newBests(found, today),
+      };
     },
     workout: async (id) => {
       const value = await store.get<unknown>("workout", id);

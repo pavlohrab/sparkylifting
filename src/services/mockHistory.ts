@@ -1,6 +1,7 @@
 import { dayBefore } from "../core/body";
-import { changedWorkout, entriesOf, strengthOf } from "../core/pastWorkouts";
+import { changedWorkout, entriesOf } from "../core/pastWorkouts";
 import { newBests, pastOf } from "../core/lookingBack";
+import { muscleRows } from "../core/muscleStrength";
 import { changedSwim, swimParts } from "../core/pastSwims";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import type { HistoryServices, RecentSets } from "./historyTypes";
@@ -29,7 +30,8 @@ export function mockHistory(
     changeSwim: async (id, parts) => correct(id, (one) => changedSwim(one, parts)),
     onDay: async (date) => entriesOf(kept.filter((one) => one.date === date)),
     strength: async (today) => ({
-      lines: strengthOf(kept, today),
+      ...muscleRows(kept, today),
+      lifted: kept.some(({ sport, exercises }) => sport === "lift" && exercises.length > 0),
       bests: newBests(kept, today),
     }),
     change: async (id, sets) => correct(id, (one) => changedWorkout(one, sets)),

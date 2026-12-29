@@ -1,6 +1,6 @@
 /**
- * The finished workouts as they are listed and corrected, and how strong a person got. All of it is
- * read from the log, so a corrected or deleted workout needs no repair.
+ * The finished workouts as they are listed and corrected. All of it is read from the log, so a
+ * corrected or deleted workout needs no repair.
  */
 import { isHelp } from "./assisted";
 import { dayBefore } from "./body";
@@ -34,9 +34,6 @@ export type WorkoutEntry = {
  * new. So a set that stays keeps its own times and effort.
  */
 export type SetsChange = { entryId: string; sets: (LoggedSet | null)[] };
-
-/** The best weight of each week that has one, the oldest first. With `help` less is better. */
-export type StrengthLine = { key: string; name: string; help: boolean; kgs: number[] };
 
 /** This week and the seven before it. */
 export const WEEKS = 8;
@@ -126,35 +123,6 @@ export function bestKgOf(key: string, sets: DoneSet[]): number | null {
     .map(({ kg }) => kg);
   if (!kgs.length) return null;
   return isHelp(key) ? Math.min(...kgs) : Math.max(...kgs);
-}
-
-export function strengthOf(all: WorkoutRecord[], today: string): StrengthLine[] {
-  const from = firstDayShown(today);
-  const lines = new Map<string, { name: string; weeks: Map<string, number> }>();
-  const lifts = [...all]
-    .filter((w) => w.sport === "lift" && w.date >= from && w.date <= today)
-    .sort(newestFirst);
-  for (const { date, exercises } of lifts) {
-    for (const { key, name, sets } of exercises) {
-      // A set without a weight is no point of a line
-      const kg = bestKgOf(
-        key,
-        sets.filter((s) => s.kg > 0),
-      );
-      if (kg === null) continue;
-      const line = lines.get(key) ?? { name, weeks: new Map<string, number>() };
-      const best = isHelp(key) ? Math.min : Math.max;
-      const week = mondayOf(date);
-      line.weeks.set(week, best(kg, line.weeks.get(week) ?? kg));
-      lines.set(key, line);
-    }
-  }
-  return [...lines]
-    .filter(([, { weeks }]) => weeks.size > 1)
-    .map(([key, { name, weeks }]) => ({
-      ...{ key, name, help: isHelp(key) },
-      kgs: [...weeks].sort(([a], [b]) => a.localeCompare(b)).map(([, kg]) => kg),
-    }));
 }
 
 /**
