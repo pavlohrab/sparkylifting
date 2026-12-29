@@ -220,6 +220,7 @@ function doneExercise(
     asked: target?.sets ?? null,
     ...(target?.left && { left: target.left }),
     full: target?.full ?? null,
+    ...(r.removed?.[key] && { removed: r.removed[key] }),
   };
 }
 
@@ -234,7 +235,7 @@ function holdsOf(exercises: DoneExercise[], r: Running, a: FinishAnswers): Finis
     if (done.length === 0 || program) continue;
     holds[key] = holdAfter({
       ...{ done, state, pain: pain !== null, repeat: a.repeat.includes(key) },
-      planned: r.session.exercises.find((live) => live.key === key)?.sets.length ?? done.length,
+      planned: r.planned[key] ?? done.length,
       dayItem: r.day.items.find((item) => item.key === key) ?? null,
       from: r.day.targets[key]?.from ?? "rule",
     });

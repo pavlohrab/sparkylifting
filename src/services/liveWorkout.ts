@@ -454,6 +454,25 @@ export function liveWorkout(
     return null;
   }
 
+  /**
+   * The sets that a repeat doesn't have, because the person left them. They aren't missing, and the
+   * routine's number still counts for the next weight.
+   */
+  async function leftByRepeat(
+    exercises: RoutineExercise[],
+    targets: Record<string, TargetView>,
+  ): Promise<Record<string, number>> {
+    const removed: Record<string, number> = {};
+    for (const e of exercises) {
+      const key = keyOf(e);
+      const length = targets[key]?.full.length ?? e.sets;
+      if (!e.program && length < e.sets && (await repeatOf(key))?.sets.length === length) {
+        removed[key] = e.sets - length;
+      }
+    }
+    return removed;
+  }
+
   /** `old` is the exercise that it takes the place of, or `null` when it comes at the end. */
   async function bringIn(
     given: RoutineExercise,
@@ -574,7 +593,12 @@ export function liveWorkout(
       const mayGoUp = routine.exercises
         .filter((e) => mayGoUpTired(liftDays(all, keyOf(e)), e, today))
         .map(keyOf);
-      const plan = dayPlan(routine, bodyNow, today, full, asPlanned, mayGoUp, suggest);
+      const isNew = (start: Start) => start.base.last.length === 0 && !start.hold;
+      const firstTime = routine.exercises.flatMap((e, i) => (isNew(starts[i]!) ? [keyOf(e)] : []));
+      const plan = dayPlan(
+        ...([routine, bodyNow, today, full, asPlanned, mayGoUp] as const),
+        ...([suggest, firstTime] as const),
+      );
 
       const targets: Record<string, TargetView> = {};
       const items: DayItem[] = [];
@@ -596,7 +620,8 @@ export function liveWorkout(
         items.push(shown);
         const why = kind === "out" ? item.why : target.why;
         // A hold that says nothing is no change to tell about
-        if (kind && (kind !== "hold" || why)) {
+        const isNews = firstTime.includes(key) ? item.why : why;
+        if (kind && (kind !== "hold" || isNews)) {
           changes.push({ key, name: e.name, kind, why });
         }
       });
@@ -638,6 +663,7 @@ export function liveWorkout(
           planned: Object.fromEntries(
             [...exercises, ...savedExercises].map((e) => [keyOf(e), e.sets]),
           ),
+          removed: await leftByRepeat(exercises, day.targets),
           hurt: [],
           pool: null,
         };
@@ -1139,7 +1165,11 @@ function startOf(
     e.timed ? timedTarget(e, lastSets(from), answers) : baseTarget(e, from, answers);
   // The routine's own history can be older than the workout that ended the repeat
   const base = isOver ? lighterBase(e, baseOf(past), baseOf(anywhere)) : baseOf(past);
-  if (repeat) return { base, hold: { ...repeat, sets: sameSets(repeat.sets, e.sets) } };
+  if (repeat) {
+    // Exactly the sets that were chosen, unless the routine has another number of them by now
+    const sets = repeat.planned === e.sets ? repeat.sets : sameSets(repeat.sets, e.sets);
+    return { base, hold: { ...repeat, sets } };
+  }
   const again = heldAgain(history, e);
   if (again) {
     let sets = sameSets(again.sets, e.sets);
@@ -1196,9 +1226,12 @@ export function targetOf(
 ): TargetView {
   const { base, hold } = from;
   const isPlanned = asPlanned || item.kind === "planned";
-  const target = nextTarget(base, hold, isPlanned ? null : item);
+  // Without a last time a day that holds has no weight to hold, and the help for it stays
+  const isNew = item.kind === "hold" && base.last.length === 0 && !hold;
+  const target = nextTarget(base, hold, isPlanned || isNew ? null : item);
   const hasWhy = target.from === "day" || target.from === "program";
-  const why = hasWhy ? target.why : whyOf(e, target, from, history, today);
+  const own = hasWhy ? target.why : whyOf(e, target, from, history, today);
+  const why = isNew && !isPlanned ? [item.why, own].filter(Boolean).join(" ") : own;
   const view = capped({ ...target, why }, e, history, item, today, asPlanned);
   return newHere(view, item, e, history, today);
 }
@@ -1211,14 +1244,19 @@ function whyOf(
   today: string,
 ): string {
   // After a day that only waited for a muscle to rest, the target goes up from its sets
-  const hold = waits?.reason === "day" && mayGoUpTired(history, e, today) ? null : waits;
   const last = history.findLast((day) => day.sets.length > 0);
+  // After a first time there was no target that could stay
+  const isFirst = history.filter((day) => day.sets.length > 0).length === 1;
+  const isNothing = waits?.reason === "unfinished" && isFirst;
+  const isFree = waits?.reason === "day" && mayGoUpTired(history, e, today);
+  const hold = isFree || isNothing ? null : waits;
   // While the target waits, the last time isn't the one that it comes from
   const done = waits && last ? last.sets : base.last.map((set) => ({ ...set, warmup: false }));
   return explain({
+    removed: waits && last && !isNothing ? (last.removed ?? 0) : 0,
     ...{ last: done, next: sets, range: [e.repsMin, e.repsMax], hold },
     // Only a target that waits can miss sets. Without it, the routine may just have more of them now
-    planned: waits && last ? last.planned : done.length,
+    planned: waits && last && !isNothing ? last.planned : done.length,
     assisted: isHelp(e.catalogId) && e.stepKg > 0,
     tooHard: !hold && !!last && wasTooHard(last),
     weighted: e.stepKg > 0,

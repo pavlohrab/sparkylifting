@@ -12,6 +12,8 @@ type Input = {
   next: TargetSet[];
   range: [number, number];
   planned: number;
+  /** How many of those the person removed. */
+  removed?: number;
   hold: Hold | null;
   /** The weight is help. */
   assisted: boolean;
@@ -95,7 +97,11 @@ export function explain(input: Input): Explanation {
     case undefined:
       break;
   }
-  if (hold?.reason === "unfinished" || (done.length < planned && isSameKg))
+  // What the person removed isn't missing, though the target waits for all of them
+  const isShort = hold?.reason === "unfinished" || (done.length < planned && isSameKg);
+  if (isShort && input.removed && done.length + input.removed >= planned)
+    return after("same", `Your target stays ${target}.`);
+  if (isShort)
     return after(
       "same",
       `You did ${done.length} of ${planned} sets, so the target stays the same.`,

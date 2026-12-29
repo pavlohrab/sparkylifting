@@ -304,7 +304,7 @@ describe("the row for what is repeated", () => {
   it("has the sets that were done", () => {
     const r = done(runningOf({ full: three(42.5) }), BENCH);
     const { holds } = finishWorkout(r, { ...OK, repeat }, NO_BODY, NOW);
-    expect(holds).toEqual({ [BENCH]: { sets: three(40), reason: "repeat" } });
+    expect(holds).toEqual({ [BENCH]: { sets: three(40), reason: "repeat", planned: 3 } });
   });
 
   it("goes when the exercise was done and nothing is repeated", () => {
@@ -490,7 +490,7 @@ describe("from Finish to the next target", () => {
       withSets(done(r, BENCH), BENCH, (set) => ({ ...set, kg: 40, reps: 12 }));
     const { target, holds } = await train(3, { change, repeat: [BENCH] });
     expect(target.kg).toBe(42.5);
-    expect(holds).toEqual({ [BENCH]: { sets: three(40, 12), reason: "repeat" } });
+    expect(holds).toEqual({ [BENCH]: { sets: three(40, 12), reason: "repeat", planned: 3 } });
     expect((await train(6)).target.sets).toEqual(three(40, 12));
     expect((await next(9)).kg).toBe(42.5);
   });

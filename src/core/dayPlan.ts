@@ -332,6 +332,8 @@ export function dayPlan(
   asPlanned: string[],
   mayGoUp: string[] = [],
   suggests = true,
+  /** The keys without a last time. There is nothing that we don’t add. */
+  firstTime: string[] = [],
 ): { items: DayItem[]; changes: Change[] } {
   if (r.sport !== "lift") throw new Error("dayPlan is for lifts, and a swim goes through swimNow");
   const items: DayItem[] = [];
@@ -340,7 +342,8 @@ export function dayPlan(
     const key = keyOf(e);
     const isAsPlanned = asPlanned.includes(key);
     const isFree = mayGoUp.includes(key);
-    const item = itemOf(e, body, today, targets[key] ?? [], isAsPlanned, isFree, suggests);
+    const speaks = suggests && !firstTime.includes(key);
+    const item = itemOf(e, body, today, targets[key] ?? [], isAsPlanned, isFree, speaks);
     items.push(item);
     if (item.kind !== "planned")
       changes.push({ key, name: e.name, kind: item.kind, why: item.why });

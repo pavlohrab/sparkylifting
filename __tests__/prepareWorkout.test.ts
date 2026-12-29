@@ -276,6 +276,26 @@ it("says nothing about adding weight when the next weight isn't suggested", asyn
   expect(view.changes).toEqual([]);
 });
 
+it("keeps the help for a first time on a sore day", async () => {
+  const view = await prepare([], { mark: sore });
+  expect(view.bench?.why).toMatch(/^This is your first time/);
+  expect(view.changes).toEqual([]);
+});
+
+it("says nothing about a target that stays after a first time with a set left", async () => {
+  const sets = at(40, 10, 10).map((set) => doneSet(set));
+  const view = await prepare([workout({ sets, asked: at(0, 8, 8, 8), full: at(0, 8, 8, 8) })]);
+  expect(view.bench?.why).not.toMatch(/stays the same/);
+});
+
+it("repeats exactly the sets that were chosen", async () => {
+  const two = at(40, 7, 8);
+  await store.write([
+    { kind: "hold", id: BENCH, value: { sets: two, reason: "repeat", planned: 3 } },
+  ]);
+  expect((await prepare([])).bench?.sets).toEqual(two);
+});
+
 describe("the target after a long break", () => {
   const before = workout({ date: FIVE_WEEKS_AGO });
 

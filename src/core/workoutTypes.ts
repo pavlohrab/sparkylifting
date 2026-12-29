@@ -40,6 +40,8 @@ export type DoneExercise = {
   planned: number;
   /** How many of them the lighter workout of the week left out. Those weren't asked for. */
   left?: number;
+  /** How many of them the person removed, or left out of a repeat. */
+  removed?: number;
   /** The routine has this exercise twice, and one of the two has no set of this workout. */
   otherSkipped?: boolean;
   /** The sets that were shown at the start. `null` for a workout from outside the app. */
