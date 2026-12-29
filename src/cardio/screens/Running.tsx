@@ -1,6 +1,6 @@
 /** The running workout, paused too, and "It hurts". */
 import { useKeepAwake } from "expo-keep-awake";
-import { useCallback, useEffect, useEffectEvent, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addLog } from "../../log";
@@ -78,9 +78,26 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
     return () => clearInterval(timer);
   }, [cardio, wait]);
 
+  /* the last tap was on Easier or Harder */
+  const isStepping = useRef(false);
+  /** Every quick tap is one more step. Only one right after another button is for that button. */
+  const change = (by: -1 | 1) => {
+    if (isTooSoon() && !isStepping.current) return;
+    isStepping.current = true;
+    wait();
+    void cardio
+      .change(by)
+      .then(() => cardio.running())
+      .then(keep, (error: unknown) => {
+        addLog(`[Cardio] Could not change the workout: ${error}`, "ERROR");
+        show("That couldn’t be saved. Try again.");
+      });
+  };
+
   /** One tap after another, so that a double tap does one thing. */
   const tap = async (work: () => Promise<unknown>) => {
     if (isTooSoon()) return;
+    isStepping.current = false;
     wait();
     try {
       await work();
@@ -280,7 +297,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
                     kind="soft"
                     label="Easier"
                     disabled={!easierCan}
-                    onPress={() => void tap(() => cardio.change(-1))}
+                    onPress={() => change(-1)}
                   />
                 </View>
                 <View style={styles.half}>
@@ -288,7 +305,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
                     kind="soft"
                     label="Harder"
                     disabled={!harderCan}
-                    onPress={() => void tap(() => cardio.change(1))}
+                    onPress={() => change(1)}
                   />
                 </View>
               </View>
@@ -305,6 +322,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
               label="It hurts"
               onPress={() => {
                 if (isTooSoon()) return;
+                isStepping.current = false;
                 wait();
                 setHurt(null);
                 setSheet("where");

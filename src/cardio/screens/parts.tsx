@@ -13,16 +13,19 @@ export function Shape(p: { steps: readonly { sec: number; effort: number }[]; at
   return (
     <View style={styles.shape} importantForAccessibility="no-hide-descendants">
       {p.steps.map((step, i) => {
-        const past = p.at !== undefined && starts[i]! < p.at;
+        const gone = Math.min(1, Math.max(0, ((p.at ?? 0) - starts[i]!) / step.sec));
         return (
           <View
             key={i}
-            style={{
-              flex: step.sec,
-              height: 12 + step.effort * 9,
-              backgroundColor: past ? colors.action : colors.soft2,
-            }}
-          />
+            style={{ flex: step.sec, height: 12 + step.effort * 9, backgroundColor: colors.soft2 }}
+          >
+            {gone > 0 && (
+              <View
+                testID="done"
+                style={{ flex: 1, width: `${gone * 100}%`, backgroundColor: colors.action }}
+              />
+            )}
+          </View>
         );
       })}
     </View>

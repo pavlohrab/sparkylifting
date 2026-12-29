@@ -699,6 +699,7 @@ export const BEFORE = {
 export const CHECK = {
   warning: "You had chest pain. No cardio until a doctor says yes.",
   easyToday: "Easy today",
+  easier: (why: string) => `${why}, so this is easier`,
   easyWalk: "Easy walk",
   easyRide: "Easy ride",
   why: (area: string, injured: boolean) =>

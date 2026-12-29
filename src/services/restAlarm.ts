@@ -44,7 +44,9 @@ const PART = "part-";
 const askForParts = permission();
 let parts = Promise.resolve();
 
-async function replaceParts(name: string, dates: number[]): Promise<void> {
+export type PartSignal = { date: number; title: string };
+
+async function replaceParts(signals: PartSignal[]): Promise<void> {
   for (const { identifier } of await Notifications.getAllScheduledNotificationsAsync()) {
     if (identifier.startsWith(PART)) {
       await Notifications.cancelScheduledNotificationAsync(identifier);
@@ -55,26 +57,26 @@ async function replaceParts(name: string, dates: number[]): Promise<void> {
       await Notifications.dismissNotificationAsync(request.identifier);
     }
   }
-  if (!dates.length) return;
+  if (!signals.length) return;
   await channel();
   if (!(await askForParts())) return;
-  for (const [i, date] of dates.entries()) {
+  for (const [i, { date, title }] of signals.entries()) {
     if (date <= Date.now()) continue;
     await Notifications.scheduleNotificationAsync({
       identifier: `${PART}${i}`,
-      content: { title: name, data: { url: "sparkylifting://cardio" } },
+      content: { title, data: { url: "sparkylifting://cardio" } },
       trigger: { type: SchedulableTriggerInputTypes.DATE, date, channelId: REST },
     });
   }
 }
 
 /**
- * The new parts of a cardio workout, planned ahead in place of the ones before, so that they come
+ * The new parts and the end of a cardio workout, planned ahead in place of the ones before, so that they come
  * with the screen off. On the channel of the rest timer, so the settings of Android count for both.
  */
-export function partSignals(name: string, dates: number[]): Promise<void> {
+export function partSignals(signals: PartSignal[]): Promise<void> {
   parts = parts
-    .then(() => replaceParts(name, dates))
+    .then(() => replaceParts(signals))
     .catch((error) => warn("The signals for the new parts failed", error));
   return parts;
 }

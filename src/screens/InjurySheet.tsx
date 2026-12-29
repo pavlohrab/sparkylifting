@@ -99,7 +99,7 @@ export function InjurySheet({ open, onClose, injuries, save }: Props) {
               disabled={!ready}
               onPress={() => void add()}
             />
-            {injuries.length > 0 && <Button kind="soft" label="Back" onPress={reset} />}
+            {injuries.length > 0 && <Button kind="soft" label="Cancel" onPress={reset} />}
           </>
         ) : (
           <Button kind="main" label="Done" onPress={close} />

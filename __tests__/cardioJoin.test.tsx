@@ -112,17 +112,18 @@ test("each new part vibrates at its time with the screen off, none after Pause o
     (_, i) => since! + steps.slice(0, i).reduce((a, s) => a + s.sec, 0) * 1000,
   );
   expect(starts.length).toBeGreaterThan(2);
-  expect(later()).toEqual(starts.slice(1));
+  const end = since! + steps.reduce((a, s) => a + s.sec, 0) * 1000;
+  expect(later()).toEqual([...starts.slice(1), end]);
   // A tap on one opens the running workout, as the one of a rest does
   expect(new Set(urls)).toEqual(new Set(["sparkylifting://cardio"]));
   expect(LINKING.config?.screens).toMatchObject({ CardioRun: "cardio" });
   await press("Pause");
   expect(later()).toEqual([]);
   await press("Go on");
-  expect(later()).toHaveLength(starts.length - 1);
+  expect(later()).toHaveLength(starts.length);
   // The phone slept into the second part: only those still to come are planned
   await wait(steps[0]!.sec * 1000);
-  expect(later()).toHaveLength(starts.length - 2);
+  expect(later()).toHaveLength(starts.length - 1);
   await act(() => cardio.discard());
   await wait();
   expect(later()).toEqual([]);

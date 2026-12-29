@@ -45,8 +45,10 @@ type Shown = {
   offer: Offer;
   /** The workout on the page, or null when a pain leaves nothing. */
   id: string | null;
-  /** The chosen length, where the workout is a plain easy one. */
-  len: Length | null;
+  /** The lengths that start as they say today, where the workout is a plain easy one. */
+  lengths: Length[];
+  /** The one of them that starts now. */
+  lit: Length | undefined;
   /** The plan of this machine, when it is finished. */
   done: PlanView | null;
 };
@@ -76,7 +78,7 @@ export function MachinePage(p: {
       cardio.plan(today()),
     ]);
     const done = plan?.over && programById(plan.id).machine === machine ? plan : null;
-    if (p.id) return { offer, id: p.id, len: null, done };
+    if (p.id) return { offer, id: p.id, lengths: [], lit: undefined, done };
     const id =
       offer.state === "offer"
         ? offer.session.id
@@ -84,8 +86,20 @@ export function MachinePage(p: {
           ? null
           : (await cardio.suggest(today(), machine)).first;
     const log = await cardio.list();
-    const len = LENGTHS.find((n) => id && easyId(machine, log, n) === id) ?? null;
-    return { offer, id, len, done };
+    const ids = LENGTHS.map((n) => easyId(machine, log, n));
+    // Where the body allows only less, a longer one isn't offered
+    const fits = await Promise.all(
+      ids.map(async (each) => {
+        if (!each || !id || !ids.includes(id)) return false;
+        const got = await cardio.today(today(), machine, each);
+        return got.state === "offer" && got.min >= sessionById(each).min;
+      }),
+    );
+    const lengths = LENGTHS.filter((_, i) => fits[i]);
+    const lit =
+      lengths.find((n) => easyId(machine, log, n) === id) ??
+      lengths.find((n) => offer.state === "offer" && offer.min === n);
+    return { offer, id, lengths, lit, done };
   }, [cardio, machine, p.id]);
   const [isUnread, setUnread] = useState(false);
   const read = useCallback(
@@ -186,13 +200,13 @@ export function MachinePage(p: {
             <Note>{`${isOwn ? machineName(machine) : session.name}, ${min} min`}</Note>
           </>
         )}
-        {shown?.len && (
+        {!!shown?.lengths.length && (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {LENGTHS.map((n) => (
+            {shown.lengths.map((n) => (
               <Chip
                 key={n}
                 label={`${n} min`}
-                on={shown.len === n}
+                on={shown.lit === n}
                 onPress={() => change(cardio.setLength(machine, n))}
               />
             ))}
