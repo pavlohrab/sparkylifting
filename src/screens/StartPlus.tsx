@@ -40,6 +40,8 @@ export function StartPlus(p: {
   // In a tab, the stack with the parameter is one up
   const stack = navigation.getParent<Navigation>() ?? navigation;
 
+  /** The running workout that the empty one may replace. */
+  const [instead, setInstead] = useState<string>();
   /** The first exercise of an empty workout is back. */
   const take = useEffectEvent(() => {
     const tabs = stack.getState()?.routes.find((route) => route.name === "Tabs");
@@ -47,7 +49,7 @@ export function StartPlus(p: {
     if (!tabs || !added) return;
     stack.dispatch({ ...CommonActions.setParams({ added: undefined }), source: tabs.key });
     const workout = { id: newUuid(), name: "Workout", folder: null, exercises: added };
-    void p.start({ ...workout, sport: "lift" }, { isFirst: true });
+    void p.start({ ...workout, sport: "lift" }, { isFirst: true, instead });
   });
   useEffect(() => {
     if (focused) take();
@@ -66,10 +68,12 @@ export function StartPlus(p: {
   };
   const startEmpty = () => {
     close();
+    // It starts at once, and asks by itself
+    if (sport === "Pool") return void p.startPool();
     // Asked before anything is chosen
-    void p.whenFree(sport, () => {
-      if (sport === "Pool") void p.startPool();
-      else if (sport === "Cardio") navigation.navigate("Cardio", { empty: true });
+    void p.whenFree(sport, (name) => {
+      setInstead(name);
+      if (sport === "Cardio") navigation.navigate("Cardio", { empty: true, instead: name });
       else navigation.navigate("ChooseExercise", { returnTo: "Tabs", one: true });
     });
   };

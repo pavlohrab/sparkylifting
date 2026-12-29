@@ -206,13 +206,13 @@ test("Start on the card starts what Start on the row starts, also as planned", a
   expect(started()).toEqual(fromCard);
 });
 
-test("while a workout runs the card has no Start", async () => {
+test("while a workout runs there is no first card", async () => {
   await draw({});
   await act(async () => {
     await services.workout.start(PULL, TODAY, []);
   });
   await moment();
-  expect(screen.getByRole("header", { name: "Push is next" })).toBeTruthy();
+  expect(screen.queryByRole("header", { name: "Push is next" })).toBeNull();
   expect(screen.queryByLabelText("Start")).toBeNull();
   expect(button("Start Push")).toBe(false);
   expect(has("Pull is running")).toBe(false);

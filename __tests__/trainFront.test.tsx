@@ -71,7 +71,8 @@ test("at large text the amount stands under the name", async () => {
   act(() => Dimensions.set({ window }));
 });
 
-test.each(["Lifting", "Pool", "Cardio"] as const)(
+// The pool asks by itself, see plusWays.test.tsx
+test.each(["Lifting", "Cardio"] as const)(
   "an empty %s workout asks about the running one at once",
   async (sport) => {
     await draw({ workout: await running(), swims: mockSwims({ on: true }) });

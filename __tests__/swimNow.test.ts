@@ -266,7 +266,7 @@ describe("the stages", () => {
     const steady = { part: "steady", repeats: 4, meters: 100, restSeconds: 20 };
     expect(row.now).toEqual({ ...steady, intensity: 50 });
     expect(row.name).toBe("Freestyle");
-    expect(row.how).toBe("Swim every repeat at your steady pace.");
+    expect(row.how).toBe("Swim every repeat at the same pace.");
   });
 
   it("never shows a part that is loaded or not in the row", () => {
@@ -334,7 +334,7 @@ describe("the stages", () => {
       const row = one(harder, state);
       expect(row.now).toMatchObject({ part: "easythrow", repeats: 3, reps: 8, step: true });
       expect(row.how).toBe("Light throws from 3 to 4 m, half your strength.");
-      expect(row.why).toBe("Your next throws are 3 × 8 easy throws, 3 to 4 m.");
+      expect(row.why).toBe("Your next throws are 3 × 8 light throws, 3 to 4 m.");
     }
     expect(one(harder, comeback("shoulder", 4, { throwStep: 4 }))).toMatchObject({
       now: harder,

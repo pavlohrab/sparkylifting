@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { changeableParts } from "../core/pastSwims";
-import { NothingLeft } from "../core/pastWorkouts";
+import { NothingLeft } from "../core/nothingLeft";
 import { kcalText } from "../core/poolCalories";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";

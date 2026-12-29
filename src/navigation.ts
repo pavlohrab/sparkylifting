@@ -39,7 +39,8 @@ export type LiftingStackParamList = {
   /** The page of one machine of cardio. */
   CardioRoutine: { routineId?: string; machine?: Machine; workout?: string };
   /** `empty`: no plan, the clock counts up. */
-  Cardio: { machine?: SessionMachine; empty?: true } | undefined;
+  /** `instead` is the running workout that the empty one may replace. */
+  Cardio: { machine?: SessionMachine; empty?: true; instead?: string | undefined } | undefined;
   /** The running cardio workout. */
   CardioRun: undefined;
 };

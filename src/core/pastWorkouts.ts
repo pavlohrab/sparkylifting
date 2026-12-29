@@ -6,6 +6,7 @@ import { isHelp } from "./assisted";
 import { dayBefore } from "./body";
 import { byId } from "../catalog/types";
 import { gearOf, type GearKind } from "./gear";
+import { NothingLeft } from "./nothingLeft";
 import { swimParts } from "./pastSwims";
 import type { Sport } from "./poolTypes";
 import { metersSwum } from "./swimNow";
@@ -153,13 +154,6 @@ export function strengthOf(all: WorkoutRecord[], today: string): StrengthLine[] 
       ...{ key, name, help: isHelp(key) },
       kgs: [...weeks].sort(([a], [b]) => a.localeCompare(b)).map(([, kg]) => kg),
     }));
-}
-
-/** A change that can't be made. The message is for the person. */
-export class NothingLeft extends Error {
-  constructor(message = "One set has to stay. To remove everything, delete the workout.") {
-    super(message);
-  }
 }
 
 /**

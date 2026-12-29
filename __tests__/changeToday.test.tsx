@@ -93,9 +93,11 @@ async function muscles(area = "Whole body") {
   await press(area);
 }
 /** The first exercise of an empty workout, from the full list. */
-async function chooseFirst(name: string) {
+/** `given`: the running workout is given up for it. */
+async function chooseFirst(name: string, given = false) {
   await openPlus();
   await press("Start an empty workout");
+  if (given) await press("Discard Upper and start Lifting");
   fireEvent.changeText(screen.getByLabelText("Search exercises"), name);
   await moment();
   await press(new RegExp(`^${name}`));
@@ -190,20 +192,28 @@ test("a second tap on Do as planned doesn't start the overhead press", async () 
 test("the running workout stays until the question about the shoulder has a yes", async () => {
   await draw(routineOf(BENCH), { injuries: [shoulder] });
   const first = await runUpper();
-  await chooseFirst("Barbell Overhead Press");
-  await press("Discard Upper and start Workout");
+  await chooseFirst("Barbell Overhead Press", true);
   expect(screen.getByText("Not today. It loads your left shoulder.")).toBeOnTheScreen();
   expect(running()!.id).toBe(first);
   await press("Do as planned");
   await press("Not today");
   expect(running()!.id).toBe(first);
 
-  await chooseFirst("Barbell Overhead Press");
-  await press("Discard Upper and start Workout");
+  await chooseFirst("Barbell Overhead Press", true);
   await press("Do as planned");
   await press("Do it anyway");
   expect(running()!.name).toBe("Workout");
   expect(keys()).toEqual([PRESS]);
+});
+
+test("the running workout stays when no exercise is chosen for the empty one", async () => {
+  await draw(routineOf(BENCH));
+  const first = await runUpper();
+  await openPlus();
+  await press("Start an empty workout");
+  await press("Discard Upper and start Lifting");
+  expect(screen.getByLabelText("Search exercises")).toBeOnTheScreen();
+  expect(running()!.id).toBe(first);
 });
 
 test("the running workout stays when the new one can’t be started", async () => {

@@ -28,7 +28,14 @@ type LeftOut = { changes: Change[]; items: DayItem[] };
 /** The one exercise of an empty workout, which the body leaves out. */
 type Refused = { routine: Routine; how: How; name: string; why: string; ask: string | null };
 /** `replaces`: the running workout is to be discarded for it. */
-type How = { asPlanned?: string[]; isFirst?: boolean; replaces?: boolean; easy?: boolean };
+type How = {
+  asPlanned?: string[];
+  isFirst?: boolean;
+  replaces?: boolean;
+  easy?: boolean;
+  /** The running workout that was already given up for this one. */
+  instead?: string | undefined;
+};
 /** `next` is what was to be started, and `replace` starts it in place of the running one. */
 type Busy = { running: string; next: string; replace: () => void };
 
@@ -91,6 +98,7 @@ export function useStart() {
     const { asPlanned = [], easy = false } = how;
     if (starting.current) return;
     starting.current = true;
+    let isAgreed = false;
     try {
       const today = momentOf(new Date()).day;
       const result = isPool(routine)
@@ -99,7 +107,8 @@ export function useStart() {
       if (result.state === "started") goTo(isPool(routine) ? "Swim" : "Workout");
       else if (result.state === "running") {
         const replace = () => void discardAndStart(routine, how);
-        setBusy({ running: result.name, next: routine.name, replace });
+        isAgreed = result.name === how.instead;
+        if (!isAgreed) setBusy({ running: result.name, next: routine.name, replace });
       } else if (isPool(routine)) await tellSwim(routine, how, today);
       else await tell(routine, how, result.items, today);
     } catch (error) {
@@ -108,6 +117,7 @@ export function useStart() {
     } finally {
       starting.current = false;
     }
+    if (isAgreed) await discardAndStart(routine, how);
   };
   /** Ends whatever goes on, without saving it. */
   const discardRunning = async () =>
@@ -119,13 +129,22 @@ export function useStart() {
       show("The workout couldn’t be discarded. Try again.");
     });
   };
-  /** Does `then`, or first asks about the running workout. `next` is what would start. */
-  const whenFree = async (next: string, then: () => void) => {
+  /**
+   * Does `then`, or first asks about the running workout. `next` is what would start. The running
+   * one stays until the new one starts, so `then` gets its name, for `instead`.
+   */
+  const whenFree = async (next: string, then: (instead?: string) => void) => {
     try {
       const name =
         (await cardio.running())?.running.session.name ?? workout.running()?.session.name;
       if (name === undefined) then();
-      else setBusy({ running: name, next, replace: () => inItsPlace(async () => then()) });
+      else {
+        const replace = () => {
+          setBusy(null);
+          then(name);
+        };
+        setBusy({ running: name, next, replace });
+      }
     } catch (error) {
       addLog(`[Lifting] Could not read the running workout: ${error}`, "ERROR");
       show("The workout couldn’t be started. Try again.");
@@ -148,7 +167,7 @@ export function useStart() {
     }
   };
   /** `name` is what the sheet calls it. `replace`: Back doesn't return to the screen of Start. */
-  const startCardio = async (what: StartWhat, name: string, replace = false) => {
+  const startCardio = async (what: StartWhat, name: string, replace = false, instead?: string) => {
     if (starting.current) return;
     starting.current = true;
     try {
@@ -160,7 +179,8 @@ export function useStart() {
       else if (result.state === "closed") show(result.line);
       else if (result.state === "running") {
         const again = () => startCardio(what, name, replace);
-        setBusy({ running: result.name, next: name, replace: () => inItsPlace(again) });
+        if (result.name === instead) inItsPlace(again);
+        else setBusy({ running: result.name, next: name, replace: () => inItsPlace(again) });
       }
     } catch (error) {
       addLog(`[Lifting] Could not start the cardio: ${error}`, "ERROR");

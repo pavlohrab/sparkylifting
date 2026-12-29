@@ -1,5 +1,5 @@
 /** The parts of finished swims as they are shown, counted and corrected, read from the log. */
-import { NothingLeft } from "./pastWorkouts";
+import { NothingLeft } from "./nothingLeft";
 import { show } from "../cardio/core/calories";
 import { poolKcal } from "./poolCalories";
 import { intensityOf, PARTS } from "./poolParts";

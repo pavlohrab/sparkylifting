@@ -22,6 +22,7 @@ import {
 } from "../core";
 import { WHY } from "../core/words";
 import { forRules } from "../services/record";
+import type { Session } from "../core/types";
 import type { CardioServices, Offer, PlanView, StartWhat } from "../services/types";
 import { Note, Page, Row, Shape } from "./parts";
 import { usePlanChange } from "./usePlanChange";
@@ -150,6 +151,13 @@ export function MachinePage(p: {
     change(cardio.doAsPlanned((offer?.state === "offer" && offer.asked) || session!.id, today()));
   // Where another workout stands in place of the picked one, its own name says which
   const isOwn = !!p.id && session?.name === SESSIONS[p.id]!.name;
+  /** An easy day takes the stairs to the treadmill, which has to be said. */
+  const what = ({ name, machine: on }: Session) =>
+    on !== machine && on !== "timer"
+      ? `${name} on the ${machineName(on).toLowerCase()}`
+      : isOwn
+        ? machineName(machine)
+        : name;
   return (
     <>
       <BackBar title={p.id ? SESSIONS[p.id]!.name : machineName(machine)} onBack={p.onBack} />
@@ -201,7 +209,7 @@ export function MachinePage(p: {
         {session && (
           <>
             <Shape steps={session.steps} />
-            <Note>{`${isOwn ? machineName(machine) : session.name}, ${min} min`}</Note>
+            <Note>{`${what(session)}, ${min} min`}</Note>
           </>
         )}
         {!!shown?.lengths.length && (

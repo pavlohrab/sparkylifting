@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Notifications from "expo-notifications";
 import { CardioRun } from "../src/cardio/screens/CardioRun";
 import { Cardio } from "../src/cardio/screens/Cardio";
+import { easyVersion } from "../src/cardio/core/rules/adapt";
 import type { Routine } from "../src/core/routineTypes";
 import { Ready } from "../src/screens/Ready";
 import { Saved } from "../src/screens/Saved";
@@ -101,6 +102,18 @@ test("with an injured knee only lengths that start are offered, and the lit one 
   await press("Start");
   await wait();
   expect(await length(cardio)).toBe(600);
+});
+
+test("an easy day that takes the stairs to the treadmill says so before Start", async () => {
+  const { cardio } = await draw();
+  const read = cardio.today;
+  jest.spyOn(cardio, "today").mockImplementation(async (...asked) => {
+    const found = await read(...asked);
+    return found.state === "offer" ? { ...found, session: easyVersion(found.session) } : found;
+  });
+  await plus("Cardio", "Ready-made routines");
+  await press("Stair climber");
+  expect(screen.getByText(/^Easy walk on the treadmill, \d+ min$/)).toBeOnTheScreen();
 });
 
 test("without an injury all three lengths are offered", async () => {

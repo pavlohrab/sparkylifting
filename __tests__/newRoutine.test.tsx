@@ -312,8 +312,8 @@ describe("Train", () => {
       "Sat",
       "Sun",
     ]);
-    const card = ["Arms", "about 15 min", "Barbell Bench Press", "3 × 8–12"];
-    card.push("Barbell Curl", "3 × 8–12", "Start");
+    const card = ["Arms", "about 15 min", "Start", "Barbell Bench Press", "3 × 8–12"];
+    card.push("Barbell Curl", "3 × 8–12");
     expect(words().slice(15)).toEqual(
       card.concat(
         ["Routines"],
@@ -465,7 +465,7 @@ describe.each([USUAL, BIG])("the buttons on a screen of $width with text $fontSc
   test("are at least 48 high", async () => {
     window(size);
     await start({ routines: [lifting("p", "Push")] });
-    expect(heights().map(([label]) => label)).toHaveLength(6);
+    expect(heights().map(([label]) => label)).toHaveLength(7);
     expect(tooSmall(/./)).toEqual([]);
     await go("More for Push");
     expect(tooSmall(/Change|Delete/)).toEqual([]);

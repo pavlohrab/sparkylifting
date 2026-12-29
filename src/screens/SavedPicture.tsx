@@ -12,10 +12,23 @@ import { Figure, sentence } from "../ui/BodyMap";
 
 export const PICTURE = { width: 1080, height: 1350 };
 
-/** The rows end above the plates. A row with a value has it on a second line. */
-const LIFTS = { most: 5, step: 88 };
-const SWIMS = { most: 7, step: 60 };
 const FIRST = 556;
+/** The rows end above the plates. */
+const ROOM = 440;
+/** A row with a value has it on a second line. */
+const heightOf = ({ value }: { value: string }) => (value ? 88 : 60);
+
+/** The rows that have room, each with its place, and the place under the last one. */
+export function placed<R extends { value: string }>(rows: R[]) {
+  let y = FIRST;
+  const shown: (R & { y: number })[] = [];
+  for (const row of rows) {
+    if (y + heightOf(row) > FIRST + ROOM) break;
+    shown.push({ ...row, y });
+    y += heightOf(row);
+  }
+  return { shown, end: y };
+}
 /** The text in a drawing can't break or shrink by itself. */
 const cut = (text: string, most: number) =>
   text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text;
@@ -60,7 +73,7 @@ export function SavedPicture(p: { summary: SavedSummary; muscles: Worked; svg: R
       label === "Sets" ? `${value} ${value === "1" ? "set" : "sets"}` : value,
     );
   const rows = [...facts.slice(inHead), ...namesOf(parts).map((label) => ({ label, value: "" }))];
-  const { most, step } = sport === "lift" ? LIFTS : SWIMS;
+  const { shown, end } = placed(rows);
   const hasBody = Object.keys(muscles).length > 0;
   const ink = { fill: colors.onNow, fontFamily: FONT.bold };
   const soft = { fill: colors.onNow2, fontFamily: FONT.medium };
@@ -94,19 +107,19 @@ export function SavedPicture(p: { summary: SavedSummary; muscles: Worked; svg: R
         <Text x={72} y={466} fontSize={46} {...ink}>
           {unitOf(big)}
         </Text>
-        {rows.slice(0, most).map(({ label }, i) => (
-          <Text key={`label${i}`} x={72} y={FIRST + i * step} fontSize={34} {...ink}>
+        {shown.map(({ label, y }, i) => (
+          <Text key={`label${i}`} x={72} y={y} fontSize={34} {...ink}>
             {cut(label, hasBody ? 24 : 44)}
           </Text>
         ))}
-        {rows.slice(0, most).map(({ value }, i) => (
-          <Text key={`value${i}`} x={72} y={FIRST + 40 + i * step} fontSize={30} {...soft}>
+        {shown.map(({ value, y }, i) => (
+          <Text key={`value${i}`} x={72} y={y + 40} fontSize={30} {...soft}>
             {value}
           </Text>
         ))}
-        {rows.length > most && (
-          <Text x={72} y={FIRST + most * step} fontSize={32} {...soft}>
-            {`and ${rows.length - most} more`}
+        {rows.length > shown.length && (
+          <Text x={72} y={end} fontSize={32} {...soft}>
+            {`and ${rows.length - shown.length} more`}
           </Text>
         )}
         {hasBody && (

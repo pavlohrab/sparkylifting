@@ -87,7 +87,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
   },
   steady: {
     name: "Freestyle",
-    how: "Swim every repeat at your steady pace.",
+    how: "Swim every repeat at the same pace.",
     group: "Swimming",
     sport: "swim",
     trains: "stamina",

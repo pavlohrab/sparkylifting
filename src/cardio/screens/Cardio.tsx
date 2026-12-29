@@ -68,7 +68,7 @@ export function Cardio() {
           onStart={(chosen) => {
             if (isTooSoon()) return;
             wait();
-            void starting.startCardio({ empty: chosen }, "Cardio", true);
+            void starting.startCardio({ empty: chosen }, "Cardio", true, params?.instead);
           }}
         />
       )}
