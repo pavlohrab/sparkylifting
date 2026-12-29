@@ -9,6 +9,7 @@ import {
   length,
   locked,
   muscles,
+  nameNow,
   notRested,
   good,
   planIds,
@@ -684,7 +685,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           ...runningOf(c, c.me, uid),
           ...(named && { session: { ...c.ses, name: named }, named: true }),
         };
-        return step ? clock.notched(plain, step < 0 ? -1 : 1, now()) : plain;
+        if (!step) return plain;
+        const moved = clock.notched(plain, step < 0 ? -1 : 1, now());
+        const name = nameNow({ ...moved.session, steps: moved.steps }, moved.me);
+        return { ...moved, session: { ...moved.session, name } };
       });
     },
     running: async () => {

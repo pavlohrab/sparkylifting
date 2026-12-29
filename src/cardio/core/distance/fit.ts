@@ -4,6 +4,7 @@
  */
 import { stepsOf } from "../rules/muscles";
 import { loads, swap } from "../rules/pain";
+import { logSteps } from "../rules/settings";
 import type { CardioEntry, Entry, Me, Session, Today } from "../types";
 import { distancePlans, distanceSteps, LIST_PACE, parts } from "./plans";
 import { DOOR, SESSION } from "./words";
@@ -214,6 +215,13 @@ const made = (s: Session, name: string, km: number, me: Me, line: string, eased:
 
 /** `me` has the easy pace that the distance is counted with, so the screen shows that speed. */
 export type Fitted = { session: Session; me: Me; closed?: string; why?: string };
+
+/** The name of a run after its speed was changed, with the kilometres that it has now. */
+export function nameNow(s: Session, me: Me): string {
+  const of = [SESSION.easy, SESSION.long].find((f) => s.name.startsWith(f(0).slice(0, -4)));
+  if (!of || !parts[s.id]) return s.name;
+  return of(down(logSteps(s, me).reduce((a, x) => a + ((x.speed ?? 0) * x.sec) / 3600, 0.05)));
+}
 
 /** What `judge` says of a plan that has ended. */
 export const shutFor = (id: string, ses: Session, line: string) => ({

@@ -218,3 +218,32 @@ test("who follows Run 42 km at 7:30 per km ends with the whole of it", async () 
   expect(Math.max(...far.slice(0, -1))).toBe(27.9);
   expect(far.at(-1)).toBe(42.2);
 });
+
+test("a run that got a step lighter says the kilometres that it has now", async () => {
+  const { cardio, clock, today } = person();
+  const run = async (
+    what: { machine: "run" } | { empty: "run" },
+    feel: "ok" | "hard",
+    km?: number,
+  ) => {
+    const s = await cardio.start(what, today());
+    if (s.state !== "started") throw new Error(s.state);
+    const r = (await cardio.running())!.running;
+    clock.ms += km ? (km / 7) * 3_600_000 : r.planned * 1000 + 1000;
+    await cardio.finish(s.uid, { feel, km });
+    clock.day += 2;
+    clock.ms = 0;
+    return r;
+  };
+  await run({ empty: "run" }, "ok", 6);
+  await run({ empty: "run" }, "ok", 6);
+  await cardio.follow("run-10");
+  await run({ machine: "run" }, "hard");
+  const next = await run({ machine: "run" }, "ok");
+  const km = logSteps({ ...next.session, steps: next.steps }, next.me).reduce(
+    (a, x) => a + (x.speed! * x.sec) / 3600,
+    0,
+  );
+  expect(km).toBeLessThan(3.9);
+  expect(Number(/[\d.]+/.exec(next.session.name)![0])).toBeCloseTo(km, 0.5);
+});

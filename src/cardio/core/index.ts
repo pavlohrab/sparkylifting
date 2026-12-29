@@ -27,7 +27,7 @@ export { CHECK } from "./words";
 export * as calories from "./calories";
 export { before, script } from "./coach";
 export { PROGRAMS, programById } from "./programs";
-export { door, fit, leadsTo, shutFor, wayTo } from "./distance/fit";
+export { door, fit, leadsTo, nameNow, shutFor, wayTo } from "./distance/fit";
 export { hidden } from "./distance/plans";
 export { DOOR } from "./distance/words";
 export { easyVersion, capEffort, cut, dropOne, noStand, stairBreaks } from "./rules/adapt";
