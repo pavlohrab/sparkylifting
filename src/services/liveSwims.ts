@@ -93,9 +93,19 @@ export function runningSwim(
     return cardsOf({ ...plan, noBall: noBallOn === today }, state);
   }
 
-  /** Changes the plan of the swim with this id, and nothing when it has ended. */
+  /**
+   * Changes the plan of the swim with this id, and nothing when it has ended. A time that was said at
+   * Finish goes in the same write, because the person has swum on and the clock is right again.
+   */
   const change = (id: string, f: (plan: SwimPlan) => SwimPlan) =>
-    workout.change((r) => (r.session.id === id && r.pool ? { ...r, pool: f(r.pool) } : r));
+    workout.change((r) => {
+      if (r.session.id !== id || !r.pool) return r;
+      const pool = f(r.pool);
+      if (pool === r.pool) return r;
+      if (!r.atFinish) return { ...r, pool };
+      const { minutes: _, ...atFinish } = r.atFinish;
+      return { ...r, pool, atFinish };
+    });
 
   const nothing = { undo: async () => {} };
 
