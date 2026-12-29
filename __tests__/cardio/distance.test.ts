@@ -33,8 +33,22 @@ const TABLE: Record<string, [a: number, b: number, long: number][]> = {
     [5, 35, 6.5],
     [3, 27, 10],
   ],
+  "run-21": [
+    [5, 45, 11],
+    [6, 47, 12],
+    [6, 51, 13],
+    [5, 30, 10],
+    [7, 51, 14],
+    [7, 57, 15],
+    [8, 55, 16.5],
+    [6, 30, 12],
+    [8, 60, 18],
+    [8, 55, 19.5],
+    [6, 45, 12],
+    [4, 33, 21.1],
+  ],
 };
-const LIGHT: Record<string, number[]> = { "run-10": [4], "run-10-start": [6] };
+const LIGHT: Record<string, number[]> = { "run-10": [4], "run-10-start": [6], "run-21": [4, 8] };
 
 const kmOf = (s: Session, v = 7) =>
   s.steps.reduce((a, x) => a + ((x.speed as { x: number }).x * v * x.sec) / 3600, 0);
@@ -176,4 +190,16 @@ test("who follows Run 10 km from its door reaches 10 km in ten weeks", async () 
   }
   expect(longs.at(-1)).toBe("Long run, 10 km");
   expect(await cardio.plan(p.today())).toMatchObject({ over: true });
+});
+
+test("the door of Run 21 km is 10 km and three runs a week, and it offers the way there", () => {
+  expect(door("run-21", facts(habit(10)))!.ok).toBe(true);
+  expect(door("run-21", facts(habit(9)))!.ok).toBe(false);
+  const twice = [ran(88, 10), ran(91, 6), ran(94, 6), ran(98, 6)];
+  expect(door("run-21", facts(twice))!.ok).toBe(false);
+  expect(leadsTo("run-21", facts(twice))).toBe("run-21-start");
+  expect(leadsTo("run-21", facts(habit(8)))).toBe("run-10-late");
+  expect(leadsTo("run-21", facts(habit(6)))).toBe("run-10");
+  expect(leadsTo("run-21", facts(habit(5)))).toBe("run-10-start");
+  expect(leadsTo("run-21", facts([]))).toBe("run-5k");
 });

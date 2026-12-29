@@ -336,7 +336,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     const id = typeof what === "string" ? what : what.id;
     /* a distance plan has its own limits of the day, which come before all the others */
     const listed = typeof what === "string" ? sessionById(what) : what;
-    const { session, me, closed } = fit(listed, { log: a.all, today: a.day, me: a.you.me });
+    const { session, me, closed, why } = fit(listed, { log: a.all, today: a.day, me: a.you.me });
     if (closed) return { ...shutFor(id, session, closed), me };
     const injured = a.place.injured ?? [];
     // "Do as planned" never opens a machine that an injury closes
@@ -353,7 +353,8 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       },
       n,
     );
-    const shown = { ...judged, ses: flatNames(judged.ses), me };
+    const line = judged.line || (why ?? "");
+    const shown = { ...judged, line, ses: flatNames(judged.ses), me };
     return shut ? { ...shown, can: false } : shown;
   }
 

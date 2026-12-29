@@ -53,7 +53,13 @@ export type Door = { ok: boolean; line: string };
 const DOORS: Record<string, (runs: Run[], today: number) => boolean> = {
   "run-10-start": (runs, today) => longest(runs, today) >= 4.95,
   "run-10": (runs, today) => longest(runs, today) >= 5.95,
+  "run-10-late": (runs, today) => longest(runs, today) >= 5.95,
+  "run-21": (runs, today) => longest(runs, today) >= 9.95 && twoWeeks(runs, today) >= 6,
+  "run-21-start": (runs, today) => longest(runs, today) >= 9.95 && twoWeeks(runs, today) >= 4,
 };
+
+/** Runs of the last 14 days: six of them are three a week. */
+const twoWeeks = (runs: Run[], today: number) => within(runs, today, 0, 13).length;
 
 /** What a person has to be able to do before the plan starts, or null where a plan has no door. */
 export function door(id: string, { log, today, pace }: Facts): Door | null {
@@ -67,7 +73,13 @@ export function door(id: string, { log, today, pace }: Facts): Door | null {
 export function leadsTo(id: string, facts: Facts): string {
   const runs = runsOf(facts.log, facts.today, easyPace(facts.log, facts.today, facts.pace).v);
   const far = longest(runs, facts.today);
-  return id === "run-10" && far >= 4.95 ? "run-10-start" : "run-5k";
+  const often = twoWeeks(runs, facts.today);
+  const to21 = id.startsWith("run-21") || id === "run-42";
+  if (id === "run-42" && DOORS["run-21"]!(runs, facts.today)) return "run-21";
+  if (to21 && far >= 9.95 && often >= 4) return "run-21-start";
+  if (to21 && far >= 7.45) return "run-10-late";
+  if (to21 && far >= 5.95) return "run-10";
+  return id !== "run-5k" && far >= 4.95 ? "run-10-start" : "run-5k";
 }
 
 /** Days of the last break of a week or more, where running came back less than `since` days ago. */
@@ -103,7 +115,7 @@ const made = (s: Session, name: string, km: number, v: number, line: string, eas
 });
 
 /** `me` has the easy pace that the distance is counted with, so the screen shows that speed. */
-export type Fitted = { session: Session; me: Me; closed?: string };
+export type Fitted = { session: Session; me: Me; closed?: string; why?: string };
 
 /** What `judge` says of a plan that has ended. */
 export const shutFor = (id: string, ses: Session, line: string) => ({
@@ -133,9 +145,9 @@ export function fit(s: Session, { log, today, me: own }: Day): Fitted {
   const long = part.kind === "long";
   const gone = breakOf(runs, today, 7);
   const pain = painDay(log, today);
-  const free = (km: number, line = s.line ?? "", eased = false) => {
+  const free = (km: number, why = "", eased = false) => {
     const name = long ? SESSION.long(km) : SESSION.easy(km);
-    return { session: made(s, name, km, v, line, eased), me };
+    return { session: made(s, name, km, v, s.line ?? "", eased), me, why };
   };
 
   /* the easy week after a break: every run a share of one of the last week before it */
@@ -172,8 +184,8 @@ export function fit(s: Session, { log, today, me: own }: Day): Fitted {
   /* 3 hours 30 and 10% over the longest run of 30 days, whichever comes first */
   const time = 3.5 * v - 0.1;
   const limits: [km: number, why: string][] = [
-    [part.km, s.line ?? ""],
-    [time, s.line ?? ""],
+    [part.km, ""],
+    [time, SESSION.time],
     [1.1 * far, SESSION.longest(down(far))],
     [share, SESSION.afterBreak],
     [afterPain, SESSION.afterPain],
@@ -197,5 +209,5 @@ export function fit(s: Session, { log, today, me: own }: Day): Fitted {
     }
   }
   const [km, why] = limits.reduce((a, b) => (b[0] < a[0] ? b : a));
-  return free(Math.max(1, down(km)), why, !!gone);
+  return free(Math.max(1, down(km)), down(km) < part.km ? why : "", !!gone);
 }

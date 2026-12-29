@@ -48,6 +48,26 @@ export const TEN_FIRST: readonly Row[] = [
 const r = (min: number, effort: number, name: string, kind: StepKind, speed: Speed) =>
   st(min, effort, name, kind, { speed, inc: 0, run: true });
 
+export const HALF: readonly Row[] = [
+  [5, blocks(3, 8, 3, 45), 11],
+  [6, blocks(4, 6, 4, 47), 12],
+  [6, blocks(3, 10, 3, 51), 13],
+  [5, strides(30), 10],
+  [7, blocks(4, 7, 4, 51), 14],
+  [7, blocks(3, 12, 3, 57), 15],
+  [8, blocks(4, 8, 4, 55), 16.5],
+  [6, strides(30), 12],
+  [8, blocks(2, 20, 3, 60, 2.5), 18],
+  [8, blocks(4, 8, 4, 55), 19.5],
+  [6, blocks(3, 8, 3, 45), 12],
+  [4, blocks(3, 4, 3, 33), 21.1],
+];
+/* for who runs twice a week: a third, short run of 15 and then 20 minutes */
+export const HALF_FIRST: readonly Row[] = [
+  [5, { short: 15 }, 11],
+  [5, { short: 20 }, 11],
+];
+
 /** A run of a distance at an easy pace of `v` km/h: 5 minutes very easy, then easy. */
 export function distanceSteps(km: number, v: number): Step[] {
   const warm = 5 / 60;
@@ -137,3 +157,7 @@ function plan(id: string, rows: readonly Row[], isHidden = false) {
 
 plan("run-10", TEN);
 plan("run-10-start", [...TEN_FIRST, ...TEN], true);
+/* from a longest run of 7.5 km, on the way to 21 km */
+plan("run-10-late", TEN.slice(4), true);
+plan("run-21", HALF);
+plan("run-21-start", [...HALF_FIRST, ...HALF], true);
