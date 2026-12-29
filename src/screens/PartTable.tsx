@@ -36,7 +36,7 @@ export function PartTable(p: {
   // A speed part asks for the time of its last repeat, in place of the time of all of them
   const isLast = isLastTime(card);
   const name = isLast ? "Last one" : "Time";
-  const target = card.now ? targetText(card.now) : "";
+  const target = card.now ? targetText(card.now, p.poolMeters) : "";
   const fixed = column.key === "meters" && !!card.now && isMedley(card.now.part);
   return (
     <View style={styles.wrap}>
@@ -77,8 +77,7 @@ export function PartTable(p: {
       {target !== "" && <Text style={[styles.hint, { color: colors.ink }]}>{target}</Text>}
       {isLast && !time && (
         <Text style={[styles.hint, { color: colors.ink2 }]}>
-          Start when the clock on the wall shows a full minute, and look at it again when you touch
-          the wall.
+          Start the last one on a full minute, and read the clock when you touch the wall.
         </Text>
       )}
       <View ref={here?.at === null ? pad.row : undefined} collapsable={false} style={styles.time}>

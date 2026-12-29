@@ -644,7 +644,7 @@ test("the time of the last one is saved, and becomes the target of a speed part"
   await app.swims.setTime(0, 27);
   goTo(0, 30);
   const { why } = await app.swims.finish(OK, dayOf(0));
-  expect(why).toBe("Your last one took 27 seconds. Next time, swim all 4 in 27 seconds or less.");
+  expect(why).toBe("Your last one took 27 seconds. Aim for that or less next time.");
   const [record] = await log();
   expect(record!.exercises[0]).toMatchObject({ last: 27 });
   expect(record!.exercises[0]).not.toHaveProperty("seconds");
@@ -657,4 +657,35 @@ test("a speed part of a routine gets no step while the shoulder is injured", asy
   await emptySwim([part("fast", { repeats: 6, meters: 25, intensity: 100 })]);
   await app.swims.finish(OK, dayOf(0));
   expect((await stored()).parts).toEqual((sprints as { parts: PoolPart[] }).parts);
+});
+
+test("two empty swims on one day give a routine one step", async () => {
+  await save(plain);
+  for (const _ of [1, 2]) {
+    await emptySwim([part("steady", { repeats: 8, meters: 50 })]);
+    await app.swims.finish(OK, dayOf(0));
+  }
+  expect((await stored()).parts[1]!.repeats).toBe(5);
+  await emptySwim([part("steady", { repeats: 8, meters: 50 })], 2);
+  await app.swims.finish(OK, dayOf(2));
+  expect((await stored()).parts[1]!.repeats).toBe(6);
+});
+
+test("a routine that was swum today takes no step from an empty swim", async () => {
+  await swim(plain);
+  await app.swims.finish(OK, dayOf(0));
+  const { parts } = await stored();
+  await emptySwim([part("steady", { repeats: 8, meters: 50 })]);
+  await app.swims.finish(OK, dayOf(0));
+  expect((await stored()).parts).toEqual(parts);
+});
+
+test("of two routines the one most like the empty swim takes the step", async () => {
+  const short = { ...swimOf([part("steady", { repeats: 2, meters: 50 })], "Short"), id: "a0" };
+  await store.write([{ kind: "routine", id: "a0", value: short }]);
+  await save(plain);
+  await emptySwim([part("steady", { repeats: 4, meters: 50 })]);
+  await app.swims.finish(OK, dayOf(0));
+  expect((await stored()).parts[1]!.repeats).toBe(5);
+  expect(await store.get("routine", "a0")).toEqual(short);
 });

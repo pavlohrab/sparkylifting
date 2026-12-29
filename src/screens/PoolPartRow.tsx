@@ -49,7 +49,7 @@ export function PoolPartRow(p: {
   const drawing = { part: part.part, lowHands: p.lowHands, alone: place === "alone" };
 
   const dose = doseText(part);
-  const target = targetText(p.part);
+  const target = targetText(p.part, p.poolMeters);
   return (
     <RowShell
       name={name}

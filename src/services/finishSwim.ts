@@ -11,12 +11,13 @@ import { atWall, inPlace } from "../core/poolPlace";
 import { groups } from "../core/poolRows";
 import { poolExercise, toPoolSession } from "../core/poolSession";
 import type { PoolPart, PoolPartId } from "../core/poolTypes";
-import { isPool, type Routine } from "../core/routineTypes";
+import { isPool, noteFor, type PoolRoutine, type Routine } from "../core/routineTypes";
 import { type DonePart, nextPool } from "../core/swim";
 import {
   isHeld,
   longestMeters,
   metersOf,
+  nextAmounts,
   nextSwim,
   partsSwum,
   speedSwims,
@@ -125,7 +126,7 @@ function doneExercises(
 
 /** The minutes of the parts together, when they are more than the clock. */
 export function partMinutes(
-  cards: { ticked: number; time?: number; now: PoolPart | null }[],
+  cards: Pick<SwimCard, "ticked" | "time" | "now" | "planned">[],
   startedAt: string,
   now: string,
 ): number | undefined {
@@ -182,7 +183,7 @@ export function timesOf(
  */
 async function afterEmpty(
   store: LocalStore,
-  record: Pick<WorkoutRecord, "exercises" | "feel" | "pain" | "finishedAt" | "eased">,
+  record: Pick<WorkoutRecord, "exercises" | "feel" | "pain" | "date" | "finishedAt" | "eased">,
   state: Swimmer,
   hurt: string | null,
   now: Moment,
@@ -195,7 +196,13 @@ async function afterEmpty(
   });
   const done = partsSwum(free);
   if (isEmpty && !hurt && record.feel !== "hard") {
-    for (const routine of (await store.list<Routine>("routine")).filter(isPool)) {
+    /** Not twice on one day, however often you swim. */
+    const hasStepped = (routine: PoolRoutine) =>
+      (noteFor(routine) !== "" && routine.note!.day === now.day) ||
+      log.some((w) => w.routineId === routine.id && w.date === now.day);
+    const open = (await store.list<Routine>("routine")).filter(isPool);
+    const found = open.flatMap((routine) => {
+      if (hasStepped(routine)) return [];
       const here = routine.parts.map((part) => atWall(part, state.poolMeters, state.level));
       const next = stepped(here, done, {
         feel: record.feel,
@@ -204,14 +211,25 @@ async function afterEmpty(
         longestIn30Days: longestMeters(log, now.at),
         ...(routine.goal && { goal: routine.goal }),
         poolMeters: state.poolMeters,
-        speedSwims: speedSwims(log, now.at),
+        speedSwims: speedSwims(log, now.day),
       });
-      const row = next && (await store.row("routine", routine.id));
-      if (!next || !row) continue;
+      return next ? [{ routine, here, next }] : [];
+    });
+    // The routine that the swim was most like: the most whole parts, then the most meters
+    const size = (whole: PoolPart[]) =>
+      whole.reduce((sum, part) => sum + part.repeats * (part.meters ?? 0), 0);
+    found.sort(
+      (a, b) =>
+        b.next.whole.length - a.next.whole.length || size(b.next.whole) - size(a.next.whole),
+    );
+    for (const { routine, here, next } of found) {
+      const row = await store.row("routine", routine.id);
+      if (!row) continue;
       const parts = routine.parts.map((part, i) =>
         JSON.stringify(next.parts[i]) === JSON.stringify(here[i]) ? part : next.parts[i]!,
       );
-      const note = { text: next.why, after: JSON.stringify(parts) };
+      const text = `Changed after another swim. ${next.why}`;
+      const note = { text, after: JSON.stringify(parts), day: now.day };
       const value = { ...routine, parts, note };
       return {
         why: `${next.why} This is for ${routine.name}.`,
@@ -221,7 +239,8 @@ async function afterEmpty(
     }
   }
   const swum = { ...record, exercises: hurt ? record.exercises : free };
-  const next = nextSwim(swum, log, state.level, hurt ?? undefined, state.poolMeters);
+  const { targets } = nextAmounts(log, now.day, state.level, state.poolMeters);
+  const next = nextSwim(swum, log, state.level, hurt ?? undefined, state.poolMeters, targets);
   return { why: hurt || next.kind !== "same" ? next.why : null };
 }
 
@@ -322,7 +341,7 @@ export function swimFinisher(
         level: state.level,
         ...(saved.goal && { goal: saved.goal }),
         poolMeters: state.poolMeters,
-        speedSwims: speedSwims(log, now.at),
+        speedSwims: speedSwims(log, now.day),
       },
     );
     const { why } = next;

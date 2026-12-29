@@ -150,11 +150,13 @@ export function SwimPartCard(p: {
 }
 
 /** As its rows are once one was changed, and the time of all of them after it. */
-function saidDose({ rows, time, now }: SwimCard, full: PoolPart): string {
+function saidDose({ rows, time, now, planned }: SwimCard, full: PoolPart): string {
   const alike = rows.length && now ? groups(rows) : [full];
   const amounts = alike.length === 1 ? doseText(alike[0]!) : alike.map(doseText).join("; ");
   if (!time) return amounts;
-  return isLastTime({ now }) ? `${amounts}, last one ${time} s` : `${amounts}, ${clock(time)}`;
+  return isLastTime({ now, planned })
+    ? `${amounts}, last one ${time} s`
+    : `${amounts}, ${clock(time)}`;
 }
 
 const styles = StyleSheet.create({

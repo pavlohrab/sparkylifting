@@ -1,6 +1,6 @@
 import { PARTS } from "../src/core/poolParts";
 import type { PoolPart, PoolPartId } from "../src/core/poolTypes";
-import { nextAmounts, nextSwim, partsSwum, stepped } from "../src/core/swimNext";
+import { nextAmounts, nextSwim, partsSwum, speedSwims, stepped } from "../src/core/swimNext";
 import type { DoneExercise, WorkoutRecord } from "../src/core/workoutTypes";
 
 const part = (id: PoolPartId, more: Partial<PoolPart> = {}): PoolPart => ({
@@ -28,6 +28,7 @@ const swim = (parts: PoolPart[], more: Partial<WorkoutRecord> = {}): WorkoutReco
     routineId: null,
     feel: "ok",
     pain: false,
+    date: (more.finishedAt ?? "2026-12-27").slice(0, 10),
     finishedAt: "2026-12-27T10:00:00.000Z",
     exercises: parts.map((p) => exercise(p)),
     ...more,
@@ -66,7 +67,7 @@ test("Add parts offers the next amounts of the last swim with the part", () => {
   const old = swim([part("steady", { repeats: 3, meters: 50 })], {
     finishedAt: "2026-11-01T10:00:00.000Z",
   });
-  const next = nextAmounts([old, swim([steady, part("kick")])], 400);
+  const next = nextAmounts([old, swim([steady, part("kick")])], "2026-12-28", 400).next;
   expect(next.steady).toEqual({
     part: { ...steady, repeats: 5 },
     why: "You finished everything, so freestyle gets one more: 5 × 50 m, 70%.",
@@ -79,7 +80,7 @@ test("Add parts offers the next amounts of the last swim with the part", () => {
 });
 
 test("a swim on the way back after a break offers no more than it had", () => {
-  const next = nextAmounts([swim([steady], { eased: true })], 400);
+  const next = nextAmounts([swim([steady], { eased: true })], "2026-12-28", 400).next;
   expect(next.steady!.part.repeats).toBe(4);
 });
 
@@ -105,4 +106,44 @@ test("a routine stays when the empty swim did less, or easier", () => {
     const done = partsSwum(swim([{ ...steady, ...less }]).exercises);
     expect(stepped(routine, done, about)).toBeNull();
   }
+});
+
+const sprint = part("steady", { repeats: 8, meters: 25, intensity: 100, restSeconds: 60 });
+/** A swim of short fast repeats on a day of December, with the time of its last one. */
+const sprints = (day: number, repeats: number, last?: number, finish = "10:00"): WorkoutRecord =>
+  swim([], {
+    finishedAt: `2026-12-${day}T${finish}:00.000Z`,
+    exercises: [{ ...exercise({ ...sprint, repeats }), ...(last && { last }) }],
+  });
+
+test("empty speed swims go on from the time to aim for, also past a steady swim", () => {
+  const log = [sprints(14, 8, 28), swim([steady], { finishedAt: "2026-12-16T10:00:00.000Z" })];
+  const next = (more: WorkoutRecord[]) =>
+    nextAmounts([...log, ...more], "2026-12-28", 400, 25).next.steady!.part;
+  expect(next([sprints(18, 8, 28)])).toMatchObject({ repeats: 9, target: { seconds: 28 } });
+  expect(next([sprints(18, 8, 30)])).toMatchObject({ repeats: 8, target: { over: true } });
+});
+
+test("the week of speed swims goes by days, and counts one with only some fast sets", () => {
+  const mixed = sprints(24, 4);
+  mixed.exercises[0]!.sets[0] = { ...mixed.exercises[0]!.sets[0]!, rpe: 6 };
+  const log = [sprints(21, 8, undefined, "10:30"), mixed];
+  expect(speedSwims(log, "2026-12-27")).toBe(2);
+  // The same weekday a week later
+  expect(speedSwims(log, "2026-12-28")).toBe(1);
+});
+
+test("a part that was left for weeks is offered as it was, and after months the usual one", () => {
+  const next = (today: string) => nextAmounts([swim([steady])], today, 400).next.steady;
+  expect(next("2026-12-30")!.part.repeats).toBe(5);
+  expect(next("2027-01-25")).toEqual({ part: steady, why: "As you swam it last time." });
+  expect(next("2027-04-01")).toBeUndefined();
+});
+
+test("a routine takes the time of the last one of an empty swim", () => {
+  const { exercises } = sprints(20, 8, 27);
+  const about = { level: 400 as const, feel: null, metersDone: 0, longestIn30Days: 0 };
+  const speed = { ...about, goal: "speed" as const, poolMeters: 25 };
+  const next = stepped([sprint], partsSwum(exercises), speed);
+  expect(next!.parts[0]).toMatchObject({ repeats: 8, target: { seconds: 27 } });
 });

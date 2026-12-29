@@ -6,10 +6,12 @@ import { limitsOf } from "./allowed";
 import { intensityOf, PARTS, type SwimLevel } from "./poolParts";
 import { intensityAt, poolPartOf } from "./poolSession";
 import { affected, loadedBy } from "./poolSubstitute";
-import type { Goal, Intensity, NextAmounts, PoolPart } from "./poolTypes";
+import type { Goal, Intensity, NextAmounts, PoolPart, PoolPartId } from "./poolTypes";
+import { daysBetween } from "./body";
+import { LONG_BREAK_DAYS } from "./longBreak";
 import { type DonePart, type NextPool, nextPool, type SwimResult } from "./swim";
 import type { Swimmer } from "./swimNow";
-import { isSpeed, withSpeedRest } from "./swimSpeed";
+import { isSpeed, targetOf, withSpeedRest } from "./swimSpeed";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
 
 const DAY = 86_400_000;
@@ -49,15 +51,19 @@ export function partsSwum(exercises: DoneExercise[]): DonePart[] {
 export const metersOf = (exercises: DoneExercise[]) =>
   exercises.reduce((sum, e) => sum + e.sets.reduce((m, set) => m + (set.meters ?? 0), 0), 0);
 
-/** The swims with a speed part in the 7 days before `at`. */
-export function speedSwims(log: WorkoutRecord[], at: string): number {
-  const end = Date.parse(at);
-  return log.filter((w) => {
-    const time = Date.parse(w.finishedAt);
-    const isNear = w.sport !== "lift" && time < end && time >= end - 7 * DAY;
-    return isNear && partsSwum(w.exercises).some(isSpeed);
+/** Also when only some of its sets were fast. */
+const hasSpeed = ({ exercises }: WorkoutRecord) =>
+  exercises.some((e) => e.sets.some((set) => partsSwum([{ ...e, sets: [set] }]).some(isSpeed)));
+
+/**
+ * The swims with a speed part on `day` and the 6 days before it. In hours, somebody who swims every
+ * Monday would have an extra one whenever a swim ended a minute earlier than the week before.
+ */
+export const speedSwims = (log: WorkoutRecord[], day: string): number =>
+  log.filter((w) => {
+    const ago = daysBetween(w.date, day);
+    return w.sport !== "lift" && ago >= 0 && ago < 7 && hasSpeed(w);
   }).length;
-}
 
 /** The most meters of one swim in the 30 days before `at`. */
 export function longestMeters(log: WorkoutRecord[], at: string): number {
@@ -83,19 +89,25 @@ export function isHeld(part: PoolPart, { body, comeback, rows, back }: Swimmer):
 
 /** One change of the parts of this swim, as after a routine. */
 export function nextSwim(
-  record: Pick<WorkoutRecord, "exercises" | "feel" | "pain" | "finishedAt" | "eased">,
+  record: Pick<WorkoutRecord, "exercises" | "feel" | "pain" | "date" | "finishedAt" | "eased">,
   before: WorkoutRecord[],
   level: SwimLevel,
   /** Where it hurt, when the person has just said so. */
   place = "something else",
   poolMeters?: number,
-): NextPool {
+  /** What the swims before it gave to aim for. The log itself has no target. */
+  targets: Targets = {},
+): NextPool & { before: PoolPart[] } {
   const done = partsSwum(record.exercises);
   const goal = goalOf(done);
-  const parts = done.map(planned).map((p) => (goal === "speed" ? withSpeedRest(p, level) : p));
+  const parts = done.map(planned).map((part) => {
+    if (goal !== "speed") return part;
+    const target = targetOf({ ...part, target: targets[part.part] }, poolMeters);
+    return { ...withSpeedRest(part, level), ...(target && { target }) };
+  });
   // Shorter on the way back after a long break, which has stages of its own
-  if (record.eased) return { parts, kind: "same", why: AS_BEFORE };
-  return nextPool(parts, done, {
+  if (record.eased) return { parts, kind: "same", why: AS_BEFORE, before: parts };
+  const next = nextPool(parts, done, {
     feel: record.feel,
     hurt: record.pain ? place : null,
     metersDone: metersOf(record.exercises),
@@ -103,37 +115,53 @@ export function nextSwim(
     level,
     goal,
     poolMeters,
-    speedSwims: speedSwims(before, record.finishedAt),
+    speedSwims: speedSwims(before, record.date),
   });
+  return { ...next, before: parts };
 }
 
 export type { NextAmounts };
 
+/** What is older says nothing about today, and the usual amounts are offered. */
+const RECENT_DAYS = 84;
+
+type Targets = Partial<Record<PoolPartId, PoolPart["target"]>>;
+
 /**
  * For each part that was swum, its amounts for next time and why, from the last swim that had it.
- * A throw goes by the throwing ladder, so it has none.
+ * A throw goes by the throwing ladder, so it has none. `targets` is what each stroke aims for, also
+ * when its last swim was not for speed.
  */
 export function nextAmounts(
   log: WorkoutRecord[],
+  today: string,
   level: SwimLevel,
   poolMeters?: number,
-): NextAmounts {
+): { next: NextAmounts; targets: Targets } {
   const swims = log
-    .filter((w) => w.sport !== "lift")
+    .filter((w) => w.sport !== "lift" && daysBetween(w.date, today) <= RECENT_DAYS)
     .sort((a, b) => a.finishedAt.localeCompare(b.finishedAt));
   const found: NextAmounts = {};
+  const targets: Targets = {};
   for (const [at, record] of swims.entries()) {
     const done = partsSwum(record.exercises);
     if (!done.length) continue;
-    const next = nextSwim(record, swims.slice(0, at), level, undefined, poolMeters);
+    const next = nextSwim(record, swims.slice(0, at), level, undefined, poolMeters, targets);
+    // A part that was left for weeks while others went on doesn't get more
+    const isOld = daysBetween(record.date, today) >= LONG_BREAK_DAYS && next.kind === "up";
     done.forEach((swum, i) => {
       if (PARTS[swum.part].loads.includes("throw")) return;
       const part = next.parts[i]!;
-      const isSame = JSON.stringify(part) === JSON.stringify(planned(swum));
-      found[swum.part] = { part, why: isSame ? AS_BEFORE : next.why };
+      if (part.target) targets[swum.part] = part.target;
+      const before = next.before[i]!;
+      const isSame =
+        isOld || next.kind === "same" || JSON.stringify(part) === JSON.stringify(before);
+      found[swum.part] = isSame
+        ? { part: isOld ? before : part, why: AS_BEFORE }
+        : { part, why: next.why };
     });
   }
-  return found;
+  return { next: found, targets };
 }
 
 const AMOUNTS = ["meters", "seconds", "reps"] as const;
@@ -159,11 +187,20 @@ export function stepped(
   parts: PoolPart[],
   done: DonePart[],
   result: Omit<SwimResult, "hurt">,
-): NextPool | null {
+): (NextPool & { whole: PoolPart[] }) | null {
   const whole = parts.filter((part) => covered(part, done));
   if (!whole.length) return null;
-  const all = whole.map((part) => ({ ...part, done: part.repeats, ok: true }));
+  const all = whole.map((part) => {
+    const { last } =
+      done.find(
+        (swum) =>
+          swum.part === part.part &&
+          swum.meters === part.meters &&
+          intensityOf(swum) === intensityOf(part),
+      ) ?? {};
+    return { ...part, done: part.repeats, ok: true, ...(last && { last }) };
+  });
   const next = nextPool(whole, all, { ...result, hurt: null });
   if (next.kind !== "up") return null;
-  return { ...next, parts: parts.map((part) => next.parts[whole.indexOf(part)] ?? part) };
+  return { ...next, whole, parts: parts.map((part) => next.parts[whole.indexOf(part)] ?? part) };
 }

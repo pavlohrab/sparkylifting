@@ -47,7 +47,7 @@ export function swimmerFrom(
     const rows = rowsNow(comeback, [], body);
     const back = swimBack(log, today);
     const known = { body, comeback, rows, level: level ?? SHORTEST, pace, poolMeters };
-    const next = nextAmounts(log, known.level, poolMeters);
+    const { next } = nextAmounts(log, today, known.level, poolMeters);
     const offered = Object.keys(next).length ? { ...known, next } : known;
     return back ? { ...offered, back } : offered;
   };

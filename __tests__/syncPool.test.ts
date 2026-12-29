@@ -339,6 +339,8 @@ test("a throwing step whose repeats were changed on the web is no step anymore",
   expect(changed.parts[1]).not.toHaveProperty("step");
 });
 
+type WorkoutPresetOf = Parameters<typeof fromPoolPreset>[0];
+
 test("the goal and the target of a speed routine go through a preset and back", () => {
   const target = { seconds: 27, part: "fast" as const, meters: 25, intensity: 100, pool: 25 };
   const fast = { part: "fast" as const, repeats: 2, meters: 25, intensity: 100 as const };
@@ -352,11 +354,22 @@ test("the goal and the target of a speed routine go through a preset and back", 
     null,
     (id) => id,
   );
-  const preset = { ...sent, id: 1, user_id: "u" } as unknown as Parameters<
-    typeof fromPoolPreset
-  >[0];
+  const preset = { ...sent, id: 1, user_id: "u" } as unknown as WorkoutPresetOf;
   const back = fromPoolPreset(preset, (id) => id, "g1", routine);
   expect(back).toMatchObject({ goal: "speed", parts: [{ target }] });
   const without = { ...preset, description: null };
   expect(fromPoolPreset(without, (id) => id, "g1", routine)).not.toHaveProperty("goal");
+});
+
+test("a target stays with a part whose intensity is the usual one of its stroke", () => {
+  const target = { seconds: 20, part: "sprint" as const, meters: 25, intensity: 100, pool: 25 };
+  const parts = [{ part: "sprint" as const, repeats: 2, meters: 25, restSeconds: 60, target }];
+  const routine = {
+    ...{ id: "g2", name: "Sprints", folder: null, sport: "polo" as const, parts },
+    goal: "speed" as const,
+  };
+  const same = (key: string) => key;
+  const sent = toPoolPreset(routine, same, null, same);
+  const preset = { ...sent, id: 1, user_id: "u" } as unknown as WorkoutPresetOf;
+  expect(fromPoolPreset(preset, same, "g2", routine)!.parts[0]).toMatchObject({ target });
 });

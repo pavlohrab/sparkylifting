@@ -167,9 +167,27 @@ test("a routine gets the goal Speed, and a part added to it has a full rest", as
   await go(/^Legs, /);
   fireEvent.press(screen.getByText("Speed"));
   await moment();
-  expect(screen.getByText(/^Add a part of up to 50 m at 90 or 100%\./)).toBeTruthy();
+  expect(screen.getByText("Speed needs a part of up to 50 m at 90 or 100%.")).toBeTruthy();
   await go("Save");
   expect(await routines.list()).toMatchObject([{ goal: "speed" }]);
+});
+
+test("a part that is made fast in a Speed routine gets a full rest", async () => {
+  const part = { ...PARTS.steady.usual, repeats: 6, meters: 25 };
+  await start([pool("Legs", [part], { goal: "speed" })]);
+  await go(/^Legs, /);
+  fireEvent.press(row("Freestyle"));
+  await moment();
+  await go("Intensity 90%");
+  await go("Save");
+  expect(await routines.list()).toMatchObject([{ parts: [{ intensity: 90, restSeconds: 60 }] }]);
+});
+
+test("the card on Train says why a routine changed after another swim", async () => {
+  const parts = [PARTS.steady.usual];
+  const text = "Changed after another swim.";
+  await start([pool("Long", parts, { note: { text, after: JSON.stringify(parts) } })]);
+  expect(screen.getByText(text)).toBeTruthy();
 });
 
 test("Add parts offers what was swum before, with the reason", async () => {

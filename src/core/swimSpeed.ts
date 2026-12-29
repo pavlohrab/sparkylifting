@@ -3,7 +3,7 @@
  * for the last one that gets a second faster. The rules and their studies are in the notes of the
  * project. Most of the numbers are our estimate.
  */
-import { fitToLevel, intensityOf, PARTS, type SwimLevel } from "./poolParts";
+import { fitToLevel, intensityOf, PARTS, partText, type SwimLevel } from "./poolParts";
 import type { PoolPart, PoolPartId } from "./poolTypes";
 import type { DonePart, NextPool, SwimResult } from "./swimTypes";
 
@@ -23,15 +23,22 @@ export const hasLast = (part: PoolPart) =>
 
 export const speedRest = (meters: number) => (meters <= 15 ? 45 : meters <= 25 ? 60 : 120);
 
-/** Whether the time of a card is that of its last repeat. */
-export const isLastTime = ({ now }: { now: PoolPart | null }) => !!now && hasLast(now);
+/**
+ * Whether the time of a card is that of its last repeat. A part that is written with less than 25 m
+ * and gets a whole length in a public pool has no target, so its time isn't asked for.
+ */
+export const isLastTime = ({ now, planned }: { now: PoolPart | null; planned?: PoolPart }) =>
+  !!now && hasLast(now) && (planned?.meters ?? 25) >= 25;
 
-/** A full rest, where the part still has the one of the level. A rest of your own stays. */
-export function withSpeedRest(part: PoolPart, level: SwimLevel): PoolPart {
+/**
+ * A full rest, where the part still has the one of the level. A rest of your own stays. `was`: the
+ * part before a change by hand.
+ */
+export function withSpeedRest(part: PoolPart, level: SwimLevel, was = part): PoolPart {
   const { usual } = PARTS[part.part];
-  const isOurs = [usual, fitToLevel(usual, level)].some(
-    ({ restSeconds }) => restSeconds === part.restSeconds,
-  );
+  const ours = [usual, fitToLevel(usual, level)].map(({ restSeconds }) => restSeconds);
+  if (isSpeed(was) && was.meters !== part.meters) ours.push(speedRest(was.meters!));
+  const isOurs = ours.includes(part.restSeconds);
   if (!isSpeed(part) || !isOurs) return part;
   return { ...part, restSeconds: Math.max(part.restSeconds, speedRest(part.meters!)) };
 }
@@ -49,13 +56,20 @@ export function targetOf(part: PoolPart, poolMeters?: number): PoolPart["target"
 }
 
 /** What the card and the builder say of a target, or an empty text. */
-export function targetText(part: PoolPart): string {
-  const target = targetOf(part);
+export function targetText(part: PoolPart, poolMeters: number): string {
+  const target = targetOf(part, poolMeters);
   if (!target) return "";
   return `Aim for ${target.seconds} seconds on the last one.`;
 }
 
 const seconds = (n: number) => (n === 1 ? "1 second" : `${n} seconds`);
+
+/** What was swum of the part at `index`. The same part can be there twice. */
+function swumOf(parts: PoolPart[], done: DonePart[], index: number): DonePart | undefined {
+  const { part, meters } = parts[index]!;
+  const isIt = (each: DonePart | undefined) => each?.part === part && each.meters === meters;
+  return done.length === parts.length && isIt(done[index]) ? done[index] : done.find(isIt);
+}
 
 /** One change of one speed part, in the order of the rules. A pain is handled by `nextPool`. */
 export function speedNext(parts: PoolPart[], done: DonePart[], result: SwimResult): NextPool {
@@ -63,12 +77,13 @@ export function speedNext(parts: PoolPart[], done: DonePart[], result: SwimResul
   const as = (kind: NextPool["kind"], why: string): NextPool => ({ parts: next, kind, why });
   const same = (why: string) => as("same", why);
 
-  const short = done.filter((part) => !part.ok || part.done < part.repeats);
-  if (short.length) {
+  const isShort = (part: DonePart) => !part.ok || part.done < part.repeats;
+  if (done.some(isShort)) {
     let longer: DonePart | undefined;
     for (const [i, part] of next.entries()) {
-      const swum = short.find((each) => each.part === part.part && each.meters === part.meters);
-      if (!swum || !isSpeed(part)) continue;
+      const swum = swumOf(parts, done, i);
+      // One that was skipped says nothing about the rest
+      if (!swum?.done || !isShort(swum) || !isSpeed(part)) continue;
       if (part.restSeconds + 15 > speedRest(part.meters!) * 2) continue;
       next[i] = { ...part, restSeconds: part.restSeconds + 15 };
       longer ??= swum;
@@ -87,18 +102,20 @@ export function speedNext(parts: PoolPart[], done: DonePart[], result: SwimResul
     );
   }
   if ((result.speedSwims ?? 0) >= MOST_IN_A_WEEK) {
-    return same("This was your third speed swim in 7 days, so the routine stays the same.");
+    return same("That makes more than 2 speed swims in 7 days, so the routine stays the same.");
   }
 
-  const meters = next.filter(isSpeed).reduce((sum, part) => sum + part.repeats * part.meters!, 0);
-  for (const [i, part] of next.entries()) {
-    if (!isSpeed(part)) continue;
+  const size = ({ repeats, meters }: PoolPart) => repeats * meters!;
+  // The shortest one first, else the others would never get their turn
+  const speed = [...next.entries()]
+    .filter(([, part]) => isSpeed(part))
+    .sort(([, a], [, b]) => size(a) - size(b));
+  const meters = speed.reduce((sum, [, part]) => sum + size(part), 0);
+  for (const [i, part] of speed) {
     const { repeats } = part;
-    const last = hasLast(part)
-      ? done.find((each) => each.part === part.part && each.meters === part.meters)?.last
-      : undefined;
+    const last = hasLast(part) ? swumOf(parts, done, i)?.last : undefined;
     const target = targetOf(part, result.poolMeters);
-    const all = repeats > 1 ? `all ${repeats}` : "it";
+    const which = speed.length > 1 ? ` This is for ${partText(part).name.toLowerCase()}.` : "";
     const aim = (time: number) => {
       const about = { part: part.part, meters: part.meters!, intensity: intensityOf(part) };
       next[i] = { ...part, target: { ...about, seconds: time, pool: result.poolMeters ?? 25 } };
@@ -107,7 +124,7 @@ export function speedNext(parts: PoolPart[], done: DonePart[], result: SwimResul
       aim(last);
       return as(
         "up",
-        `Your last one took ${seconds(last)}. Next time, swim ${all} in ${seconds(last)} or less.`,
+        `Your last one took ${seconds(last)}. Aim for that or less next time.${which}`,
       );
     }
     if (last && target && last > target.seconds) {
@@ -115,17 +132,20 @@ export function speedNext(parts: PoolPart[], done: DonePart[], result: SwimResul
         aim(target.seconds + 1);
         return as(
           "less",
-          `${seconds(target.seconds)} is still too fast, so next time you aim for ${target.seconds + 1}.`,
+          `${seconds(target.seconds)} is still too fast, so next time you aim for ${target.seconds + 1}.${which}`,
         );
       }
       next[i] = { ...part, target: { ...target, over: true } };
       return same(
-        `Your last one took ${seconds(last)} and you aim for ${target.seconds}, so nothing changes.`,
+        `Your last one took ${seconds(last)}, so next time you aim for ${target.seconds} again.${which}`,
       );
     }
     if (last && target && last <= target.seconds - 2) {
       aim(last + 1);
-      return as("up", `Your last one took ${seconds(last)}, so next time you aim for ${last + 1}.`);
+      return as(
+        "up",
+        `Your last one took ${seconds(last)}, so your aim goes from ${target.seconds} to ${last + 1}.${which}`,
+      );
     }
     // On the target, so an earlier miss is over
     if (last && target?.over) aim(target.seconds);
@@ -133,7 +153,7 @@ export function speedNext(parts: PoolPart[], done: DonePart[], result: SwimResul
       next[i] = { ...next[i]!, repeats: repeats + 1 };
       return as(
         "up",
-        `You did all ${repeats}, so next time you swim ${repeats + 1} × ${part.meters} m. Rest ${seconds(part.restSeconds)}.`,
+        `You did ${repeats > 1 ? `all ${repeats}` : "it"}, so next time you swim ${repeats + 1} × ${part.meters} m. Rest ${seconds(part.restSeconds)}.${which}`,
       );
     }
     if (last && target) {
@@ -142,14 +162,14 @@ export function speedNext(parts: PoolPart[], done: DonePart[], result: SwimResul
       next[i] = { ...next[i]!, repeats: fewer };
       return as(
         "up",
-        `You swam the last of ${repeats} in ${seconds(last)}. Next time, swim ${fewer} × ${part.meters} m and aim for ${seconds(target.seconds - 1)}.`,
+        `You swam the last of ${repeats} in ${seconds(last)}. Next time, swim ${fewer} × ${part.meters} m and aim for ${seconds(target.seconds - 1)}.${which}`,
       );
     }
   }
   const timed = next.some(hasLast);
   return same(
     timed
-      ? "The speed parts don’t get longer. Write the time of your last one to get faster."
-      : "The speed parts don’t get longer.",
+      ? "The speed parts are long enough now. Write the time of your last one, and you get a time to aim for."
+      : "The speed parts are long enough now, so the routine stays the same.",
   );
 }

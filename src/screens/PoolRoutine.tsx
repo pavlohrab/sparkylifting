@@ -284,7 +284,7 @@ function Parts(p: {
       />
       {routine.goal === "speed" && !parts.some(isSpeed) && (
         <Text style={[styles.text, { color: colors.ink2 }]}>
-          Add a part of up to 50 m at 90 or 100%. Without one it grows as for endurance.
+          Speed needs a part of up to 50 m at 90 or 100%.
         </Text>
       )}
       {swum(rows).length > 0 && parts.length > 0 && (
@@ -309,7 +309,16 @@ function Parts(p: {
               Keyboard.dismiss();
               openOnly(openRow === index ? null : index);
             }}
-            onChange={(next) => onParts((old) => old.with(index, next(old[index]!)))}
+            onChange={(next) =>
+              onParts((old) => {
+                const was = old[index]!;
+                const now = next(was);
+                // Made fast or longer by hand, it needs another rest
+                const isNew = !isSpeed(was) || was.meters !== now.meters;
+                const isFull = routine.goal === "speed" && isNew;
+                return old.with(index, isFull ? withSpeedRest(now, level, was) : now);
+              })
+            }
             drag={{
               ...p.drag.look(index, keys[index]!),
               onStart: (dy) =>

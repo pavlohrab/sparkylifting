@@ -2,7 +2,7 @@
  * A pool routine as a preset of SparkyFitness, and back: an exercise for each part and a set for
  * each repeat. Where it is swum stays on the phone.
  */
-import { PARTS } from "../core/poolParts";
+import { intensityOf, PARTS } from "../core/poolParts";
 import { fromPoolSession, poolExercise, poolPartOf } from "../core/poolSession";
 import type { PoolPart, PoolPartId } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
@@ -127,7 +127,7 @@ function partsOf(key: string, part: PoolPartId, sets: PresetSet[]): PoolPart[] {
   return fromPoolSession([{ exercise, sets: done }]).map(({ done: _, ok: __, ...swum }) => swum);
 }
 
-const targetKey = ({ part, meters, intensity }: PoolPart) => `${part} ${meters} ${intensity}`;
+const targetKey = (part: PoolPart) => `${part.part} ${part.meters} ${intensityOf(part)}`;
 
 /** Of a throwing step. With another dose it is no step, and waits like any other throw. */
 const doseKey = ({ part, repeats, reps }: PoolPart) => `${part} ${repeats} ${reps}`;
@@ -153,7 +153,9 @@ export function fromPoolPreset(
     .find((id) => id !== null);
   const isSpeedy = (p.description ?? "").split("\n").some((line) => line.trim() === SPEED);
   // The preset has no place for a target, so the one of the phone stays with its part
-  const targets = new Map(old?.parts.map((part) => [targetKey(part), part.target]));
+  const targets = new Map(
+    old?.parts.flatMap((part) => (part.target ? [[targetKey(part), part.target]] : [])),
+  );
   const { goal: _, ...kept } = old ?? {};
   return {
     ...kept,

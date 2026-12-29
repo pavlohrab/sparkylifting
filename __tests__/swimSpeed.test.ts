@@ -2,7 +2,7 @@
 import { PARTS } from "../src/core/poolParts";
 import type { PoolPart } from "../src/core/poolTypes";
 import { type DonePart, nextPool } from "../src/core/swim";
-import { speedRest, withSpeedRest } from "../src/core/swimSpeed";
+import { isLastTime, speedRest, targetText, withSpeedRest } from "../src/core/swimSpeed";
 
 const fast = (more: Partial<PoolPart> = {}): PoolPart => ({
   ...PARTS.fast.usual,
@@ -33,9 +33,7 @@ test("all done without a time gets one more repeat", () => {
 test("the first time of the last one is the target", () => {
   const got = next(fast({ repeats: 9 }), 27);
   expect(got.parts[0]).toMatchObject({ repeats: 9, target: { seconds: 27 } });
-  expect(got.why).toBe(
-    "Your last one took 27 seconds. Next time, swim all 9 in 27 seconds or less.",
-  );
+  expect(got.why).toBe("Your last one took 27 seconds. Aim for that or less next time.");
 });
 
 test("a full part with the target met gets fewer and faster", () => {
@@ -78,6 +76,39 @@ test("too hard, or a third speed swim in a week, changes nothing", () => {
     expect(got.parts).toEqual([fast({ repeats: 8 })]);
     expect(got.kind).toBe("same");
   }
+});
+
+test("a part that was skipped gets no more rest", () => {
+  const parts = [fast({ repeats: 8 }), { ...PARTS.kick.usual, repeats: 4 }];
+  const done = all(parts).with(0, { ...parts[0]!, done: 0, ok: false });
+  expect(nextPool(parts, done, about)).toMatchObject({ parts, kind: "same" });
+});
+
+test("of two speed parts the shorter one goes on, by its own time, and is named", () => {
+  const parts = [fast({ repeats: 6, intensity: 90 }), fast({ repeats: 4, meters: 25 })];
+  const done = all(parts).map((part, i) => ({ ...part, last: [30, 26][i]! }));
+  const got = nextPool(parts, done, about);
+  expect(got.parts).toEqual([parts[0], { ...parts[1], ...aim(26) }]);
+  expect(got.why).toMatch(/ This is for freestyle\.$/);
+});
+
+test("a full rest also when a part gets another distance by hand", () => {
+  const was = fast({ meters: 25, restSeconds: 60 });
+  expect(withSpeedRest({ ...was, meters: 50 }, 100, was).restSeconds).toBe(120);
+  const own = { ...was, restSeconds: 90 };
+  expect(withSpeedRest({ ...own, meters: 50 }, 100, own).restSeconds).toBe(90);
+});
+
+test("a sprint of 15 m that a public pool makes 25 m asks for no last time", () => {
+  const now = fast();
+  expect(isLastTime({ now, planned: fast({ meters: 15 }) })).toBe(false);
+  expect(isLastTime({ now, planned: now })).toBe(true);
+});
+
+test("a target of another pool isn't said", () => {
+  const part = fast(aim(27));
+  expect(targetText(part, 25)).toBe("Aim for 27 seconds on the last one.");
+  expect(targetText(part, 50)).toBe("");
 });
 
 test("no more than 10 repeats and 250 m of speed", () => {

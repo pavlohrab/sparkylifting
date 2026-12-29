@@ -11,6 +11,7 @@ import {
   type AnyRoutine,
   type CardioRoutine,
   isPool,
+  noteFor,
   type PoolRoutine,
   type Routine,
   type RoutineExercise,
@@ -264,6 +265,9 @@ export function YourPlan(p: {
             else navigation.navigate("PoolRoutine", { routineId, sport });
           }}
         />
+      )}
+      {!isRunning && next && isPool(next.routine) && noteFor(next.routine) !== "" && (
+        <Text style={[styles.sub, { color: colors.ink2 }]}>{noteFor(next.routine)}</Text>
       )}
       {!isRunning && next && "rows" in next && isPool(next.routine) && needsBall(next.routine) && (
         <NoBall

@@ -63,8 +63,8 @@ export type Routine = RoutineBase &
         source?: string;
         /** Without one it is endurance. */
         goal?: "speed";
-        /** Why it got more after an empty swim. It counts while `after` are still its parts. */
-        note?: { text: string; after: string };
+        /** Why it got more after an empty swim, and when. It counts while `after` are its parts. */
+        note?: { text: string; after: string; day?: string };
       }
   );
 
