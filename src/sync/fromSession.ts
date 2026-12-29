@@ -41,6 +41,20 @@ function toSet(s: ServerSet): DoneSet {
   };
 }
 
+/** A time on the last length of a part in the pool alone is that of its last repeat. */
+function withLast(sets: DoneSet[], key: string | null): { sets: DoneSet[]; last?: number } {
+  const [end, ...others] = [...sets].reverse();
+  const isLast =
+    !!key &&
+    poolPartOf(key) !== null &&
+    !!end?.meters &&
+    end.meters <= 50 &&
+    !!end.seconds &&
+    others.every((set) => !set.seconds);
+  if (!isLast) return { sets };
+  return { sets: sets.with(-1, { ...end, seconds: null }), last: end.seconds! };
+}
+
 /** The session's answer. Without one, one exercise that was too hard keeps the weights from going up. */
 function feelOf(f: WorkoutSessionFeedbackResponse | null): Feel | null {
   const said = f?.session?.difficulty;
@@ -81,12 +95,13 @@ export function fromSession(
   const checked = !allDone && all.some((set) => set.completed_at);
   const exercises = entries.flatMap((e): DoneExercise[] => {
     const ordered = [...e.sets].sort((a, b) => a.set_number - b.set_number);
-    const sets = ordered.filter((set) => !checked || set.completed_at).map(toSet);
-    const pain = hurt.has(e.id) ? painOf(sets, ordered) : null;
+    const read = ordered.filter((set) => !checked || set.completed_at).map(toSet);
+    const pain = hurt.has(e.id) ? painOf(read, ordered) : null;
     // With a pain of nobody, one without sets may be the one that hurt
-    if (!sets.length && !pain && !unplaced) return [];
+    if (!read.length && !pain && !unplaced) return [];
     const name = e.exercise_snapshot?.name ?? (s.type === "individual" ? s.name : null) ?? "";
     const key = e.exercise_id === null ? null : keyOf(e.exercise_id);
+    const { sets, last } = withLast(read, key);
     const isPart = key !== null && poolPartOf(key) !== null;
     const time = isPart && timeIn((e as Entry & { notes?: string | null }).notes);
     return [
@@ -101,6 +116,7 @@ export function fromSession(
         planned: sets.length,
         asked: null,
         full: null,
+        ...(last && { last }),
         ...(time && { seconds: time }),
         sets,
       },

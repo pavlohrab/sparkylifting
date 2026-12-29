@@ -7,7 +7,10 @@ import { clock } from "./words";
 
 /** What the table needs of a card, which a part of a finished swim has too. */
 export type PartCard = Pick<SwimCard, "name" | "now" | "rows" | "time" | "canAddRow"> & {
+  planned?: PoolPart;
   free?: boolean;
+  /** Its time was saved as that of all its sets, also when it is a speed part. */
+  ofAll?: boolean;
 };
 
 export type Column = {

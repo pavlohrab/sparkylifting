@@ -27,6 +27,7 @@ export function SwimLines({ workout }: { workout: WorkoutRecord }) {
                 partsOf(exercise).map(said).join(", ") ||
                   exercise.sets.map((set) => setText(exercise.key, set)).join(", "),
                 ...(exercise.seconds ? [clock(exercise.seconds)] : []),
+                ...(exercise.last ? [`last one ${exercise.last} s`] : []),
               ].join(", ")}
             </Text>
           </View>

@@ -189,6 +189,19 @@ test("with an injured knee an open row gets no harder than today", async () => {
   expect(card!.rows[0]!.part.intensity).toBe(50);
 });
 
+test("a speed part asks for the last one in seconds, and for no other time", async () => {
+  await press("Done");
+  await act(async () => {
+    await swims.addPart({ part: "fast", repeats: 2, meters: 25, intensity: 100, restSeconds: 60 });
+  });
+  await moment();
+  expect(screen.getByText("Last one")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Freestyle, time/i })).toBeNull();
+  await press(/Freestyle, last one/i);
+  await type("27");
+  expect((await swims.running(today()))!.at(-1)!.time).toBe(27);
+});
+
 test("quick taps on More count each", async () => {
   await addFreestyle(4);
   await press("Freestyle, set 1, 4 lengths");

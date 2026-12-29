@@ -61,6 +61,8 @@ export type DoneExercise = {
   dose?: PoolDose;
   /** A part in the pool: the time of all its sets together, where the person said it. */
   seconds?: number;
+  /** A speed part: the seconds of its last repeat, where the person said it. */
+  last?: number;
   /** Only finished sets. It is empty when the exercise hurt, or a part in the pool was skipped. */
   sets: DoneSet[];
 };

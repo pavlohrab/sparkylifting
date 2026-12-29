@@ -2,7 +2,7 @@
  * A pool routine as a preset of SparkyFitness, and back: an exercise for each part and a set for
  * each repeat. Where it is swum stays on the phone.
  */
-import { PARTS } from "../core/poolParts";
+import { intensityOf, PARTS } from "../core/poolParts";
 import { fromPoolSession, poolExercise, poolPartOf } from "../core/poolSession";
 import type { PoolPart, PoolPartId } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
@@ -21,9 +21,18 @@ const waitsIn = (line: string): PoolPartId | null => {
   return ids.find((id) => PARTS[id].name === name) ?? null;
 };
 
-function withWaits(description: string | null, waits: PoolPartId | undefined): string | null {
-  const others = (description ?? "").split("\n").filter((line) => waitsIn(line) === null);
+const SPEED = "Goal: speed.";
+
+function withWaits(
+  description: string | null,
+  waits: PoolPartId | undefined,
+  goal: PoolRoutine["goal"],
+): string | null {
+  const others = (description ?? "")
+    .split("\n")
+    .filter((line) => waitsIn(line) === null && line.trim() !== SPEED);
   const line = waits ? [`Not while "${PARTS[waits].name}" loads an injured shoulder or arm.`] : [];
+  if (goal === "speed") line.push(SPEED);
   return [...others, ...line].filter(Boolean).join("\n") || null;
 }
 
@@ -80,7 +89,10 @@ export function toPoolPreset(
   const theirs = left.filter((e) => poolPartOf(ourKeyOf(e.exercise_id) ?? "") === null);
   return {
     name: routine.name,
-    description: withMark(withWaits(original?.description ?? null, routine.waits), routine.id),
+    description: withMark(
+      withWaits(original?.description ?? null, routine.waits, routine.goal),
+      routine.id,
+    ),
     is_public: original?.is_public ?? false,
     workout_format: original?.workout_format ?? "standard",
     time_cap_seconds: positive(original?.time_cap_seconds),
@@ -115,6 +127,8 @@ function partsOf(key: string, part: PoolPartId, sets: PresetSet[]): PoolPart[] {
   return fromPoolSession([{ exercise, sets: done }]).map(({ done: _, ok: __, ...swum }) => swum);
 }
 
+const targetKey = (part: PoolPart) => `${part.part} ${part.meters} ${intensityOf(part)}`;
+
 /** Of a throwing step. With another dose it is no step, and waits like any other throw. */
 const doseKey = ({ part, repeats, reps }: PoolPart) => `${part} ${repeats} ${reps}`;
 
@@ -137,13 +151,24 @@ export function fromPoolPreset(
     .split("\n")
     .map(waitsIn)
     .find((id) => id !== null);
+  const isSpeedy = (p.description ?? "").split("\n").some((line) => line.trim() === SPEED);
+  // The preset has no place for a target, so the one of the phone stays with its part
+  const targets = new Map(
+    old?.parts.flatMap((part) => (part.target ? [[targetKey(part), part.target]] : [])),
+  );
+  const { goal: _, ...kept } = old ?? {};
   return {
-    ...old,
+    ...kept,
     id,
     name: p.name,
     folder: old?.folder ?? null,
     sport,
     ...(waits && { waits }),
-    parts: parts.map((part) => (steps.has(doseKey(part)) ? { ...part, step: true } : part)),
+    ...(isSpeedy && { goal: "speed" }),
+    parts: parts.map((part) => {
+      const target = targets.get(targetKey(part));
+      const step = steps.has(doseKey(part));
+      return { ...part, ...(step && { step }), ...(target && { target }) };
+    }),
   };
 }

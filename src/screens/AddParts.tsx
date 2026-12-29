@@ -15,6 +15,7 @@ import { affected, loadedBy } from "../core/poolSubstitute";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
+import { isHeld } from "../core/swimNext";
 import { placesOf, type Swimmer, swimNow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -160,7 +161,10 @@ function offersOf(swimmer: Swimmer, place: Place) {
   const all = affected(swimmer.body, swimmer.comeback);
   const limits = limitsOf(swimmer.rows);
   const offer = ({ id, usual }: PartInfo, chosen?: PoolPart) => {
-    const part = chosen ?? fitToLevel(usual, swimmer.level);
+    const fitted = fitToLevel(usual, swimmer.level);
+    // With an injury, a stage or a break it stays the usual one, never more
+    const again = isHeld(fitted, swimmer) ? undefined : swimmer.next?.[id];
+    const part = chosen ?? again?.part ?? fitted;
     const form = formOf(part, place, swimmer.poolMeters, swimmer.level);
     const plan = { ...planOf([part], place), noBall: false, easy: false, done: {} };
     const rows = swimNow(plan, swimmer);
@@ -168,7 +172,8 @@ function offersOf(swimmer: Swimmer, place: Place) {
     const note = loads.length
       ? `Not today. It loads ${placesOf(loads)}.`
       : limits.late(usual) || noteOf(rows, 0, form.part);
-    return { part, form, note, how: howOf(rows[0], form.part, form.how) };
+    const why = chosen ? "" : (again?.why ?? "");
+    return { part, form, note, why, how: howOf(rows[0], form.part, form.how) };
   };
   const each = Object.values(PARTS).map(
     (info) => [info.id, (chosen?: PoolPart) => offer(info, chosen)] as const,

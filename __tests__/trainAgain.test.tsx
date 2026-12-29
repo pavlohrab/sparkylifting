@@ -333,12 +333,19 @@ test("sets that differ come again as they were swum, and an empty lift is passed
   const [first, second] = swum.exercises[0]!.sets;
   swum.exercises[0]!.sets = [first!, { ...second!, meters: 50, rpe: 9 }];
   const empty = did("2026-12-29", BENCH, 40, 8, { routineId: null, exercises: [] });
-  const { workout } = await draw({ workouts: [swum, empty] });
+  swum.exercises[0] = { ...swum.exercises[0]!, seconds: 300, last: 27 };
+  const { workout, services } = await draw({ workouts: [swum, empty] });
+  expect(screen.getByRole("button", { name: /1?00 m, 70%; 50 m, 90%$/ })).toBeTruthy();
   await press("Do it again");
   expect(workout.running()?.pool?.parts).toEqual([
-    { part: "breast", repeats: 1, meters: 100, intensity: 70, restSeconds: 20 },
-    { part: "breast", repeats: 1, meters: 50, intensity: 90, restSeconds: 20 },
+    { part: "breast", repeats: 2, meters: 50, intensity: 70, restSeconds: 20 },
   ]);
+  const [card] = (await services.swims.running("2026-12-29"))!;
+  expect(card!.rows.map(({ done, part }) => [done, part.meters, part.intensity])).toEqual([
+    [false, 100, 70],
+    [false, 50, 90],
+  ]);
+  expect(card).not.toHaveProperty("time");
 });
 
 test("cardio that today moves to another machine says what starts", async () => {

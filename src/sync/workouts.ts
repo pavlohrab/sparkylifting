@@ -77,7 +77,10 @@ export function toSession(
       // The calories of a swim are of all of it, so the first part carries them. The others say 0,
       // because the server makes a guess of its own where there is no number.
       ...(w.kcal !== undefined && { calories_burned: before ? 0 : Math.round(w.kcal) }),
-      sets: e.sets.map(toSet),
+      sets: e.sets.map(toSet).map((set, i) =>
+        // The time of the last repeat of a speed part
+        e.last && i === e.sets.length - 1 ? { ...set, duration: e.last } : set,
+      ),
     };
   });
   return {

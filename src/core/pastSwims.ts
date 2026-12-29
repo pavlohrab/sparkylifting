@@ -5,7 +5,8 @@ import { poolKcal } from "./poolCalories";
 import { intensityOf, PARTS } from "./poolParts";
 import type { ShownRow } from "./rowTypes";
 import { fromPoolSession, poolPartOf } from "./poolSession";
-import type { DonePart } from "./swim";
+import type { DonePart } from "./swimTypes";
+import { hasLast } from "./swimSpeed";
 import type { DoneExercise, DoneSet, PoolDose, WorkoutRecord } from "./workoutTypes";
 
 type Stored = {
@@ -31,14 +32,22 @@ export const doseOfPart = (part: PoolDose): PoolDose => {
   return { meters, seconds, reps, restSeconds, intensity };
 };
 
-/** A part of a finished swim with its sets as rows. `seconds`: the time of all of them together. */
-export type SavedPart = { entryId: string; rows: ShownRow[]; seconds: number | null };
+/**
+ * A part of a finished swim with its sets as rows. `seconds`: the time of all of them together.
+ * `last`: that of the last one of a speed part.
+ */
+export type SavedPart = {
+  entryId: string;
+  rows: ShownRow[];
+  seconds: number | null;
+  last?: number | null;
+};
 
 const hasDose = ({ meters, seconds, reps }: DoneSet) => !!(meters || seconds || reps);
 
 /** What can be corrected. A part that was in the swim without a tick has its planned sets open. */
 export function savedParts(exercises: DoneExercise[]): SavedPart[] {
-  return exercises.flatMap(({ entryId, key, sets, dose, planned, seconds = null }) => {
+  return exercises.flatMap(({ entryId, key, sets, dose, planned, seconds = null, last }) => {
     const id = poolPartOf(key);
     if (!id) return [];
     const rows = sets.filter(hasDose).flatMap((set, at): ShownRow[] =>
@@ -47,7 +56,7 @@ export function savedParts(exercises: DoneExercise[]): SavedPart[] {
         return { at, done: true, own: [], part };
       }),
     );
-    if (rows.length) return [{ entryId, rows, seconds }];
+    if (rows.length) return [{ entryId, rows, seconds, ...(last && { last }) }];
     if (sets.length) return [];
     const part = { ...(dose ?? doseOfPart(PARTS[id].usual)), part: id, repeats: 1 };
     const open = (_: unknown, at: number): ShownRow => ({ at, done: false, own: [], part });
@@ -82,10 +91,13 @@ function changedExercise(e: DoneExercise, next: SavedPart, before: SavedPart, at
   const old = e.sets.filter(hasDose);
   const sets = next.rows.filter((row) => row.done).map((row) => setOf(row, before.rows, old, at));
   const all = [...sets, ...e.sets.filter((set) => !hasDose(set))];
-  const { dose: _, seconds: __, ...rest } = e;
+  const { dose: _, seconds: __, last: ___, ...rest } = e;
+  // Made slower or longer, it is no speed part any more
+  const isSpeedy = next.rows.length > 0 && hasLast(next.rows[0]!.part);
   return {
     ...rest,
     ...(next.seconds && sets.length > 0 && { seconds: next.seconds }),
+    ...(next.last && isSpeedy && sets.length > 0 && { last: next.last }),
     sets: all,
     // Without a set, the dose is all that says what the part was
     ...(all.length === 0 && { dose: doseOfPart(next.rows[0]!.part) }),

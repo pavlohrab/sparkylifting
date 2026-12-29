@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type SavedPart, savedParts } from "../core/pastSwims";
 import { partText } from "../core/poolParts";
 import type { PoolPart, PoolPartId } from "../core/poolTypes";
+import { isLastTime } from "../core/swimSpeed";
 import type { ShownRow } from "../core/rowTypes";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
@@ -51,13 +52,18 @@ export function useSwimEdit(workout: WorkoutRecord) {
     );
 
   const names = parts.map(({ rows }) => partText(rows[0]!.part).name);
-  const cards = parts.map(({ rows, seconds }, i): PartCard => {
+  const isLast = (index: number, { rows }: SavedPart) =>
+    isLastTime({ now: rows[0]!.part, ofAll: !!first[index]!.seconds });
+  const cards = parts.map((part, i): PartCard => {
+    const { rows, seconds, last } = part;
+    const time = isLast(i, part) ? last : seconds;
     // A name can be there twice, such as two freestyles
     const before = names.slice(0, i).filter((name) => name === names[i]).length;
     return {
       name: before ? `${names[i]} ${before + 1}` : names[i]!,
       ...{ now: rows[0]!.part, rows, canAddRow: rows.length < MOST_ROWS },
-      ...(seconds && { time: seconds }),
+      ...(time && { time }),
+      ofAll: !!first[i]!.seconds,
     };
   });
   const pad = usePartPad({
@@ -70,7 +76,8 @@ export function useSwimEdit(workout: WorkoutRecord) {
           return { ...row, own, part: { ...row.part, [key]: value } };
         }),
       ),
-    onTime: (index, seconds) => change(index, (part) => ({ ...part, seconds })),
+    onTime: (index, seconds) =>
+      change(index, (part) => ({ ...part, [isLast(index, part) ? "last" : "seconds"]: seconds })),
     onDone: tick,
   });
   const add = (index: number) =>

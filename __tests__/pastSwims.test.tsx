@@ -389,3 +389,15 @@ test("Saved counts the meters that were swum by time, as Finish does", () => {
   expect(meters).toBeGreaterThan(0);
   expect(summaryOf(timed, "", 118).big).toEqual({ value: meters, unit: "m swum", isAbout: true });
 });
+
+test("the last one of a speed part stays its own time when a finished swim is changed", async () => {
+  const fast = sets(4, 25).map((set) => ({ ...set, rpe: 10 }));
+  const value = record("Fast", [part("pool:steady", PARTS.steady.name, fast, { last: 27 })]);
+  const store = mockStore(rows(value));
+  const [saved] = savedParts(value.exercises);
+  expect(saved).toMatchObject({ seconds: null, last: 27 });
+  await liveHistory(store, mockExercises()).changeSwim("Fast", [{ ...saved!, last: 26 }]);
+  const [changed] = (await store.get<WorkoutRecord>("workout", "Fast"))!.exercises;
+  expect(changed).toMatchObject({ last: 26 });
+  expect(changed).not.toHaveProperty("seconds");
+});

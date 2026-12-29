@@ -9,6 +9,7 @@ import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
 import { cardsOf, corrected, type SwimCard, ticked } from "../core/swimCards";
 import { type SwimPlan, swimNow, swum } from "../core/swimNow";
 import { swimBack } from "../core/swimBreak";
+import { nextAmounts } from "../core/swimNext";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
@@ -48,7 +49,9 @@ export function swimmerFrom(
     const rows = rowsNow(comeback, [], body);
     const back = swimBack(log, today);
     const known = { body, comeback, rows, level: level ?? SHORTEST, pace, poolMeters };
-    return back ? { ...known, back } : known;
+    const { next } = nextAmounts(log, today, known.level, poolMeters);
+    const offered = Object.keys(next).length ? { ...known, next } : known;
+    return back ? { ...offered, back } : offered;
   };
   return {
     swimmer,
@@ -267,7 +270,10 @@ export function runningSwim(
       // The easy parts alone are free for everybody
       const { body, comeback } = await swimmer(today);
       if (!easy && waitText(routine, body, comeback)) return { state: "left-out", items: [] };
-      const plan = newPlan(routine.parts, routine.place ?? "team", easy);
+      const plan: SwimPlan = {
+        ...newPlan(routine.parts, routine.place ?? "team", easy),
+        ...(routine.rows && { sets: routine.rows }),
+      };
       if (swum(await look(plan, today)).length === 0) return { state: "left-out", items: [] };
       const saved = await store.get("routine", routine.id);
       return begin(routine, saved ? routine.id : null, plan);

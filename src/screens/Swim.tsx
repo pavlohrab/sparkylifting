@@ -9,6 +9,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import { groups, type RowChange } from "../core/poolRows";
 import type { PoolPart } from "../core/poolTypes";
+import { isPool, noteFor } from "../core/routineTypes";
 import { hasNoParts, type SwimCard } from "../core/swimCards";
 import { metersSwum, swimNow } from "../core/swimNow";
 import { addLog } from "../log";
@@ -180,6 +181,7 @@ export function Swim() {
     );
   }
   const isEmpty = hasNoParts(plan);
+  const note = isPool(running.day.routine) ? noteFor(running.day.routine) : "";
   /** The meters of the whole training. Water polo can have none. */
   const planned = metersOf(cards ?? [], swimmer?.pace ?? null, "all");
   // The open part is the first one after the last that was ticked
@@ -246,6 +248,7 @@ export function Swim() {
                   />
                 )}
               </View>
+              {note !== "" && <Text style={[styles.text, { color: colors.ink2 }]}>{note}</Text>}
               {cards.map((card, i) => {
                 if (plan.removed?.includes(i)) return null;
                 // A part that went into another one has no amounts of its own

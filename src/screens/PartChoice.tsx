@@ -18,6 +18,8 @@ export type Offer = {
   part: PoolPart;
   form: ReturnType<typeof formOf>;
   note: string;
+  /** Why these amounts, when the part was swum before. */
+  why: string;
   how: string;
 };
 
@@ -37,7 +39,7 @@ export function PartChoice(p: {
 }) {
   const { colors } = useTheme();
   const { info, added, open, lowHands } = p;
-  const { part, form, note, how } = p.offer;
+  const { part, form, note, why, how } = p.offer;
   const { name } = form;
   const muscles = info.main.map((muscle) => MUSCLE_NAME[muscle]).join(", ");
   // Closed, an added part shows what was added and not the usual amounts
@@ -49,7 +51,7 @@ export function PartChoice(p: {
       style={[styles.row, { borderColor: colors.line }]}
     >
       <Press
-        label={[name, about, added, note].filter(Boolean).join(", ")}
+        label={[name, about, why, added, note].filter(Boolean).join(", ")}
         state={{ expanded: open }}
         onPress={p.onToggle}
         scale={0.98}
@@ -60,6 +62,7 @@ export function PartChoice(p: {
           <Icon name={open ? "chevron-up" : "chevron-down"} />
         </View>
         <Text style={[styles.sub, { color: colors.ink2 }]}>{about}</Text>
+        {why !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{why}</Text>}
         {added !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{added}</Text>}
         {note !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{note}</Text>}
       </Press>

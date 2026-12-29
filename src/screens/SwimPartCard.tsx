@@ -4,6 +4,7 @@ import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { isHalfway, NEEDS, type Place } from "../core/poolPlace";
 import { groups } from "../core/poolRows";
 import type { PoolPart } from "../core/poolTypes";
+import { isLastTime } from "../core/swimSpeed";
 import type { SwimCard } from "../core/swimCards";
 import type { Repeats } from "../services/swimsTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -149,10 +150,12 @@ export function SwimPartCard(p: {
 }
 
 /** As its rows are once one was changed, and the time of all of them after it. */
-function saidDose({ rows, time, now }: SwimCard, full: PoolPart, poolMeters: number): string {
+function saidDose(card: SwimCard, full: PoolPart, poolMeters: number): string {
+  const { rows, time, now } = card;
   const alike = rows.length && now ? groups(rows) : [full];
   const amounts = alike.map((part) => partSaid(part, poolMeters)).join("; ");
-  return time ? `${amounts}, ${clock(time)}` : amounts;
+  if (!time) return amounts;
+  return isLastTime(card) ? `${amounts}, last one ${time} s` : `${amounts}, ${clock(time)}`;
 }
 
 const styles = StyleSheet.create({

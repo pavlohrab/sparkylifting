@@ -25,6 +25,7 @@ import {
   createGestureController,
   getByGestureTestId,
 } from "react-native-gesture-handler/jest-utils";
+import { momentOf } from "../src/core/body";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
 import { openPlus, plus } from "./helpers/plus";
@@ -159,6 +160,49 @@ test("a new empty routine asks no level and takes the shortest one, as the runni
   expect(await routines.list()).toMatchObject([
     { parts: [fitToLevel(PARTS.fly.usual, 25), fitToLevel(PARTS.steady.usual, 25)] },
   ]);
+});
+
+test("a routine gets the goal Speed, and a part added to it has a full rest", async () => {
+  await start([pool("Legs", [PARTS.steady.usual])]);
+  await go(/^Legs, /);
+  fireEvent.press(screen.getByText("Speed"));
+  await moment();
+  expect(screen.getByText("Speed needs a part of up to 50 m at 90 or 100%.")).toBeTruthy();
+  await go("Save");
+  expect(await routines.list()).toMatchObject([{ goal: "speed" }]);
+});
+
+test("a part that is made fast in a Speed routine gets a full rest", async () => {
+  const part = { ...PARTS.steady.usual, repeats: 6, meters: 25 };
+  await start([pool("Legs", [part], { goal: "speed" })]);
+  await go(/^Legs, /);
+  fireEvent.press(row("Freestyle"));
+  await moment();
+  await go("Intensity 90%");
+  await go("Save");
+  expect(await routines.list()).toMatchObject([{ parts: [{ intensity: 90, restSeconds: 60 }] }]);
+});
+
+test("the card on Train says why a routine changed after another swim", async () => {
+  const parts = [PARTS.steady.usual];
+  const text = "Changed after another swim.";
+  await start([pool("Long", parts, { note: { text, after: JSON.stringify(parts) } })]);
+  expect(screen.getByText(text)).toBeTruthy();
+});
+
+test("Add parts offers what was swum before, with the reason", async () => {
+  const day = momentOf(new Date(Date.now() - 86_400_000)).day;
+  const sets = Array.from({ length: 3 }, () => ({ meters: 50, restSeconds: 20, rpe: 7 }));
+  const old = {
+    ...{ id: "old-0", date: day, name: "Swim", sport: "swim", routineId: null, feel: "ok" },
+    ...{ pain: false, startedAt: `${day}T10:00:00.000Z`, finishedAt: `${day}T10:30:00.000Z` },
+    exercises: [{ key: "pool:back", planned: 3, sets }],
+  };
+  await start([], { log: [old] });
+  await make("Swimming");
+  await go("Add parts");
+  const back = within(screen.getByTestId("add-back"));
+  expect(back.getByText(/backstroke gets one more: 4 × 50 m/)).toBeTruthy();
 });
 
 test("an own routine opens with its parts, also when nobody has said a level", async () => {

@@ -3,6 +3,7 @@ import { intensityOf } from "../core/poolParts";
 import { following } from "../core/poolRows";
 import type { RowKey } from "../core/rowTypes";
 import type { Intensity } from "../core/poolTypes";
+import { isLastTime } from "../core/swimSpeed";
 import { type Key, MOST, NumberPad, typed } from "../ui/NumberPad";
 import type { Field } from "../ui/SetRow";
 import { type Column, columnOf, type PartCard, valueIn } from "./partColumns";
@@ -60,13 +61,15 @@ export function usePartPad(p: {
   let pad = null;
   if (cursor && card && cursor.at === null) {
     const { part, text } = cursor;
-    const stored = card.time ? `${card.time / 60}` : "";
-    const write = (minutes: number) =>
-      p.onTime(part, minutes > 0 ? Math.round(minutes * 60) : null);
+    // The last one of a speed part is typed in seconds, and the time of all sets in minutes
+    const isLast = isLastTime(card);
+    const unit = isLast ? 1 : 60;
+    const stored = card.time ? `${card.time / unit}` : "";
+    const write = (value: number) => p.onTime(part, value > 0 ? Math.round(value * unit) : null);
     pad = (
       <NumberPad
-        title="Time, minutes"
-        decimal
+        title={isLast ? "Last one, seconds" : "Time, minutes"}
+        decimal={!isLast}
         nextLabel="Done"
         onKey={(key: Key) => {
           const next = typed(text, key, stored);
