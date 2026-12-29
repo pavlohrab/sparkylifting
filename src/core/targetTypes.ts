@@ -51,6 +51,8 @@ export type TargetView = {
   pains: number;
   /** It hurt last time and nothing could get lighter, so its `why` says what to do. */
   stays?: true;
+  /** A guess for a first time: the name of the exercise it comes from. */
+  first?: string;
   /** How many sets a workout with fewer sets left out. */
   left?: number;
 };
