@@ -198,3 +198,8 @@ test("the check says the days a week when they change", async () => {
   await check(gym);
   expect(screen.getByText("This replaces your plan. It has 2 days a week, not 1.")).toBeTruthy();
 });
+
+test("it says where a plan comes from", async () => {
+  await draw();
+  expect(screen.getByText(/an AI chat such as ChatGPT or Claude/)).toBeTruthy();
+});

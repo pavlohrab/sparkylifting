@@ -160,6 +160,7 @@ export function ImportPlan() {
           </>
         ) : (
           <>
+            <Words text="For a new plan, paste “Copy the instructions” into an AI chat such as ChatGPT or Claude. Then paste its answer into the box." />
             <Field label="Paste the plan" value={text} onChangeText={setText} short />
             {problems.map((problem) => (
               <Words key={problem} text={problem} color="redInk" />
