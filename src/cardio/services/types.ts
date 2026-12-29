@@ -189,11 +189,9 @@ export type Offer =
       asked?: string;
       session: Session;
       min: number;
-      /** "Easy today", why a machine is closed, or "". */
+      /** Why it is another one or easier, or "". */
       line: string;
       eased: boolean;
-      /** The reason that tired or sore legs made it easier, or "". */
-      why?: string;
       /** "Do as planned" would change what is done. */
       can: boolean;
       /** An injury changed it, so the screen says "Do it anyway" and asks first. */

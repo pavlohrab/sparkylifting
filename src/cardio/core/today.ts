@@ -69,9 +69,9 @@ export type Judged = {
   id: string;
   ses: Session;
   min: number;
-  /** "Easy today", why a machine is closed, or "". */
+  /** Why it is closed, another one or easier, or "". */
   line: string;
-  /** The reason that tired or sore legs made it easier, or "". */
+  /** Why it is easier, or "" where the rules give no reason. An injury is only in `line`. */
   why: string;
   kind: "go" | "easy" | "swap" | "closed";
   eased: boolean;
@@ -97,6 +97,15 @@ export function judgeSession(ses: Session, c: Judging, n: NextResult | null = nu
   const differs =
     out.kind !== other.kind || JSON.stringify(out.ses.steps) !== JSON.stringify(other.ses.steps);
   return { ...out, can: !c.own && differs, undo: c.own && differs };
+}
+
+/**
+ * The reason of a lighter workout. `n.why` is about the last workout, and one that was stopped or
+ * hurt says nothing of an older one that was too hard and still keeps this one light.
+ */
+function lighterWhy({ row, kind, why, cut: isShort }: NextResult): string {
+  if (row === 4 || !["go", "same", "up"].includes(kind)) return why;
+  return isShort ? WHY.stoppedThree : WHY.wasHard;
 }
 
 function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "can" | "undo"> {
@@ -134,6 +143,7 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
     const reason = hurts(a, injury);
     if (injury) injuryLine = CHECK.easier(reason);
     const noun = ses.machine === "timer" ? ses.name.toLowerCase() : (CHECK.noun[col] ?? "");
+    if (!injury) why = `${CHECK.easier(reason)}.`;
     if (sw.ok === "easy") {
       run = cut(easyVersion(ses, { walk: true }), 20);
       if (ses.machine === "timer") run = { ...run, name: ses.name };
@@ -145,6 +155,7 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
       run = cut(easyVersion(other, { walk: true }), 20);
       /* a pain closes this one and something else stands in its place: then it says why */
       shut = CHECK.shut(reason, noun);
+      why = "";
       eased = swapped = true;
     }
   }
@@ -198,7 +209,7 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
     shorter = true;
   }
   /* what a pause or a pain of the last days made lighter has the reason of its row */
-  if (!why && n && (shorter || (eased && max < 5))) why = n.why;
+  if (!why && n && (shorter || (eased && max < 5))) why = lighterWhy(n);
   /* rope and the like on an easy day: 20 seconds on, 40 off */
   if (
     eased &&
@@ -214,11 +225,13 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
   if (run.steps.some((x) => x.stand) && swap(col, areas).noStand) {
     run = { ...noStand(run), name: CHECK.easyRide };
     eased = true;
+    const upper = areas.find((a) => swap(col, [a]).noStand)!;
+    if (!injury && !why) why = `${CHECK.easier(hurts(upper, injured.includes(upper)))}.`;
   }
   return done(
     swapped ? "swap" : eased || shorter ? "easy" : "go",
     run,
-    shut || (eased || shorter ? injuryLine || CHECK.easyToday : ""),
+    shut || (eased || shorter ? injuryLine || why : ""),
     eased,
     injury,
   );

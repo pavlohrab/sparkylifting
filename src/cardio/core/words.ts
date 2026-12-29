@@ -337,6 +337,7 @@ export const WHY = {
   planGoesOn: "Your plan goes on.",
   staysHard: "It stayed too hard. Keep it very easy.",
   firstWeekHard: "That was too hard, so keep it very easy.",
+  wasHard: "One of the last ones was too hard, so this is easier.",
   weekBack: "It was too hard twice, so we go one week back.",
   lighter:
     "That was too hard, so do the same again, a little lighter. Rest or go easy the day after.",
@@ -698,7 +699,6 @@ export const BEFORE = {
 /** What the check of a workout says. */
 export const CHECK = {
   warning: "You had chest pain. No cardio until a doctor says yes.",
-  easyToday: "Easy today",
   easier: (why: string) => `${why}, so this is easier`,
   easyWalk: "Easy walk",
   easyRide: "Easy ride",

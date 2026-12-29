@@ -328,13 +328,12 @@ test("All workouts leaves the locked ones out and Start takes the chosen one", a
   expect((await cardio.running())?.running.session.id).toBe(last);
 });
 
-test("a ride of a plan names it, and a lighter one says why in place of Easy today", async () => {
+test("a ride of a plan names it, and a lighter one says why", async () => {
   await cardio.follow("bike-1");
   const session = sessionById("tread-walk-10m");
-  const offer = { state: "offer" as const, session, min: 10, line: "Easy today" };
+  const offer = { state: "offer" as const, session, min: 10, line: "You trained legs yesterday." };
   jest.spyOn(cardio, "today").mockResolvedValue({
     ...offer,
-    why: "You trained legs yesterday.",
     eased: true,
     can: true,
     injury: false,
@@ -343,7 +342,6 @@ test("a ride of a plan names it, and a lighter one says why in place of Easy tod
   await press("Bike");
   expect(screen.getByText("From zero to 30 minutes, week 1")).toBeOnTheScreen();
   expect(screen.getByText("You trained legs yesterday.")).toBeOnTheScreen();
-  expect(screen.queryByText("Easy today")).toBeNull();
 });
 
 test("Do as planned and A doctor said yes reach cardio", async () => {
@@ -784,7 +782,7 @@ test("a picked workout that will be easier says why above Start", async () => {
   const today = cardio.today;
   jest.spyOn(cardio, "today").mockImplementation(async (day, machine, id) => {
     const offer = await today(day, machine, id);
-    return id && offer.state === "offer" ? { ...offer, why } : offer;
+    return id && offer.state === "offer" ? { ...offer, line: why } : offer;
   });
   await draw();
   await press("Treadmill");

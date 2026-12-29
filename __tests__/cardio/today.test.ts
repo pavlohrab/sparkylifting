@@ -1,5 +1,5 @@
 /** The rules that only cd-base.js of the mock has, which the golden test can't see. */
-import { sessionById, timer } from "../../src/cardio/core";
+import { SESSIONS, sessionById, timer } from "../../src/cardio/core";
 import { flatWalk, judge, little, shutLine, type Judging } from "../../src/cardio/core/today";
 import { gait, stepValues } from "../../src/cardio/core/stepValues";
 import { easyId, length, locked, suggest } from "../../src/cardio/core/suggest";
@@ -25,10 +25,10 @@ test("chest pain closes every workout, also with Do as planned", () => {
   });
 });
 
-test("after legs every machine is easy and says only Easy today", () => {
+test("after legs every machine is easy and says why", () => {
   const out = judge("tread-fastslow", null, { ...calm, day: { legs: true } })!;
-  expect(out).toMatchObject({ kind: "easy", line: "Easy today", can: true });
-  expect(out.why).toBe("You may not be rested yet, so do the easy version today.");
+  expect(out).toMatchObject({ kind: "easy", can: true });
+  expect(out.line).toBe("You may not be rested yet, so do the easy version today.");
   expect(out.ses.steps.every((s) => s.effort <= 2 && !s.inc)).toBe(true);
   expect(judge("tread-fastslow", null, { ...calm, day: { legs: true }, own: true })).toMatchObject({
     kind: "go",
@@ -117,4 +117,24 @@ test("the suggested workout first, then the other lengths", () => {
     first: "tread-walk-10m",
     more: ["tread-walk-20m", "tread-walk-30m"],
   });
+});
+
+test("a pain that makes a workout easier is its reason, also when the standing parts go", () => {
+  const back = judge("bike-threes", null, { ...calm, open: ["back"] })!;
+  expect(back).toMatchObject({ kind: "easy", line: "Your back hurts, so this is easier." });
+  const standing = Object.values(SESSIONS).find(
+    (s) => s.machine === "bike" && s.steps.some((x) => x.stand),
+  )!;
+  const out = judge(standing.id, null, { ...calm, open: ["shoulder"] })!;
+  expect(out).toMatchObject({ kind: "easy", line: "Your shoulder hurts, so this is easier." });
+});
+
+test("what stays light after a workout that was too hard says so, whatever the last one was", () => {
+  const n = { id: "bike-threes", kind: "go", row: 6, max: 2, why: "Your plan goes on." };
+  const id = Object.values(SESSIONS).find(
+    (s) => s.machine === "bike" && s.steps.some((x) => x.effort > 2),
+  )!.id;
+  expect(judge(id, n as NextResult, calm)!.line).toBe(
+    "One of the last ones was too hard, so this is easier.",
+  );
 });

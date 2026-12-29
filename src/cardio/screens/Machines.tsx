@@ -20,7 +20,7 @@ import {
   SESSIONS,
   sessionById,
 } from "../core";
-import { CHECK, WHY } from "../core/words";
+import { WHY } from "../core/words";
 import { forRules } from "../services/record";
 import type { Session } from "../core/types";
 import type { CardioServices, Offer, PlanView, StartWhat } from "../services/types";
@@ -135,10 +135,8 @@ export function MachinePage(p: {
   const offer = shown?.offer;
   const session =
     offer?.state === "offer" ? offer.session : !p.id && shown?.id ? sessionById(shown.id) : null;
-  // What is lighter says why, and "Easy today" stays only where we have no reason
-  const said = offer?.state === "offer" ? offer.line : "";
-  const own = !!p.id || said === CHECK.easyToday;
-  const line = (own && offer?.state === "offer" && offer.why) || said;
+  // Why it is easier, or nothing
+  const line = offer?.state === "offer" ? offer.line : "";
   const can = offer?.state === "offer" && offer.can;
   const min = session ? Math.round(session.steps.reduce((a, s) => a + s.sec, 0) / 60) : 0;
   const injury = offer?.state === "offer" && offer.injury;

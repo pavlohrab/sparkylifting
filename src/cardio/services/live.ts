@@ -572,11 +572,11 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const n = upcoming(a, m);
       const c = judged(a, picked ?? pick(a, m, n), n);
       if (c.kind === "closed") return { state: "closed", line: c.line };
-      const { id: asked, min, line, why, eased, can, injury } = c;
+      const { id: asked, min, line, eased, can, injury } = c;
       // The name that it will run with
       const name = picked && ownName(c, picked);
       const session = name ? { ...c.ses, name } : c.ses;
-      return { state: "offer", asked, session, min, line, why, eased, can, injury };
+      return { state: "offer", asked, session, min, line, eased, can, injury };
     },
 
     start: async (what, today) => {
