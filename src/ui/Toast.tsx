@@ -19,6 +19,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FONT, SIZE, SPRING, TOUCH_SLOP, useTheme } from "../theme";
 import { Press } from "./Press";
+import { useKeyboard } from "./useKeyboard";
 
 type Message = { id: number; text: string; undo: (() => void) | undefined };
 type Show = (text: string, options?: { undo?: () => void }) => void;
@@ -76,12 +77,17 @@ function places() {
 }
 const PlacesContext = createContext<ReturnType<typeof places> | null>(null);
 
+/** How much the keyboard covers. A message that comes later has to know it too. */
+const KeyboardContext = createContext(0);
+
 /**
  * Room for the message in the column of a screen. It takes space, so the message lies over nothing.
- * Every `Screen` has one at its end, `under` any that a screen puts above the buttons at its foot.
- * `bottom`: nothing is under it.
+ * It stands above the buttons at the foot, which then stay where they are when it comes or goes.
+ * Every `Screen` has one at its end, `under` any that a screen puts above its foot.
+ * `bottom`: nothing is under it. `tabs`: the height of the bar of the tabs under it.
+ * `keep`: so much stays free under the message, for a button that floats there.
  */
-export function ToastSlot({ bottom = false, under = false }) {
+export function ToastSlot({ bottom = false, under = false, tabs = 0, keep = 0 }) {
   const store = useContext(PlacesContext)!;
   const focused = useIsFocused();
   const [slot] = useState(() => ({}));
@@ -91,8 +97,15 @@ export function ToastSlot({ bottom = false, under = false }) {
     [focused, store, slot, under],
   );
   const message = useSyncExternalStore(store.listen, () => store.of(slot));
+  const keyboard = useContext(KeyboardContext);
   if (!message) return null;
-  return <View style={{ paddingBottom: bottom ? insets.bottom : 0 }}>{message}</View>;
+  // Behind the keyboard nobody reads it or reaches Undo
+  const covered = bottom || tabs ? Math.max(0, keyboard - tabs) : 0;
+  return (
+    <View style={{ paddingBottom: covered || keep || (bottom ? insets.bottom : 0) }}>
+      {message}
+    </View>
+  );
 }
 
 /** While a sheet is open, the message lies over it, as over every other screen. */
@@ -126,6 +139,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [feet, setFeet] = useState<Foot[]>([]);
   const count = useRef(0);
   const [store] = useState(places);
+  const keyboard = useKeyboard();
   const toast = useMemo(() => {
     const show: Show = (text, options) => {
       count.current += 1;
@@ -161,12 +175,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={toast}>
       <PlacesContext.Provider value={store}>
         <View style={styles.app}>
-          <AboveContext.Provider value={setFeet}>{children}</AboveContext.Provider>
+          <KeyboardContext.Provider value={keyboard}>
+            <AboveContext.Provider value={setFeet}>{children}</AboveContext.Provider>
+          </KeyboardContext.Provider>
           {message && !isHeld && (
             <Toast
               key={message.id}
               {...message}
               foot={feet.at(-1)?.height}
+              keyboard={keyboard}
               onClose={() => setMessage(null)}
             />
           )}
@@ -180,9 +197,16 @@ function Toast({
   text,
   undo,
   foot,
+  keyboard = 0,
   isInPlace = false,
   onClose,
-}: Message & { foot?: number | undefined; isInPlace?: boolean; onClose: () => void }) {
+}: Message & {
+  foot?: number | undefined;
+  /** It lifts the sheet, and the message over the sheet with it. */
+  keyboard?: number;
+  isInPlace?: boolean;
+  onClose: () => void;
+}) {
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -197,7 +221,9 @@ function Toast({
       testID="toast"
       style={[
         styles.toast,
-        isInPlace ? styles.inPlace : [styles.over, { bottom: (foot ?? bottom) + 12 }],
+        isInPlace
+          ? styles.inPlace
+          : [styles.over, { bottom: (foot ?? (keyboard ? 0 : bottom)) + keyboard + 12 }],
         { backgroundColor: colors.ink },
         rising,
       ]}

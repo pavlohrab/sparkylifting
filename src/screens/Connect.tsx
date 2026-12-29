@@ -12,7 +12,7 @@ import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { SheetInput } from "../ui/SheetInput";
-import { useToast } from "../ui/Toast";
+import { ToastSlot, useToast } from "../ui/Toast";
 import { useKeyboard } from "../ui/useKeyboard";
 
 /** `stopped` says nothing, because a later tap took its place. */
@@ -160,6 +160,7 @@ export function Connect({ navigation }: NativeStackScreenProps<LiftingStackParam
             />
           </View>
         </ScrollView>
+        <ToastSlot />
       </View>
     </Screen>
   );

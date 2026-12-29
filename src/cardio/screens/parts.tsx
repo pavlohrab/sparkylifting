@@ -1,10 +1,10 @@
 /** Small parts that the cardio screens share. */
 import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FONT, SIZE, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { Press } from "../../ui/Press";
+import { Foot } from "../../ui/Screen";
 
 /** The workout as blocks, as wide as they are long and as high as they are hard. */
 export function Shape(p: { steps: readonly { sec: number; effort: number }[]; at?: number }) {
@@ -50,14 +50,13 @@ export function Row(p: { label: string; right?: string; onPress: () => void }) {
 /** What scrolls, and the buttons that stay under it. */
 export function Page(p: { children: ReactNode; foot?: ReactNode }) {
   const { colors } = useTheme();
-  const { bottom } = useSafeAreaInsets();
   return (
     <>
       <ScrollView contentContainerStyle={styles.content}>{p.children}</ScrollView>
       {p.foot && (
-        <View style={[styles.foot, { borderColor: colors.line, paddingBottom: bottom + 16 }]}>
+        <Foot space={16} style={[styles.foot, { borderColor: colors.line }]}>
           {p.foot}
-        </View>
+        </Foot>
       )}
     </>
   );

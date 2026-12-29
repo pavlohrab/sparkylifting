@@ -1,11 +1,11 @@
 /** Save and Discard at the bottom of Finish, the same for every sport. */
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, Text } from "react-native";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { useTaps } from "./ChangeSheets";
 import { type Discard, DiscardAsk } from "./DiscardMenu";
+import { Foot } from "../ui/Screen";
 
 export function FinishFoot(p: {
   state?: "asking" | "saving" | "saved" | "failed";
@@ -14,14 +14,13 @@ export function FinishFoot(p: {
   discard: Discard;
 }) {
   const { colors } = useTheme();
-  const { bottom } = useSafeAreaInsets();
   const [asking, setAsking] = useState(false);
   const busy = p.state === "saving" || p.state === "saved";
   // It can come up under the finger that tapped Finish
   const { wait, isTooSoon } = useTaps();
   useEffect(() => wait(), [wait]);
   return (
-    <View style={[styles.foot, { borderColor: colors.line, paddingBottom: bottom + 12 }]}>
+    <Foot style={[styles.foot, { borderColor: colors.line }]}>
       {p.state === "failed" && (
         <Text accessibilityRole="alert" style={[styles.text, { color: colors.redInk }]}>
           Your workout wasn’t saved. Try again.
@@ -35,7 +34,7 @@ export function FinishFoot(p: {
         onPress={() => !isTooSoon() && setAsking(true)}
       />
       <DiscardAsk {...p.discard} open={asking && !busy} onClose={() => setAsking(false)} />
-    </View>
+    </Foot>
   );
 }
 

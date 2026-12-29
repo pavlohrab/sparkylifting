@@ -36,7 +36,7 @@ import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { SheetInput } from "../ui/SheetInput";
-import { useToast } from "../ui/Toast";
+import { ToastSlot, useToast } from "../ui/Toast";
 import { takeTyped } from "../ui/typing";
 import { useKeyboard } from "../ui/useKeyboard";
 
@@ -337,7 +337,6 @@ export function BuilderFrame<R extends AnyRoutine>(p: {
         scrollEventThrottle={16}
         onScroll={(e) => p.onScroll?.(e.nativeEvent.contentOffset.y)}
         keyboardShouldPersistTaps="handled"
-        style={{ marginBottom: keyboard }}
         contentContainerStyle={[
           styles.inside,
           { paddingBottom: 24 + (keyboard ? 0 : bottom) },
@@ -369,6 +368,9 @@ export function BuilderFrame<R extends AnyRoutine>(p: {
           </View>
         )}
       </ScrollView>
+      {/* A message stands above the keyboard, not behind it */}
+      <ToastSlot bottom={!keyboard} />
+      <View style={{ height: keyboard }} />
       {p.after}
       <Sheet
         title={isSaved ? "Discard changes?" : "Discard this routine?"}

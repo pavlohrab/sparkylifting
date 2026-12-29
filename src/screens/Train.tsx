@@ -19,7 +19,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
-import { useToast } from "../ui/Toast";
+import { ToastSlot, useToast } from "../ui/Toast";
 import { Week } from "./Week";
 import { counted } from "./BuilderRow";
 import { CardioToday } from "./CardioToday";
@@ -29,7 +29,7 @@ import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { TodayCard } from "./TodayCard";
 import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
 import { ShortSheet } from "./ShortSheet";
-import { PLUS_ROOM, StartPlus } from "./StartPlus";
+import { PLUS_ROOM, PLUS_TOP, StartPlus } from "./StartPlus";
 import { StartSheets, useStart } from "./TrainWorkout";
 import { useCardioRun } from "./useCardioRun";
 import { useKept } from "./useKept";
@@ -280,6 +280,7 @@ export function Train() {
           </View>
         )}
       </ScrollView>
+      <ToastSlot keep={PLUS_TOP} />
       <StartPlus
         swimming={swimming}
         startLift={starting.startLift}

@@ -298,6 +298,8 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
             </>
           )}
         </ScrollView>
+        {/* Above every button, so none moves under the finger */}
+        <ToastSlot />
         {free ? (
           <PartButtons
             run={run}
@@ -312,7 +314,6 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
         ) : (
           <Shape steps={steps} at={run.position} />
         )}
-        <ToastSlot />
         {paused ? (
           <>
             <Button kind="main" label="Go on" onPress={() => void tap(() => cardio.goOn())} />

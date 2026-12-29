@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { PLUS_TOP } from "../src/screens/StartPlus";
 import { BackHandler, Dimensions, Linking, StyleSheet } from "react-native";
 import * as SafeArea from "react-native-safe-area-context";
 import { Path, Rect, Text as SvgText } from "react-native-svg";
@@ -221,6 +222,8 @@ describe("the first Train", () => {
     fireEvent.press(await screen.findByRole("button", { name: "More for Push" }));
     fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(place()).not.toBe("absolute"));
+    // The plus keeps its place, so its height stays free under the message
+    expect(JSON.stringify(screen.toJSON())).toContain(`"paddingBottom":${PLUS_TOP}`);
     await openTab("Settings");
     await waitFor(() => expect(place()).not.toBe("absolute"));
   });

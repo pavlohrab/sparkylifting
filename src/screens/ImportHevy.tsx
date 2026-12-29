@@ -12,7 +12,7 @@ import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
-import { Screen } from "../ui/Screen";
+import { Foot, Screen } from "../ui/Screen";
 import { SwitchRow } from "../ui/SwitchRow";
 import { useToast } from "../ui/Toast";
 import { dayText } from "./pastWords";
@@ -201,7 +201,7 @@ export function ImportHevy() {
         )}
       </ScrollView>
       {preview && (
-        <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
+        <Foot style={styles.foot}>
           {count === 0 && words("All of them are already here.")}
           {(count > 0 || routines > 0) && (
             <Button
@@ -216,7 +216,7 @@ export function ImportHevy() {
               onPress={() => void bring()}
             />
           )}
-        </View>
+        </Foot>
       )}
     </Screen>
   );

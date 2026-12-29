@@ -3,7 +3,6 @@ import { StackActions } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Svg } from "react-native-svg";
 import { muscles as cardioMinutes } from "../cardio/core/rules/muscles";
 import { momentOf } from "../core/body";
@@ -24,7 +23,7 @@ import { FONT, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
-import { Screen } from "../ui/Screen";
+import { Foot, Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 import { PICTURE, SavedPicture } from "./SavedPicture";
 import { upNext } from "./upNext";
@@ -39,7 +38,6 @@ export function Saved({
   const services = useServices();
   const { workout, history, exercises, cardio } = services;
   const { colors } = useTheme();
-  const { bottom } = useSafeAreaInsets();
   const { show } = useToast();
   // Cardio hands over its own summary
   const given = route.params?.summary;
@@ -164,13 +162,13 @@ export function Saved({
         )}
         {next !== "" && <Text style={[styles.next, { color: colors.ink }]}>{next}</Text>}
       </ScrollView>
-      <View style={[styles.footer, { borderColor: colors.line, paddingBottom: bottom + 16 }]}>
+      <Foot space={16} style={[styles.footer, { borderColor: colors.line }]}>
         {summary && summary !== "failed" && (
           <Button kind="main" label="Share picture" onPress={() => void share()} />
         )}
         {/* Where Save workout was, so a second tap there does no harm */}
         <Button kind="soft" label="Done" onPress={leave} />
-      </View>
+      </Foot>
     </Screen>
   );
 }

@@ -8,7 +8,7 @@ import type { PoolRoutine, Routine } from "../core/routineTypes";
 import type { LiftingStackParamList } from "../navigation";
 import { SIZE } from "../theme";
 import { BackBar } from "../ui/BackBar";
-import { Screen } from "../ui/Screen";
+import { Foot, Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 import { CardioList } from "./CardioList";
 import { ChooseMuscles } from "./ChooseMuscles";
@@ -59,9 +59,7 @@ export function Ready() {
           <CardioList onChoose={(machine) => navigation.navigate("Cardio", { machine })} />
         )}
       </ScrollView>
-      {pool?.footer && (
-        <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>{pool.footer}</View>
-      )}
+      {pool?.footer && <Foot style={styles.foot}>{pool.footer}</Foot>}
       <ChooseMuscles
         open={choosing}
         onClose={() => setChoosing(false)}

@@ -20,7 +20,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 import { Button } from "../ui/Button";
-import { Screen } from "../ui/Screen";
+import { Foot, Screen } from "../ui/Screen";
 import { Stepper } from "../ui/Stepper";
 import { Tabs } from "../ui/Tabs";
 import { useToast } from "../ui/Toast";
@@ -183,7 +183,6 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
   const { plan: plans } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<Navigation>();
-  const insets = useSafeAreaInsets();
   const body = useBody();
   const busy = useRef(false);
   const today = momentOf(new Date()).day;
@@ -244,14 +243,14 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
           routines={routines}
         />
       </ScrollView>
-      <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
+      <Foot style={styles.foot}>
         <Button
           kind="soft"
           label="Use this plan"
           onPress={() => (lifts.length ? setAsking(true) : void use())}
         />
         <Button kind="main" label="Start" onPress={startToday} />
-      </View>
+      </Foot>
       {lifts.length > 0 && (
         <StartWeights
           open={asking}
