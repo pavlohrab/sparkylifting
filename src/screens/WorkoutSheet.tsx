@@ -1,7 +1,7 @@
 /** One past workout: what was done, and how to correct or delete it. */
 import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { swimParts } from "../core/pastSwims";
+import { changeableParts } from "../core/pastSwims";
 import { NothingLeft } from "../core/pastWorkouts";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
@@ -90,7 +90,7 @@ export function WorkoutSheet({
         </Half>
         {/* Also empty, so that Delete is as wide as Keep it after it */}
         <Half>
-          {(lift || swimParts(exercises).length > 0) && (
+          {(lift || changeableParts(exercises).length > 0) && (
             <Button
               kind="soft"
               label={lift ? "Change sets" : "Change swim"}

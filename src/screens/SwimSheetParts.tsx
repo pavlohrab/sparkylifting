@@ -1,37 +1,29 @@
 /** A finished swim in its sheet: its parts and muscles, and the fields to correct them. */
 import { StyleSheet, Text, View } from "react-native";
-import { partsOf, swimParts } from "../core/pastSwims";
-import { PARTS, partText } from "../core/poolParts";
+import { changeableParts, partsOf, swimParts } from "../core/pastSwims";
+import { intensityOf, partText } from "../core/poolParts";
+import { workedInSwim } from "../core/saved";
 import { doseText, type DonePart } from "../core/swim";
 import { typedNumber } from "../core/typedNumber";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
-import { type BodyLevels, BodyMap } from "../ui/BodyMap";
+import { BodyMap } from "../ui/BodyMap";
+import { IntensityRow } from "../ui/IntensityRow";
 import { type Edits, Field } from "./ChangeSets";
 import { setText } from "./pastWords";
-
-/** A main muscle of any done part is shown as one. */
-function levelsOf(parts: DonePart[]): BodyLevels {
-  const levels: BodyLevels = {};
-  for (const { part } of parts) {
-    for (const muscle of PARTS[part].helping) levels[muscle] ??= "helping";
-    for (const muscle of PARTS[part].main) levels[muscle] = "main";
-  }
-  return levels;
-}
 
 export function SwimDone({ workout }: { workout: WorkoutRecord }) {
   const { colors } = useTheme();
   const parts = swimParts(workout.exercises);
   return (
     <>
-      {workout.exercises.map((exercise) => (
+      {/* As with lifting, what has no tick isn't shown */}
+      {workout.exercises.filter(({ sets }) => sets.length > 0).map((exercise) => (
         <View key={exercise.entryId} style={styles.exercise}>
           <Text style={[styles.name, { color: colors.ink }]}>{exercise.name}</Text>
           <Text style={[styles.text, { color: colors.ink2 }]}>
             {partsOf(exercise).map(doseText).join(", ") ||
-              exercise.sets.map((set) => setText(exercise.key, set)).join(", ") ||
-              "Not done"}
+              exercise.sets.map((set) => setText(exercise.key, set)).join(", ")}
           </Text>
         </View>
       ))}
@@ -40,7 +32,7 @@ export function SwimDone({ workout }: { workout: WorkoutRecord }) {
           <Text accessibilityRole="header" style={[styles.head, { color: colors.ink }]}>
             Muscles you worked
           </Text>
-          <BodyMap levels={levelsOf(parts)} />
+          <BodyMap levels={workedInSwim(parts)} />
         </>
       )}
     </>
@@ -54,7 +46,7 @@ export function swimChanges(
 ): DonePart[] | "wrong" | null {
   let changed = false;
   const parts: DonePart[] = [];
-  for (const [index, old] of swimParts(exercises).entries()) {
+  for (const [index, old] of changeableParts(exercises).entries()) {
     const typed = edits[index];
     if (!typed) {
       parts.push(old);
@@ -69,8 +61,18 @@ export function swimChanges(
       !(Number.isInteger(meters) && meters > 0 && meters < 10_000)
     )
       return "wrong";
-    changed ||= done !== old.done || (done > 0 && meters !== old.meters);
-    parts.push({ ...old, repeats: done, done, ...(done > 0 && meters && { meters }) });
+    const intensity = typed.intensity ?? old.intensity;
+    changed ||=
+      done !== old.done ||
+      (done > 0 && meters !== old.meters) ||
+      (done > 0 && intensityOf({ ...old, intensity }) !== intensityOf(old));
+    parts.push({
+      ...old,
+      repeats: done,
+      done,
+      ...(done > 0 && meters && { meters }),
+      ...(intensity && { intensity }),
+    });
   }
   return changed ? parts : null;
 }
@@ -85,10 +87,12 @@ export function ChangeSwim({
   onEdit: (edits: Edits) => void;
 }) {
   const { colors } = useTheme();
-  const parts = swimParts(workout.exercises);
+  const parts = changeableParts(workout.exercises);
   return (
     <>
-      <Text style={[styles.text, { color: colors.ink2 }]}>A part with 0 repeats is removed.</Text>
+      <Text style={[styles.text, { color: colors.ink2 }]}>
+        A part with 0 repeats counts as not done.
+      </Text>
       {parts.map((part, index) => {
         const name = partText(part).name;
         // The same part can be there twice, with other meters
@@ -119,6 +123,10 @@ export function ChangeSwim({
                 />
               ) : null}
             </View>
+            <IntensityRow
+              value={typed.intensity ?? intensityOf(part)}
+              onChange={(intensity) => type({ intensity })}
+            />
           </View>
         );
       })}

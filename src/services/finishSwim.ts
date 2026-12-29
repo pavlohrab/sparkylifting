@@ -5,8 +5,9 @@
  */
 import type { Moment } from "../core/body";
 import { intensityOf, PARTS } from "../core/poolParts";
+import { doseOfPart } from "../core/pastSwims";
 import { poolKcal } from "../core/poolCalories";
-import { publicForm } from "../core/poolPlace";
+import { inPlace } from "../core/poolPlace";
 import { poolExercise, toPoolSession } from "../core/poolSession";
 import type { PoolPart, PoolPartId } from "../core/poolTypes";
 import { isPool, type Routine } from "../core/routineTypes";
@@ -56,7 +57,7 @@ function isChanged(plan: SwimPlan, cards: SwimCard[], { poolMeters, level }: Swi
   return cards.some((card, index) => {
     const { planned, now } = plan.done[index] ?? card;
     if (!now) return true;
-    const usual = plan.place === "alone" ? publicForm(planned, poolMeters, level).part : planned;
+    const usual = inPlace(planned, plan.place, poolMeters, level);
     return (["part", "repeats", "meters", "seconds", "reps"] as const).some(
       (key) => now[key] !== usual[key],
     );
@@ -81,6 +82,7 @@ function doneExercises(
       ...{ entryId: newUuid(), key: sourceId, name, supersetGroup: null },
       ...{ pain: null, state: null, program: false, asked: null, full: null },
       planned: part.repeats,
+      ...(sets.length === 0 && { dose: doseOfPart({ ...part, intensity: intensityOf(part) }) }),
       ...(throws && { step: (part.step ?? null) as NonNullable<DoneExercise["step"]> | null }),
       sets: sets.map((set) => ({
         ...{ ...set, kg: 0, warmup: false },

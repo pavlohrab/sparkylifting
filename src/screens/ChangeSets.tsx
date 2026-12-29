@@ -1,13 +1,15 @@
 /** The sets of a finished lift, to correct them. */
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { isHelp } from "../core/assisted";
+import type { Intensity } from "../core/poolTypes";
 import type { SetsChange } from "../core/pastWorkouts";
 import type { LoggedSet } from "../core/targetTypes";
 import { typedNumber } from "../core/typedNumber";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "../core/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 
-type Typed = { kg: string; amount: string };
+/** `intensity` is only for a part in the pool. */
+type Typed = { kg: string; amount: string; intensity?: Intensity };
 /** By entry and place. A field that nobody touched has no entry. */
 export type Edits = Record<string, Typed>;
 
