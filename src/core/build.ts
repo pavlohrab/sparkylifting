@@ -1,9 +1,9 @@
 /**
- * Exercises for a workout: for the muscles, the time and the equipment that a person chose, for
- * today without a plan, or to add to a routine.
+ * Exercises for a workout: for the muscles, the time and the equipment that a person chose, or to
+ * add to a routine.
  */
 import { byId } from "../catalog/types";
-import type { CatalogExercise, Muscle, Pattern } from "../catalog/types";
+import type { CatalogExercise, Muscle } from "../catalog/types";
 import type { Body } from "./body";
 import {
   BACK_SQUAT,
@@ -79,96 +79,6 @@ export function buildRoutine(
     noTime: missing.filter(hasExercise),
     noExercise: missing.filter((muscle) => !hasExercise(muscle)),
   };
-}
-
-export type TodayArea = "whole" | "upper" | "lower" | "push" | "pull";
-
-/**
- * The movements of the big lifts, the most important first, and the muscles that get an exercise
- * of one joint. A movement that comes twice gets two different lifts.
- */
-const AREAS: Record<TodayArea, { movements: Pattern[]; small: Muscle[] }> = {
-  whole: {
-    movements: [
-      "squat",
-      "horizontal-push",
-      "horizontal-pull",
-      "hinge",
-      "vertical-push",
-      "vertical-pull",
-    ],
-    small: ["calves", "abs", "side-delts"],
-  },
-  upper: {
-    movements: [
-      "horizontal-push",
-      "horizontal-pull",
-      "vertical-push",
-      "vertical-pull",
-      "horizontal-push",
-      "horizontal-pull",
-    ],
-    small: ["side-delts", "biceps", "triceps"],
-  },
-  lower: {
-    movements: ["squat", "hinge", "lunge", "squat", "hinge"],
-    small: ["calves", "hamstrings", "quads"],
-  },
-  push: {
-    movements: ["horizontal-push", "vertical-push", "horizontal-push"],
-    small: ["side-delts", "triceps"],
-  },
-  pull: {
-    movements: ["vertical-pull", "horizontal-pull", "vertical-pull", "horizontal-pull"],
-    small: ["biceps", "rear-delts"],
-  },
-};
-
-/** An area that has these gets them before any small exercise. */
-const FIRST_MOVEMENTS: Pattern[] = ["squat", "horizontal-push", "horizontal-pull", "hinge"];
-/** With small exercises too, no other big lift starts after this part of the time. */
-const BIG_LIFT_SHARE = 0.6;
-
-/**
- * The big lifts for an area that fit in the time, one for each movement. Without `onlyCompound`
- * the last part of the time is for exercises of one joint. It is for a gym, so nothing here goes
- * without equipment. The time can stay open, and the caller may give it to more sets.
- */
-export function today(
-  area: TodayArea,
-  minutes: number,
-  onlyCompound: boolean,
-  body: Body,
-): CatalogExercise[] {
-  const { movements, small } = AREAS[area];
-  const loaded = CHOSEN.filter((each) => each.equipment.length > 0 && fitsBody(each, body));
-  const picked: CatalogExercise[] = [];
-  const add = (fits: (exercise: CatalogExercise) => boolean): void => {
-    const next = loaded.find(
-      (each) => fits(each) && goesWith(each, picked) && minutesOf([...picked, each]) <= minutes,
-    );
-    if (next) picked.push(next);
-  };
-
-  const bigLiftMinutes = onlyCompound ? minutes : minutes * BIG_LIFT_SHARE;
-  const isBigLift = ({ pattern, mechanic }: CatalogExercise, movement: Pattern): boolean =>
-    pattern === movement && mechanic === "compound";
-  // One that the body leaves out can't be missing
-  const isMissing = (movement: Pattern): boolean =>
-    FIRST_MOVEMENTS.includes(movement) &&
-    !picked.some(({ pattern }) => pattern === movement) &&
-    loaded.some((each) => isBigLift(each, movement));
-
-  for (const movement of movements) {
-    if (!isMissing(movement) && minutesOf(picked) >= bigLiftMinutes) break;
-    add((each) => isBigLift(each, movement));
-  }
-  if (!onlyCompound && !movements.some(isMissing)) {
-    for (const muscle of small) {
-      add((each) => each.mechanic === "isolation" && trains(each, muscle));
-    }
-  }
-  return picked.sort((a, b) => placeOf(a) - placeOf(b));
 }
 
 /** So a common lift comes before a rare one that trains one new muscle more. */

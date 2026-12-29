@@ -18,6 +18,8 @@ import { mockWorkout } from "../src/services/mockWorkout";
 import { mockStore } from "../src/services/store/mockStore";
 import { drawScreen } from "./helpers/drawScreen";
 
+import { plus, startMuscles } from "./helpers/plus";
+import { Ready } from "../src/screens/Ready";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: jest.fn() }));
@@ -57,15 +59,14 @@ async function draw(store = mockStore()) {
   const workout = mockWorkout(store, body);
   const cardio = liveAppCardio(store, { body, workout });
   const services = { body, workout, cardio, routines: mockRoutines({ routines: [push] }) };
-  drawScreen(Tabs, { Workout, Cardio, CardioRun, Saved }, services);
+  drawScreen(Tabs, { Ready, Workout, Cardio, CardioRun, Saved }, services);
   await wait();
   return { cardio, workout, store };
 }
 
 /** From Train to a running treadmill, by taps. */
 async function toRunning() {
-  await press("Something else today");
-  await press("Cardio");
+  await plus("Cardio", "Ready-made routines");
   await press("Treadmill");
   await press("Start");
   await wait();
@@ -184,8 +185,7 @@ test("Do as planned that can't be saved says so", async () => {
     const offer = await real(...given);
     return offer.state === "offer" ? { ...offer, line: "Easier today", can: true } : offer;
   });
-  await press("Something else today");
-  await press("Cardio");
+  await plus("Cardio", "Ready-made routines");
   await press("Treadmill");
   await press("Do as planned");
   expect(screen.getByText("That couldn’t be changed. Try again.")).toBeOnTheScreen();
@@ -211,8 +211,7 @@ test("an injury says Do it anyway and asks once first", async () => {
     ...{ state: "offer", session, min: 10, line: "Easy today" },
     ...{ eased: true, can: true, injury: true },
   });
-  await press("Something else today");
-  await press("Cardio");
+  await plus("Cardio", "Ready-made routines");
   await press("Treadmill");
   expect(screen.queryByRole("button", { name: "Do as planned" })).toBeNull();
   await press("Do it anyway");
@@ -232,8 +231,7 @@ test("a finished program says so on the machine and takes the next only on the t
     ...{ id: "ellip-1", name: first.name, week: first.weeks.length, weeks: first.weeks.length },
     ...{ workouts: [], next: null, over: true, then: after.id },
   });
-  await press("Something else today");
-  await press("Cardio");
+  await plus("Cardio", "Ready-made routines");
   await press("Elliptical");
   expect(screen.getByText(`${first.name} is done. ${after.name} comes next.`)).toBeOnTheScreen();
   expect((await cardio.you()).plan?.id).toBe("ellip-1");
@@ -277,9 +275,7 @@ test("after a killed app the bar has it, and a lift starts right after Saved", a
   await press("Save workout");
   await wait();
   await press("Done");
-  await press("Something else today");
-  await press("Lift");
-  await press("Start");
+  await startMuscles();
   await wait();
   expect(screen.queryByText(/is still running/)).toBeNull();
   expect(workout.running()).not.toBeNull();

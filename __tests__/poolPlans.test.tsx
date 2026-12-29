@@ -21,6 +21,8 @@ import { mockWorkout } from "../src/services/mockWorkout";
 import type { SwimServices } from "../src/services/swimsTypes";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
+import { plus } from "./helpers/plus";
+import { Ready } from "../src/screens/Ready";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
 jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
@@ -45,7 +47,7 @@ async function draw(body?: Partial<Body>, isOn = true) {
   workout = mockWorkout(store, bodies);
   swims = isOn ? liveSwims(store, bodies, workout) : mockSwims({ on: false }, store, bodies);
   const routines = liveRoutines(store);
-  const others = { PoolRoutine, Swim: () => null };
+  const others = { Ready, PoolRoutine, Swim: () => null };
   const plan = mockPlan({}, store);
   drawScreen(Train, others, { routines, swims, workout, body: bodies, plan });
   await moment();
@@ -187,11 +189,10 @@ function emptyBody(): Body {
   } as unknown as Body;
 }
 
-describe("New routine", () => {
+describe("Ready-made routines", () => {
   test("water polo has its plans under Alone and Team training, with what is swum today", async () => {
     await start();
-    await go("New routine");
-    await go("Pool");
+    await plus("Pool", "Ready-made routines");
     expect(screen.getByRole("header", { name: "Alone" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Team training" })).toBeTruthy();
     for (const name of ["Water polo legs", "Goalkeeper"]) {
@@ -212,13 +213,14 @@ describe("New routine", () => {
 
   test("with an injured shoulder Speed and power says not yet, and can still be saved", async () => {
     await start(SHOULDER);
-    await go("New routine");
-    await go("Pool");
+    await plus("Pool", "Ready-made routines");
     expect(labelOf("Speed and power")).toContain(WAIT);
     await go(/^Speed and power, /);
     expect(screen.getByText(WAIT)).toBeTruthy();
+    await go("Save as routine");
     expect(screen.getByText(/^Trained players who did power work/)).toBeTruthy();
     await go("Save");
+    await go("Back");
     expect(await liveRoutines(store).list()).toMatchObject([
       { name: "Speed and power", place: "alone", waits: "sprint" },
     ]);
@@ -228,22 +230,18 @@ describe("New routine", () => {
 
   test("with swimming off there is nothing of the pool", async () => {
     await start(undefined, false);
-    await go("New routine");
-    expect(button("Pool")).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Close" }));
-    await moment();
-    await go("Something else today");
+    await go("Start or add");
     expect(screen.queryByRole("tab", { name: "Pool" })).toBeNull();
     expect(button("Pool")).toBeNull();
+    await go("Ready-made routines");
     expect(button(/^Water polo/)).toBeNull();
   });
 });
 
-describe("Something else today", () => {
+describe("A ready-made routine today", () => {
   const open = async (body?: Partial<Body>) => {
     await start(body);
-    await go("Something else today");
-    await tab("Pool");
+    await plus("Pool", "Ready-made routines");
   };
 
   test("has the same plans, and starts the one that is open", async () => {
@@ -251,7 +249,7 @@ describe("Something else today", () => {
     expect(screen.getByRole("header", { name: "Alone" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Team training" })).toBeTruthy();
     await go(/^Water polo fitness, /);
-    await go("Start Water polo fitness");
+    await go("Start");
     expect(workout.running()?.session.name).toBe("Water polo fitness");
     expect(await liveRoutines(store).list()).toEqual([]);
   });
@@ -260,7 +258,7 @@ describe("Something else today", () => {
     await open(SHOULDER);
     expect(labelOf("Speed and power")).toContain(WAIT);
     await go(/^Speed and power, /);
-    const startIt = screen.getByRole("button", { name: "Start Speed and power" });
+    const startIt = screen.getByRole("button", { name: "Start" });
     expect(startIt.props.accessibilityState.disabled).toBe(true);
   });
 
@@ -273,8 +271,7 @@ describe("Something else today", () => {
     expect((await swims.settings()).noBallOn).toBe(TODAY);
     screen.unmount();
     await draw();
-    await go("Something else today");
-    await tab("Pool");
+    await plus("Pool", "Ready-made routines");
     await go(/^Ball skills, /);
     expect(screen.getByRole("button", { name: NO_BALL }).props.accessibilityState.selected).toBe(
       true,
@@ -283,7 +280,7 @@ describe("Something else today", () => {
   });
 });
 
-test("Train follows No ball today from Something else today", async () => {
+test("Train follows No ball today from the ready-made ones", async () => {
   const routine = readyRoutine(plan("Ball skills"), 400, "balls", "Water polo");
   await start(undefined, true, [routine]);
   await mockPlan({}, store).write({
@@ -295,29 +292,27 @@ test("Train follows No ball today from Something else today", async () => {
   const card = () =>
     screen.getByRole("button", { name: /^Ball skills is next, / }).props.accessibilityLabel;
   const before = card();
-  await go("Something else today");
-  await tab("Pool");
+  await plus("Pool", "Ready-made routines");
   await go(/^Ball skills, /);
   // The one in the sheet is the last
   fireEvent.press(screen.getAllByRole("button", { name: NO_BALL }).at(-1)!);
   await moment();
-  await go("Close");
+  await go("Back");
   expect(card()).not.toBe(before);
   expect(screen.getByRole("button", { name: NO_BALL }).props.accessibilityState.selected).toBe(
     true,
   );
 });
 
-test("Something else today starts no swim before you said how far you swim", async () => {
+test("the ready-made ones starts no swim before you said how far you swim", async () => {
   store = mockStore();
   await liveSwims(store, mockBody()).set({ on: true });
   await draw();
-  await go("Something else today");
-  await tab("Pool");
-  expect(button("Start Water polo legs")).toBeNull();
+  await plus("Pool", "Ready-made routines");
+  expect(button("Start")).toBeNull();
   await go("400 m or more");
   await go(/^Water polo legs, /);
-  expect(button("Start Water polo legs")).toBeTruthy();
+  expect(button("Start")).toBeTruthy();
 });
 
 test("a plan that waits by now does not take the place of the swim that runs", async () => {
@@ -335,13 +330,12 @@ test("a plan that waits by now does not take the place of the swim that runs", a
   swims = liveSwims(store, later, workout);
   const routines = liveRoutines(store);
   const mocks = { routines, swims, workout, body: later, plan: mockPlan({}, store) };
-  drawScreen(Train, { Swim: () => null }, mocks);
+  drawScreen(Train, { Ready, Swim: () => null }, mocks);
   await moment();
-  await go("Something else today");
-  await tab("Pool");
+  await plus("Pool", "Ready-made routines");
   await go(/^Speed and power, /);
   injuredNow = true;
-  await go("Start Speed and power");
+  await go("Start");
   await go("Discard Water polo legs and start Speed and power");
   expect(workout.running()?.session.name).toBe("Water polo legs");
   expect(screen.getAllByText(new RegExp(WAIT)).length).toBeGreaterThan(0);

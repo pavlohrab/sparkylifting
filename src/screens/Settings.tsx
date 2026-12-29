@@ -43,7 +43,13 @@ export function Settings() {
         <SwimRows />
         <CardioRows />
         <CopyButtons />
-        <Button kind="soft" label="Import from Hevy" onPress={() => navigate("ImportHevy")} />
+        <View style={styles.imports}>
+          <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+            Import
+          </Text>
+          <Button kind="soft" label="Import a plan" onPress={() => navigate("ImportPlan")} />
+          <Button kind="soft" label="Import from Hevy" onPress={() => navigate("ImportHevy")} />
+        </View>
         <View>
           <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
             About
@@ -85,6 +91,7 @@ function Link({ label, onPress, size }: { label: string; onPress: () => void; si
 const styles = StyleSheet.create({
   screen: { gap: 18, paddingTop: 12, paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
   title: { fontFamily: FONT.bold, fontSize: SIZE.title, letterSpacing: -1 },
+  imports: { gap: 8 },
   heading: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
   credit: { paddingTop: 8, borderBottomWidth: 1 },
   link: { alignSelf: "flex-start", justifyContent: "center", minHeight: SIZE.touch },

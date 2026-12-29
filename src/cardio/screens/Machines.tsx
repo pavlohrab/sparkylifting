@@ -57,6 +57,8 @@ export function MachinePage(p: {
   id: string | undefined;
   onBack: () => void;
   onStart: (what: StartWhat, name: string) => void;
+  /** Without a workout the routine follows the suggested one. */
+  onSave: (workout: string | undefined) => void;
   onPrograms: () => void;
   onAll: () => void;
 }) {
@@ -145,6 +147,7 @@ export function MachinePage(p: {
                   onPress={() => tap(injury ? () => setAsking(true) : asPlanned)}
                 />
               )}
+              <Button kind="soft" label="Save as routine" onPress={() => p.onSave(p.id)} />
               <Button
                 kind="main"
                 label="Start"

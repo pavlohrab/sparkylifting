@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { ScrollView, StyleSheet } from "react-native";
 import { MUSCLE_NAME } from "../src/catalog/labels";
 import type { Body } from "../src/core/body";
@@ -22,6 +22,8 @@ import type { SwimSettings } from "../src/services/swimsTypes";
 import { PoolFigure } from "../src/ui/PoolFigure";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
+import { plus } from "./helpers/plus";
+import { Ready } from "../src/screens/Ready";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
 jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
@@ -53,17 +55,20 @@ const start = async (
   const bodies = mockBody(body);
   const swims = mockSwims({ on: true, level: 400, ...settings }, store, bodies);
   plans = mockPlan({}, store);
-  drawScreen(Train, { PoolRoutine }, { routines, swims, body: bodies, plan: plans });
+  drawScreen(Train, { Ready, PoolRoutine }, { routines, swims, body: bodies, plan: plans });
   await moment();
 };
 const go = async (name: string | RegExp) => {
   fireEvent.press(screen.getByRole("button", { name }));
   await moment();
 };
-const make = async (sport: "Swimming" | "Water polo") => {
-  await go("New routine");
-  await go("Pool");
-  await go(`Start an empty ${sport.toLowerCase()} routine`);
+const make = async (_: "Swimming") => {
+  await plus("Pool", "New empty routine");
+};
+/** Until a part brings water polo, the plus makes a swimming one, so this one is saved first. */
+const makePolo = async () => {
+  await start([pool("Polo", [], { sport: "polo" })]);
+  await go(/^Polo, /);
 };
 const names = () => screen.queryAllByTestId("name").map(({ props }) => props.children);
 const row = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, .*\\d`) });
@@ -76,9 +81,15 @@ test("swimming and water polo are two sports, with their own folder and color", 
   const colors = [];
   for (const [sport, title, part] of [
     ["Swimming", "New swim routine", "Backstroke"],
-    ["Water polo", "New water polo routine", "Eggbeater hold"],
+    ["Water polo", "Edit water polo routine", "Eggbeater hold"],
   ] as const) {
-    await make(sport);
+    if (sport === "Swimming") await make(sport);
+    else {
+      // Until a part brings water polo, the plus makes a swimming one
+      await act(() => routines.save(pool("Polo", [], { sport: "polo", folder: "Water polo" })));
+      await moment();
+      await go(/^Polo, /);
+    }
     expect(screen.getByRole("header", { name: title })).toBeTruthy();
     colors.push(sportColor().backgroundColor);
     typeName(`My ${sport}`);
@@ -99,17 +110,18 @@ test("swimming and water polo are two sports, with their own folder and color", 
 test("with swimming off, Train shows nothing of the pool", async () => {
   await start([pool("Long swim", [PARTS.steady.usual])], { on: false });
   expect(screen.queryByText("Long swim")).toBeNull();
-  await go("New routine");
+  await go("Start or add");
   expect(screen.queryByRole("button", { name: "Pool" })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "Pool" })).toBeNull();
 });
 
 test("the level is asked before the first routine", async () => {
   await start([], { level: null });
-  await go("New routine");
-  await go("Pool");
+  await plus("Pool", "Ready-made routines");
   expect(screen.queryByRole("button", { name: /^All strokes/ })).toBeNull();
   await go("100 m");
-  await go("Start an empty swimming routine");
+  await go("Back");
+  await make("Swimming");
   await go("Add parts");
   await go("Add Freestyle");
   await go("Done");
@@ -147,8 +159,7 @@ test("a removed part comes back with undo", async () => {
 });
 
 test("parts can be filtered by what they train", async () => {
-  await start();
-  await make("Water polo");
+  await makePolo();
   await go("Add parts");
   for (const [filter, inside, outside] of [
     ["Stamina", "Freestyle", "Sprints"],
@@ -272,18 +283,17 @@ const labelOf = (name: string) =>
 
 test("a ready-made swim shows what is left today, and opens with all its parts", async () => {
   await start();
-  await go("New routine");
-  await go("Pool");
+  await plus("Pool", "Ready-made routines");
   const full = labelOf("All strokes");
   await start([], { body: INJURED });
-  await go("New routine");
-  await go("Pool");
+  await plus("Pool", "Ready-made routines");
   const label = labelOf("All strokes");
   expect(label).not.toBe(full);
   await go(/^All strokes, /);
   expect(
-    screen.getByText(label.split(", so your shoulders move in different ways., ")[1]!),
+    screen.getAllByText(label.split(", so your shoulders move in different ways., ")[1]!)[0],
   ).toBeTruthy();
+  await go("Save as routine");
   await go("Save");
   const ids = ["easy", "back", "breast", "fly", "steady", "easy"] as const;
   expect(await routines.list()).toMatchObject([
@@ -298,9 +308,9 @@ test("a ready-made swim shows what is left today, and opens with all its parts",
 
 test("a ready-made water polo routine for a public pool is saved for a public pool", async () => {
   await start([], { level: 100 });
-  await go("New routine");
-  await go("Pool");
+  await plus("Pool", "Ready-made routines");
   await go(/^Water polo fitness, /);
+  await go("Save as routine");
   await go("Save");
   const ids = ["easy", "sprint", "turn", "break", "easy"] as const;
   expect(await routines.list()).toMatchObject([
@@ -335,8 +345,7 @@ const drawingIn = (name: string) =>
 
 test("a ready-made routine is drawn with a part that is swum today, as the pool has it", async () => {
   await start([], { body: INJURED });
-  await go("New routine");
-  await go("Pool");
+  await plus("Pool", "Ready-made routines");
   // Its first part is the press with a partner, and the shoulder gets the eggbeater instead
   expect(drawingIn("With a partner")).toMatchObject({ part: "egg", lowHands: true, alone: false });
   expect(drawingIn("Speed and power")).toMatchObject({ part: "egg", alone: true });
@@ -395,8 +404,7 @@ test("a pool routine can be taken out of your plan, and leaving first asks", asy
 });
 
 test("the builder shows the muscles of a pool routine", async () => {
-  await start();
-  await make("Water polo");
+  await makePolo();
   expect(screen.queryByRole("header", { name: "Minutes per muscle" })).toBeNull();
   await go("Add parts");
   await go("Add Eggbeater hold");

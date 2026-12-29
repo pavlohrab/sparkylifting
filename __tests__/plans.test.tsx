@@ -15,6 +15,7 @@ import type { RoutineServices } from "../src/services/routinesTypes";
 import { mockStore } from "../src/services/store/mockStore";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
+import { Ready } from "../src/screens/Ready";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
 jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
@@ -43,7 +44,7 @@ const draw = async (body?: Partial<Body>, old?: string) => {
       READY_PLANS.find(({ id }) => id === old)!,
       "2026-12-01",
     );
-  const others = { Plans, Builder: () => <Text>Builder is open</Text> };
+  const others = { Plans, Ready, Builder: () => <Text>Builder is open</Text> };
   drawScreen(Train, others, { plan, routines, body: mockBody(body) });
   await moment();
 };
@@ -52,8 +53,8 @@ const go = async (name: string | RegExp) => {
   await moment();
 };
 const openPlans = async () => {
-  await go("New routine");
-  await go("Use a ready-made plan");
+  await go("Start or add");
+  await go("Ready-made routines");
 };
 const under = (...muscles: Muscle[]) =>
   `Fewer than 4 sets a week: ${muscles.map((each) => MUSCLE_NAME[each].toLowerCase()).join(", ")}.`;
@@ -135,14 +136,14 @@ test("Undo says that a plan you changed stays", async () => {
 test("Use a ready-made plan shows the ready-made plans, also when you have one", async () => {
   await draw(undefined, "linear_5x5");
   await openPlans();
-  expect(screen.getByRole("header", { name: "Ready-made plans" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "Ready-made routines" })).toBeTruthy();
   expect(screen.queryByText("Days a week")).toBeNull();
 });
 
 test("Train without a routine opens the ready-made plans", async () => {
   await draw();
-  await go("Ready-made plans");
-  expect(screen.getByRole("header", { name: "Ready-made plans" })).toBeTruthy();
+  await go("Ready-made routines");
+  expect(screen.getByRole("header", { name: "Ready-made routines" })).toBeTruthy();
 });
 
 test("the days a week of your plan change the counted sets", async () => {

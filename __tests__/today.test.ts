@@ -2,10 +2,7 @@ import { byId, CATALOG, MUSCLES } from "../src/catalog/types";
 import type { CatalogExercise, Muscle } from "../src/catalog/types";
 import { biomech } from "../src/core/biomech";
 import { NO_BODY } from "../src/core/body";
-import { fewest, suggest, today } from "../src/core/build";
-import type { TodayArea } from "../src/core/build";
-import { routineExercise } from "../src/core/routineTypes";
-import { routineMinutes } from "../src/core/shorten";
+import { fewest, suggest } from "../src/core/build";
 import { familyOf } from "../src/core/variations";
 
 const exercise = (id: string): CatalogExercise => {
@@ -16,23 +13,8 @@ const exercise = (id: string): CatalogExercise => {
 const ids = (list: CatalogExercise[]): string[] => list.map((each) => each.id);
 const patterns = (list: CatalogExercise[]) => list.map((each) => each.pattern);
 
-const AREAS: TodayArea[] = ["whole", "upper", "lower", "push", "pull"];
-const MINUTES = [20, 30, 45, 60, 75, 90];
 const KITS = ["gym", "dumbbells", "none"] as const;
 
-const everyDay = () =>
-  AREAS.flatMap((area) =>
-    MINUTES.flatMap((minutes) =>
-      [true, false].map((only) => ({
-        area,
-        minutes,
-        only,
-        lifts: today(area, minutes, only, NO_BODY),
-      })),
-    ),
-  );
-
-/** Each muscle alone, each pair, and each three that follow one another in the list. */
 const CHOICES: Muscle[][] = [
   ...MUSCLES.map((muscle) => [muscle]),
   ...MUSCLES.flatMap((one, at) => MUSCLES.slice(at + 1).map((other) => [one, other])),
@@ -67,83 +49,6 @@ function expectGoTogether(lifts: CatalogExercise[]): void {
 const NOT_CHOSEN = ["pull-up", "chin-up", "chest-dip", "triceps-dip", "bench-dip"];
 const tooHard = (lifts: CatalogExercise[]) =>
   ids(lifts).filter((id) => NOT_CHOSEN.includes(id) || biomech(id).level === "expert");
-
-describe("today", () => {
-  test("with only compound lifts, every one is compound", () => {
-    const lifts = everyDay()
-      .filter(({ only }) => only)
-      .flatMap((day) => day.lifts);
-    expect(lifts.length).toBeGreaterThan(0);
-    expect(lifts.filter(({ mechanic }) => mechanic !== "compound")).toEqual([]);
-  });
-
-  test("30 minutes of whole body are a squat, a horizontal push and a horizontal pull", () => {
-    const lifts = today("whole", 30, true, NO_BODY);
-    expect(patterns(lifts)).toEqual(["squat", "horizontal-push", "horizontal-pull"]);
-  });
-
-  test("no exercise comes twice, and no two are of the same family", () => {
-    for (const { lifts } of everyDay()) {
-      expect(new Set(lifts).size).toBe(lifts.length);
-      expect(new Set(ids(lifts).map(familyOf)).size).toBe(lifts.length);
-    }
-  });
-
-  test("keeps the rules of a built routine", () => {
-    for (const { lifts } of everyDay()) {
-      expectGoTogether(lifts);
-      expect(tooHard(lifts)).toEqual([]);
-    }
-  });
-
-  test("the time is never over, and there are at least two lifts", () => {
-    for (const { lifts, minutes } of everyDay()) {
-      expect(lifts.length).toBeGreaterThanOrEqual(2);
-      expect(routineMinutes(lifts.map(routineExercise))).toBeLessThanOrEqual(minutes);
-    }
-  });
-
-  test("more time keeps the lifts of less time", () => {
-    for (const area of AREAS) {
-      const lifts = MINUTES.map((minutes) => ids(today(area, minutes, true, NO_BODY)));
-      lifts.slice(1).forEach((longer, at) => {
-        const shorter = lifts[at] ?? [];
-        expect(longer.slice(0, shorter.length)).toEqual(shorter);
-      });
-    }
-  });
-
-  test("with small exercises too, the big lifts come first and the trunk last", () => {
-    expect(ids(today("whole", 60, false, NO_BODY))).toEqual([
-      "barbell-back-squat",
-      "barbell-bench-press",
-      "cable-seated-row",
-      "barbell-romanian-deadlift",
-      "machine-standing-calf-raise",
-      "dumbbell-lateral-raise",
-      "cable-kneeling-crunch",
-    ]);
-  });
-
-  test("squat, push, pull and hinge come before any small exercise", () => {
-    const first = ["squat", "horizontal-push", "horizontal-pull"];
-    expect(patterns(today("whole", 30, false, NO_BODY))).toEqual(first);
-    expect(patterns(today("whole", 45, false, NO_BODY)).slice(0, 4)).toEqual([...first, "hinge"]);
-    expect(patterns(today("whole", 35, false, NO_BODY))).toEqual(first);
-  });
-
-  test("an area has only its own movements", () => {
-    expect(new Set(patterns(today("push", 90, true, NO_BODY)))).toEqual(
-      new Set(["horizontal-push", "vertical-push"]),
-    );
-    expect(new Set(patterns(today("pull", 90, true, NO_BODY)))).toEqual(
-      new Set(["horizontal-pull", "vertical-pull"]),
-    );
-    expect(new Set(patterns(today("lower", 90, true, NO_BODY)))).toEqual(
-      new Set(["squat", "hinge", "lunge"]),
-    );
-  });
-});
 
 describe("suggest", () => {
   const WATCHED: Muscle[] = ["chest", "side-delts", "lats", "upper-back", "biceps", "hamstrings"];

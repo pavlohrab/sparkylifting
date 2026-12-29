@@ -5,6 +5,7 @@ import { byId } from "../src/catalog/types";
 import { type Injury, type Mark, momentOf } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
 import { ChooseExercise } from "../src/screens/ChooseExercise";
+import { Ready } from "../src/screens/Ready";
 import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
@@ -67,6 +68,7 @@ async function draw(
     Tabs,
     {
       ChooseExercise,
+      Ready,
       Workout: () => <Text>The workout is open</Text>,
       Builder: ({ route }) => <Text>Builder of {route.params.start.name}</Text>,
     },
@@ -82,10 +84,17 @@ const press = async (name: string | RegExp) => {
 const running = () => workout.running()?.session;
 const keys = () => running()?.exercises.map((e) => e.key);
 const saved = () => store.get<Routine>("routine", "r1");
+/** Choose muscles and time, with one of its quick choices. */
+async function muscles(area = "Whole body") {
+  await press("Start or add");
+  await press("Ready-made routines");
+  await press("Choose muscles and time");
+  await press(area);
+}
 /** The first exercise of an empty workout, from the full list. */
 async function chooseFirst(name: string) {
+  await press("Start or add");
   await press("Start an empty workout");
-  await press("Lifting");
   fireEvent.changeText(screen.getByLabelText("Search exercises"), name);
   await moment();
   await press(new RegExp(`^${name}`));
@@ -102,10 +111,9 @@ test("I have less time starts a shorter workout, and the routine stays", async (
   expect(await saved()).toEqual(LONG);
 });
 
-test("Something else today starts the chosen workout, and the routine stays", async () => {
+test("Chosen muscles start the chosen workout, and the routine stays", async () => {
   await draw();
-  await press("Something else today");
-  await press("Lower body");
+  await muscles("Lower body");
   await press("Start");
   expect(running()?.name).toBe("Lower body");
   expect(keys()!.length).toBeGreaterThan(0);
@@ -113,36 +121,23 @@ test("Something else today starts the chosen workout, and the routine stays", as
   expect(await saved()).toEqual(routineOf(BENCH));
 });
 
-test("the sheet of Something else today keeps one height for every sport", async () => {
+test("chosen muscles can be saved as a routine", async () => {
   await draw();
-  await press("Something else today");
-  const height = () => StyleSheet.flatten(screen.getByTestId("sheet").props.style).height;
-  const before = height();
-  expect(before).toBeGreaterThan(0);
-  // In large text the sports are chips
-  fireEvent.press(
-    screen.queryByRole("tab", { name: "Cardio" }) ?? screen.getByRole("button", { name: "Cardio" }),
-  );
-  expect(height()).toBe(before);
-});
-
-test("Something else today can be saved as a routine", async () => {
-  await draw();
-  await press("Something else today");
+  await muscles();
   await press("Save as routine");
   expect(screen.getByText("Builder of Whole body")).toBeOnTheScreen();
   expect(running()).toBeUndefined();
 });
 
-test("when a routine is left out, Something else today is offered", async () => {
+test("when a routine is left out, the ready-made ones are offered", async () => {
   await draw(routineOf(PRESS), { injuries: [shoulder] });
   await press("Start Upper");
   expect(running()).toBeUndefined();
   fireEvent.press(
-    within(screen.getByTestId("sheet")).getByRole("button", { name: "Something else today" }),
+    within(screen.getByTestId("sheet")).getByRole("button", { name: "Ready-made routines" }),
   );
   await moment();
-  expect(screen.getByRole("button", { name: "Save as routine" })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Ready-made routines" })).toBeOnTheScreen();
 });
 
 test("a second workout asks about the running one first", async () => {
@@ -151,7 +146,7 @@ test("a second workout asks about the running one first", async () => {
     await workout.start(routineOf(BENCH), momentOf(new Date()).day, []);
   });
   const first = running()!.id;
-  await press("Something else today");
+  await muscles();
   await press("Start");
   expect(screen.getByText("Upper is still running")).toBeOnTheScreen();
   expect(running()!.id).toBe(first);
@@ -179,7 +174,7 @@ const lowest = () =>
 test("a second tap where Start was doesn't discard the running workout", async () => {
   await draw();
   await runUpper();
-  await press("Something else today");
+  await muscles();
   await press("Start");
   expect(lowest()).toBe("Back to Upper");
 });
@@ -213,7 +208,7 @@ test("the running workout stays until the question about the shoulder has a yes"
 test("the running workout stays when the new one can’t be started", async () => {
   await draw();
   const first = await runUpper();
-  await press("Something else today");
+  await muscles();
   await press("Start");
   jest.spyOn(workout, "prepare").mockRejectedValueOnce(new Error("no"));
   await press("Discard Upper and start Whole body");
@@ -221,7 +216,7 @@ test("the running workout stays when the new one can’t be started", async () =
   expect(screen.getByText("The workout couldn’t be started. Try again.")).toBeOnTheScreen();
 });
 
-test("when the body leaves nothing, Something else today says why", async () => {
+test("when the body leaves nothing, the muscles say why", async () => {
   const injuries = (["shoulder", "back", "hip", "knee", "chest", "lats"] as const).flatMap((area) =>
     (["left", "right"] as const).map((side): Injury => ({
       ...shoulder,
@@ -231,7 +226,7 @@ test("when the body leaves nothing, Something else today says why", async () => 
     })),
   );
   await draw(routineOf(BENCH), { injuries });
-  await press("Something else today");
+  await muscles("Push");
   expect(screen.getByText(/^No exercise is left for today, because /)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
 });
@@ -242,10 +237,9 @@ test("with an injured left shoulder, a routine starts without the overhead press
   expect(keys()).toEqual(["barbell-back-squat"]);
 });
 
-test("with an injured left shoulder, Something else today has no overhead press", async () => {
+test("with an injured left shoulder, the muscles have no overhead press", async () => {
   await draw(routineOf(BENCH), { injuries: [shoulder] });
-  await press("Something else today");
-  await press("Upper body");
+  await muscles("Upper body");
   expect(screen.queryByText(/Overhead Press|Shoulder Press/)).toBeNull();
   expect(
     screen.getByText("We left some out, because your left shoulder is injured."),

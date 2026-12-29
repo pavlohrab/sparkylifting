@@ -175,7 +175,7 @@ export function useStart() {
   };
 }
 
-/** What a start asks or says. `onOther` opens Something else today. */
+/** What a start asks or says. `onOther` leads to other routines. */
 export function StartSheets({
   starting,
   onOther,
@@ -193,7 +193,7 @@ export function StartSheets({
         footer={
           <Button
             kind="soft"
-            label="Something else today"
+            label="Ready-made routines"
             onPress={() => {
               close();
               onOther();

@@ -210,18 +210,16 @@ describe("the first Train", () => {
     await train();
   });
 
-  test("has a title, one sentence and four buttons", () => {
+  test("has a title, one sentence and two buttons", () => {
     expect(screen.getByRole("header", { name: "Train" })).toBeTruthy();
-    const make = screen.getByRole("button", { name: "New routine" });
-    const ready = screen.getByRole("button", { name: "Ready-made plans" });
+    const make = screen.getByRole("button", { name: "Start or add" });
+    const ready = screen.getByRole("button", { name: "Ready-made routines" });
     const settings = screen.getByRole("button", { name: "Settings" });
     const exercises = screen.getByRole("button", { name: "Exercises" });
     const progress = screen.getByRole("button", { name: "Progress" });
     expect(screen.getAllByRole("button")).toEqual([
       ready,
       make,
-      screen.getByRole("button", { name: "Something else today" }),
-      screen.getByRole("button", { name: "Start an empty workout" }),
       openTab(),
       exercises,
       progress,
@@ -238,10 +236,7 @@ describe("the first Train", () => {
       [
         "Train",
         "You have no routines yet.",
-        "Ready-made plans",
-        "New routine",
-        "Something else today",
-        "Start an empty workout",
+        "Ready-made routines",
         "Train",
         "Exercises",
         "Progress",

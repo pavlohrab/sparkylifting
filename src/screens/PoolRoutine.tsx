@@ -22,7 +22,7 @@ import { AddParts } from "./AddParts";
 import { PoolVolume } from "./BuilderVolume";
 import { BuilderFrame, type Opened, Opening, Problem, useEditor } from "./BuilderFrame";
 import { LevelGate } from "./LevelGate";
-import { Choice } from "./NewRoutine";
+import { Choice } from "./ChooseMuscles";
 import { PoolPartRow } from "./PoolPartRow";
 import {
   changeText,

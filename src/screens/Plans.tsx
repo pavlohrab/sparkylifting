@@ -20,8 +20,6 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
-import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Stepper } from "../ui/Stepper";
 import { Tabs } from "../ui/Tabs";
@@ -29,6 +27,9 @@ import { useToast } from "../ui/Toast";
 import { counted, Still } from "./BuilderRow";
 import { liftsToAsk, StartWeights } from "./StartWeights";
 import { TwoDays } from "./TwoDays";
+import { newUuid } from "../newUuid";
+import { ReadyRow } from "./ReadyRow";
+import { StartSheets, useStart } from "./TrainWorkout";
 import { useBody } from "./useBody";
 import { setsText } from "./YourPlan";
 
@@ -47,21 +48,18 @@ const failed = (what: string, error: unknown) =>
 export function Plans() {
   const { params } = useRoute<RouteProp<LiftingStackParamList, "Plans">>();
   const ready = READY_PLANS.find(({ id }) => id === params?.id);
-  return ready ? <OnePlan ready={ready} /> : <AllPlans readyOnly={params?.readyOnly} />;
+  return ready ? <OnePlan ready={ready} /> : <AllPlans />;
 }
 
-function AllPlans({ readyOnly }: { readyOnly: boolean | undefined }) {
-  const { colors } = useTheme();
+function AllPlans() {
   const { plan: plans, routines, swims } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<Navigation>();
   const insets = useSafeAreaInsets();
-  const [place, setPlace] = useState<keyof typeof PLACES>("Gym");
   const [yours, setYours] = useState<{ plan: Plan; routines: Routine[] } | null>(null);
 
   // An Undo in a toast can change the plan while this screen is open
   useEffect(() => {
-    if (readyOnly) return;
     let last = 0;
     const update = () => {
       const now = ++last;
@@ -82,7 +80,7 @@ function AllPlans({ readyOnly }: { readyOnly: boolean | undefined }) {
       last = -1;
       stops.forEach((stop) => stop());
     };
-  }, [plans, routines, swims, readyOnly]);
+  }, [plans, routines, swims]);
 
   const setDays = (daysPerWeek: number) => {
     if (!yours) return;
@@ -119,30 +117,32 @@ function AllPlans({ readyOnly }: { readyOnly: boolean | undefined }) {
             <Heading text="Ready-made plans" />
           </>
         )}
-        <Tabs
-          names={Object.keys(PLACES) as (keyof typeof PLACES)[]}
-          open={place}
-          onOpen={setPlace}
-        />
-        {READY_PLANS.filter((each) => each.place === PLACES[place]).map((each) => {
-          const text = `${daysText(each.daysPerWeek)}, ${LEVEL[each.level].toLowerCase()}`;
-          return (
-            <Press
-              key={each.id}
-              label={`${each.name}, ${text}`}
-              onPress={() => navigation.push("Plans", { id: each.id })}
-              style={{ ...styles.row, borderColor: colors.line }}
-            >
-              <View style={styles.grow}>
-                <Text style={[styles.name, { color: colors.ink }]}>{each.name}</Text>
-                <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>
-              </View>
-              <Icon name="chevron-right" />
-            </Press>
-          );
-        })}
+        <ReadyPlanList />
       </ScrollView>
     </Screen>
+  );
+}
+
+/** The ready-made plans of lifting, for the gym or for home. */
+export function ReadyPlanList() {
+  const navigation = useNavigation<Navigation>();
+  const [place, setPlace] = useState<keyof typeof PLACES>("Gym");
+  return (
+    <View>
+      <Tabs names={Object.keys(PLACES) as (keyof typeof PLACES)[]} open={place} onOpen={setPlace} />
+      {READY_PLANS.filter((each) => each.place === PLACES[place]).map((each) => {
+        const first = byId(each.routines[0]!.exercises[0]!.id)!;
+        return (
+          <ReadyRow
+            key={each.id}
+            name={each.name}
+            line={`${daysText(each.daysPerWeek)}, ${LEVEL[each.level].toLowerCase()}`}
+            picture={<Still catalogId={first.id} name={first.name} />}
+            onPress={() => navigation.push("Plans", { id: each.id })}
+          />
+        );
+      })}
+    </View>
   );
 }
 
@@ -186,6 +186,12 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
   const out = body ? leftOutOf(routines, body, today) : [];
   const lifts = useMemo(() => liftsToAsk(routines), [routines]);
   const [asking, setAsking] = useState(false);
+  const starting = useStart();
+  /** The first routine of the plan, today. Nothing is saved. */
+  const startToday = () => {
+    const [first] = routines;
+    if (first) void starting.start({ ...first, id: newUuid() });
+  };
 
   const use = async (bestFiveKg?: Record<string, number>) => {
     if (busy.current) return;
@@ -233,10 +239,11 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
       </ScrollView>
       <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
         <Button
-          kind="main"
+          kind="soft"
           label="Use this plan"
           onPress={() => (lifts.length ? setAsking(true) : void use())}
         />
+        <Button kind="main" label="Start" onPress={startToday} />
       </View>
       {lifts.length > 0 && (
         <StartWeights
@@ -247,6 +254,7 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
           onUse={(best) => void use(best)}
         />
       )}
+      <StartSheets starting={starting} onOther={navigation.goBack} />
     </Screen>
   );
 }
@@ -354,5 +362,5 @@ const styles = StyleSheet.create({
   muscles: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 2 },
   muscle: { flexDirection: "row", gap: 8, width: "47%" },
   wide: { width: "100%" },
-  foot: { paddingHorizontal: SIZE.gutter, paddingTop: 12 },
+  foot: { paddingHorizontal: SIZE.gutter, paddingTop: 12, gap: 8 },
 });

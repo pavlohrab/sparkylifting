@@ -68,6 +68,12 @@ export function Cardio() {
             wait();
             void starting.startCardio(what, name, true);
           }}
+          onSave={(workout) =>
+            navigation.navigate("CardioRoutine", {
+              machine: view.machine,
+              ...(workout && { workout }),
+            })
+          }
           onPrograms={() => open({ at: "programs", machine: view.machine })}
           onAll={() => open({ at: "all", machine: view.machine })}
         />
@@ -94,7 +100,7 @@ export function Cardio() {
           onUsed={() => go([...views.slice(0, -3), { at: "machine", machine: view.machine }])}
         />
       )}
-      <StartSheets starting={starting} onOther={() => {}} />
+      <StartSheets starting={starting} onOther={() => navigation.navigate("Ready")} />
     </Screen>
   );
 }

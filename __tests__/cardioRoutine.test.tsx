@@ -16,6 +16,7 @@ import { openStore } from "../src/services/store/openStore";
 import { drawScreen, moment } from "./helpers/drawScreen";
 import { createRawTestDb } from "./helpers/testDb";
 
+import { plus } from "./helpers/plus";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
 let mockOn = true;
@@ -55,11 +56,10 @@ const routine = (workout: string | null = null): Saved => ({
 });
 const later = () => new Promise((done) => setTimeout(done, 500));
 
-test("made from New routine, it stands on Train and is never a lift", async () => {
+test("made from the plus, it stands on Train and is never a lift", async () => {
   const t = make();
   await draw(t);
-  await press("New routine");
-  await press("Cardio");
+  await plus("Cardio", "New empty routine");
   await press("Treadmill");
   await screen.findByText("Changes as you get better");
   await press("Save");
@@ -76,8 +76,7 @@ test("made from New routine, it stands on Train and is never a lift", async () =
 test("one of the workouts can be chosen, and Start on the row starts it", async () => {
   const t = make();
   await draw(t);
-  await press("New routine");
-  await press("Cardio");
+  await plus("Cardio", "New empty routine");
   await press("Treadmill");
   await press("Steady walk, 20 min");
   await press("Save");
