@@ -278,3 +278,49 @@ test("a ticked set without a weight passes on the one that is typed later", asyn
   await type("56");
   expect(sets().map(({ kg }) => kg)).toEqual([56, 56, 56]);
 });
+
+test("after the tick, a set that was typed by hand stays, also at the same weight", async () => {
+  await draw(lift(BENCH));
+  await open(1, "kg");
+  await type("40");
+  await press("Hide");
+  // The same number, typed into the second set itself
+  await open(2, "kg");
+  await type("40");
+  await press("Hide");
+  // The third set has its weight from the second one, so it stays with it
+  expect(sets().map(({ kg }) => kg)).toEqual([40, 40, 40]);
+  await tickSet(1);
+  await open(1, "kg");
+  await type("56");
+  expect(sets().map(({ kg }) => kg)).toEqual([56, 40, 40]);
+});
+
+test("a weight that comes from the set before is not typed by hand any more", async () => {
+  await draw(lift(BENCH));
+  await open(2, "kg");
+  await type("30");
+  await press("Hide");
+  await open(1, "kg");
+  await type("40");
+  await press("Hide");
+  await tickSet(1);
+  await open(1, "kg");
+  await type("56");
+  expect(sets().map(({ kg }) => kg)).toEqual([56, 56, 56]);
+});
+
+test("after a pain, the corrected weight of a done set makes no open set heavier", async () => {
+  await draw(lift(BENCH));
+  await doFirstSet("40", "8");
+  const { entryId } = workout.running()!.session.exercises[0]!;
+  await act(async () => {
+    await workout.hurts(entryId, "shoulder", "2026-03-02", () => {});
+  });
+  await tickSet(2);
+  const [, second, third] = sets();
+  expect(third!.kg).toBe(second!.kg);
+  await open(2, "kg");
+  await type("60");
+  expect(sets()[2]!.kg).toBe(third!.kg);
+});

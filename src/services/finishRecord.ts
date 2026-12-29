@@ -257,6 +257,6 @@ const inRoutine = ({ day }: Running, key: string): RoutineExercise | undefined =
     ? day.routine.exercises.find(({ catalogId, ownId }) => (catalogId ?? ownId) === key)
     : undefined;
 
-const withoutId = ({ id: _, typed: __, ...set }: LiveSet): DoneSet => set;
+const withoutId = ({ id: _, typed: __, kgTyped: ___, ...set }: LiveSet): DoneSet => set;
 
 export const toTarget = ({ kg, reps, seconds }: LoggedSet): TargetSet => ({ kg, reps, seconds });

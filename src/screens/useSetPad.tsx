@@ -20,7 +20,7 @@ type Cursor = {
   field: Field;
   text: string | null;
   /** The weights of the sets when the field was opened. */
-  was: Record<string, number>;
+  was: Record<string, Pick<LiveSet, "kg" | "kgTyped">>;
 };
 
 /** The number pad of the workout: which field it types into, and the list that keeps it in view. */
@@ -75,7 +75,9 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
     cell: cursor,
     onCell: ({ id }, field) => {
       const all = running?.session.exercises.flatMap((e) => e.sets) ?? [];
-      const was = Object.fromEntries(all.map((one) => [one.id, one.kg]));
+      const was = Object.fromEntries(
+        all.map(({ id, kg, kgTyped = false }) => [id, { kg, kgTyped }]),
+      );
       setCursor({ setId: id, field, text: null, was });
     },
     rowRef: row,
@@ -90,7 +92,8 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
 
     /**
      * A weight also goes to the open sets after it, warm-ups apart. From a ticked set it goes only
-     * to those that held its weight, so another or a lighter one stays.
+     * to those that held its weight, so another or a lighter one stays, and only until a set with a
+     * weight of its own. After a pain it goes to none, or they would be too heavy again.
      */
     const write = (value: string) =>
       void workout.change((r) => {
@@ -100,23 +103,22 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
         const at = sets.findIndex((s) => s.id === setId);
         const now = sets[at];
         if (!now) return r;
-        const later = sets.slice(at + 1);
-        const held = (s: LiveSet) => was[s.id] ?? s.kg;
-        const also = kg
-          ? later.filter(
-              (s) =>
-                s.completedAt === null &&
-                s.warmup === now.warmup &&
-                (now.completedAt === null || held(s) === held(now)),
-            )
-          : [];
+        const later = sets.slice(at + 1).filter((s) => s.warmup === now.warmup);
+        const held = (s: LiveSet) => was[s.id]?.kg ?? s.kg;
+        const own = later.findIndex((s) => s.kgTyped);
+        const following = r.hurt.some(({ key }) => key === exercise.key)
+          ? []
+          : later.slice(0, own < 0 ? undefined : own).filter((s) => held(s) === held(now));
+        const from = now.completedAt === null ? later : following;
+        const also = kg ? from.filter((s) => s.completedAt === null) : [];
         const number = value === "" ? null : Number(value);
         // A weight of 0 isn't known
-        const to = kg ? { kg: number ?? 0 } : { [amount]: number };
+        const to = kg ? { kg: number ?? 0, kgTyped: !!number } : { [amount]: number };
         const session = [now, ...also].reduce((s, one) => {
           // An erased weight isn't passed on, so the later sets get theirs back
           const back = kg && !number && one !== now;
-          const next = back ? { kg: was[one.id] ?? one.kg } : to;
+          const passed = kg && one !== now ? { ...to, kgTyped: false } : to;
+          const next = back ? (was[one.id] ?? { kg: one.kg }) : passed;
           return changeSet(s, one.id, { ...next, typed: true });
         }, r.session);
         return { ...r, session };

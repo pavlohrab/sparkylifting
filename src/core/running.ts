@@ -6,8 +6,11 @@ import type { LoggedSet } from "./targetTypes";
 import type { DoneSet } from "./workoutTypes";
 
 /** `completedAt` is `null` while the set is open. */
-/** `typed`: the person put the number in, also when it is the one that was asked for. */
-export type LiveSet = DoneSet & { id: string; typed?: boolean };
+/**
+ * `typed`: the person put the number in, also when it is the one that was asked for. `kgTyped`: the
+ * weight was typed into this set itself and didn't come from the one before it.
+ */
+export type LiveSet = DoneSet & { id: string; typed?: boolean; kgTyped?: boolean };
 
 export type LiveExercise = {
   entryId: string;
@@ -143,7 +146,7 @@ export function untick(s: LiveSession, setId: string): LiveSession {
 export function changeSet(
   s: LiveSession,
   setId: string,
-  to: Partial<Pick<LiveSet, "kg" | "reps" | "seconds" | "rir" | "rpe" | "typed">>,
+  to: Partial<Pick<LiveSet, "kg" | "reps" | "seconds" | "rir" | "rpe" | "typed" | "kgTyped">>,
 ): LiveSession {
   return withSet(s, setId, to);
 }
