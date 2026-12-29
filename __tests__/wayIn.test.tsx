@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { BackHandler, Dimensions, Linking, StyleSheet } from "react-native";
 import * as SafeArea from "react-native-safe-area-context";
 import { Path, Rect, Text as SvgText } from "react-native-svg";
@@ -208,6 +208,23 @@ describe("the first Train", () => {
     await store.write([{ kind: "setting", id: "started", value: true }]);
     render(<App />);
     await train();
+  });
+
+  test("shows a message above the plus, so that no tap meant for one hits the other", async () => {
+    const plus = styleOf(screen.getByRole("button", { name: "Start or add" })).height as number;
+    const push = { id: "p", name: "Push", folder: null, sport: "lift", exercises: [] };
+    await act(() => store.write([{ kind: "routine", id: "p", value: push }]));
+    const openTab = async (name: string) =>
+      fireEvent.press(await screen.findByRole("button", { name }));
+    const bottom = () => styleOf(screen.getByTestId("toast")).bottom as number;
+    await openTab("Settings");
+    await openTab("Train");
+    fireEvent.press(await screen.findByRole("button", { name: "More for Push" }));
+    fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
+    await screen.findByTestId("toast");
+    const onTrain = bottom();
+    await openTab("Settings");
+    await waitFor(() => expect(bottom()).toBeLessThanOrEqual(onTrain - plus));
   });
 
   test("has a title, one sentence and two buttons", () => {

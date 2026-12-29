@@ -232,7 +232,9 @@ export function useEditor<R extends AnyRoutine>(
     }
     Keyboard.dismiss();
     goAway(() => {
-      navigation.goBack();
+      // A new one is on Train, also when it began in the ready-made ones
+      if (isSaved) navigation.goBack();
+      else navigation.popTo("Tabs");
       show("Saved.");
     });
   };

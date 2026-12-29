@@ -22,7 +22,7 @@ import type { SwimSettings } from "../src/services/swimsTypes";
 import { PoolFigure } from "../src/ui/PoolFigure";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
-import { plus } from "./helpers/plus";
+import { openPlus, plus } from "./helpers/plus";
 import { Ready } from "../src/screens/Ready";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
@@ -80,8 +80,8 @@ test("swimming and water polo are two sports, with their own folder and color", 
   await start();
   const colors = [];
   for (const [sport, title, part] of [
-    ["Swimming", "New swim routine", "Backstroke"],
-    ["Water polo", "Edit water polo routine", "Eggbeater hold"],
+    ["Swimming", "New pool routine", "Backstroke"],
+    ["Water polo", "Edit pool routine", "Eggbeater hold"],
   ] as const) {
     if (sport === "Swimming") await make(sport);
     else {
@@ -110,7 +110,7 @@ test("swimming and water polo are two sports, with their own folder and color", 
 test("with swimming off, Train shows nothing of the pool", async () => {
   await start([pool("Long swim", [PARTS.steady.usual])], { on: false });
   expect(screen.queryByText("Long swim")).toBeNull();
-  await go("Start or add");
+  await openPlus();
   expect(screen.queryByRole("button", { name: "Pool" })).toBeNull();
   expect(screen.queryByRole("tab", { name: "Pool" })).toBeNull();
 });
@@ -387,7 +387,7 @@ test("Your plan shows the next workout when it is a pool routine, and opens it",
   });
   fireEvent.press(card);
   await moment();
-  expect(screen.getByRole("header", { name: "Edit swim routine" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "Edit pool routine" })).toBeTruthy();
   expect(inPlan().props.accessibilityState).toMatchObject({ checked: true });
 });
 

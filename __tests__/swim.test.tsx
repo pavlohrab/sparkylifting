@@ -24,6 +24,7 @@ import { mockStore } from "../src/services/store/mockStore";
 import type { WorkoutServices } from "../src/services/workoutTypes";
 import { Button } from "../src/ui/Button";
 import { drawScreen, moment } from "./helpers/drawScreen";
+import { openPlus } from "./helpers/plus";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
@@ -235,7 +236,7 @@ test("a lift asked for while a swim runs names the swim", async () => {
   await press("Start Evening");
   await tick("Freestyle");
   await press("Back");
-  await press("Start or add");
+  await openPlus();
   await press("Start an empty workout");
   fireEvent.changeText(screen.getByLabelText("Search exercises"), "Barbell Bench Press");
   await moment();

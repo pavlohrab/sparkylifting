@@ -12,7 +12,7 @@ import { mockStore } from "../src/services/store/mockStore";
 import { Button } from "../src/ui/Button";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
-import { plus } from "./helpers/plus";
+import { openPlus, plus } from "./helpers/plus";
 import { Ready } from "../src/screens/Ready";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
@@ -67,7 +67,7 @@ test("with cardio off New routine has no Cardio", async () => {
   mockOn = false;
   const t = await draw();
   await t.draw();
-  await press("Start or add");
+  await openPlus();
   await screen.findByRole("button", { name: "New empty routine" });
   expect(screen.queryByRole("tab", { name: "Cardio" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Cardio" })).toBeNull();

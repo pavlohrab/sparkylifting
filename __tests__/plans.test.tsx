@@ -14,6 +14,7 @@ import { READY_PLANS } from "../src/services/planTypes";
 import type { RoutineServices } from "../src/services/routinesTypes";
 import { mockStore } from "../src/services/store/mockStore";
 import { drawScreen, moment } from "./helpers/drawScreen";
+import { openPlus } from "./helpers/plus";
 
 import { Ready } from "../src/screens/Ready";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
@@ -53,7 +54,7 @@ const go = async (name: string | RegExp) => {
   await moment();
 };
 const openPlans = async () => {
-  await go("Start or add");
+  await openPlus();
   await go("Ready-made routines");
 };
 const under = (...muscles: Muscle[]) =>

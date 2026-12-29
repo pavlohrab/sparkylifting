@@ -11,7 +11,7 @@ import { mockSettings } from "../src/services/mockSettings";
 import { mockSwims } from "../src/services/mockSwims";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
-import { sportTab } from "./helpers/plus";
+import { later, openPlus, sportTab } from "./helpers/plus";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
 
@@ -27,7 +27,7 @@ test("the plus starts an empty pool training in two taps and a tab", async () =>
   const startEmpty = jest.fn(async () => ({ state: "started" }) as const);
   await drawScreen(Train, { Ready, Swim, Cardio }, { swims: { ...swims, startEmpty } });
   await act(moment);
-  await press("Start or add");
+  await openPlus();
   await sportTab("Pool");
   await press("Start an empty workout");
   expect(startEmpty).toHaveBeenCalled();
@@ -38,7 +38,7 @@ test("the plus keeps the last tab, and an empty cardio workout asks for no plan"
   const settings = mockSettings({ training: { sport: "Cardio" } });
   await drawScreen(Train, { Ready, Cardio }, { settings });
   await act(moment);
-  await press("Start or add");
+  await openPlus();
   await press("Start an empty workout");
   expect(screen.getByText("Cardio screen")).toBeTruthy();
 });
@@ -46,7 +46,7 @@ test("the plus keeps the last tab, and an empty cardio workout asks for no plan"
 test("Ready-made routines of the plus opens them on the tab of the sheet", async () => {
   await drawScreen(Train, { Ready }, { swims: mockSwims({ on: true }) });
   await act(moment);
-  await press("Start or add");
+  await openPlus();
   await sportTab("Cardio");
   await press("Ready-made routines");
   expect(screen.getByRole("header", { name: "Ready-made routines" })).toBeTruthy();
@@ -57,9 +57,10 @@ test("A new cardio routine asks for its machine", async () => {
   const CardioRoutine = () => <Text>Cardio routine screen</Text>;
   await drawScreen(Train, { Ready, CardioRoutine });
   await act(moment);
-  await press("Start or add");
+  await openPlus();
   await sportTab("Cardio");
   await press("New empty routine");
+  later();
   await press("Treadmill");
   expect(screen.getByText("Cardio routine screen")).toBeTruthy();
 });

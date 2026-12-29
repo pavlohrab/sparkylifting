@@ -14,6 +14,7 @@ import type { RoutineServices } from "../src/services/routinesTypes";
 import { openStore } from "../src/services/store/openStore";
 import { drawScreen, moment } from "./helpers/drawScreen";
 import { createRawTestDb } from "./helpers/testDb";
+import { openPlus } from "./helpers/plus";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
@@ -86,7 +87,7 @@ afterEach(() => {
 
 describe("the plus and the muscles", () => {
   const muscles = async () => {
-    await go("Start or add");
+    await openPlus();
     await go("Ready-made routines");
     await go("Choose muscles and time");
   };
@@ -97,7 +98,7 @@ describe("the plus and the muscles", () => {
 
   test("has three ways to start, and says nothing of SparkyFitness", async () => {
     await start();
-    await go("Start or add");
+    await openPlus();
     ["Start an empty workout", "New empty routine", "Ready-made routines"].forEach(button);
     expect(words().join("\n")).not.toMatch(/SparkyFitness|Import/);
   });
@@ -257,7 +258,7 @@ describe("the plus and the muscles", () => {
 
   test("New empty routine opens an empty builder and leaves nothing behind", async () => {
     await start();
-    await go("Start or add");
+    await openPlus();
     await go("New empty routine");
     builderIsOpen("New routine");
     expect(nameField()).toBe("");
@@ -280,7 +281,6 @@ describe("the plus and the muscles", () => {
     pick("Chest");
     await go("Save as routine");
     await go("Save");
-    await go("Back");
     expect(button(/^Chest, \d exercises?, about \d+ min$/)).toBeTruthy();
     expect(screen.queryByText("Not saved yet.")).toBeNull();
   });
@@ -439,7 +439,7 @@ describe("Train", () => {
     const db = createRawTestDb();
     routines = liveRoutines(await openStore(db));
     await draw();
-    await go("Start or add");
+    await openPlus();
     await go("New empty routine");
     fireEvent.changeText(screen.getByLabelText("Routine name"), "Back");
     fireEvent.changeText(screen.getByLabelText("Routine name"), "");
@@ -470,14 +470,14 @@ describe.each([USUAL, BIG])("the buttons on a screen of $width with text $fontSc
     await go("More for Push");
     expect(tooSmall(/Change|Delete/)).toEqual([]);
     await go("Close");
-    await go("Start or add");
+    await openPlus();
     expect(tooSmall(/empty|Ready-made/)).toEqual([]);
   });
 
   test("take touches on 48 in the questions too", async () => {
     window(size);
     await start();
-    await go("Start or add");
+    await openPlus();
     await go("Ready-made routines");
     await go("Choose muscles and time");
     const all = [...screen.getAllByRole("button"), ...screen.queryAllByRole("tab")];
@@ -492,7 +492,7 @@ describe.each([USUAL, BIG])("the buttons on a screen of $width with text $fontSc
   test("have room for their words", async () => {
     window(size);
     await start();
-    await go("Start or add");
+    await openPlus();
     await go("Ready-made routines");
     await go("Choose muscles and time");
     // Side by side, the longest words don't fit in large text.

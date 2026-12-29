@@ -279,7 +279,7 @@ export function Train() {
           </View>
         )}
       </ScrollView>
-      <StartPlus swimming={swimming} start={start} />
+      <StartPlus swimming={swimming} start={start} startPool={starting.startPool} />
       <StartSheets starting={starting} onOther={() => navigation.navigate("Ready")} />
       <ShortSheet routine={short} onClose={() => setShort(null)} start={start} />
       <Sheet title={menu?.name ?? ""} open={menu !== null} onClose={() => setMenu(null)}>

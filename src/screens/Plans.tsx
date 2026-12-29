@@ -25,6 +25,7 @@ import { Stepper } from "../ui/Stepper";
 import { Tabs } from "../ui/Tabs";
 import { useToast } from "../ui/Toast";
 import { counted, Still } from "./BuilderRow";
+import { useTaps } from "./ChangeSheets";
 import { liftsToAsk, StartWeights } from "./StartWeights";
 import { TwoDays } from "./TwoDays";
 import { newUuid } from "../newUuid";
@@ -127,6 +128,7 @@ function AllPlans() {
 export function ReadyPlanList() {
   const navigation = useNavigation<Navigation>();
   const [place, setPlace] = useState<keyof typeof PLACES>("Gym");
+  const { wait, isTooSoon } = useTaps();
   return (
     <View>
       <Tabs names={Object.keys(PLACES) as (keyof typeof PLACES)[]} open={place} onOpen={setPlace} />
@@ -138,7 +140,12 @@ export function ReadyPlanList() {
             name={each.name}
             line={`${daysText(each.daysPerWeek)}, ${LEVEL[each.level].toLowerCase()}`}
             picture={<Still catalogId={first.id} name={first.name} />}
-            onPress={() => navigation.push("Plans", { id: each.id })}
+            onPress={() => {
+              // A second quick tap would open it twice
+              if (isTooSoon()) return;
+              wait();
+              navigation.push("Plans", { id: each.id });
+            }}
           />
         );
       })}
@@ -254,7 +261,7 @@ function OnePlan({ ready }: { ready: ReadyPlan }) {
           onUse={(best) => void use(best)}
         />
       )}
-      <StartSheets starting={starting} onOther={navigation.goBack} />
+      <StartSheets starting={starting} onOther={() => navigation.popTo("Ready")} />
     </Screen>
   );
 }

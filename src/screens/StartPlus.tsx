@@ -3,24 +3,23 @@ import { CommonActions, useIsFocused, useNavigation } from "@react-navigation/na
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useEffectEvent, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { momentOf } from "../core/body";
-import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { newUuid } from "../newUuid";
-import { useServices } from "../services/types";
 import { useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
-import { useToast } from "../ui/Toast";
+import { useTaps } from "./ChangeSheets";
 import { CardioList } from "./CardioList";
 import { ReadyRow } from "./ReadyRow";
 import { SportTabs, useSport } from "./SportTabs";
 import type { useStart } from "./TrainWorkout";
 
 type Navigation = NativeStackNavigationProp<LiftingStackParamList>;
-export const PLUS = 60;
+const PLUS = 60;
 const PLUS_GAP = 16;
+/** A message with Undo shows above the button, or a tap meant for one would hit the other. */
+export const PLUS_TOP = PLUS + PLUS_GAP;
 /** So much room the list keeps at its end, and the button hides nothing of the last row. */
 export const PLUS_ROOM = PLUS + 2 * PLUS_GAP;
 
@@ -28,10 +27,9 @@ export function StartPlus(p: {
   /** With swimming off there is no pool. */
   swimming: boolean;
   start: ReturnType<typeof useStart>["start"];
+  startPool: () => Promise<void>;
 }) {
   const { colors } = useTheme();
-  const { swims } = useServices();
-  const { show } = useToast();
   const navigation = useNavigation<Navigation>();
   const focused = useIsFocused();
   const [open, setOpen] = useState(false);
@@ -54,23 +52,20 @@ export function StartPlus(p: {
     if (focused) take();
   }, [focused]);
 
+  // What opens or goes under the finger takes no second quick tap
+  const { wait, isTooSoon } = useTaps();
+  const tap = (then: () => void) => () => {
+    if (isTooSoon()) return;
+    wait();
+    then();
+  };
   const close = () => {
     setOpen(false);
     setMachines(false);
   };
-  const startPool = async () => {
-    try {
-      const result = await swims.startEmpty(momentOf(new Date()).day);
-      if (result.state === "started") navigation.navigate("Swim");
-      else if (result.state === "running") show(`${result.name} is still running.`);
-    } catch (error) {
-      addLog(`[Lifting] Could not start the pool training: ${error}`, "ERROR");
-      show("The workout couldn’t be started. Try again.");
-    }
-  };
   const startEmpty = () => {
     close();
-    if (sport === "Pool") void startPool();
+    if (sport === "Pool") void p.startPool();
     else if (sport === "Cardio") navigation.navigate("Cardio", { empty: true });
     else navigation.navigate("ChooseExercise", { returnTo: "Tabs", one: true });
   };
@@ -87,36 +82,38 @@ export function StartPlus(p: {
       <View style={styles.place} pointerEvents="box-none">
         <Press
           label="Start or add"
-          onPress={() => setOpen(true)}
+          onPress={tap(() => setOpen(true))}
           style={{ ...styles.plus, backgroundColor: colors.goal }}
         >
           <Icon name="plus" size={30} color={colors.onGoal} />
         </Press>
       </View>
-      <Sheet title="Start or add" open={open && !machines} onClose={close}>
+      <Sheet title="Start or add" open={open && !machines} onClose={tap(close)}>
         <SportTabs swimming={p.swimming} sport={sport} onChoose={setSport} />
-        <ReadyRow icon="timer" name="Start an empty workout" onPress={startEmpty} />
-        <ReadyRow icon="pencil" name="New empty routine" onPress={newRoutine} />
+        <ReadyRow icon="timer" name="Start an empty workout" onPress={tap(startEmpty)} />
+        <ReadyRow icon="pencil" name="New empty routine" onPress={tap(newRoutine)} />
         <ReadyRow
           icon="folder"
           name="Ready-made routines"
-          onPress={() => {
+          onPress={tap(() => {
             close();
             navigation.navigate("Ready", { tab: sport });
-          }}
+          })}
         />
       </Sheet>
       <Sheet
         title="New cardio routine"
         open={open && machines}
-        onClose={close}
-        onBack={() => setMachines(false)}
+        onClose={tap(close)}
+        onBack={tap(() => setMachines(false))}
       >
         <CardioList
-          onChoose={(machine) => {
-            close();
-            navigation.navigate("CardioRoutine", { machine });
-          }}
+          onChoose={(machine) =>
+            tap(() => {
+              close();
+              navigation.navigate("CardioRoutine", { machine });
+            })()
+          }
         />
       </Sheet>
     </>
