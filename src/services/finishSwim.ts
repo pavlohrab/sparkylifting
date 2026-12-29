@@ -12,7 +12,15 @@ import { poolExercise, toPoolSession } from "../core/poolSession";
 import type { PoolPart, PoolPartId } from "../core/poolTypes";
 import { isPool, type Routine } from "../core/routineTypes";
 import { type DonePart, nextPool } from "../core/swim";
-import { isHeld, longestMeters, metersOf, nextSwim, partsSwum, stepped } from "../core/swimNext";
+import {
+  isHeld,
+  longestMeters,
+  metersOf,
+  nextSwim,
+  partsSwum,
+  speedSwims,
+  stepped,
+} from "../core/swimNext";
 import { cardsOf, type SwimCard } from "../core/swimCards";
 import { steadyPace, type SwimPlan, type Swimmer, swimTitle } from "../core/swimNow";
 import type { DoneExercise, WorkoutRecord } from "../core/workoutTypes";
@@ -160,6 +168,9 @@ async function afterEmpty(
         level: state.level,
         metersDone: metersOf(record.exercises),
         longestIn30Days: longestMeters(log, now.at),
+        ...(routine.goal && { goal: routine.goal }),
+        poolMeters: state.poolMeters,
+        speedSwims: speedSwims(log, now.at),
       });
       const row = next && (await store.row("routine", routine.id));
       if (!next || !row) continue;
@@ -176,7 +187,7 @@ async function afterEmpty(
     }
   }
   const swum = { ...record, exercises: hurt ? record.exercises : free };
-  const next = nextSwim(swum, log, state.level, hurt ?? undefined);
+  const next = nextSwim(swum, log, state.level, hurt ?? undefined, state.poolMeters);
   return { why: hurt || next.kind !== "same" ? next.why : null };
 }
 
@@ -264,6 +275,7 @@ export function swimFinisher(
 
     // One more repeat is one more length of this pool, so a part grows from what was swum here
     const here = saved.parts.map((part) => atWall(part, state.poolMeters, state.level));
+    const log = await store.list<WorkoutRecord>("workout");
     const next = nextPool(
       pain ? saved.parts : here,
       swumParts(plan, routineCards).map(({ part }) => part),
@@ -271,8 +283,11 @@ export function swimFinisher(
         feel: a.feel,
         hurt,
         metersDone: metersOf(exercises),
-        longestIn30Days: longestMeters(await store.list<WorkoutRecord>("workout"), now.at),
+        longestIn30Days: longestMeters(log, now.at),
         level: state.level,
+        ...(saved.goal && { goal: saved.goal }),
+        poolMeters: state.poolMeters,
+        speedSwims: speedSwims(log, now.at),
       },
     );
     const { why } = next;

@@ -10,6 +10,7 @@ import {
   createPresetSessionRequestSchema,
   workoutPresetCreateRequestSchema,
 } from "../src/sync/serverTypes";
+import { fromPoolPreset, toPoolPreset } from "../src/sync/poolPreset";
 import { syncOnce } from "../src/sync/syncOnce";
 import { fakeServer } from "./helpers/fakeServer";
 import { createRawTestDb } from "./helpers/testDb";
@@ -309,6 +310,7 @@ test("a routine that waits for a healed arm still waits on a new phone", async (
   const lines = server.data.presets[0]!.description!.split("\n");
   expect(lines).toEqual([
     'Not while "Sprints" loads an injured shoulder or arm.',
+    "Goal: speed.",
     `SparkyLifting ${routine.id}`,
   ]);
   const other = await phone();
@@ -335,4 +337,26 @@ test("a throwing step whose repeats were changed on the web is no step anymore",
   const changed = (await stored(mine)) as PoolRoutine;
   expect(changed.parts[1]).toMatchObject({ reps: 20 });
   expect(changed.parts[1]).not.toHaveProperty("step");
+});
+
+test("the goal and the target of a speed routine go through a preset and back", () => {
+  const target = { seconds: 27, part: "fast" as const, meters: 25, intensity: 100, pool: 25 };
+  const fast = { part: "fast" as const, repeats: 2, meters: 25, intensity: 100 as const };
+  const routine = {
+    ...{ id: "g1", name: "Sprints", folder: null, sport: "swim" as const },
+    ...{ goal: "speed" as const, parts: [{ ...fast, restSeconds: 60, target }] },
+  };
+  const sent = toPoolPreset(
+    routine,
+    (key) => key,
+    null,
+    (id) => id,
+  );
+  const preset = { ...sent, id: 1, user_id: "u" } as unknown as Parameters<
+    typeof fromPoolPreset
+  >[0];
+  const back = fromPoolPreset(preset, (id) => id, "g1", routine);
+  expect(back).toMatchObject({ goal: "speed", parts: [{ target }] });
+  const without = { ...preset, description: null };
+  expect(fromPoolPreset(without, (id) => id, "g1", routine)).not.toHaveProperty("goal");
 });

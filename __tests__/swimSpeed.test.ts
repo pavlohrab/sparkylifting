@@ -1,0 +1,107 @@
+/** The rules and the examples of r4-speed-rules.md. */
+import { PARTS } from "../src/core/poolParts";
+import type { PoolPart } from "../src/core/poolTypes";
+import { type DonePart, nextPool } from "../src/core/swim";
+import { speedRest, withSpeedRest } from "../src/core/swimSpeed";
+
+const fast = (more: Partial<PoolPart> = {}): PoolPart => ({
+  ...PARTS.fast.usual,
+  meters: 25,
+  intensity: 100,
+  restSeconds: 60,
+  ...more,
+});
+const aim = (seconds: number, over?: true) => ({
+  target: { seconds, part: "fast" as const, meters: 25, intensity: 100, pool: 25 },
+  ...(over && {}),
+});
+const all = (parts: PoolPart[], last?: number): DonePart[] =>
+  parts.map((part) => ({ ...part, done: part.repeats, ok: true, ...(last && { last }) }));
+const about = {
+  ...{ feel: null, hurt: null, metersDone: 0, longestIn30Days: 0 },
+  ...{ level: 100 as const, goal: "speed" as const, poolMeters: 25, speedSwims: 0 },
+};
+const next = (part: PoolPart, last?: number, more = {}) =>
+  nextPool([part], all([part], last), { ...about, ...more });
+
+test("all done without a time gets one more repeat", () => {
+  const got = next(fast({ repeats: 8 }));
+  expect(got.parts[0]!.repeats).toBe(9);
+  expect(got.why).toBe("You did all 8, so next time you swim 9 × 25 m. Rest 60 seconds.");
+});
+
+test("the first time of the last one is the target", () => {
+  const got = next(fast({ repeats: 9 }), 27);
+  expect(got.parts[0]).toMatchObject({ repeats: 9, target: { seconds: 27 } });
+  expect(got.why).toBe(
+    "Your last one took 27 seconds. Next time, swim all 9 in 27 seconds or less.",
+  );
+});
+
+test("a full part with the target met gets fewer and faster", () => {
+  const got = next(fast({ repeats: 10, ...aim(27) }), 27);
+  expect(got.parts[0]).toMatchObject({ repeats: 8, target: { seconds: 26 } });
+  expect(got.why).toBe(
+    "You swam the last of 10 in 27 seconds. Next time, swim 8 × 25 m and aim for 26 seconds.",
+  );
+});
+
+test("the second swim in a row over the target makes it a second longer", () => {
+  const first = next(fast({ repeats: 8, ...aim(26) }), 28);
+  expect(first.parts[0]).toMatchObject({ repeats: 8, target: { seconds: 26, over: true } });
+  const second = next(first.parts[0]!, 28);
+  expect(second.parts[0]).toMatchObject({ repeats: 8, target: { seconds: 27 } });
+  expect(second.parts[0]!.target).not.toHaveProperty("over");
+  expect(second.why).toBe("26 seconds is still too fast, so next time you aim for 27.");
+});
+
+test("two seconds under the target sets a new one", () => {
+  const got = next(fast({ repeats: 8, ...aim(27) }), 24);
+  expect(got.parts[0]).toMatchObject({ repeats: 8, target: { seconds: 25 } });
+});
+
+test("a part that was not finished gets more rest, up to twice", () => {
+  const part = fast({ meters: 50, repeats: 4, restSeconds: 120 });
+  const got = nextPool([part], [{ ...part, done: 3, ok: false }], about);
+  expect(got.parts[0]).toMatchObject({ repeats: 4, restSeconds: 135 });
+  expect(got.why).toBe(
+    "You did 3 of 4, so next time you rest 15 seconds longer. Everything else stays the same.",
+  );
+  const long = { ...part, restSeconds: 240 };
+  const same = nextPool([long], [{ ...long, done: 3, ok: false }], about);
+  expect(same.parts[0]!.restSeconds).toBe(240);
+});
+
+test("too hard, or a third speed swim in a week, changes nothing", () => {
+  for (const more of [{ feel: "hard" as const }, { speedSwims: 2 }]) {
+    const got = next(fast({ repeats: 8 }), 20, more);
+    expect(got.parts).toEqual([fast({ repeats: 8 })]);
+    expect(got.kind).toBe("same");
+  }
+});
+
+test("no more than 10 repeats and 250 m of speed", () => {
+  const parts = [fast({ meters: 50, repeats: 3 }), fast({ repeats: 4 })];
+  const got = nextPool(parts, all(parts), about);
+  expect(got.parts).toEqual(parts);
+  expect(got.kind).toBe("same");
+});
+
+test("a changed distance clears the target", () => {
+  const got = next(fast({ meters: 50, repeats: 3, ...aim(27) }), 55);
+  expect(got.parts[0]!.target).toMatchObject({ seconds: 55, meters: 50 });
+});
+
+test("only speed parts change, and a speed routine without one grows as endurance", () => {
+  const steady = { ...PARTS.steady.usual, repeats: 3 };
+  const parts = [steady, fast({ repeats: 8 })];
+  expect(nextPool(parts, all(parts), about).parts.map((p) => p.repeats)).toEqual([3, 9]);
+  expect(nextPool([steady], all([steady]), about).parts[0]!.repeats).toBe(4);
+});
+
+test("the rest of a speed part is set from the usual one, and one of your own stays", () => {
+  expect([15, 25, 50].map(speedRest)).toEqual([45, 60, 120]);
+  const usual = { ...PARTS.fast.usual, intensity: 100 as const };
+  expect(withSpeedRest(usual, 100).restSeconds).toBe(60);
+  expect(withSpeedRest({ ...usual, restSeconds: 30 }, 100).restSeconds).toBe(30);
+});

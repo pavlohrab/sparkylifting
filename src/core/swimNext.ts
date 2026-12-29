@@ -6,9 +6,10 @@ import { limitsOf } from "./allowed";
 import { intensityOf, PARTS, type SwimLevel } from "./poolParts";
 import { intensityAt, poolPartOf } from "./poolSession";
 import { affected, loadedBy } from "./poolSubstitute";
-import type { Intensity, PoolPart, PoolPartId } from "./poolTypes";
+import type { Goal, Intensity, PoolPart, PoolPartId } from "./poolTypes";
 import { type DonePart, type NextPool, nextPool, type SwimResult } from "./swim";
 import type { Swimmer } from "./swimNow";
+import { isSpeed, withSpeedRest } from "./swimSpeed";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
 
 const DAY = 86_400_000;
@@ -21,7 +22,7 @@ const least = (sets: DoneSet[], key: "meters" | "seconds" | "reps") => {
 
 /** One part for each exercise with a set. Sets that differ count as the lightest of them. */
 export function partsSwum(exercises: DoneExercise[]): DonePart[] {
-  return exercises.flatMap(({ key, sets, planned }) => {
+  return exercises.flatMap(({ key, sets, planned, last }) => {
     const part = poolPartOf(key);
     if (!part || sets.length === 0) return [];
     const efforts = sets.map(
@@ -39,6 +40,7 @@ export function partsSwum(exercises: DoneExercise[]): DonePart[] {
         restSeconds: Math.max(...sets.map((set) => set.restSeconds ?? 0)),
         done: sets.length,
         ok: sets.length >= repeats,
+        ...(last && { last }),
       },
     ];
   });
@@ -47,6 +49,16 @@ export function partsSwum(exercises: DoneExercise[]): DonePart[] {
 export const metersOf = (exercises: DoneExercise[]) =>
   exercises.reduce((sum, e) => sum + e.sets.reduce((m, set) => m + (set.meters ?? 0), 0), 0);
 
+/** The swims with a speed part in the 7 days before `at`. */
+export function speedSwims(log: WorkoutRecord[], at: string): number {
+  const end = Date.parse(at);
+  return log.filter((w) => {
+    const time = Date.parse(w.finishedAt);
+    const isNear = w.sport !== "lift" && time < end && time >= end - 7 * DAY;
+    return isNear && partsSwum(w.exercises).some(isSpeed);
+  }).length;
+}
+
 /** The most meters of one swim in the 30 days before `at`. */
 export function longestMeters(log: WorkoutRecord[], at: string): number {
   const first = Date.parse(at) - 30 * DAY;
@@ -54,7 +66,13 @@ export function longestMeters(log: WorkoutRecord[], at: string): number {
   return Math.max(0, ...swims.map((w) => metersOf(w.exercises)));
 }
 
-const planned = ({ done: _, ok: __, ...part }: DonePart): PoolPart => part;
+const planned = ({ done: _, ok: __, last: ___, ...part }: DonePart): PoolPart => part;
+
+/** Without a routine, a swim of nothing but short hard repeats, and easy parts, is for speed. */
+const goalOf = (parts: PoolPart[]): Goal => {
+  const hard = parts.filter((part) => !PARTS[part.part].fixed || isSpeed(part));
+  return hard.length && hard.every(isSpeed) ? "speed" : "endurance";
+};
 
 /** What today's body, a stage or a break keeps from getting any more. */
 export function isHeld(part: PoolPart, { body, comeback, rows, back }: Swimmer): boolean {
@@ -70,9 +88,11 @@ export function nextSwim(
   level: SwimLevel,
   /** Where it hurt, when the person has just said so. */
   place = "something else",
+  poolMeters?: number,
 ): NextPool {
   const done = partsSwum(record.exercises);
-  const parts = done.map(planned);
+  const goal = goalOf(done);
+  const parts = done.map(planned).map((p) => (goal === "speed" ? withSpeedRest(p, level) : p));
   // Shorter on the way back after a long break, which has stages of its own
   if (record.eased) return { parts, kind: "same", why: AS_BEFORE };
   return nextPool(parts, done, {
@@ -81,6 +101,9 @@ export function nextSwim(
     metersDone: metersOf(record.exercises),
     longestIn30Days: longestMeters(before, record.finishedAt),
     level,
+    goal,
+    poolMeters,
+    speedSwims: speedSwims(before, record.finishedAt),
   });
 }
 

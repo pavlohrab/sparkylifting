@@ -61,6 +61,8 @@ export type Routine = RoutineBase &
         waits?: PoolPartId;
         /** Of a ready-made one: the study behind it. */
         source?: string;
+        /** Without one it is endurance. */
+        goal?: "speed";
         /** Why it got more after an empty swim. It counts while `after` are still its parts. */
         note?: { text: string; after: string };
       }

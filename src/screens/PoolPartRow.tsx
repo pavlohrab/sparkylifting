@@ -5,6 +5,7 @@ import { intensityOf, type SwimLevel } from "../core/poolParts";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
 import { doseText } from "../core/swim";
+import { targetText } from "../core/swimSpeed";
 import type { SwimRow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
 import { IntensityRow } from "../ui/IntensityRow";
@@ -48,6 +49,7 @@ export function PoolPartRow(p: {
   const drawing = { part: part.part, lowHands: p.lowHands, alone: place === "alone" };
 
   const dose = doseText(part);
+  const target = targetText(p.part);
   return (
     <RowShell
       name={name}
@@ -93,6 +95,7 @@ export function PoolPartRow(p: {
           <Figure {...drawing} moving large />
           <Text style={[styles.how, { color: colors.ink }]}>{howOf(p.today, part, how)}</Text>
           {lengths !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{lengths}</Text>}
+          {target !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{target}</Text>}
         </View>
       )}
     </RowShell>

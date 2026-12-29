@@ -60,6 +60,9 @@ export type PoolPartId =
   | "khands";
 
 /** How hard it is, in percent of the hardest that you can. */
+/** What a pool routine gets better at. Without one it is endurance. */
+export type Goal = "endurance" | "speed";
+
 export type Intensity = 50 | 60 | 70 | 80 | 90 | 100;
 
 export type PoolPart = {
@@ -73,4 +76,16 @@ export type PoolPart = {
   restSeconds: number;
   /** A throw of the throwing ladder. */
   step?: true;
+  /**
+   * In a speed routine, the time to swim the last repeat in. It counts for this stroke, distance,
+   * intensity and pool only. `over`: the last swim was slower.
+   */
+  target?: {
+    seconds: number;
+    part: PoolPartId;
+    meters: number;
+    intensity: number;
+    pool: number;
+    over?: true;
+  };
 };
