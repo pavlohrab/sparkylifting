@@ -24,6 +24,8 @@ export function Press(p: {
   scale?: number;
   /** Room around it that takes touches too. */
   hitSlop?: Insets;
+  /** What a screen reader says after the label. */
+  hint?: string;
   children: ReactNode;
 }) {
   const reduced = useReducedMotion();
@@ -35,6 +37,7 @@ export function Press(p: {
       accessibilityRole={p.role ?? "button"}
       accessibilityLabel={p.label}
       accessibilityState={p.state}
+      accessibilityHint={p.hint}
       disabled={p.disabled}
       hitSlop={p.hitSlop}
       onPress={() => {

@@ -535,7 +535,9 @@ describe("What was done", () => {
     await draw();
     expect(screen.getByText("1,320")).toBeTruthy();
     expect(screen.getByText("kg lifted")).toBeTruthy();
-    expect(screen.getByText(/3 sets, 1 exercise$/)).toBeTruthy();
+    expect(screen.getByLabelText("Sets, 3")).toBeTruthy();
+    expect(screen.getByLabelText("Exercises, 1")).toBeTruthy();
+    expect(screen.getByLabelText(/^Time, /)).toBeTruthy();
   });
 
   it("counts the sets when nothing was lifted", async () => {

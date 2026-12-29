@@ -1,12 +1,13 @@
 /** The top of Finish: what was done, and how long it took. */
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { summaryOf } from "../core/saved";
 import { recordNow } from "../services/finishRecord";
 import type { Running } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
+import { DoneCard } from "../ui/DoneCard";
 import { doneSets } from "./FinishNext";
 import { useSecondsSince } from "./useRunning";
-import { clock, counted, notTicked } from "./words";
+import { clock, notTicked } from "./words";
 
 export function FinishTop({ running }: { running: Running }) {
   const { colors } = useTheme();
@@ -17,26 +18,21 @@ export function FinishTop({ running }: { running: Running }) {
   const open = session.exercises.flatMap((e) => e.sets).filter((s) => !s.warmup).length - sets;
   // The same number as on Saved
   const { value, unit } = summaryOf(recordNow(running), "").big;
-  const counts = [
-    `Time ${clock(seconds)}`,
-    ...(unit === "kg lifted" ? [counted(sets, "set")] : []),
-    counted(done.length, "exercise"),
+  const stats = [
+    { name: "Time", value: clock(seconds) },
+    ...(unit === "kg lifted" ? [{ name: "Sets", value: String(sets) }] : []),
+    { name: "Exercises", value: String(done.length) },
   ];
-  const soft = [styles.text, { color: colors.ink2 }];
   return (
     <>
-      <View accessible style={styles.big}>
-        <Text style={[styles.number, { color: colors.ink }]}>{value.toLocaleString("en")}</Text>
-        <Text style={soft}>{unit}</Text>
-      </View>
-      <Text style={soft}>{counts.join(", ")}</Text>
-      {open > 0 && <Text style={soft}>{notTicked(open, "set")}</Text>}
+      <DoneCard value={value.toLocaleString("en")} unit={unit} stats={stats} />
+      {open > 0 && (
+        <Text style={[styles.text, { color: colors.ink2 }]}>{notTicked(open, "set")}</Text>
+      )}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  big: { alignItems: "center" },
-  number: { fontFamily: FONT.bold, fontSize: SIZE.h2 * 2 },
-  text: { fontFamily: FONT.medium, fontSize: SIZE.text, textAlign: "center" },
+  text: { fontFamily: FONT.medium, fontSize: SIZE.text },
 });

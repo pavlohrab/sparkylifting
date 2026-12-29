@@ -135,6 +135,11 @@ test("About names what comes from others, with authors, licenses and our changes
   expect(words()).not.toMatch(/server|offline|upload/i);
 });
 
+test("what a switch does stands in its own row", async () => {
+  const row = await screen.findByRole("switch", { name: "Suggest the next weight" });
+  expect(within(row).getByText(/We suggest weight and reps/)).toBeTruthy();
+});
+
 test("Settings scrolls", () => {
   expect(scrollersWith("About")).toHaveLength(1);
   expect(scrollersWith("About")[0]!.props.scrollEnabled).not.toBe(false);

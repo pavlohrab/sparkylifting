@@ -33,5 +33,12 @@ export function ReminderSwitch() {
     }
   };
 
-  return <SwitchRow label={LABEL} on={on} onPress={() => void flip()} />;
+  return (
+    <SwitchRow
+      label={LABEL}
+      on={on}
+      onPress={() => void flip()}
+      note="We remind you when a muscle got fewer than 4 sets in the last 8 days."
+    />
+  );
 }
