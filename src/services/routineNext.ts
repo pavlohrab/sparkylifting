@@ -27,9 +27,29 @@ type Asked = {
   said: (view: DayView) => Promise<Record<string, TargetView>>;
 };
 
+/**
+ * Reads each list once. Every routine is worked out twice, and a log of years takes long to read.
+ * Nothing is written meanwhile.
+ */
+function readOnce(store: LocalStore): LocalStore {
+  const lists = new Map<string, Promise<unknown[]>>();
+  const once = async <T>(name: string, read: () => Promise<T[]>) => {
+    const values = lists.get(name) ?? read();
+    lists.set(name, values);
+    // Its own array, which the one who asks may sort
+    return [...(await values)] as T[];
+  };
+  return {
+    ...store,
+    list: <T>(kind: Parameters<LocalStore["list"]>[0]) => once(kind, () => store.list<T>(kind)),
+    workoutsSince: (day) => once(`since ${day}`, () => store.workoutsSince(day)),
+  };
+}
+
 /** Only the exercises for which the workout changes what a routine does next, by key. */
 export async function routinesNext(asked: Asked): Promise<Record<string, TargetView>> {
-  const { store, id, keys, repeated, today, day, open, said } = asked;
+  const { id, keys, repeated, today, day, open, said } = asked;
+  const store = readOnce(asked.store);
   const plans = livePlan(store);
   const [all, plan, choice, history] = await Promise.all([
     liveRoutines(store).list(),
@@ -65,9 +85,10 @@ export async function routinesNext(asked: Asked): Promise<Record<string, TargetV
     if (routine.sport !== "lift") continue;
     const asks = routine.exercises.map(keyOf).filter((key) => keys.includes(key) && !found[key]);
     if (asks.length === 0) continue;
+    const exercises = routine.exercises.filter((e) => asks.includes(keyOf(e)));
     const [view, before] = await Promise.all([
-      open(store).prepare(routine, day, []),
-      open(without).prepare(routine, day, []),
+      open(store).prepare({ ...routine, exercises }, day, []),
+      open(without).prepare({ ...routine, exercises }, day, []),
     ]);
     const targets = await said(view);
     for (const key of asks) {

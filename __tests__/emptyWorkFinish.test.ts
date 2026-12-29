@@ -155,3 +155,16 @@ it("speaks of the empty workout without a routine", async () => {
   expect(said.sets).toHaveLength(1);
   expect(said.sets[0]!.kg).toBe(60);
 });
+
+it("reads the log no more often with six routines than with one", async () => {
+  const ids = ["A", "B", "C", "D", "E", "F"];
+  await add("routine", ids.map(routineOf));
+  await add(
+    "workout",
+    ids.map((id, i) => past(id, `2026-12-1${i}`, 40)),
+  );
+  const list = jest.spyOn(store, "list");
+  await finishEmpty(sets(2, 20, 20));
+  // Finish and its preview, which each read it before and after saving as well
+  expect(list.mock.calls.filter(([kind]) => kind === "workout").length).toBeLessThan(20);
+});
