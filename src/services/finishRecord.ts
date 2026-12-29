@@ -51,7 +51,7 @@ export function chosenHurt(chosen: SaidAtFinish["answer"]["chosen"]) {
 
 /** What the row has of the Finish screen. A part that can't be read isn't said. */
 export function saidAtFinish({ atFinish }: Partial<Running>): SaidAtFinish {
-  const { feel, answer, repeat } = (atFinish ?? {}) as Partial<SaidAtFinish>;
+  const { feel, answer, repeat, minutes } = (atFinish ?? {}) as Partial<SaidAtFinish>;
   const chosen = typeof answer?.chosen === "object" ? Object.entries(answer.chosen ?? {}) : [];
   return {
     feel: feel === "easy" || feel === "ok" || feel === "hard" ? feel : null,
@@ -60,6 +60,7 @@ export function saidAtFinish({ atFinish }: Partial<Running>): SaidAtFinish {
       chosen: Object.fromEntries(chosen.map(([key, area]) => [key, isArea(area) ? area : "other"])),
     },
     repeat: Array.isArray(repeat) ? repeat.filter((key) => typeof key === "string") : [],
+    ...(typeof minutes === "number" && minutes >= 1 && { minutes }),
   };
 }
 

@@ -102,6 +102,7 @@ export type SaidAtFinish = {
     chosen: Record<string, InjuryArea | null>;
   };
   repeat: string[];
+  minutes?: number;
 };
 
 /**

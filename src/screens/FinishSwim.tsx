@@ -16,6 +16,7 @@ import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { DoneCard } from "../ui/DoneCard";
 import { Screen } from "../ui/Screen";
+import { Stepper } from "../ui/Stepper";
 import { DiscardMenu } from "./DiscardMenu";
 import { FinishFoot } from "./FinishFoot";
 import { hurtOf } from "./finishHurt";
@@ -49,12 +50,13 @@ export function FinishSwim({ running }: { running: Running }) {
     );
   }, [settings, swims]);
 
-  const { feel, answer } = saidAtFinish(running);
+  const { feel, answer, minutes } = saidAtFinish(running);
+  const time = minutes ?? Math.max(1, Math.round(seconds / 60));
   const water = [...new Set((running.pool?.hurt ?? []).map(({ area }) => area))];
   const said = hurtOf(running, answer);
   // A swim has no exercises, so a pain names none
   const hurt = Array.isArray(said) ? said.map(({ area }) => ({ key: null, area })) : said;
-  const answers: FinishAnswers = { feel, hurt, repeat: [] };
+  const answers: FinishAnswers = { feel, hurt, repeat: [], ...(minutes && { minutes }) };
 
   const asked = JSON.stringify(answers);
   useEffect(() => {
@@ -134,9 +136,19 @@ export function FinishSwim({ running }: { running: Running }) {
             value={`${isAbout ? "About " : ""}${(meters || ticked.length).toLocaleString("en")}`}
             unit={unit}
             stats={[
-              { name: "Time", value: clock(seconds) },
+              { name: "Time", value: clock(minutes ? minutes * 60 : seconds) },
               { name: "Parts", value: String(ticked.length) },
             ]}
+          />
+          <Stepper
+            label="Time"
+            value={String(time)}
+            unit="min"
+            min={1}
+            max={600}
+            onLess={time > 1 ? () => say({ minutes: time - 1 }) : null}
+            onMore={time < 600 ? () => say({ minutes: time + 1 }) : null}
+            onType={(typed) => say({ minutes: Math.max(1, Math.round(typed)) })}
           />
           {!!kcal && <Text style={[styles.text, { color: colors.ink2 }]}>{kcalText(kcal)}</Text>}
           {open > 0 && (
