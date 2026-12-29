@@ -412,7 +412,11 @@ function changed(plan: SwimPlan, state: Swimmer, today: Today): SwimRow[] {
       : shortEnough(part, formed, free, pace, (canBe) =>
           poolSubstitute(part, all, taken, level, canBe, first, pace),
         );
-    const why = whyOf({ id, now, loads, lacks, late, name: now ? describe(now).name : "" });
+    const why = whyOf({
+      ...{ id, now, loads, lacks, late },
+      name: now ? describe(now).name : "",
+      planned: describe(part).name,
+    });
     return row(now && limits.soften(now).part, { loads: allLoads, lacks, why, ask, ...eased });
   }
 }
@@ -612,9 +616,14 @@ export function placesOf(loads: Affected[]): string {
     : `${places.slice(0, -1).join(", ")} and ${places.at(-1)}`;
 }
 
-type Closed = Pick<SwimRow, "now" | "name" | "loads" | "lacks"> & { id: PoolPartId; late: string };
+type Closed = Pick<SwimRow, "now" | "name" | "loads" | "lacks"> & {
+  id: PoolPartId;
+  late: string;
+  /** The name of the part that was planned. */
+  planned: string;
+};
 
-function whyOf({ id, now, name, loads, lacks, late }: Closed): string {
+function whyOf({ id, now, name, planned, loads, lacks, late }: Closed): string {
   const lunge = now?.part === "lunge";
   const ending = lunge
     ? " This is leg work."
@@ -625,6 +634,11 @@ function whyOf({ id, now, name, loads, lacks, late }: Closed): string {
   if (now && loads.length > 0 && loads.every(({ hurt }) => hurt)) return `Lighter today.${ending}`;
   if (loads.length > 0) {
     const what = lunge ? "lunges in the water" : name.toLowerCase();
+    // The card has the name of the new part, so the sentence says which one it came for
+    if (now && now.part !== id) {
+      const first = what[0]!.toUpperCase() + what.slice(1);
+      return `${first} instead of ${planned.toLowerCase()}, to spare ${placesOf(loads)}.${ending}`;
+    }
     return `It loads ${placesOf(loads)}${now ? `, so you do ${what} today` : ""}.${ending}`;
   }
   const missing = missingText(lacks);

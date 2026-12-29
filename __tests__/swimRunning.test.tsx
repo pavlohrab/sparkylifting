@@ -396,3 +396,11 @@ test("a training without meters shows none", async () => {
   await draw();
   expect(has("Swum")).toBe(false);
 });
+
+test("a part counts once all its repeats are done", async () => {
+  await started([part("fly", { repeats: 2 }), part("egg", { repeats: 2 })]);
+  await swims.tick(0, 1, today());
+  expect(partsText(await cards())).toBe("0 of 2 parts");
+  await swims.tick(0, 2, today());
+  expect(partsText(await cards())).toBe("1 of 2 parts");
+});

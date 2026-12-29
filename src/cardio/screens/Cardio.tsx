@@ -35,6 +35,11 @@ export function Cardio() {
         : { at: "machines" },
   ]);
   const view = views.at(-1)!;
+  // The yes to discard holds only until another screen comes over this one
+  useEffect(
+    () => navigation.addListener("blur", () => navigation.setParams({ instead: undefined })),
+    [navigation],
+  );
 
   /** A screen that opened under the finger takes no tap. */
   const go = (next: View[]) => {

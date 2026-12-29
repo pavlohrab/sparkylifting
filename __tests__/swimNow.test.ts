@@ -87,9 +87,12 @@ describe("an injury and a pain", () => {
     expect(rows[0]!.now).toEqual({ part: "easy", repeats: 3, meters: 25, restSeconds: 30 });
     // 75 m and 4 x 50 m are more than the 200 m of row 1
     expect(rows[1]!.now).toEqual({ part: "easy", repeats: 2, meters: 50, restSeconds: 20 });
-    const why = "It loads your left shoulder and legs, so you do freestyle today.";
-    const cut = `${why} Not more than 200 m while you are injured.`;
-    expect(rows.map((row) => row.why)).toEqual([why, cut]);
+    const instead = (of: string) =>
+      `Freestyle instead of ${of}, to spare your left shoulder and legs.`;
+    expect(rows.map((row) => row.why)).toEqual([
+      instead("butterfly"),
+      `${instead("breaststroke")} Not more than 200 m while you are injured.`,
+    ]);
     expect(rows[0]!.loads.map(({ area }) => area)).toEqual(["shoulder", "knee"]);
   });
 
@@ -119,7 +122,7 @@ describe("an injury and a pain", () => {
         ["shoulder", "right"],
       ]),
     );
-    expect(one("fly", both).why).toBe("It loads both shoulders, so you do freestyle today.");
+    expect(one("fly", both).why).toBe("Freestyle instead of butterfly, to spare both shoulders.");
     const sore = swimmer(bodyWith([["shoulder", "left"]], ["front-delts"]));
     expect(one("fly", sore).why).toMatch(/^It loads your left shoulder[,.]/);
   });

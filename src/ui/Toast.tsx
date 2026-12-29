@@ -1,3 +1,4 @@
+import { useIsFocused } from "@react-navigation/native";
 import {
   createContext,
   type ReactNode,
@@ -6,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -31,6 +33,69 @@ const AboveContext = createContext<((change: (old: Foot[]) => Foot[]) => void) |
 type Foot = { height: number };
 
 /**
+ * The places that screens keep for the message, and the open sheets that lie over them. A store, so
+ * only the places draw again when another one comes.
+ */
+function places() {
+  const slots: object[] = [];
+  let sheets = 0;
+  let message: ReactNode = null;
+  const listeners = new Set<() => void>();
+  const tell = () => listeners.forEach((listener) => listener());
+  return {
+    listen: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    say: (next: ReactNode) => {
+      message = next;
+      tell();
+    },
+    addSlot: (slot: object) => {
+      slots.push(slot);
+      tell();
+      return () => {
+        slots.splice(slots.indexOf(slot), 1);
+        tell();
+      };
+    },
+    addSheet: () => {
+      sheets += 1;
+      tell();
+      return () => {
+        sheets -= 1;
+        tell();
+      };
+    },
+    /** What this slot draws. */
+    of: (slot: object) => (sheets === 0 && slots.at(-1) === slot ? message : null),
+    isHeld: () => sheets === 0 && slots.length > 0,
+  };
+}
+const PlacesContext = createContext<ReturnType<typeof places> | null>(null);
+
+/**
+ * Room for the message in the column of a screen, above the buttons at its foot. It takes space, so
+ * the message lies over nothing. `bottom`: nothing is under it.
+ */
+export function ToastSlot({ bottom = false }: { bottom?: boolean }) {
+  const store = useContext(PlacesContext)!;
+  const focused = useIsFocused();
+  const [slot] = useState(() => ({}));
+  const insets = useSafeAreaInsets();
+  useEffect(() => (focused ? store.addSlot(slot) : undefined), [focused, store, slot]);
+  const message = useSyncExternalStore(store.listen, () => store.of(slot));
+  if (!message) return null;
+  return <View style={{ paddingBottom: bottom ? insets.bottom : 0 }}>{message}</View>;
+}
+
+/** While a sheet is open, the message lies over it, as over every other screen. */
+export function useToastOverSheet(open: boolean) {
+  const store = useContext(PlacesContext);
+  useEffect(() => (open && store ? store.addSheet() : undefined), [open, store]);
+}
+
+/**
  * Lifts the toast above a footer of this height, for as long as it isn't 0. With `under`, every
  * other footer wins over this one.
  */
@@ -54,6 +119,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<Message | null>(null);
   const [feet, setFeet] = useState<Foot[]>([]);
   const count = useRef(0);
+  const [store] = useState(places);
   const toast = useMemo(() => {
     const show: Show = (text, options) => {
       count.current += 1;
@@ -79,19 +145,27 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer);
     };
   }, [message]);
+  const isHeld = useSyncExternalStore(store.listen, store.isHeld);
+  useEffect(() => {
+    store.say(
+      message && <Toast key={message.id} {...message} onClose={() => setMessage(null)} isInPlace />,
+    );
+  }, [message, store]);
   return (
     <ToastContext.Provider value={toast}>
-      <View style={styles.app}>
-        <AboveContext.Provider value={setFeet}>{children}</AboveContext.Provider>
-        {message && (
-          <Toast
-            key={message.id}
-            {...message}
-            foot={feet.at(-1)?.height}
-            onClose={() => setMessage(null)}
-          />
-        )}
-      </View>
+      <PlacesContext.Provider value={store}>
+        <View style={styles.app}>
+          <AboveContext.Provider value={setFeet}>{children}</AboveContext.Provider>
+          {message && !isHeld && (
+            <Toast
+              key={message.id}
+              {...message}
+              foot={feet.at(-1)?.height}
+              onClose={() => setMessage(null)}
+            />
+          )}
+        </View>
+      </PlacesContext.Provider>
     </ToastContext.Provider>
   );
 }
@@ -100,12 +174,14 @@ function Toast({
   text,
   undo,
   foot,
+  isInPlace = false,
   onClose,
-}: Message & { foot: number | undefined; onClose: () => void }) {
+}: Message & { foot?: number | undefined; isInPlace?: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const reduced = useReducedMotion();
-  const below = useSharedValue(reduced ? 0 : 70);
+  // In its own room it doesn't slide, or it would pass over the buttons under it
+  const below = useSharedValue(reduced || isInPlace ? 0 : 70);
   useEffect(() => {
     below.set(withSpring(0, SPRING));
   }, [below]);
@@ -113,7 +189,12 @@ function Toast({
   return (
     <Animated.View
       testID="toast"
-      style={[styles.toast, { bottom: (foot ?? bottom) + 12, backgroundColor: colors.ink }, rising]}
+      style={[
+        styles.toast,
+        isInPlace ? styles.inPlace : [styles.over, { bottom: (foot ?? bottom) + 12 }],
+        { backgroundColor: colors.ink },
+        rising,
+      ]}
     >
       <Text style={[styles.text, styles.message, { color: colors.bg }]}>{text}</Text>
       {undo && (
@@ -135,10 +216,9 @@ function Toast({
 
 const styles = StyleSheet.create({
   app: { flex: 1 },
+  over: { position: "absolute", left: SIZE.gutter, right: SIZE.gutter },
+  inPlace: { marginHorizontal: SIZE.gutter, marginVertical: 8 },
   toast: {
-    position: "absolute",
-    left: SIZE.gutter,
-    right: SIZE.gutter,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,

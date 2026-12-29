@@ -20,7 +20,7 @@ import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { Stat } from "../ui/Stat";
-import { useToast } from "../ui/Toast";
+import { ToastSlot, useToast } from "../ui/Toast";
 import { AddParts } from "./AddParts";
 import { useTaps } from "./ChangeSheets";
 import { DiscardMenu, partsLost } from "./DiscardMenu";
@@ -29,7 +29,7 @@ import { SwimHurts } from "./SwimHurts";
 import { SwimPartCard } from "./SwimPartCard";
 import { SwimPartChange, SwumAmounts } from "./SwimPartChange";
 import { useRunning } from "./useRunning";
-import { useSwim } from "./useSwim";
+import { allDone, useSwim } from "./useSwim";
 import { Time } from "./Time";
 
 const metersOf = (cards: SwimCard[], pace: number | null, repeats: (card: SwimCard) => number) => {
@@ -166,7 +166,7 @@ export function Swim() {
             />
             <DiscardMenu
               name={running.session.name}
-              lost={partsLost(ticked)}
+              lost={partsLost(cards?.filter(allDone).length ?? 0, ticked > 0)}
               discard={() => workout.discard()}
               onGone={navigation.goBack}
             />
@@ -295,6 +295,7 @@ export function Swim() {
           <SwimHurts />
         </View>
       </ScrollView>
+      <ToastSlot bottom />
       {swimmer && (
         <AddParts
           sport={running.sport === "polo" ? "polo" : "swim"}

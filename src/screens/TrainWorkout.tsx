@@ -23,7 +23,7 @@ import { placeOf, planOf } from "./poolWords";
 import { TodayList } from "./TodayList";
 import { useCardioRun } from "./useCardioRun";
 import { useRunning } from "./useRunning";
-import { useSwim } from "./useSwim";
+import { allDone, useSwim } from "./useSwim";
 
 type Navigation = NativeStackNavigationProp<LiftingStackParamList>;
 type LeftOut = { changes: Change[]; items: DayItem[] };
@@ -269,7 +269,7 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   const done = cardio
     ? Math.round(isShort ? cardio.done : cardio.done / 60)
     : isSwim
-      ? parts.filter((card) => card.ticked > 0).length
+      ? parts.filter(allDone).length
       : sets.filter((set) => set.completedAt !== null).length;
   const all = cardio
     ? counted(Math.round(minutes / 60), "minute")
@@ -280,7 +280,10 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   const timed = counted(done, isShort ? "second" : "minute");
   // An empty workout has no length of its own
   const did = cardio?.running.free ? timed : `${isShort ? timed : done} of ${all}`;
-  const lost = done ? ` If you discard ${name}, ${done === 1 ? "it" : "they"} won’t be saved.` : "";
+  // Some repeats of a part are lost too, though the part isn't counted
+  const isSome = isSwim && !done && parts.some((card) => card.ticked > 0);
+  const what = isSome ? "what you swam" : done === 1 ? "it" : "they";
+  const lost = done || isSome ? ` If you discard ${name}, ${what} won’t be saved.` : "";
   const total = isSwim ? parts.length : sets.length;
   const pool = running?.pool;
   const isNoneAdded = pool ? hasNoParts(pool) : total === 0;
