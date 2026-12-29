@@ -431,7 +431,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
 
 const styles = StyleSheet.create({
   body: { flex: 1, gap: 10, paddingHorizontal: SIZE.gutter },
-  numbers: { gap: 8 },
+  numbers: { gap: 8, paddingTop: 12 },
   big: { textAlign: "center", fontFamily: FONT.bold, includeFontPadding: false },
   words: { textAlign: "center", fontFamily: FONT.bold, fontSize: 44 },
   unit: { textAlign: "center", fontFamily: FONT.semibold, fontSize: 22 },

@@ -351,6 +351,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     columnGap: 28,
     rowGap: 8,
+    paddingTop: 12,
     paddingBottom: 8,
     borderBottomWidth: 1,
   },
