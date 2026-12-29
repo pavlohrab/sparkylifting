@@ -67,8 +67,9 @@ export function toSession(
       sort_order: index,
       superset_group: e.supersetGroup,
       // A file of Hevy has no time of an exercise, so the first one has all of it
-      duration_minutes:
-        w.from === "hevy" && !before
+      duration_minutes: e.seconds
+        ? e.seconds / 60
+        : w.from === "hevy" && !before
           ? minutesBetween(Date.parse(w.startedAt), Date.parse(w.finishedAt))
           : minutesBetween(before ? lastDone(before) : Date.parse(w.startedAt), lastDone(e)),
       // The calories of a swim are of all of it, so the first part carries them. The others say 0,

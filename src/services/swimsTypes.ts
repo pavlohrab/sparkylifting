@@ -1,5 +1,6 @@
 import type { SwimLevel } from "../core/poolParts";
-import type { PoolPart } from "../core/poolTypes";
+import type { RowChange } from "../core/poolRows";
+import type { PoolPart, PoolPartId } from "../core/poolTypes";
 import type { Routine } from "../core/routineTypes";
 import type { SwimCard } from "../core/swimCards";
 import type { Swimmer, SwimPlan, SwimRow } from "../core/swimNow";
@@ -54,6 +55,16 @@ export interface SwimServices {
    * stays as it is. Never more than `atMost` of its card.
    */
   correctPart(index: number, next: (part: PoolPart) => PoolPart, today: string): Promise<void>;
+  /** Ticks, changes, adds or removes one row of a part. */
+  changeRows(
+    index: number,
+    change: RowChange,
+    today: string,
+  ): Promise<{ undo(): Promise<void> }>;
+  /** The time of all sets of a part together, or none. */
+  setTime(index: number, seconds: number | null): Promise<void>;
+  /** The done rows of each part, from the last workout that had it. */
+  lastRows(): Promise<Partial<Record<PoolPartId, PoolPart[]>>>;
   /** Takes a part with nothing ticked out of the running swim. */
   removePart(index: number): Promise<{ undo(): Promise<void> }>;
   /** The rows as they are today, one for each part of the plan. `null` when no swim runs. */

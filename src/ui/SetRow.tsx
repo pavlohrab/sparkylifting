@@ -1,25 +1,33 @@
 import type { ComponentRef, RefObject } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import type { LiveSet } from "../core/running";
-import type { LoggedSet } from "../core/targetTypes";
 import { FONT, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
 
-/** Which number of a set the number pad types into. */
-export type Field = "kg" | "amount";
+/** Which number of a set the number pad types into. A part in the pool has its own. */
+export type Field = "kg" | "amount" | "intensity";
+
+/** One number of a row. */
+export type RowCell = {
+  field: Field;
+  value: string;
+  said: string;
+  /** A grey word for an empty field. */
+  hint?: string | undefined;
+  /** Small under the number, such as the meters of its lengths. */
+  under?: string | undefined;
+};
 
 type Props = {
+  testID: string;
+  /** The name of the exercise or part. */
   exercise: string;
   /** The number of the set, or "W" for a warm-up. */
   number: string;
-  set: LiveSet;
-  /** The set of last time that belongs to it. */
-  last: LoggedSet | null;
-  timed: boolean;
-  /** Do as many reps as you can, and the number is the least. */
-  orMore?: boolean;
-  weighted: boolean;
+  /** What was done last time. */
+  previous: string;
+  cells: RowCell[];
+  done: boolean;
   /** The first open set of the workout. */
   next: boolean;
   onTick: () => void;
@@ -33,13 +41,8 @@ type Props = {
 
 /** One set. The whole height of the row belongs to the tick, so that it is easy to hit. */
 export function SetRow(p: Props) {
-  const { exercise, number, set, last, timed, weighted, next, onTick, open } = p;
+  const { exercise, number, done, next, onTick, open } = p;
   const { colors, dark } = useTheme();
-  const done = set.completedAt !== null;
-  const amount = timed ? set.seconds : set.reps;
-  const unit = `${timed ? "second" : "rep"}${amount === 1 ? "" : "s"}`;
-  // What was done is a number of its own
-  const more = p.orMore && !done && amount !== null;
   const said = number === "W" ? "warm-up" : `set ${number}`;
   const badge = (
     // A new view: Android draws it square when a color appears after the first draw
@@ -56,7 +59,7 @@ export function SetRow(p: Props) {
     <View
       ref={open ? p.rowRef : undefined}
       collapsable={false}
-      testID={`set ${set.id}`}
+      testID={p.testID}
       style={[styles.row, done && { backgroundColor: colors.greenSoft }]}
     >
       {p.onNumber ? (
@@ -72,28 +75,18 @@ export function SetRow(p: Props) {
         maxFontSizeMultiplier={1.6}
         style={[styles.last, { color: colors.ink2 }]}
       >
-        {lastSaid(last, timed, weighted)}
+        {p.previous}
       </Text>
-      {weighted && (
+      {p.cells.map((cell) => (
         <Cell
-          // A weight of 0 isn't known, so its field is empty
-          value={`${set.kg || ""}`}
-          said={set.kg ? `${set.kg} kg` : "Weight not set"}
-          hint={set.kg ? undefined : "kg"}
+          key={cell.field}
+          {...cell}
           where={`${exercise}, ${said}`}
           done={done}
-          open={open?.field === "kg" ? open : null}
-          onPress={() => p.onCell("kg")}
+          open={open?.field === cell.field ? open : null}
+          onPress={() => p.onCell(cell.field)}
         />
-      )}
-      <Cell
-        value={`${amount ?? ""}${more ? "+" : ""}`}
-        said={`${amount ?? "no"} ${more ? "or more " : ""}${unit}`}
-        where={`${exercise}, ${said}`}
-        done={done}
-        open={open?.field === "amount" ? open : null}
-        onPress={() => p.onCell("amount")}
-      />
+      ))}
       <Press
         label={`${exercise}, ${said} done`}
         role="checkbox"
@@ -117,10 +110,11 @@ export function SetRow(p: Props) {
 }
 
 /** A tap opens the number pad on it. */
-function Cell(p: {
+export function Cell(p: {
   value: string;
   /** A grey word for an empty field. */
   hint?: string | undefined;
+  under?: string | undefined;
   said: string;
   where: string;
   /** The field of an open set is pale, so that it is seen that it can be tapped. */
@@ -150,15 +144,14 @@ function Cell(p: {
         >
           {p.open?.text ?? (hint || p.value)}
         </Text>
+        {p.under !== undefined && (
+          <Text maxFontSizeMultiplier={1.3} style={[styles.under, { color: ink }]}>
+            {p.under}
+          </Text>
+        )}
       </Press>
     </View>
   );
-}
-
-function lastSaid(last: LoggedSet | null, timed: boolean, weighted: boolean): string {
-  if (!last) return "None";
-  const amount = (timed ? last.seconds : last.reps) ?? 0;
-  return weighted && last.kg ? `${last.kg} × ${amount}` : `${amount}`;
 }
 
 /** The head of the table has the same columns. */
@@ -192,6 +185,7 @@ const styles = StyleSheet.create({
   },
   value: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
   hint: { fontFamily: FONT.medium, fontSize: SIZE.small },
+  under: { fontFamily: FONT.medium, fontSize: 12 },
   tick: COLUMNS.tick,
   circle: {
     width: 40,

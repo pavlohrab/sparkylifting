@@ -59,6 +59,8 @@ export function PartSteppers(p: {
   level: SwimLevel;
   /** A ticked part: its repeats are beside it, and today can hold the others at these. */
   ticked?: { atMost: PoolPart | undefined };
+  /** Only this amount, where the table has the others. */
+  only?: Amount;
   /** Gets the part as it is by then. */
   onChange: (next: (part: PoolPart) => PoolPart) => void;
 }) {
@@ -114,5 +116,5 @@ export function PartSteppers(p: {
   const amounts = (["repeats", "meters", "seconds", "reps", "restSeconds"] as const).filter(
     (key) => !ticked || key !== "repeats",
   );
-  return <>{amounts.map(stepper)}</>;
+  return <>{(p.only ? [p.only] : amounts).map(stepper)}</>;
 }

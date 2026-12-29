@@ -2,6 +2,7 @@ import { rowsNow } from "../core/allowed";
 import { momentOf } from "../core/body";
 import { fitToLevel, type SwimLevel } from "../core/poolParts";
 import { inPlace, type Place } from "../core/poolPlace";
+import { changedRows, lastRows } from "../core/poolRows";
 import { waitText } from "../core/poolReady";
 import type { PoolPart } from "../core/poolTypes";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
@@ -69,6 +70,9 @@ export function runningSwim(
   | "addPart"
   | "changePart"
   | "correctPart"
+  | "changeRows"
+  | "setTime"
+  | "lastRows"
   | "removePart"
   | "running"
   | "tick"
@@ -175,6 +179,45 @@ export function runningSwim(
         const form = (part: PoolPart) => inPlace(part, plan.place, poolMeters, level);
         await change(session.id, (now) => corrected(now, cards, index, next, form));
       }),
+    changeRows: (index, what, today) =>
+      withSwim(nothing, async ({ session }, plan) => {
+        const cards = await look(plan, today);
+        const card = cards[index];
+        const rows = card && changedRows(plan, card, index, what);
+        if (!card || !rows) return nothing;
+        const sets = (now: SwimPlan) => ({ ...now, sets: { ...now.sets, [index]: rows } });
+        const count = rows.rows.filter((row) => row.done).length;
+        await change(session.id, (now) => {
+          const next = sets(now);
+          if (count === card.ticked) return next;
+          // The count goes on as with a tick of the part, and the rows stay as they are
+          const { sets: _, ...without } = next;
+          const free = { ...card, free: card.free || count <= card.rows.length };
+          const all = cards.map((other, i) => (i === index ? free : other));
+          all[index] = { ...free, of: Math.max(free.of, count) };
+          return { ...ticked(without, all, index, count), sets: next.sets };
+        });
+        /** The rows and the count of this part as they were. */
+        const back = (now: SwimPlan): SwimPlan => {
+          const { [index]: _, ...sets } = now.sets ?? {};
+          const { [index]: __, ...done } = now.done;
+          const [old, was] = [plan.sets?.[index], plan.done[index]];
+          return {
+            ...now,
+            sets: old ? { ...sets, [index]: old } : sets,
+            done: was ? { ...done, [index]: was } : done,
+          };
+        };
+        return { undo: () => inTurn(() => change(session.id, back).then(() => {})) };
+      }),
+    setTime: (index, seconds) =>
+      withSwim(undefined, async ({ session }) => {
+        await change(session.id, (now) => {
+          const { [index]: _, ...times } = now.times ?? {};
+          return { ...now, times: seconds ? { ...times, [index]: seconds } : times };
+        });
+      }),
+    lastRows: async () => lastRows(await store.list<WorkoutRecord>("workout")),
     removePart: (index) =>
       withSwim(nothing, async ({ session }, plan) => {
         if (plan.done[index] || !plan.parts[index]) return nothing;

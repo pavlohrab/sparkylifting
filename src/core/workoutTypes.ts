@@ -59,6 +59,8 @@ export type DoneExercise = {
   step?: 1 | 2 | 3 | 4 | 5 | null;
   /** A part in the pool without sets keeps its dose, so that it can be filled in later. */
   dose?: PoolDose;
+  /** A part in the pool: the time of all its sets together, where the person said it. */
+  seconds?: number;
   /** Only finished sets. It is empty when the exercise hurt, or a part in the pool was skipped. */
   sets: DoneSet[];
 };

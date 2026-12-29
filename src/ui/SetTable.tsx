@@ -1,9 +1,10 @@
-import type { ComponentRef, RefObject } from "react";
+import type { ComponentRef, ReactNode, RefObject } from "react";
 import { type StyleProp, StyleSheet, Text, type TextStyle, View } from "react-native";
 import type { LiveExercise, LiveSet } from "../core/running";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "./Icon";
-import { COLUMNS, type Field, SetRow } from "./SetRow";
+import type { LoggedSet } from "../core/targetTypes";
+import { COLUMNS, type Field, type RowCell, SetRow } from "./SetRow";
 
 /** The field that the number pad types into. */
 export type Typing = {
@@ -26,37 +27,43 @@ type Props = {
 };
 
 export function SetTable({ exercise, nextId, onTick, onSet, typing, orMore }: Props) {
-  const { colors } = useTheme();
   const { timed, sets, name } = exercise;
   const { cell } = typing;
   // An erased weight keeps its column while it is typed
   const weighted = exercise.stepKg > 0 || sets.some(({ id, kg }) => kg > 0 || id === cell?.setId);
   const last = exercise.last.filter(({ warmup }) => !warmup);
   const working = sets.filter(({ warmup }) => !warmup);
-  const head = [styles.head, { color: colors.ink2 }];
   return (
-    <View style={styles.table}>
-      <View style={styles.row}>
-        <Head style={[head, COLUMNS.number, styles.center]}>Set</Head>
-        <Head style={[head, COLUMNS.last]}>Previous</Head>
-        {weighted && <Head style={[head, COLUMNS.field, styles.center]}>kg</Head>}
-        <Head style={[head, COLUMNS.field, styles.center]}>{timed ? "Sec" : "Reps"}</Head>
-        <View style={styles.check}>
-          <Icon name="check" size={18} color={colors.ink2} />
-        </View>
-      </View>
+    <Table heads={[...(weighted ? ["kg"] : []), timed ? "Sec" : "Reps"]}>
       {sets.map((set) => {
         const place = working.indexOf(set);
+        const amount = timed ? set.seconds : set.reps;
+        const unit = `${timed ? "second" : "rep"}${amount === 1 ? "" : "s"}`;
+        // What was done is a number of its own
+        const more = !set.warmup && !!orMore?.[place] && !set.completedAt && amount !== null;
+        const weight: RowCell = {
+          field: "kg",
+          // A weight of 0 isn't known, so its field is empty
+          value: `${set.kg || ""}`,
+          said: set.kg ? `${set.kg} kg` : "Weight not set",
+          hint: set.kg ? undefined : "kg",
+        };
         return (
           <SetRow
             key={set.id}
+            testID={`set ${set.id}`}
             exercise={name}
-            orMore={!set.warmup && !!orMore?.[place]}
             number={set.warmup ? "W" : `${place + 1}`}
-            set={set}
-            last={set.warmup ? null : (last[place] ?? null)}
-            timed={timed}
-            weighted={weighted}
+            previous={lastSaid(set.warmup ? null : (last[place] ?? null), timed, weighted)}
+            cells={[
+              ...(weighted ? [weight] : []),
+              {
+                field: "amount",
+                value: `${amount ?? ""}${more ? "+" : ""}`,
+                said: `${amount ?? "no"} ${more ? "or more " : ""}${unit}`,
+              },
+            ]}
+            done={set.completedAt !== null}
             next={set.id === nextId}
             onTick={() => onTick(set)}
             onNumber={sets.length > 1 ? () => onSet(set) : undefined}
@@ -66,6 +73,35 @@ export function SetTable({ exercise, nextId, onTick, onSet, typing, orMore }: Pr
           />
         );
       })}
+    </Table>
+  );
+}
+
+function lastSaid(last: LoggedSet | null, timed: boolean, weighted: boolean): string {
+  if (!last) return "None";
+  const amount = (timed ? last.seconds : last.reps) ?? 0;
+  return weighted && last.kg ? `${last.kg} × ${amount}` : `${amount}`;
+}
+
+/** The head of the columns and the rows under it. `heads` are those of the numbers. */
+export function Table(p: { heads: string[]; children: ReactNode }) {
+  const { colors } = useTheme();
+  const head = [styles.head, { color: colors.ink2 }];
+  return (
+    <View style={styles.table}>
+      <View style={styles.row}>
+        <Head style={[head, COLUMNS.number, styles.center]}>Set</Head>
+        <Head style={[head, COLUMNS.last]}>Previous</Head>
+        {p.heads.map((each) => (
+          <Head key={each} style={[head, COLUMNS.field, styles.center]}>
+            {each}
+          </Head>
+        ))}
+        <View style={styles.check}>
+          <Icon name="check" size={18} color={colors.ink2} />
+        </View>
+      </View>
+      {p.children}
     </View>
   );
 }

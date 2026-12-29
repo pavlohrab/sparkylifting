@@ -11,6 +11,7 @@ import { BodyMap } from "../ui/BodyMap";
 import { IntensityRow } from "../ui/IntensityRow";
 import { type Edits, Field } from "./ChangeSets";
 import { setText } from "./pastWords";
+import { clock } from "./words";
 
 export function SwimDone({ workout }: { workout: WorkoutRecord }) {
   const { colors } = useTheme();
@@ -24,8 +25,11 @@ export function SwimDone({ workout }: { workout: WorkoutRecord }) {
           <View key={exercise.entryId} style={styles.exercise}>
             <Text style={[styles.name, { color: colors.ink }]}>{exercise.name}</Text>
             <Text style={[styles.text, { color: colors.ink2 }]}>
-              {partsOf(exercise).map(doseText).join(", ") ||
-                exercise.sets.map((set) => setText(exercise.key, set)).join(", ")}
+              {[
+                partsOf(exercise).map(doseText).join(", ") ||
+                  exercise.sets.map((set) => setText(exercise.key, set)).join(", "),
+                ...(exercise.seconds ? [clock(exercise.seconds)] : []),
+              ].join(", ")}
             </Text>
           </View>
         ))}
