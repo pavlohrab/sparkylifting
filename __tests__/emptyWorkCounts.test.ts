@@ -227,6 +227,42 @@ describe("an empty workout with fewer sets than the routine", () => {
     expect(view.why).toContain("it felt too hard, so the routine does not go up");
   });
 
+  it.each([
+    ["an empty workout", {}],
+    ["an imported one", { from: "hevy" as const }],
+  ])("does not go up from %s with all sets that felt too hard", async (_name, parts) => {
+    const view = await target([ownHeavy, free(times(5, 110, 5), { feel: "hard", ...parts })]);
+    expect(view.sets).toEqual(times(5, 100, 5));
+    expect(view.why).toContain("it felt too hard, so the routine does not go up");
+  });
+
+  it("takes no step from a hard one when the next has fewer sets", async () => {
+    const two = [free(times(5, 110, 5), { feel: "hard" }, "2026-12-22"), free(times(3, 115, 5))];
+    expect((await target([ownHeavy, ...two])).sets).toEqual(times(5, 102.5, 5));
+  });
+
+  it("goes back to the last workout and not to the heaviest when it felt too hard", async () => {
+    const before = [
+      free(times(5, 110, 5), {}, "2026-12-21"),
+      free(times(5, 90, 5), {}, "2026-12-22"),
+    ];
+    const hard = free(times(5, 105, 5), { feel: "hard" });
+    expect((await target([ownHeavy, ...before, hard])).sets).toEqual(times(5, 90, 5));
+  });
+
+  it("does not raise a routine of more than three weeks ago when it felt too hard", async () => {
+    const old = workout("2026-11-20", times(5, 60, 5));
+    const between = workout("2026-12-08", times(5, 60, 5), { routineId: "r2" });
+    const view = await target([old, between, free(times(5, 80, 5), { feel: "hard" })]);
+    expect(heaviest(view.sets)).toBeLessThanOrEqual(60);
+  });
+
+  it("does not add reps when it felt too hard", async () => {
+    const own = workout(OWN, times(3, 60, 8));
+    const view = await target([own, free(times(3, 60, 11), { feel: "hard" })], light);
+    expect(view.sets).toEqual(times(3, 60, 8));
+  });
+
   it("goes down at most one step after one light set", async () => {
     expect((await target([ownHeavy, free(at(60, 5))])).sets).toEqual(times(5, 90, 5));
   });
@@ -295,6 +331,14 @@ describe("after a pain or an injury", () => {
     const start = workout("2026-12-05", times(5, 100, 5));
     const lightOne = free(times(5, 40, 5), {}, "2026-12-15");
     expect(heaviest((await target([start, injured, lightOne, heavier])).sets)).toBe(102.5);
+  });
+
+  it("has no more reps after a pain because an empty workout felt too hard", async () => {
+    const pain = workout("2026-12-18", times(3, 100, 9), { hurt: true });
+    const before = free(times(3, 97.5, 12), { from: "hevy" }, "2026-12-16");
+    const hard = free(times(3, 102.5, 10), { feel: "hard" }, "2026-12-21");
+    const view = await target([before, pain, hard], light);
+    expect(view.sets).toEqual(times(3, 90, 10));
   });
 
   it("goes down when it was too hard two times in a row", async () => {

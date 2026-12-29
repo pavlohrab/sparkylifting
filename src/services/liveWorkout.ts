@@ -6,7 +6,7 @@ import type { Body, InjuryArea, Mark } from "../core/body";
 import { dayPlan, stateToday } from "../core/dayPlan";
 import { explain } from "../core/explain";
 import type { OneStep } from "../core/explain";
-import { withFreeWork } from "../core/freeWork";
+import { withFreeWork, withoutHardFree } from "../core/freeWork";
 import {
   heldAgain,
   isWarmupOrDropSetType,
@@ -1163,8 +1163,17 @@ function startOf(
     return fit ? { ...made, sets: fit.sets, oneStep: fit.step } : { ...made, oneStep: null };
   };
   // The routine's own history can be older than the workout that ended the repeat
-  const [ofOwn, other] = [baseOf(past), ended ? baseOf(anywhere) : null];
-  const base = other && lighterBase(e, ofOwn, other) === other ? other : ofOwn;
+  // One elsewhere that felt too hard never raises a routine that has a past of its own
+  const hasOwn = all.some((w) => w.routineId === routineId && liftDays([w], key).length > 0);
+  const without = !free && hasOwn ? withoutHardFree(all, key) : null;
+  const calmer = without && baseOf(pastSets(without, key, routineId));
+  const [ofOwn, other] = [baseOf(past), ended ? baseOf(anywhere) : calmer];
+  const lighter = other && lighterBase(e, ofOwn, other) === other ? other : ofOwn;
+  // Never more reps or seconds than before either, which a pain can have made fewer
+  const base =
+    calmer && lighter === calmer
+      ? { ...calmer, sets: noMoreThan(calmer.sets, ofOwn.sets) }
+      : lighter;
   if (repeat && !ended) {
     // Exactly the sets that were chosen, unless the routine has another number of them by now
     const sets = repeat.planned === e.sets ? repeat.sets : sameSets(repeat.sets, e.sets);
@@ -1199,6 +1208,11 @@ function startOf(
 function noMoreThanHurt(sets: TargetSet[], days: LiftDay[]): TargetSet[] {
   const full = days.find((day) => day.pain !== null && day.full?.length)?.full;
   if (!full) return sets;
+  return noMoreThan(sets, full);
+}
+
+/** The reps and seconds of `sets`, and at most those of `full`. The weights stay. */
+function noMoreThan(sets: TargetSet[], full: TargetSet[]): TargetSet[] {
   const least = (a: number | null, b: number | null) =>
     a === null || b === null ? a : Math.min(a, b);
   return sets.map((set, index) => {

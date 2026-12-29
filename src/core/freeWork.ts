@@ -104,14 +104,21 @@ export function withFreeWork(
   if (since !== "" && !last) return null;
 
   const ofRoutine = Array.from({ length: e.sets }, (_, i) => toShown(e, from[i] ?? from.at(-1)!));
-  const shown = newer.reduceRight((known, w) => more(e, known, setsOf(w, key)), ofRoutine);
+  // One that felt too hard never raises the routine
+  const shown = newer
+    .filter(({ feel }) => feel !== "hard")
+    .reduceRight((known, w) => more(e, known, setsOf(w, key)), ofRoutine);
   return {
     workouts,
     fit: (sets, done) => {
       const lastSets = last ? setsOf(last, key) : [];
       if (!last || !isSameSets(lastSets, done)) return { sets, step: null };
-      const hard = last.feel === "hard";
-      return fitted(e, sets, { done: lastSets.length, hard, shown, ofRoutine, ownKg });
+      const known = { done: lastSets.length, shown, ofRoutine, ownKg };
+      if (last.feel !== "hard") return fitted(e, sets, { ...known, hard: false });
+      // What the routine was at before it, which can be lighter than the most that was shown
+      const before = newer.find(({ feel }) => feel !== "hard");
+      const was = before ? atMost(e, known, setsOf(before, key)) : ofRoutine;
+      return fitted(e, sets, { ...known, shown: was, hard: true });
     },
   };
 }
@@ -123,6 +130,13 @@ const isWorking = (set: DoneSet): boolean => !set.warmup && !isWarmupOrDropSetTy
 
 const isSameSets = (a: DoneSet[], b: TargetSet[]): boolean =>
   a.length === b.length && a.every(({ kg, reps }, i) => kg === b[i]!.kg && reps === b[i]!.reps);
+
+/** The workouts without empty and imported ones that felt too hard. `null` when that leaves none out. */
+export function withoutHardFree(all: WorkoutRecord[], key: string): WorkoutRecord[] | null {
+  const [last] = all.filter((w) => setsOf(w, key).length > 0).sort(newestFirst);
+  if (!last || !isFree(last) || last.feel !== "hard") return null;
+  return all.filter((w) => !isFree(w) || w.feel !== "hard");
+}
 
 /** Too hard on the last two days, wherever they were. That makes the routine lighter, as always. */
 function isTooHardTwice(all: WorkoutRecord[], key: string, history: LiftDay[]): boolean {
@@ -232,6 +246,8 @@ function isTypingError(e: RoutineExercise, kg: number, top: number): boolean {
   return !isUnknown && kg > TOO_MANY_TIMES * (top || FIRST_STEPS * e.stepKg);
 }
 
+type Before = Pick<Known, "shown" | "ofRoutine" | "ownKg">;
+
 type Known = {
   /** How many sets the last workout had, and if it was too hard. */
   done: number;
@@ -241,6 +257,19 @@ type Known = {
   ofRoutine: Shown[];
   ownKg: number;
 };
+
+/** The sets of a workout outside the routine, between one step less and what was shown. */
+function atMost(e: RoutineExercise, { shown, ofRoutine, ownKg }: Before, sets: DoneSet[]): Shown[] {
+  return shown.map((most, index) => {
+    const set = toShown(e, sets[index] ?? sets.at(-1)!);
+    const kg = onSteps(e, set.kg, ownKg);
+    const leastKg = lighterKg(e, ofRoutine[index]!.kg);
+    if (kg === most.kg) return { kg, amount: Math.min(set.amount, most.amount) };
+    if (isHarderKg(e, kg, most.kg)) return most;
+    const isTooLow = sets.length < e.sets && isHarderKg(e, leastKg, kg);
+    return isTooLow ? { kg: leastKg, amount: e.repsMin } : { kg, amount: set.amount };
+  });
+}
 
 function fitted(
   e: RoutineExercise,
@@ -255,24 +284,25 @@ function fitted(
     const was = shown[index] ?? shown.at(-1)!;
     if (isWeightMissing({ ...from, kg: was.kg }, e)) return from;
     const set = { ...from, kg: onSteps(e, from.kg, ownKg) };
-    const isKept = isShort && hard;
     const upKg = was.kg === 0 ? e.stepKg : heavierKg(e, was.kg);
-    const mostKg = isKept ? was.kg : upKg;
+    const mostKg = hard ? was.kg : upKg;
+    const keptAmount = Math.min(e.repsMax, was.amount || e.repsMin);
     if (isHarderKg(e, set.kg, mostKg)) {
-      if (isShort) step = isKept ? "kept" : "up";
-      return withAmount(e, { ...set, kg: mostKg }, e.repsMin);
+      if (hard) step = "kept";
+      else if (isShort) step = "up";
+      return withAmount(e, { ...set, kg: mostKg }, hard ? keptAmount : e.repsMin);
     }
-    if (!isShort) return set;
     const leastKg = lighterKg(e, (ofRoutine[index] ?? ofRoutine.at(-1)!).kg);
-    if (isHarderKg(e, leastKg, set.kg)) {
+    if (isShort && isHarderKg(e, leastKg, set.kg)) {
       step = "down";
       return withAmount(e, { ...set, kg: leastKg }, e.repsMin);
     }
     const amount = amountOf(e, set);
     const more = e.timed ? MORE_SECONDS : MORE_REPS;
-    const most = Math.max(e.repsMin, was.amount + (isKept ? 0 : more));
-    if (set.kg !== was.kg || amount === null || amount <= most) return set;
-    step = isKept ? "kept" : "up";
+    const most = hard ? keptAmount : Math.max(e.repsMin, was.amount + more);
+    const isLimited = hard || isShort;
+    if (!isLimited || set.kg !== was.kg || amount === null || amount <= most) return set;
+    step = hard ? "kept" : "up";
     return withAmount(e, set, most);
   });
   return { sets: next, step };
