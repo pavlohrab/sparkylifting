@@ -83,6 +83,8 @@ const makePolo = async () => {
 const add = async (name: string) => {
   await go(new RegExp(`^${name}, .*%\\. `));
   await go(/^Add \d/);
+  // Done under the finger takes no second quick tap
+  await act(() => new Promise((done) => setTimeout(done, 600)));
 };
 const names = () => screen.queryAllByTestId("name").map(({ props }) => props.children);
 const row = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, .*\\d`) });

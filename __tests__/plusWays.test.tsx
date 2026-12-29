@@ -118,6 +118,8 @@ test("a water polo part makes the new pool routine water polo, and the parts kee
   await press("Add parts");
   await press(/^Eggbeater hold, /);
   await press(/^Add \d/);
+  // Done under the finger takes no second quick tap
+  await act(() => new Promise((done) => setTimeout(done, 600)));
   expect(header("From water polo")).toBeTruthy();
   await press("Done");
   expect(sportColor()).not.toBe(before);

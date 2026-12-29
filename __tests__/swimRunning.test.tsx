@@ -60,6 +60,8 @@ const press = async (name: string | RegExp, at = 0) => {
 const addPart = async (name: string) => {
   await press(new RegExp(`^${name}, `));
   await press(/^Add \d/);
+  // Done under the finger takes no second quick tap
+  await act(() => new Promise((done) => setTimeout(done, 600)));
 };
 const has = (text: string | RegExp) => screen.queryAllByText(text).length > 0;
 const cards = async () => (await swims.running(today()))!;
