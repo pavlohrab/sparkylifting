@@ -323,7 +323,7 @@ describe("a new routine", () => {
   });
 
   test("the list ends above the keyboard", async () => {
-    const under = () => StyleSheet.flatten(area().props.style).marginBottom;
+    const under = () => StyleSheet.flatten(screen.getByTestId("keyboard").props.style).height;
     const keyboard = (height: number) =>
       act(() => {
         DeviceEventEmitter.emit(height ? "keyboardDidShow" : "keyboardDidHide", {

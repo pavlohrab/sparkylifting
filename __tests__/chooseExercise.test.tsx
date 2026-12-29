@@ -470,6 +470,9 @@ test("a toast takes room of its own and covers no button", async () => {
   fireEvent(screen.getByTestId("foot"), "layout", { nativeEvent: { layout: { height: 90 } } });
   act(() => kept.mock.lastCall![0]("Saved"));
   expect(styleOf(screen.getByTestId("toast")).position).not.toBe("absolute");
+  // Above the button, or it would lift the button under the finger
+  const order = screen.getAllByTestId(/^(toast|foot)$/).map(({ props }) => props.testID);
+  expect(order).toEqual(["toast", "foot"]);
 });
 
 test("the keyboard closes when the page of an exercise opens", async () => {

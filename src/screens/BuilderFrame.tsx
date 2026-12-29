@@ -370,7 +370,7 @@ export function BuilderFrame<R extends AnyRoutine>(p: {
       </ScrollView>
       {/* A message stands above the keyboard, not behind it */}
       <ToastSlot bottom={!keyboard} />
-      <View style={{ height: keyboard }} />
+      <View testID="keyboard" style={{ height: keyboard }} />
       {p.after}
       <Sheet
         title={isSaved ? "Discard changes?" : "Discard this routine?"}

@@ -245,6 +245,9 @@ describe("the screens", () => {
     await press("Add");
     await press("Remove Bike");
     expect(await machines(cardio)).toEqual(["tread"]);
+    // The message stands above every button, so none moves under the finger
+    const order = screen.getAllByText(/^(Bike removed\.|Add part)$/);
+    expect(order.map(({ props }) => props.children)).toEqual(["Bike removed.", "Add part"]);
     await press("Undo");
     expect(await machines(cardio)).toEqual(["tread", "bike"]);
   });
