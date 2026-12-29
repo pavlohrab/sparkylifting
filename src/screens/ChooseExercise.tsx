@@ -11,7 +11,6 @@ import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
-import { useToastAbove } from "../ui/Toast";
 import { useKeyboard } from "../ui/useKeyboard";
 import { counted } from "./ExerciseFilters";
 import { ExerciseFinder, useCramped } from "./Exercises";
@@ -134,14 +133,8 @@ function Foot({ children }: { children: ReactNode }) {
   const { bottom } = useSafeAreaInsets();
   const keyboard = useKeyboard();
   const cramped = useCramped();
-  const [height, setHeight] = useState(0);
-  useToastAbove(height);
   return (
-    <View
-      testID="foot"
-      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-      style={{ paddingBottom: keyboard || bottom }}
-    >
+    <View testID="foot" style={{ paddingBottom: keyboard || bottom }}>
       {!(cramped && keyboard) && (
         <View style={[styles.button, { borderColor: colors.line }]}>{children}</View>
       )}

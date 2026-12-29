@@ -210,21 +210,19 @@ describe("the first Train", () => {
     await train();
   });
 
-  test("shows a message above the plus, so that no tap meant for one hits the other", async () => {
-    const plus = styleOf(screen.getByRole("button", { name: "Start or add" })).height as number;
+  test("shows a message in room of its own, so that it lies over no button", async () => {
     const push = { id: "p", name: "Push", folder: null, sport: "lift", exercises: [] };
     await act(() => store.write([{ kind: "routine", id: "p", value: push }]));
     const openTab = async (name: string) =>
       fireEvent.press(await screen.findByRole("button", { name }));
-    const bottom = () => styleOf(screen.getByTestId("toast")).bottom as number;
+    const place = () => styleOf(screen.getByTestId("toast")).position;
     await openTab("Settings");
     await openTab("Train");
     fireEvent.press(await screen.findByRole("button", { name: "More for Push" }));
     fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
-    await screen.findByTestId("toast");
-    const onTrain = bottom();
+    await waitFor(() => expect(place()).not.toBe("absolute"));
     await openTab("Settings");
-    await waitFor(() => expect(bottom()).toBeLessThanOrEqual(onTrain - plus));
+    await waitFor(() => expect(place()).not.toBe("absolute"));
   });
 
   test("has a title, one sentence and two buttons", () => {
