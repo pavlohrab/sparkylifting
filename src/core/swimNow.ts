@@ -36,7 +36,7 @@ import {
 import type { Intensity, PoolPart, PoolPartId } from "./poolTypes";
 import { mostRepeats } from "./swim";
 import type { WayBack } from "./longBreak";
-import type { PartRows } from "./poolRows";
+import type { PartRows } from "./rowTypes";
 import { breakText, shortened, waits } from "./swimBreak";
 
 /** The swim as it is written, and what this day changes. The numbers are places in `parts`. */

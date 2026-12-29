@@ -2,7 +2,7 @@ import { rowsNow } from "../core/allowed";
 import { momentOf } from "../core/body";
 import { fitToLevel, type SwimLevel } from "../core/poolParts";
 import { inPlace, type Place } from "../core/poolPlace";
-import { changedRows, lastRows } from "../core/poolRows";
+import { changedRows, lastRows, putBack, storedRows } from "../core/poolRows";
 import { waitText } from "../core/poolReady";
 import type { PoolPart } from "../core/poolTypes";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
@@ -199,9 +199,22 @@ export function runningSwim(
         });
         /** The rows and the count of this part as they were. */
         const back = (now: SwimPlan): SwimPlan => {
-          const { [index]: _, ...sets } = now.sets ?? {};
-          const { [index]: __, ...done } = now.done;
+          const { [index]: mine, ...sets } = now.sets ?? {};
+          const { [index]: ticks, ...done } = now.done;
           const [old, was] = [plan.sets?.[index], plan.done[index]];
+          if (what.kind === "remove" && mine && JSON.stringify(mine) !== JSON.stringify(rows)) {
+            // Something was ticked or changed since, and only the row comes back
+            const row = card.rows.find((each) => each.at === what.at);
+            const removed = storedRows(plan, card, index)[what.at]!;
+            const all = putBack(mine, removed, what.at);
+            const repeats = all.rows.filter((each) => each.done).length;
+            const from = ticks ?? (row?.done ? was : undefined);
+            return {
+              ...now,
+              sets: { ...sets, [index]: all },
+              done: from && repeats ? { ...done, [index]: { ...from, repeats } } : done,
+            };
+          }
           return {
             ...now,
             sets: old ? { ...sets, [index]: old } : sets,
@@ -217,7 +230,10 @@ export function runningSwim(
           return { ...now, times: seconds ? { ...times, [index]: seconds } : times };
         });
       }),
-    lastRows: async () => lastRows(await store.list<WorkoutRecord>("workout")),
+    lastRows: async (before) => {
+      const log = await store.list<WorkoutRecord>("workout");
+      return lastRows(before ? log.filter(({ finishedAt }) => finishedAt < before) : log);
+    },
     removePart: (index) =>
       withSwim(nothing, async ({ session }, plan) => {
         if (plan.done[index] || !plan.parts[index]) return nothing;

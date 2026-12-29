@@ -1,5 +1,6 @@
 import { limitsOf } from "./allowed";
-import { canAddRow, rowsFor, type ShownRow, tickedRows } from "./poolRows";
+import { canAddRow, rowsFor, tickedRows } from "./poolRows";
+import type { ShownRow } from "./rowTypes";
 import { affected, loadedBy } from "./poolSubstitute";
 import { intensityOf } from "./poolParts";
 import type { Intensity, PoolPart } from "./poolTypes";

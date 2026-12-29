@@ -6,20 +6,20 @@ import { intensityOf } from "./poolParts";
 import { poolPartOf } from "./poolSession";
 import type { PoolPart, PoolPartId } from "./poolTypes";
 import type { DonePart } from "./swim";
-import type { SwimCard } from "./swimCards";
+import {
+  type PartRows,
+  type PoolRow,
+  ROW_KEYS,
+  type RowCard,
+  type RowKey,
+  type RowValues,
+  type ShownRow,
+} from "./rowTypes";
 import { type SwimPlan, type Swimmer, swimNow } from "./swimNow";
 import type { WorkoutRecord } from "./workoutTypes";
 
-export const ROW_KEYS = ["meters", "seconds", "reps", "intensity"] as const;
-export type RowKey = (typeof ROW_KEYS)[number];
-export type RowValues = Pick<PoolPart, RowKey>;
-/** A value that isn't there is that of the part today. A done row has all of its own. */
-export type PoolRow = RowValues & { done?: true; own?: RowKey[] };
-/** `byHand`: rows were changed, added or removed, so the routine stays as it was. */
-export type PartRows = { rows: PoolRow[]; byHand?: true };
-
-/** A row as it is shown. `at` is its place among the stored rows. */
-export type ShownRow = { at: number; done: boolean; part: PoolPart; own: RowKey[] };
+/** As many sets as a part can have. */
+const MOST_ROWS = 99;
 
 const valuesOf = (part: RowValues): RowValues =>
   Object.fromEntries(ROW_KEYS.flatMap((key) => (part[key] ? [[key, part[key]]] : [])));
@@ -41,7 +41,7 @@ function atMost(part: PoolPart, most: PoolPart): PoolPart {
  * Done rows are what was swum. An open row is never harder than what today makes of its numbers:
  * with nothing ticked the plan is asked with them, and else the part as it was ticked holds it.
  */
-export function rowsFor(plan: SwimPlan, state: Swimmer, card: SwimCard, index: number): ShownRow[] {
+export function rowsFor(plan: SwimPlan, state: Swimmer, card: RowCard, index: number): ShownRow[] {
   const base = card.now;
   if (!base) return [];
   const stored = plan.sets?.[index]?.rows;
@@ -62,13 +62,20 @@ export function rowsFor(plan: SwimPlan, state: Swimmer, card: SwimCard, index: n
     ? stored.length
     : Math.max(done, probes ? (asked({}, stored.length)?.repeats ?? card.of) : card.of);
   let left = count - done;
-  return stored.flatMap(({ done: isDone, own = [], ...values }, at) => {
-    if (!isDone && left-- <= 0) return [];
-    let part = one({ ...base, ...values });
-    if (!isDone && !card.free) {
-      part = atMost(part, (probes && asked(values, stored.length)) || base);
+  return stored.flatMap(({ done: isDone, own = [], most: _, ...values }, at): ShownRow[] => {
+    if (isDone) return [{ at, done: true, part: one({ ...base, ...values }), own }];
+    if (left-- <= 0) return [];
+    // Another part can have come in its place, which is held for a time and not swum for meters
+    const fitting = Object.fromEntries(
+      Object.entries(values).filter(([key]) => key === "intensity" || base[key as RowKey]),
+    ) as RowValues;
+    let part = one({ ...base, ...fitting });
+    if (!card.free) {
+      const today = probes && asked(fitting, stored.length);
+      // With fewer sets of it than there are, all of them would be more than today allows
+      part = atMost(part, today && today.repeats >= count ? today : base);
     }
-    return [{ at, done: !!isDone, part, own }];
+    return [{ at, done: false, part, own }];
   });
 }
 
@@ -90,10 +97,11 @@ function askedOf(
 export function canAddRow(
   plan: SwimPlan,
   state: Swimmer,
-  card: SwimCard,
+  card: RowCard,
   index: number,
   rows: ShownRow[],
 ): boolean {
+  if (rows.length >= MOST_ROWS) return false;
   if (card.free) return true;
   if (card.ticked > 0 || !card.now) return false;
   const more = askedOf(plan, state, card.now, index, {}, rows.length + 1);
@@ -141,34 +149,47 @@ export function following(rows: ShownRow[], at: number, key: RowKey): number[] {
     .map((row) => row.at);
 }
 
+const frozenAs = (row: PoolRow, seen: ShownRow | undefined): PoolRow =>
+  seen ? { ...row, ...valuesOf(seen.part), intensity: intensityOf(seen.part) } : row;
+
+/** All rows of a part as they are stored, or as the first change writes them down. */
+export function storedRows(plan: SwimPlan, card: RowCard, index: number): PoolRow[] {
+  // Their meters too, because a pool of another length has another number of rows
+  const asShown = ({ done, part: { meters } }: ShownRow): PoolRow =>
+    done ? { done } : card.free && meters ? { meters } : {};
+  const rows = plan.sets?.[index]?.rows ?? card.rows.map(asShown);
+  const seen = (at: number) => card.rows.find((each) => each.at === at);
+  return rows.map((row, at) => (row.done ? frozenAs(row, seen(at)) : row));
+}
+
 /** All stored rows, those that today leaves out too, after one change. */
 export function changedRows(
   plan: SwimPlan,
-  card: SwimCard,
+  card: RowCard,
   index: number,
   change: RowChange,
 ): PartRows | null {
   const before = plan.sets?.[index];
-  // The first change writes the rows down as they are shown
-  const rows: PoolRow[] =
-    before?.rows ?? card.rows.map(({ done }): PoolRow => (done ? { done } : {}));
   const shown = card.rows;
-  const frozen = (row: PoolRow, at: number): PoolRow => {
-    const seen = shown.find((each) => each.at === at);
-    return seen ? { ...row, ...valuesOf(seen.part), intensity: intensityOf(seen.part) } : row;
-  };
-  const all = rows.map((row, at) => (row.done ? frozen(row, at) : row));
+  const all = storedRows(plan, card, index);
+  const frozen = (row: PoolRow, at: number) =>
+    frozenAs(
+      row,
+      shown.find((each) => each.at === at),
+    );
   const hand = { byHand: true as const };
   if (change.kind === "tick") {
     const row = all[change.at];
     if (!row) return null;
-    const { done, ...open } = row;
-    all[change.at] = done ? open : { ...frozen(open, change.at), done: true };
+    const { done, most: _, ...open } = row;
+    const swum = frozen(open, change.at);
+    all[change.at] = done ? open : { ...swum, done: true, most: valuesOf(swum) };
     return { ...before, rows: all };
   }
   if (change.kind === "add") {
+    if (!card.canAddRow) return null;
     const last = all.at(-1);
-    const { done: _, own: __, ...values } = last ? frozen(last, all.length - 1) : {};
+    const { done: _, own: __, most: ___, ...values } = last ? frozen(last, all.length - 1) : {};
     return { ...hand, rows: [...all, values] };
   }
   if (change.kind === "remove") {
@@ -179,24 +200,32 @@ export function changedRows(
   const row = all[at];
   if (!row) return null;
   // A done row that something holds back gets less, and never more than it was ticked with
-  const held =
-    !card.free && row.done ? (card.atMost ?? shown.find((s) => s.at === at)?.part) : null;
-  const most = held && (key === "intensity" ? intensityOf(held) : held[key]);
+  const swum = row.most ?? card.atMost ?? shown.find((s) => s.at === at)?.part;
+  const most = !card.free && row.done && swum && (swum[key] ?? (key === "intensity" ? 70 : 0));
   const value = most ? Math.min(change.value, most) : change.value;
+  const ticked = row.done && card.free && swum && { most: { ...valuesOf(swum), [key]: value } };
   return {
     ...hand,
     rows: all.map((row, i) => {
-      if (i === at) return { ...row, [key]: value, own: [...new Set([...(row.own ?? []), key])] };
+      if (i === at) {
+        const own = [...new Set([...(row.own ?? []), key])];
+        return { ...row, [key]: value, own, ...ticked };
+      }
       return also.includes(i) ? { ...row, [key]: value } : row;
     }),
   };
 }
 
+/** The rows after an Undo of a removal, with what was changed or ticked since. */
+export function putBack(now: PartRows, removed: PoolRow, at: number): PartRows {
+  return { ...now, rows: [...now.rows.slice(0, at), removed, ...now.rows.slice(at)] };
+}
+
 /** After a tick of the whole part: the first `count` rows are done, or all that were already. */
-export function tickedRows(card: SwimCard, before: PartRows, count: number): PartRows {
+export function tickedRows(card: RowCard, before: PartRows, count: number): PartRows {
   let left = count - card.rows.filter((row) => row.done).length;
   if (count === 0) {
-    return { ...before, rows: before.rows.map(({ done: _, ...row }) => row) };
+    return { ...before, rows: before.rows.map(({ done: _, most: __, ...row }) => row) };
   }
   return {
     ...before,
@@ -204,13 +233,16 @@ export function tickedRows(card: SwimCard, before: PartRows, count: number): Par
       const seen = card.rows.find((each) => each.at === at);
       if (row.done || !seen || left <= 0) return row;
       left--;
-      return { ...row, ...valuesOf(seen.part), intensity: intensityOf(seen.part), done: true };
+      const values = { ...valuesOf(seen.part), intensity: intensityOf(seen.part) };
+      return { ...row, ...values, done: true, most: values };
     }),
   };
 }
 
 /** The done rows of each part, from the last workout that had it. */
-export function lastRows(log: WorkoutRecord[]): Partial<Record<PoolPartId, PoolPart[]>> {
+export function lastRows(
+  log: Pick<WorkoutRecord, "finishedAt" | "exercises">[],
+): Partial<Record<PoolPartId, PoolPart[]>> {
   const found: Partial<Record<PoolPartId, PoolPart[]>> = {};
   const newest = [...log].sort((a, b) => b.finishedAt.localeCompare(a.finishedAt));
   for (const { exercises } of newest) {

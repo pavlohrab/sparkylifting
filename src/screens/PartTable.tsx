@@ -1,14 +1,13 @@
 /** The open part of the running swim: the table of lifting, the time of all its sets, and rest. */
 import { StyleSheet, Text, View } from "react-native";
 import { intensityOf } from "../core/poolParts";
-import type { ShownRow } from "../core/poolRows";
+import type { ShownRow } from "../core/rowTypes";
 import type { PoolPart } from "../core/poolTypes";
-import type { SwimCard } from "../core/swimCards";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Cell, COLUMNS, SetRow } from "../ui/SetRow";
 import { Table } from "../ui/SetTable";
-import { columnOf, previousSaid, saidIn, valueIn } from "./partColumns";
+import { columnOf, type PartCard, previousSaid, saidIn, valueIn } from "./partColumns";
 import type { PartPad } from "./usePartPad";
 import { clock, timeSaid } from "./words";
 
@@ -16,7 +15,7 @@ import { clock, timeSaid } from "./words";
 const isMedley = (part: string) => part === "strokes" || part.startsWith("med");
 
 export function PartTable(p: {
-  card: SwimCard;
+  card: PartCard;
   index: number;
   poolMeters: number;
   /** Its done rows in the last workout that had it. */

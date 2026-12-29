@@ -59,8 +59,8 @@ export interface SwimServices {
   changeRows(index: number, change: RowChange, today: string): Promise<{ undo(): Promise<void> }>;
   /** The time of all sets of a part together, or none. */
   setTime(index: number, seconds: number | null): Promise<void>;
-  /** The done rows of each part, from the last workout that had it. */
-  lastRows(): Promise<Partial<Record<PoolPartId, PoolPart[]>>>;
+  /** The done rows of each part, from the last workout that had it, or the last one before a time. */
+  lastRows(before?: string): Promise<Partial<Record<PoolPartId, PoolPart[]>>>;
   /** Takes a part with nothing ticked out of the running swim. */
   removePart(index: number): Promise<{ undo(): Promise<void> }>;
   /** The rows as they are today, one for each part of the plan. `null` when no swim runs. */

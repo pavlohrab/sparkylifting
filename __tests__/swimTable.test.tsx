@@ -35,6 +35,7 @@ beforeEach(async () => {
   await moment();
   if (expect.getState().currentTestName?.startsWith("after the swim")) return;
   await plus("Pool", "Start an empty workout");
+  await press("Add part");
 });
 
 const press = async (name: string | RegExp, at = 0) => {
@@ -76,22 +77,24 @@ test("after the swim: from the plus to 2 × 4 lengths, 70%, 5:00, saved, opened 
   taps++;
   await sportTab("Pool");
   await tap("Start an empty workout");
-  // The sheet of the parts is open by itself
+  // Empty, as a lifting workout is
+  expect(screen.queryByRole("button", { name: /^Freestyle, / })).toBeNull();
+  await tap("Add part");
   await tap(/^Freestyle, /);
   taps++;
   await fireEvent.press(screen.getByLabelText(/^Repeats, 6/));
   await fireEvent.changeText(screen.getByLabelText("Repeats"), "2");
   await fireEvent(screen.getByLabelText("Repeats"), "submitEditing");
-  await tap("Add 2 × 100 m");
+  await tap("Add 2 × 4 lengths (100 m)");
   await act(() => new Promise((done) => setTimeout(done, 600)));
   await tap("Done");
   taps++;
   await tick("Freestyle done");
-  expect(taps).toBe(8);
+  expect(taps).toBe(9);
   await press("Freestyle, time, not set");
   await type("5");
   await press("Done");
-  expect(has("2 × 100 m, 70%, 5:00")).toBe(true);
+  expect(has("2 × 4 lengths (100 m), 70%, 5:00")).toBe(true);
   for (const set of [1, 2]) {
     const row = `Freestyle, set ${set}`;
     expect(screen.getByRole("button", { name: `${row}, 4 lengths` })).toBeTruthy();
@@ -110,7 +113,7 @@ test("after the swim: from the plus to 2 × 4 lengths, 70%, 5:00, saved, opened 
   expect(Date.parse(saved.finishedAt) - Date.parse(saved.startedAt)).toBe(300_000);
   expect(toSession(saved, (key) => key, null).exercises![0]).toMatchObject({ duration_minutes: 5 });
   drawScreen(() => <SwimDone workout={saved} />);
-  expect(screen.getByText("2 × 100 m, 70%, 5:00")).toBeTruthy();
+  expect(screen.getByText("2 × 4 lengths (100 m), 70%, 5:00")).toBeTruthy();
 });
 
 test("a row has numbers of its own, and they go on to the rows after it", async () => {

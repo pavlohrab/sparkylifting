@@ -3,6 +3,7 @@ import { NothingLeft } from "./nothingLeft";
 import { show } from "../cardio/core/calories";
 import { poolKcal } from "./poolCalories";
 import { intensityOf, PARTS } from "./poolParts";
+import type { ShownRow } from "./rowTypes";
 import { fromPoolSession, poolPartOf } from "./poolSession";
 import type { DonePart } from "./swim";
 import type { DoneExercise, DoneSet, PoolDose, WorkoutRecord } from "./workoutTypes";
@@ -30,80 +31,89 @@ export const doseOfPart = (part: PoolDose): PoolDose => {
   return { meters, seconds, reps, restSeconds, intensity };
 };
 
-/** A part that was in the swim without a tick, with 0 repeats. */
-function openPart({ key, sets, dose }: DoneExercise): DonePart[] {
-  const part = poolPartOf(key);
-  if (!part || sets.length > 0) return [];
-  return [{ ...(dose ?? doseOfPart(PARTS[part].usual)), part, repeats: 0, done: 0, ok: false }];
-}
-
-const partsIn = (e: DoneExercise): DonePart[] => {
-  const done = partsOf(e);
-  return done.length ? done : openPart(e);
-};
-
-/** What can be corrected: the done parts, and those without a tick. */
-export const changeableParts = (exercises: DoneExercise[]): DonePart[] =>
-  exercises.flatMap(partsIn);
+/** A part of a finished swim with its sets as rows. `seconds`: the time of all of them together. */
+export type SavedPart = { entryId: string; rows: ShownRow[]; seconds: number | null };
 
 const hasDose = ({ meters, seconds, reps }: DoneSet) => !!(meters || seconds || reps);
 
-/** The first sets stay with their times. A new one is like the last of them. */
-function changedSets(old: DoneSet[], part: DonePart, before: DonePart, at: string): DoneSet[] {
-  const { done, meters, seconds, reps, restSeconds } = part;
-  const rpe = intensityOf(part) / 10;
-  const effort = intensityOf(part) !== intensityOf(before);
+/** What can be corrected. A part that was in the swim without a tick has its planned sets open. */
+export function savedParts(exercises: DoneExercise[]): SavedPart[] {
+  return exercises.flatMap(({ entryId, key, sets, dose, planned, seconds = null }) => {
+    const id = poolPartOf(key);
+    if (!id) return [];
+    const rows = sets.filter(hasDose).flatMap((set, at): ShownRow[] =>
+      partsOf({ key, sets: [set] }).map((done) => {
+        const { done: _, ok: __, ...part } = done;
+        return { at, done: true, own: [], part };
+      }),
+    );
+    if (rows.length) return [{ entryId, rows, seconds }];
+    if (sets.length) return [];
+    const part = { ...(dose ?? doseOfPart(PARTS[id].usual)), part: id, repeats: 1 };
+    const open = (_: unknown, at: number): ShownRow => ({ at, done: false, own: [], part });
+    return [{ entryId, seconds: null, rows: Array.from({ length: Math.max(1, planned) }, open) }];
+  });
+}
+
+/** The set of a row. One that was there keeps its times and all that the row doesn't say. */
+function setOf(row: ShownRow, before: ShownRow[], old: DoneSet[], at: string): DoneSet {
+  const { meters, seconds, reps, restSeconds } = row.part;
+  const intensity = intensityOf(row.part);
   const fresh: DoneSet = {
-    ...{ kg: 0, warmup: false, setType: null, rir: null, rpe, restSeconds },
+    ...{ kg: 0, warmup: false, setType: null, rir: null, rpe: intensity / 10, restSeconds },
     ...{ meters: meters || null, seconds: seconds || null, reps: reps || null },
     ...{ startedAt: null, completedAt: at },
   };
-  return Array.from({ length: done }, (_, i) => {
-    const set = old[i] ?? (old.length ? { ...old.at(-1)!, startedAt: null } : fresh);
-    return { ...set, ...(set.meters && meters && { meters }), ...(effort && { rpe }) };
-  });
+  const same = old[row.at];
+  // A new one is like the last of them
+  const set = same ?? (old.length ? { ...old.at(-1)!, startedAt: null } : fresh);
+  const was = old.length ? intensityOf((before[row.at] ?? before.at(-1)!).part) : intensity;
+  return {
+    ...set,
+    ...(meters && { meters }),
+    // A length can have a time of its own
+    ...(!meters && { ...(seconds && { seconds }), ...(reps && { reps }) }),
+    // One that was never said stays so
+    ...(intensity !== was && { rpe: intensity / 10 }),
+  };
 }
 
-function changedExercise(e: DoneExercise, parts: DonePart[], old: DonePart[], at: string) {
-  let from = 0;
-  const withDose = e.sets.filter(hasDose);
-  const sets = old.flatMap((before, i) =>
-    changedSets(withDose.slice(from, (from += before.done)), parts[i]!, before, at),
-  );
+function changedExercise(e: DoneExercise, next: SavedPart, before: SavedPart, at: string) {
+  const old = e.sets.filter(hasDose);
+  const sets = next.rows.filter((row) => row.done).map((row) => setOf(row, before.rows, old, at));
   const all = [...sets, ...e.sets.filter((set) => !hasDose(set))];
-  const { dose: _, ...rest } = e;
-  // Without a set, the dose is all that says what the part was
-  return { ...rest, sets: all, ...(all.length === 0 && { dose: doseOfPart(parts[0]!) }) };
+  const { dose: _, seconds: __, ...rest } = e;
+  return {
+    ...rest,
+    ...(next.seconds && sets.length > 0 && { seconds: next.seconds }),
+    sets: all,
+    // Without a set, the dose is all that says what the part was
+    ...(all.length === 0 && { dose: doseOfPart(next.rows[0]!.part) }),
+  };
 }
-
-const same = (a: DonePart, b: DonePart) =>
-  a.done === b.done && a.meters === b.meters && intensityOf(a) === intensityOf(b);
 
 /**
- * `parts` are those of `changeableParts`, in the same order, with other `done`, `meters` and
- * `intensity`. Every exercise stays, also one without sets, so that no part and no pain gets lost.
+ * `parts` are those of `savedParts` with other rows or another time. Every exercise stays, also one
+ * without sets, so that no part and no pain gets lost.
  */
-export function changedSwim(w: WorkoutRecord, parts: DonePart[]): WorkoutRecord {
+export function changedSwim(w: WorkoutRecord, parts: SavedPart[]): WorkoutRecord {
   if (w.sport === "lift") throw new Error("The workout is not a swim");
-  let next = 0;
+  const before = savedParts(w.exercises);
+  if (parts.some(({ entryId }) => !before.some((one) => one.entryId === entryId))) {
+    throw new Error("The workout has changed");
+  }
   const exercises = w.exercises.map((e) => {
-    const old = partsIn(e);
-    const own = parts.slice(next, (next += old.length));
-    if (own.length !== old.length || own.some((p, i) => p.part !== old[i]!.part)) {
-      throw new Error("The workout has changed");
-    }
+    const old = before.find(({ entryId }) => entryId === e.entryId);
+    const next = parts.find(({ entryId }) => entryId === e.entryId);
     // What isn't a part of ours stays as it is
-    if (own.every((part, i) => part === old[i] || same(part, old[i]!))) return e;
-    return changedExercise(e, own, old, w.finishedAt);
+    if (!old || !next || JSON.stringify(old) === JSON.stringify(next)) return e;
+    return changedExercise(e, next, old, w.finishedAt);
   });
-  if (next !== parts.length) throw new Error("The workout has changed");
   if (!exercises.some(({ sets }) => sets.length > 0)) {
-    throw new NothingLeft("One repeat has to stay. To remove everything, delete the workout.");
+    throw new NothingLeft("One set has to stay. To remove everything, delete the workout.");
   }
   // The weight of that day isn't kept, so the calories change by as much as the swim did
-  const [before, after] = [w.exercises, exercises].map((list) =>
-    poolKcal(swimParts(list), null, null),
-  );
-  const kcal = w.kcal && before ? show((w.kcal * (after ?? 0)) / before) : undefined;
+  const [was, now] = [w.exercises, exercises].map((list) => poolKcal(swimParts(list), null, null));
+  const kcal = w.kcal && was ? show((w.kcal * (now ?? 0)) / was) : undefined;
   return { ...w, exercises, ...(w.kcal !== undefined && { kcal: kcal ?? 0 }) };
 }

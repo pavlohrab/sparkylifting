@@ -1,11 +1,11 @@
 /** The number pad of a part in the pool: lengths, seconds or reps, intensity, and its time. */
 import { intensityOf } from "../core/poolParts";
-import { following, type RowKey } from "../core/poolRows";
+import { following } from "../core/poolRows";
+import type { RowKey } from "../core/rowTypes";
 import type { Intensity } from "../core/poolTypes";
-import type { SwimCard } from "../core/swimCards";
 import { type Key, MOST, NumberPad, typed } from "../ui/NumberPad";
 import type { Field } from "../ui/SetRow";
-import { columnOf, valueIn } from "./partColumns";
+import { type Column, columnOf, type PartCard, valueIn } from "./partColumns";
 import { usePad } from "./useSetPad";
 
 /** A row of a part, or the time under its table where `at` is `null`. */
@@ -15,6 +15,8 @@ type Cursor = {
   field: Field;
   text: string | null;
   also: number[];
+  /** As it was when the field was opened, because a number on its way can be one of whole lengths. */
+  column?: Column;
 };
 
 export type PartPad = ReturnType<typeof usePartPad>;
@@ -25,7 +27,7 @@ const MOST_OF = { meters: 3000, seconds: 1800, reps: 30 };
 const snapped = (percent: number) => Math.round(percent / 10) * 10;
 
 export function usePartPad(p: {
-  cards: SwimCard[] | null;
+  cards: PartCard[] | null;
   poolMeters: number;
   onValue: (part: number, at: number, key: RowKey, value: number, also: number[]) => void;
   onTime: (part: number, seconds: number | null) => void;
@@ -36,12 +38,13 @@ export function usePartPad(p: {
   );
   const card = cursor ? p.cards?.[cursor.part] : undefined;
   const shown = card?.rows.find((each) => each.at === cursor?.at);
-  const column = card && columnOf(card.rows, p.poolMeters);
+  const column = cursor?.column;
 
   const open = (part: number, at: number, field: Field) => {
     const rows = p.cards![part]!.rows;
-    const key = field === "intensity" ? "intensity" : columnOf(rows, p.poolMeters).key;
-    setCursor({ part, at, field, text: null, also: following(rows, at, key) });
+    const column = columnOf(rows, p.poolMeters);
+    const key = field === "intensity" ? "intensity" : column.key;
+    setCursor({ part, at, field, text: null, also: following(rows, at, key), column });
   };
   const openTime = (part: number) =>
     setCursor({ part, at: null, field: "amount", text: null, also: [] });
@@ -89,7 +92,7 @@ export function usePartPad(p: {
     const number = card.rows.findIndex((each) => each.at === at) + 1;
     pad = (
       <NumberPad
-        title={`${effort ? "Intensity" : column.head}, set ${number}`}
+        title={`${effort ? "Intensity" : column.key === "seconds" ? "Seconds" : column.head}, set ${number}`}
         decimal={false}
         nextLabel={effort ? "Set done" : "Next"}
         onKey={(key: Key) => {

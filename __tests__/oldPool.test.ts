@@ -2,7 +2,7 @@
  * Data that 0.1.0 and 0.2.0 wrote, read by this code. Each file has the rows of a phone with one
  * saved pool training and one that runs, each with 1 of 2 repeats of a part ticked.
  */
-import { changeableParts } from "../src/core/pastSwims";
+import { savedParts } from "../src/core/pastSwims";
 import { liveBody } from "../src/services/liveBody";
 import { liveHistory } from "../src/services/liveHistory";
 import { liveSwims } from "../src/services/liveSwims";
@@ -15,6 +15,7 @@ import first from "./fixtures/pool-0.1.0.json";
 import second from "./fixtures/pool-0.2.0.json";
 import { fakeServer } from "./helpers/fakeServer";
 import { createRawTestDb } from "./helpers/testDb";
+import { withSets } from "./helpers/savedRows";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("../src/catalog/media", () => ({ animationUri: async () => null }));
@@ -108,8 +109,8 @@ describe.each([
 
     const history = liveHistory(store, mockExercises());
     for (const { id, exercises } of await store.list<WorkoutRecord>("workout")) {
-      const parts = changeableParts(exercises);
-      await history.changeSwim(id, [parts[0]!, { ...parts[1]!, repeats: 2, done: 2 }]);
+      const parts = savedParts(exercises);
+      await history.changeSwim(id, [withSets(parts[1]!, 2)]);
     }
     await syncOnce(store, server, "ann", TODAY);
     await syncOnce(store, server, "ann", TODAY);

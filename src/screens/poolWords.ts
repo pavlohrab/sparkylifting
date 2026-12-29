@@ -1,10 +1,10 @@
 /** What the builder and Train say about a pool routine, from the rows of `show`. */
 import type { SwimLevel } from "../core/poolParts";
-import { partText } from "../core/poolParts";
+import { intensityOf, partText } from "../core/poolParts";
 import { atWall, isHalfway, type Need, type Place, publicForm } from "../core/poolPlace";
 import type { PoolPart, PoolPartId, Sport } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
-import { doseText } from "../core/swim";
+import { amountsText, doseText } from "../core/swim";
 import { placesOf, swimSize, type Swimmer, type SwimRow, swum } from "../core/swimNow";
 import { affected } from "../core/poolSubstitute";
 import type { SwimServices } from "../services/swimsTypes";
@@ -100,6 +100,22 @@ export function drawingOf(rows: SwimRow[], swimmer: Swimmer, place: Place): Draw
   if (!main) return null;
   return { part: main.part, lowHands: hasLowHands(swimmer), alone: place === "alone" };
 }
+
+/**
+ * "2 × 4 lengths (100 m)", the same in a running training, in Add parts and in a finished one. In
+ * meters for a part that doesn't end at a wall, and where nobody knows the pool.
+ */
+export function lengthsSaid(part: PoolPart, poolMeters: number | undefined): string {
+  const { repeats, meters, seconds, reps } = part;
+  if (!meters || seconds || reps || !poolMeters || meters % poolMeters) return amountsText(part);
+  const count = meters / poolMeters;
+  const each = `${count} ${count === 1 ? "length" : "lengths"} (${meters} m)`;
+  return repeats > 1 ? `${repeats} × ${each}` : each;
+}
+
+/** With its intensity. */
+export const partSaid = (part: PoolPart, poolMeters: number | undefined) =>
+  `${lengthsSaid(part, poolMeters)}, ${intensityOf(part)}%`;
 
 /** "1 length each". In a long pool it says when a repeat doesn't end at a wall. */
 export function lengthsText(part: PoolPart, poolMeters: number): string {
