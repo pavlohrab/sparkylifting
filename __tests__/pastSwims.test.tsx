@@ -5,7 +5,8 @@ import { changeableParts, swimParts } from "../src/core/pastSwims";
 import { MUSCLE_NAME } from "../src/catalog/labels";
 import type { Muscle } from "../src/catalog/types";
 import { PARTS } from "../src/core/poolParts";
-import { workedInSwim } from "../src/core/saved";
+import { summaryOf, workedInSwim } from "../src/core/saved";
+import { metersSwum } from "../src/core/swimNow";
 import type { PoolRoutine } from "../src/core/routineTypes";
 import { setsPerMuscle } from "../src/core/volume";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "../src/core/workoutTypes";
@@ -269,10 +270,7 @@ test("a part that wasn't ticked is not shown, and can be filled in with its inte
     planned: 4,
     dose: { meters: 25, restSeconds: 20, intensity: 60 },
   });
-  const value = record("Forgot", [
-    part("pool:steady", PARTS.steady.name, sets(2, 50)),
-    forgotten,
-  ]);
+  const value = record("Forgot", [part("pool:steady", PARTS.steady.name, sets(2, 50)), forgotten]);
   const store = await draw(true, mockStore(rows(value)));
   await press("Workouts");
   await press(/^Forgot, /);
@@ -300,4 +298,31 @@ test("only the intensity of a past part can be changed", async () => {
   const changed = (await store.get<WorkoutRecord>("workout", "Evening"))!;
   expect(changed.exercises[0]!.sets.map((s) => s.rpe)).toEqual([5, 5, 5, 5]);
   expect(changed.exercises[1]).toEqual(evening.exercises[1]);
+});
+
+test("a swim opened in Workouts shows the calories that Saved showed", async () => {
+  await draw(true, mockStore(rows({ ...evening, kcal: 180 })));
+  await press("Workouts");
+  await press(/^Evening, /);
+  expect(screen.getByText("About 180 kcal")).toBeTruthy();
+});
+
+test("two parts with one name are numbered in Change swim", async () => {
+  const two = record("Two", [
+    part("pool:easy", PARTS.easy.name, sets(1, 200)),
+    part("pool:steady", PARTS.steady.name, sets(2, 50)),
+  ]);
+  await draw(true, mockStore(rows(two)));
+  await press("Workouts");
+  await press(/^Two, /);
+  await press("Change swim");
+  expect(screen.getByLabelText("Freestyle, repeats")).toBeTruthy();
+  expect(screen.getByLabelText("Freestyle 2, repeats")).toBeTruthy();
+});
+
+test("Saved counts the meters that were swum by time, as Finish does", () => {
+  const timed = record("Timed", [part("pool:four", PARTS.four.name, sets(2, null, 240))]);
+  const { meters } = metersSwum(swimParts(timed.exercises), 118);
+  expect(meters).toBeGreaterThan(0);
+  expect(summaryOf(timed, "", 118).big).toEqual({ value: meters, unit: "m swum", isAbout: true });
 });

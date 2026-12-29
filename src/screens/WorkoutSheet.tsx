@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { changeableParts } from "../core/pastSwims";
 import { NothingLeft } from "../core/pastWorkouts";
+import { kcalText } from "../core/poolCalories";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
@@ -143,6 +144,9 @@ export function WorkoutSheet({
           <Text style={[styles.text, { color: colors.ink2 }]}>
             {view === "delete" ? `${name}, ${dayText(date)}` : dayText(date)}
           </Text>
+          {view === "show" && !!workout.kcal && (
+            <Text style={[styles.text, { color: colors.ink2 }]}>{kcalText(workout.kcal)}</Text>
+          )}
           {view === "show" && !lift && <SwimDone workout={workout} />}
           {view === "show" &&
             lift &&

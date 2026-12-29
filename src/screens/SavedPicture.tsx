@@ -36,10 +36,12 @@ const PLATES = [
 /** Two parts of the pool can have one name. */
 const namesOf = (parts: SavedSummary["parts"]) => [...new Set(parts.map((id) => PARTS[id].name))];
 
+const unitOf = ({ unit, isAbout }: SavedSummary["big"]) => (isAbout ? `${unit}, estimated` : unit);
+
 export function said({ name, date, big, facts, parts }: SavedSummary, muscles: Worked): string {
   return [
     `${name}, ${date}`,
-    `${big.value.toLocaleString("en")} ${big.unit}`,
+    `${big.value.toLocaleString("en")} ${unitOf(big)}`,
     ...facts.map(({ label, value }) => `${label} ${value}`),
     ...namesOf(parts),
     ...(Object.keys(muscles).length ? [sentence({ left: muscles, right: muscles })] : []),
@@ -90,7 +92,7 @@ export function SavedPicture(p: { summary: SavedSummary; muscles: Worked; svg: R
           {big.value.toLocaleString("en")}
         </Text>
         <Text x={72} y={466} fontSize={46} {...ink}>
-          {big.unit}
+          {unitOf(big)}
         </Text>
         {rows.slice(0, most).map(({ label }, i) => (
           <Text key={`label${i}`} x={72} y={FIRST + i * step} fontSize={34} {...ink}>

@@ -25,6 +25,8 @@ type Props = {
   onAnswer: (answer: Answer) => void;
   /** A swim: the chips are places, so only "Something else" asks where. */
   water?: boolean;
+  /** What was said already is written out, in place of a chip that nothing happens to. */
+  saidAsText?: boolean;
 };
 
 export function FinishQuestions(p: Props) {
@@ -62,8 +64,8 @@ export function FinishQuestions(p: Props) {
       {open && (
         <View style={styles.chips}>
           {all.map(({ key, name }) =>
-            // What was said in the workout stands, so it is no button
-            said.includes(key) ? (
+            // A place said in the water stands, so it is no button
+            p.saidAsText && said.includes(key) ? (
               <View key={key} style={[styles.said, { backgroundColor: colors.soft }]}>
                 <Text style={[styles.text, { color: colors.ink }]}>{`${name}, already said`}</Text>
               </View>
@@ -71,8 +73,8 @@ export function FinishQuestions(p: Props) {
               <Chip
                 key={key}
                 label={name}
-                on={answer.chosen[key] !== undefined}
-                onPress={() => p.onAnswer(tap(key))}
+                on={said.includes(key) || answer.chosen[key] !== undefined}
+                onPress={() => !said.includes(key) && p.onAnswer(tap(key))}
               />
             ),
           )}

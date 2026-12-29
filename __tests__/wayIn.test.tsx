@@ -226,7 +226,7 @@ describe("the first Train", () => {
       settings,
     ]);
     expect(make).toBeEnabled();
-    expect(styleOf(make).minHeight).toBeGreaterThanOrEqual(48);
+    expect(styleOf(make).height).toBeGreaterThanOrEqual(48);
     expect(styleOf(ready).minHeight).toBeGreaterThanOrEqual(48);
     const paths = within(make)
       .UNSAFE_getAllByType(Path)

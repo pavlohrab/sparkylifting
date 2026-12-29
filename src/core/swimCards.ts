@@ -1,5 +1,6 @@
 import { limitsOf } from "./allowed";
 import { affected, loadedBy } from "./poolSubstitute";
+import { intensityOf } from "./poolParts";
 import type { PoolPart } from "./poolTypes";
 import { type SwimPlan, type Swimmer, type SwimRow, swimNow } from "./swimNow";
 
@@ -123,7 +124,14 @@ export function ticked(
   // A ticked card keeps its full row, so that the rest of it can be ticked later
   const isSwumAgain = card.ticked === 0 && card.now?.repeats === 0;
   const full = done[index] ?? (isSwumAgain ? best! : rowOf(card));
-  const next: Done = { ...done, [index]: { ...full, repeats: count } };
+  // What today made lighter in the middle is saved lighter once more of it is swum
+  const isLighter =
+    count > card.ticked &&
+    !!card.now &&
+    !!full.now &&
+    intensityOf(card.now) < intensityOf(full.now);
+  const now = isLighter ? { ...full.now!, intensity: intensityOf(card.now!) } : full.now;
+  const next: Done = { ...done, [index]: { ...full, now, repeats: count } };
   cards.forEach((other, i) => {
     if (other.joined === index && !next[i]) next[i] = { ...rowOf(other), repeats: 0 };
   });

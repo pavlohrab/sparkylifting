@@ -10,7 +10,7 @@ import { swimParts } from "./pastSwims";
 import { poolMinutes } from "./poolParts";
 import { poolPartOf } from "./poolSession";
 import type { PoolPart, PoolPartId, Sport } from "./poolTypes";
-import { steadyPace } from "./swimNow";
+import { metersSwum, steadyPace } from "./swimNow";
 import type { ExerciseMuscles } from "./routineTypes";
 import { setsPerMuscle, workoutKg } from "./volume";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
@@ -20,7 +20,8 @@ export type SavedSummary = {
   sport: Sport | "cardio";
   name: string;
   date: string;
-  big: { value: number; unit: string };
+  /** `isAbout`: some meters were swum by time and are an estimate. */
+  big: { value: number; unit: string; isAbout?: boolean };
   facts: { label: string; value: string }[];
   parts: PoolPartId[];
   /** What comes next in the plan, or empty. */
@@ -64,7 +65,11 @@ function setsSaid(key: string, sets: DoneSet[]): string {
   return `${sets.length} ${sets.length === 1 ? "set" : "sets"}`;
 }
 
-export function summaryOf(record: WorkoutRecord, next: string): SavedSummary {
+export function summaryOf(
+  record: WorkoutRecord,
+  next: string,
+  pace: number | null = null,
+): SavedSummary {
   const { id, sport, name, date, startedAt, finishedAt } = record;
   const done = record.exercises.filter((exercise) => working(exercise).length > 0);
   const minutes = Math.max(1, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 60000));
@@ -79,10 +84,14 @@ export function summaryOf(record: WorkoutRecord, next: string): SavedSummary {
   if (sport !== "lift") {
     const parts = done.map(({ key }) => poolPartOf(key)).filter((part) => part !== null);
     summary.parts = [...new Set(parts)];
-    const meters = done.flatMap(working).reduce((sum, set) => sum + (set.meters ?? 0), 0);
+    // With parts by time it is the estimate of Finish
+    const counted = done.flatMap(working).reduce((sum, set) => sum + (set.meters ?? 0), 0);
+    const estimate = metersSwum(swimParts(done), pace);
+    const { isAbout } = estimate;
+    const meters = isAbout ? estimate.meters : counted;
     const count = summary.parts.length;
     summary.big = meters
-      ? { value: meters, unit: "m swum" }
+      ? { value: meters, unit: "m swum", ...(isAbout && { isAbout }) }
       : { value: count, unit: count === 1 ? "part done" : "parts done" };
     if (record.kcal) summary.facts.push({ label: "Calories", value: kcalText(record.kcal) });
     return summary;

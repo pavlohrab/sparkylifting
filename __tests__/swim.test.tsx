@@ -110,7 +110,7 @@ const button = (name: string | RegExp) => screen.queryAllByRole("button", { name
 const done = () => workout.running()?.pool?.done ?? {};
 /** The first two parts of Evening are both freestyle, so `at` says which one. */
 const tickOf = (name: string, at = 0) =>
-  screen.getAllByRole("checkbox", { name: `${name} done` })[at]!;
+  screen.getAllByRole("checkbox", { name: new RegExp(`${name}.* done$`) })[at]!;
 const tick = async (name: string, at = 0) => {
   fireEvent.press(tickOf(name, at));
   await moment();
@@ -237,7 +237,6 @@ test("a lift asked for while a swim runs names the swim", async () => {
   await press("Back");
   await press("Start or add");
   await press("Start an empty workout");
-  await press("Lifting");
   fireEvent.changeText(screen.getByLabelText("Search exercises"), "Barbell Bench Press");
   await moment();
   await press(/^Barbell Bench Press/);
@@ -308,7 +307,7 @@ test("a yes can be taken back after leaving the swim", async () => {
   later();
   await press("Do it anyway");
   await away(async () => {});
-  await press("Not today");
+  await press("Do the lighter one");
   expect(workout.running()!.pool!.accepted).toEqual({});
   expect(button("Do as planned")).toBe(true);
 });

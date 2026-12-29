@@ -161,9 +161,7 @@ export const inPlace = (
   poolMeters: number,
   level: SwimLevel,
 ): PoolPart =>
-  place === "alone"
-    ? publicForm(part, poolMeters, level).part
-    : atWall(part, poolMeters, level);
+  place === "alone" ? publicForm(part, poolMeters, level).part : atWall(part, poolMeters, level);
 
 /** The part as it is done in a public pool. */
 export function publicForm(

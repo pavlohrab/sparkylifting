@@ -47,9 +47,13 @@ let routines: RoutineServices;
 let plans: PlanServices;
 const start = async (
   saved: Routine[] = [],
-  { body, ...settings }: Partial<SwimSettings> & { body?: Partial<Body> } = {},
+  {
+    body,
+    log = [],
+    ...settings
+  }: Partial<SwimSettings> & { body?: Partial<Body>; log?: object[] } = {},
 ) => {
-  const store = mockStore();
+  const store = mockStore(log.map((value, i) => ({ kind: "workout", id: `old-${i}`, value })));
   routines = liveRoutines(store);
   for (const each of saved) await routines.save(each);
   const bodies = mockBody(body);
@@ -234,7 +238,7 @@ test("a part never shows two different numbers", async () => {
   await go(/^Numbers, /);
   expect(names()).toEqual(["One length of each stroke", "Hard swimming"]);
   expect(screen.getByText(/^4 × 25 m/)).toBeTruthy();
-  expect(screen.getByText(/^3 × 155 s/)).toBeTruthy();
+  expect(screen.getByText(/^3 × 2:35/)).toBeTruthy();
 });
 
 test("with an injured shoulder the eggbeater never says hands up", async () => {
@@ -456,4 +460,33 @@ test("an open part has its amounts before the large drawing and its text", async
   const tree = JSON.stringify(screen.toJSON());
   expect(tree.indexOf("Repeats")).toBeGreaterThan(-1);
   expect(tree.indexOf("Repeats")).toBeLessThan(tree.indexOf(PARTS.steady.how));
+});
+
+test("an open part of the builder gets another intensity, and it is saved", async () => {
+  await start([pool("Legs", [PARTS.steady.usual])]);
+  await go(/^Legs, /);
+  fireEvent.press(row("Freestyle"));
+  await moment();
+  await go("Intensity 90%");
+  await go("Save");
+  expect(await routines.list()).toMatchObject([{ parts: [{ part: "steady", intensity: 90 }] }]);
+});
+
+test("the note of a part to add is about the intensity that was chosen", async () => {
+  // After weeks away today is shorter, so the part has a note with its intensity
+  const day = "2026-10-01";
+  const old = {
+    ...{ id: "old-0", date: day, name: "Swim", sport: "swim", routineId: null, feel: "ok" },
+    ...{ pain: false, startedAt: `${day}T10:00:00.000Z`, finishedAt: `${day}T10:30:00.000Z` },
+    exercises: [{ key: "pool:steady", planned: 1, sets: [{ meters: 200 }] }],
+  };
+  await start([], { log: [old] });
+  await make("Swimming");
+  await go("Add parts");
+  const add = within(screen.getByTestId("add-steady"));
+  fireEvent.press(add.getByRole("button", { name: /^Freestyle, / }));
+  await moment();
+  fireEvent.press(add.getByRole("button", { name: "Intensity 90%" }));
+  await moment();
+  expect(add.getByText(/^Today .*, 90%\.$/)).toBeTruthy();
 });

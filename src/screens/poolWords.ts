@@ -47,8 +47,8 @@ export function formOf(part: PoolPart, place: Place, poolMeters: number, level: 
 /** "1,200 m, about 35 min" */
 export function sizeText(rows: SwimRow[], pace: number | null): string {
   if (!rows.some(({ now }) => now)) return "Nothing is left for today.";
-  const { meters, minutes } = swimSize(rows, pace);
-  return `${meters ? `${meters.toLocaleString("en")} m, ` : ""}about ${minutes} min`;
+  const { meters, isAbout, minutes } = swimSize(rows, pace);
+  return `${meters ? `${isAbout ? "About " : ""}${meters.toLocaleString("en")} m, ` : ""}about ${minutes} min`;
 }
 
 /** Why the whole plan is different today, or an empty text. */
@@ -75,7 +75,9 @@ export function noteOf(rows: SwimRow[], index: number, written: PoolPart): strin
   const missing = MISSING.find(([need]) => row.lacks.includes(need))?.[1];
   if (missing) return `No ${missing} here. ${now ? `You do ${what}.` : "We leave it out."}`;
   if (!now) return "Not today.";
-  if (now.part !== written.part) return `Today you do ${what}.`;
+  // Freestyle in place of freestyle is only another dose
+  const isSameName = partText(now).name === partText(written).name;
+  if (now.part !== written.part && !isSameName) return `Today you do ${what}.`;
   if (row.joined !== null) return "Today you do it earlier.";
   return doseText(now) === doseText(written) ? "" : `Today ${doseText(now)}.`;
 }

@@ -64,10 +64,6 @@ const go = async (name: string | RegExp) => {
   fireEvent.press(screen.getByRole("button", { name }));
   await moment();
 };
-const tab = async (name: string) => {
-  fireEvent.press(screen.queryByRole("tab", { name }) ?? screen.getByRole("button", { name }));
-  await moment();
-};
 const button = (name: string | RegExp) => screen.queryByRole("button", { name });
 const labelOf = (name: string) =>
   screen.getByRole("button", { name: new RegExp(`^${name}, `) }).props.accessibilityLabel as string;

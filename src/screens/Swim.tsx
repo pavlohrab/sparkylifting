@@ -5,9 +5,10 @@ import { StackActions, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useKeepAwake } from "expo-keep-awake";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import type { SwimCard } from "../core/swimCards";
+import { metersSwum, mostIntensity, swimNow } from "../core/swimNow";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import type { Repeats } from "../services/swimsTypes";
@@ -31,10 +32,13 @@ import { useSwim } from "./useSwim";
 import { Time } from "./Time";
 import { counted } from "./words";
 
-const metersOf = (cards: SwimCard[], repeats: (card: SwimCard) => number) =>
-  cards
-    .reduce((sum, card) => sum + repeats(card) * (card.now?.meters ?? 0), 0)
-    .toLocaleString("en");
+const metersOf = (cards: SwimCard[], pace: number | null, repeats: (card: SwimCard) => number) => {
+  const parts = cards.flatMap((card) =>
+    card.now ? [{ ...card.now, repeats: repeats(card) }] : [],
+  );
+  const { meters, isAbout } = metersSwum(parts, pace);
+  return `${isAbout ? "about " : ""}${meters.toLocaleString("en")}`;
+};
 
 export function Swim() {
   const { colors } = useTheme();
@@ -48,6 +52,19 @@ export function Swim() {
   const [adding, setAdding] = useState(false);
   const busy = useRef(false);
   const { isTooSoon, wait } = useTaps();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  /** The place of each card, and the one that was ticked last. */
+  const places = useRef<Record<number, number>>({});
+  const tapped = useRef<number | null>(null);
+  /** The drawing of an earlier card goes when a later one is ticked, and that one stays in place. */
+  const placed = (index: number, y: number) => {
+    const by = y - (places.current[index] ?? y);
+    places.current[index] = y;
+    if (tapped.current !== index || !by) return;
+    tapped.current = null;
+    scroll.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: false });
+  };
   useKeepAwake();
   // A link can be tapped after its swim was discarded
   const [cameEmpty] = useState(!running?.pool);
@@ -73,6 +90,7 @@ export function Swim() {
   const tick = (index: number, repeats: Repeats) => {
     // The next card moves under the finger when a part goes
     if (isTooSoon()) return;
+    tapped.current = index;
     setUndo(null);
     // Every tap is kept, also while the one before it is saved
     swims.tick(index, repeats, momentOf(new Date()).day).catch((error: unknown) => {
@@ -96,6 +114,13 @@ export function Swim() {
   };
 
   const plan = running?.pool;
+  /** What a card becomes without the yes to it. */
+  const withoutYes = (index: number) => {
+    if (!plan || !swimmer || !plan.accepted[index]) return "";
+    const { [index]: _, ...accepted } = plan.accepted;
+    const row = swimNow({ ...plan, accepted }, swimmer)[index];
+    return row?.now || row?.joined != null ? "Do the lighter one" : "Leave it out";
+  };
   if (!running || !plan) {
     return (
       <Screen>
@@ -132,7 +157,13 @@ export function Swim() {
           </View>
         }
       />
-      <ScrollView>
+      <ScrollView
+        ref={scroll}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          offset.current = e.nativeEvent.contentOffset.y;
+        }}
+      >
         <View style={styles.page}>
           {failed && (
             <>
@@ -148,7 +179,7 @@ export function Swim() {
                 <Time startedAt={running.session.startedAt} />
                 <Stat
                   name="Swum"
-                  value={`${metersOf(cards, (card) => card.ticked)} of ${metersOf(cards, (card) => (card.closed ? card.ticked : card.of))} m`}
+                  value={`${metersOf(cards, swimmer.pace, (card) => card.ticked)} of ${metersOf(cards, swimmer.pace, (card) => (card.closed ? card.ticked : card.of))} m`}
                 />
               </View>
               {cards.length > 0 && (
@@ -162,6 +193,12 @@ export function Swim() {
                   <SwimPartCard
                     key={i}
                     card={card}
+                    onPlace={(y) => placed(i, y)}
+                    part={
+                      cards.some((other, j) => j !== i && other.now && other.name === card.name)
+                        ? i + 1
+                        : null
+                    }
                     poolMeters={swimmer.poolMeters}
                     lowHands={hasLowHands(swimmer)}
                     place={plan.place}
@@ -184,6 +221,7 @@ export function Swim() {
                         ? () => void change(() => swims.takeBack(i))
                         : undefined
                     }
+                    takeBackLabel={withoutYes(i)}
                     onNoCorner={() => choose(i, "notHere")}
                     onUndo={
                       undo?.index === i
@@ -208,6 +246,7 @@ export function Swim() {
                               show("The swim couldn’t be changed. Try again.");
                             });
                           }}
+                          most={() => mostIntensity(plan, i, swimmer)}
                           onRemove={() => remove(i, card.name)}
                         />
                       )

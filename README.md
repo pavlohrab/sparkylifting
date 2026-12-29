@@ -28,7 +28,7 @@ SparkyLifting is a private, open-source Android app that tracks your lifting, sw
 - It has 1,157 exercises with animations and steps. You can start with a ready-made plan or build your own routine.
 - When something hurts, today's workout gets lighter and your routine stays as it was.
 - The body in Progress shows how many sets each muscle got this week.
-- You can put swimming and water polo routines together from parts, such as easy freestyle or kicking with a board.
+- You can put swimming and water polo routines together from parts, such as freestyle or kicking with a board.
 - On the treadmill, bike and other cardio machines, the app times each part of the workout for you.
 - You can import your workouts and routines from Hevy.
 

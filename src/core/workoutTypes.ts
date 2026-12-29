@@ -26,10 +26,7 @@ export type DoneSet = LoggedSet & {
  */
 export type PainSaid = { after: number; bar: TargetSet[] };
 
-export type PoolDose = Pick<
-  PoolPart,
-  "meters" | "seconds" | "reps" | "restSeconds" | "intensity"
->;
+export type PoolDose = Pick<PoolPart, "meters" | "seconds" | "reps" | "restSeconds" | "intensity">;
 
 export type DoneExercise = {
   entryId: string;
@@ -63,7 +60,7 @@ export type DoneExercise = {
 };
 
 export type WorkoutRecord = {
-  /** The calories of a swim, when the weight was known. */
+  /** The calories of a swim. One from before we counted them has none. */
   kcal?: number;
   id: string;
   /** The local day it began, such as `2026-12-27`. */

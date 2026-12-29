@@ -18,15 +18,17 @@ export function SwimDone({ workout }: { workout: WorkoutRecord }) {
   return (
     <>
       {/* As with lifting, what has no tick isn't shown */}
-      {workout.exercises.filter(({ sets }) => sets.length > 0).map((exercise) => (
-        <View key={exercise.entryId} style={styles.exercise}>
-          <Text style={[styles.name, { color: colors.ink }]}>{exercise.name}</Text>
-          <Text style={[styles.text, { color: colors.ink2 }]}>
-            {partsOf(exercise).map(doseText).join(", ") ||
-              exercise.sets.map((set) => setText(exercise.key, set)).join(", ")}
-          </Text>
-        </View>
-      ))}
+      {workout.exercises
+        .filter(({ sets }) => sets.length > 0)
+        .map((exercise) => (
+          <View key={exercise.entryId} style={styles.exercise}>
+            <Text style={[styles.name, { color: colors.ink }]}>{exercise.name}</Text>
+            <Text style={[styles.text, { color: colors.ink2 }]}>
+              {partsOf(exercise).map(doseText).join(", ") ||
+                exercise.sets.map((set) => setText(exercise.key, set)).join(", ")}
+            </Text>
+          </View>
+        ))}
       {parts.length > 0 && (
         <>
           <Text accessibilityRole="header" style={[styles.head, { color: colors.ink }]}>
@@ -95,8 +97,10 @@ export function ChangeSwim({
       </Text>
       {parts.map((part, index) => {
         const name = partText(part).name;
-        // The same part can be there twice, with other meters
-        const before = parts.slice(0, index).filter((other) => other.part === part.part).length;
+        // A name can be there twice, such as two freestyles
+        const before = parts
+          .slice(0, index)
+          .filter((other) => partText(other).name === name).length;
         const said = before ? `${name} ${before + 1}` : name;
         // `kg` of the typed fields has the meters here
         const typed = edits[index] ?? { amount: String(part.done), kg: String(part.meters ?? "") };

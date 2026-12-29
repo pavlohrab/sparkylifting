@@ -219,3 +219,51 @@ test("a pain makes the routine lighter, also after a part was removed", async ()
   const [after] = await store.list<PoolRoutine>("routine");
   expect(after!.parts.map(({ repeats }) => repeats)).toEqual([2, 2]);
 });
+
+test("an injury in the middle holds down the intensity of what is swum after it", async () => {
+  await started([part("easy", { repeats: 4, meters: 25, intensity: 100 })]);
+  await swims.tick(0, 1, today());
+  await body.addInjury({ area: "knee", side: "left", cleared: null, from: now() });
+  expect((await cards())[0]!.now).toMatchObject({ part: "easy", intensity: 50 });
+  // What was swum before stays as it was
+  expect(workout.running()!.pool!.done[0]!.now!.intensity).toBe(100);
+  await swims.tick(0, 2, today());
+  expect(workout.running()!.pool!.done[0]!.now!.intensity).toBe(50);
+});
+
+test("two parts with one name are told apart, and one tap changes the intensity", async () => {
+  await started([
+    part("easy", { repeats: 1, meters: 200 }),
+    part("steady", { repeats: 2, meters: 100 }),
+  ]);
+  await draw();
+  expect(
+    screen.getByRole("checkbox", { name: "Part 2, Freestyle, 2 × 100 m, 70%, done" }),
+  ).toBeTruthy();
+  await press("Change", 1);
+  await press("Intensity 90%");
+  expect(has("2 × 100 m, 90%")).toBe(true);
+  await swims.tick(1, 2, today());
+  await finish();
+  const { exercises } = (await saved()) as { exercises: { sets: { rpe?: number }[] }[] };
+  expect(exercises[1]!.sets.map(({ rpe }) => rpe)).toEqual([9, 9]);
+});
+
+test("an injury offers only the intensity that it allows", async () => {
+  await body.addInjury({ area: "knee", side: "left", cleared: null, from: now() });
+  await started([part("steady", { repeats: 2, meters: 50, intensity: 90 })]);
+  await draw();
+  await press("Change");
+  expect(has("At most 50% today.")).toBe(true);
+  expect(screen.queryByRole("button", { name: "Intensity 60%" })).toBeNull();
+});
+
+test("what is swum by time is in the meters, as an estimate", async () => {
+  await started([
+    part("steady", { repeats: 2, meters: 100 }),
+    part("four", { repeats: 2, seconds: 205 }),
+  ]);
+  await draw();
+  expect(has(/^0 of about \d[\d,]*\d m$/)).toBe(true);
+  expect(has("2 × 3:25, 90%")).toBe(true);
+});

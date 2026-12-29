@@ -2,7 +2,14 @@ import { rowsNow, type Stage, type StageNow } from "../src/core/allowed";
 import { type Body, type InjuryArea, NO_BODY } from "../src/core/body";
 import { intensityOf, PARTS } from "../src/core/poolParts";
 import type { Intensity, PoolPart, PoolPartId } from "../src/core/poolTypes";
-import { type Swimmer, swimNow, type SwimPlan, type SwimRow } from "../src/core/swimNow";
+import { cardsOf, ticked } from "../src/core/swimCards";
+import {
+  mostIntensity,
+  type Swimmer,
+  swimNow,
+  type SwimPlan,
+  type SwimRow,
+} from "../src/core/swimNow";
 
 const IDS = Object.keys(PARTS) as PoolPartId[];
 const AREAS: InjuryArea[] = ["shoulder", "arm", "back", "hip", "knee", "ankle", "head", "other"];
@@ -44,6 +51,35 @@ function swimmer(): Swimmer {
     poolMeters: 25,
   };
 }
+
+const PERCENT: Intensity[] = [50, 60, 70, 80, 90, 100];
+const isFastOpen = (state: Swimmer) =>
+  swimNow(planOf([{ ...PARTS.fast.usual }], "team"), state)[0]!.now?.part === "fast";
+const planOf = (parts: PoolPart[], place: "team" | "alone"): SwimPlan => ({
+  ...{ parts, place, noBall: false, easy: false, noCornerFrom: null },
+  ...{ asPlanned: [], accepted: {}, done: {} },
+});
+
+test("an injury in the middle of a swim, in any pool, holds down what is still open", () => {
+  for (let round = 0; round < 300; round++) {
+    const parts = Array.from({ length: 1 + upTo(5) }, () => ({
+      ...PARTS[pick(IDS)].usual,
+      intensity: pick(PERCENT),
+    }));
+    const before = swimmer();
+    const plan = planOf(parts, pick(["team", "alone"] as const));
+    const half = ticked(plan, cardsOf(plan, before), upTo(parts.length), 1);
+    const after = swimmer();
+    for (const [i, card] of cardsOf(half, after).entries()) {
+      if (!card.now || card.ticked >= card.of || card.closed) continue;
+      expect(intensityOf(card.now)).toBeLessThanOrEqual(intensityOf(card.planned));
+      if (!isFastOpen(after) || card.loads.length > 0) expect(intensityOf(card.now)).toBe(50);
+      if (card.ticked === 0) {
+        expect(intensityOf(card.now)).toBeLessThanOrEqual(mostIntensity(half, i, after));
+      }
+    }
+  }
+});
 
 const bare = (rows: SwimRow[]) =>
   rows.map(({ now }) => now && { ...now, intensity: undefined, id: now.part });

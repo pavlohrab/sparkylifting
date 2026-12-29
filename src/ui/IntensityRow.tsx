@@ -6,13 +6,19 @@ import { Chip } from "./Chip";
 
 const ALL: Intensity[] = [50, 60, 70, 80, 90, 100];
 
-export function IntensityRow(p: { value: Intensity; onChange: (next: Intensity) => void }) {
+export function IntensityRow(p: {
+  value: Intensity;
+  /** The hardest one that today allows. The others aren't offered. */
+  most?: Intensity;
+  onChange: (next: Intensity) => void;
+}) {
+  const most = p.most ?? 100;
   const { colors } = useTheme();
   return (
     <View style={styles.wrap}>
       <Text style={[styles.label, { color: colors.ink2 }]}>Intensity</Text>
       <View style={styles.row}>
-        {ALL.map((value) => (
+        {ALL.filter((value) => value <= most).map((value) => (
           <Chip
             key={value}
             label={`${value}%`}
@@ -22,6 +28,9 @@ export function IntensityRow(p: { value: Intensity; onChange: (next: Intensity) 
           />
         ))}
       </View>
+      {most < 100 && (
+        <Text style={[styles.label, { color: colors.ink2 }]}>{`At most ${most}% today.`}</Text>
+      )}
     </View>
   );
 }
