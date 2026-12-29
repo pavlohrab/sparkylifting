@@ -25,6 +25,7 @@ import golden from "./golden/golden.json";
 jest.mock("../../src/cardio/core/words", () => {
   const app = jest.requireActual("../../src/cardio/core/words");
   const said = new Map([
+    ["The whole 5 km", "Race, 5 km"],
     ["Find an easy pace", "Find a pace at which you can talk"],
     ["Hold it steady", "Hold effort 3"],
     ["Ten minutes at a steady pace", "Ten minutes at a pace at which you can say a short sentence"],

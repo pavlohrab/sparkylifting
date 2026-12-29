@@ -2,12 +2,18 @@
 import type { Title } from "../words";
 
 export const DISTANCE: Record<string, Title> = {
-  "run-10-start": ["Run 10 km, gentle start", "Run further, with a softer beginning"],
+  "run-10-start": ["Run 10 km, gentle start", "Run 10 km, with two shorter weeks first"],
   "run-10": ["Run 10 km", "Run further without stopping"],
-  "run-10-late": ["Run 10 km, the last weeks", "Run further, on the way to a longer plan"],
+  "run-10-late": ["Run 10 km, the last weeks", "Weeks 5 to 10 of Run 10 km, on the way to 21 km"],
   "run-21": ["Run 21 km (half marathon)", "Run a long way without stopping"],
-  "run-21-start": ["Run 21 km, gentle start", "Run further, from two runs a week"],
-  "run-42": ["Run 42 km (marathon)", "Run the longest way. It takes a good part of your week"],
+  "run-21-start": [
+    "Run 21 km, gentle start",
+    "Run 21 km, with two weeks first to get used to a third run",
+  ],
+  "run-42": [
+    "Run 42 km (marathon)",
+    "Run a marathon without stopping. It takes up to 6 hours a week",
+  ],
 };
 
 export const SESSION = {
@@ -22,18 +28,18 @@ export const SESSION = {
   afterBreak: "An easy, shorter week after your break",
   afterPain: "Shorter after the pain",
   week: "Shorter today, so that the week doesn’t grow too fast",
-  food: "A long one. Take food and drink along",
+  food: "Take food and drink along",
   time: "Shorter than the plan: a long run stops at 3 hours 30 minutes",
 };
 
 export const DOOR = {
-  "run-10": "You need a run of 6 km in the last 30 days.",
-  "run-10-start": "You need a run of 5 km in the last 30 days.",
-  "run-10-late": "You need a run of 6 km in the last 30 days.",
-  "run-21": "You need a run of 10 km in the last 30 days and three runs a week.",
-  "run-21-start": "You need a run of 10 km in the last 30 days and two runs a week.",
-  "run-42":
-    "You need to have run 21 km, 16 km in the last 30 days, three runs a week and 8:00 per km or faster. Type your distances in.",
-  ended: "No run for 30 days, so this plan has ended. Choose the plan that fits you now.",
-  button: (name: string) => `Use ${name}`,
+  far: (km: number) => `You need a run of ${km} km in the last 30 days.`,
+  once: (km: number) => `You need to have run ${km} km once.`,
+  often: (runs: string) => `You need ${runs} runs in the last 14 days.`,
+  weeks: "You need three runs a week in 6 of the last 10 weeks.",
+  typed: "Type in the distance of your easy runs, so that we know your pace.",
+  pace: "You need an easy pace of 8:00 per km or faster.",
+  injury: (area: string) => `This plan opens 3 months after your ${area} injury has healed.`,
+  ended: "You didn’t run for 30 days, so this plan has ended. Choose the plan that fits you now.",
+  button: (name: string) => `See ${name}`,
 };

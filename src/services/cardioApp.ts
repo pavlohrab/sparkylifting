@@ -80,6 +80,15 @@ export function liveAppCardio(
       hurt: injured,
       injured,
       healed: await healed(body),
+      injuries: [
+        ...body.injuries.map(({ area }) => ({ area, day: null })),
+        // Not one that was set by mistake
+        ...body.over.flatMap((one) =>
+          "area" in one && one.to && lastOver(body, null, (other) => other === one)
+            ? [{ area: one.area, day: Date.parse(one.to.day) / 86_400_000 }]
+            : [],
+        ),
+      ],
       marks: body.marks,
       legs: legsOn(day),
       legsPrev: legsOn(dayBefore(day, 1)),

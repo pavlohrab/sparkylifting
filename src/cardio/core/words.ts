@@ -258,7 +258,7 @@ export const FIVE_K = {
   strides: "Easy run with strides",
   repeats: "Short repeats",
   longRun: "Long run",
-  race: "Race, 5 km",
+  whole: "The whole 5 km",
 };
 
 export const BIKE: Record<string, Title> = {

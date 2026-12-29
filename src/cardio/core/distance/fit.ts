@@ -2,102 +2,164 @@
  * The limits of a day for the distance plans, and their doors. Everything is read from the runs that
  * were saved, also the ones of no plan.
  */
-import { hasRun } from "../rules/muscles";
-import { loads } from "../rules/pain";
-import type { CardioEntry, Entry, Me, Session } from "../types";
+import { stepsOf } from "../rules/muscles";
+import { loads, swap } from "../rules/pain";
+import type { CardioEntry, Entry, Me, Session, Today } from "../types";
 import { distancePlans, distanceSteps, LIST_PACE, parts } from "./plans";
 import { DOOR, SESSION } from "./words";
 
-type Run = { day: number; km: number; hurt: boolean; typed: number | null };
+type Run = { id: string; day: number; km: number; sec: number; hurt: boolean };
 
-/** The planned distance of a saved run, at the speeds that it was shown with. */
-const shownKm = (steps: CardioEntry["steps"], v: number) =>
-  steps.reduce((a, s) => a + ((s.speed ?? v) * s.sec) / 3600, 0);
+/** Faster than this nobody runs, so such a distance is a slip of the finger. */
+const FASTEST = 20;
 
-const isRun = (e: Entry): e is CardioEntry => e.kind === undefined && e.done >= 60 && hasRun(e);
+/** The time on foot of a saved workout and its distance, or null where most of it was no running. */
+function onFoot(e: Entry, v: number) {
+  if (e.kind !== undefined || e.done < 60) return null;
+  const all = stepsOf(e);
+  const sum = (list: { sec: number }[]) => list.reduce((a, s) => a + s.sec, 0);
+  const steps = all.filter((s) => ["run", "tread"].includes(s.machine ?? e.machine));
+  const clocked = sum(steps);
+  if (!clocked || sum(steps.filter((s) => s.run)) < clocked / 2) return null;
+  /* the saved time can be a corrected one, which the steps may not know */
+  const share = e.done / sum(all);
+  const shown = steps.reduce((a, s) => a + ((s.speed ?? v) * s.sec) / 3600, 0) * share;
+  const sec = clocked * share;
+  const typed = e.km && e.km / (sec / 3600) <= FASTEST ? e.km : null;
+  return { sec, km: typed ?? shown, typed };
+}
 
-/** The easy pace in km/h: the middle one of the typed distances of 8 weeks, else `given`. */
+/**
+ * The easy pace in km/h: the middle one of the typed distances of 8 weeks, else `given`. Who stops
+ * typing keeps the last one for half a year, but it is `known` only while it is new.
+ */
 export function easyPace(log: readonly Entry[], today: number, given: number) {
   const typed = log
-    .filter(isRun)
-    .filter((e) => e.km && !e.hurt && e.feel !== "hard" && today - e.day <= 56 && e.day <= today)
-    .map((e) => e.km! / (e.done / 3600))
-    .filter((v) => v >= 4 && v <= 20)
-    .sort((a, b) => a - b);
-  const known = typed.length > 0;
-  return { v: known ? typed[Math.floor((typed.length - 1) / 2)]! : given, known };
+    .filter((e): e is CardioEntry => e.kind === undefined && !e.hurt && e.feel !== "hard")
+    .filter((e) => e.day <= today && today - e.day <= 180)
+    /* a run with harder parts is faster than the easy pace */
+    .filter((e) => e.free || !e.steps.some((s) => s.effort > 2))
+    .flatMap((e) => {
+      const run = onFoot(e, given);
+      return run?.typed ? [{ day: e.day, v: run.typed / (run.sec / 3600) }] : [];
+    })
+    .filter(({ v }) => v >= 4);
+  if (!typed.length) return { v: given, known: false };
+  const newest = Math.max(...typed.map((x) => x.day));
+  const speeds = typed.filter((x) => newest - x.day <= 56).map((x) => x.v);
+  speeds.sort((a, b) => a - b);
+  return { v: speeds[Math.floor((speeds.length - 1) / 2)]!, known: today - newest <= 56 };
 }
 
-function runsOf(log: readonly Entry[], today: number, v: number): Run[] {
-  return log
-    .filter(isRun)
+const runsOf = (log: readonly Entry[], today: number, v: number): Run[] =>
+  log
     .filter((e) => e.day <= today)
-    .map((e) => ({
-      day: e.day,
-      km: e.km || shownKm(e.steps, v),
-      hurt: !!e.hurt,
-      typed: e.km ?? null,
-    }))
+    .flatMap((e) => {
+      const run = onFoot(e, v);
+      return run
+        ? [{ id: (e as CardioEntry).id, day: e.day, km: run.km, sec: run.sec, hurt: !!e.hurt }]
+        : [];
+    })
     .sort((a, b) => a.day - b.day);
-}
 
 const longest = (runs: Run[], today: number, days = 30) =>
   Math.max(0, ...runs.filter((x) => !x.hurt && today - x.day <= days).map((x) => x.km));
 const within = (runs: Run[], today: number, from: number, to: number) =>
   runs.filter((x) => today - x.day >= from && today - x.day <= to);
 
-export type Facts = { log: readonly Entry[]; today: number; pace: number };
-export type Day = { log: readonly Entry[]; today: number; me: Me };
-export type Pace = { v: number; known: boolean };
+/** An injury, with the day it has healed or null while it is open. */
+export type Injured = { area: string; day: number | null };
+export type Facts = {
+  log: readonly Entry[];
+  today: number;
+  pace: number;
+  injuries?: readonly Injured[];
+};
+export type Day = { log: readonly Entry[]; today: number; me: Me; healed?: Today["healed"] };
 export type Door = { ok: boolean; line: string };
 
-const DOORS: Record<string, (runs: Run[], today: number, pace: Pace) => boolean> = {
-  "run-10-start": (runs, today) => longest(runs, today) >= 4.95,
-  "run-10": (runs, today) => longest(runs, today) >= 5.95,
-  "run-10-late": (runs, today) => longest(runs, today) >= 5.95,
-  "run-21": (runs, today) => longest(runs, today) >= 9.95 && twoWeeks(runs, today) >= 6,
-  "run-21-start": (runs, today) => longest(runs, today) >= 9.95 && twoWeeks(runs, today) >= 4,
-  /* the easy pace has to come from typed distances, or nobody knows it */
-  "run-42": (runs, today, pace) =>
-    runs.some((x) => !x.hurt && x.km >= HALF_KM) &&
-    longest(runs, today) >= 15.95 &&
-    fullWeeks(runs, today) >= 6 &&
-    pace.known &&
-    pace.v >= 7.5 - 1e-6,
+/** The run of the last 30 days that a plan asks for. */
+const DOOR_KM: Record<string, number> = {
+  "run-10-start": 5,
+  "run-10": 6,
+  "run-10-late": 6,
+  "run-21": 10,
+  "run-21-start": 10,
+  "run-42": 16,
 };
+const reaches = (km: number, asked: number) => km >= asked - 0.05;
 
-/** Runs of the last 14 days: six of them are three a week. */
-const twoWeeks = (runs: Run[], today: number) => within(runs, today, 0, 13).length;
-
-const HALF_KM = 20.95;
+/** Six runs in 14 days are three a week. On the day before the next one the first is 14 days ago. */
+const twoWeeks = (runs: Run[], today: number) => within(runs, today, 0, 14).length;
 
 /** Weeks of the last ten with three runs. A week of 21 km and the one after it count as well. */
 function fullWeeks(runs: Run[], today: number) {
   const weeks = Array.from({ length: 10 }, (_, i) => within(runs, today, 7 * i, 7 * i + 6));
-  const far = (list: Run[] | undefined) => !!list?.some((x) => x.km >= HALF_KM);
+  const far = (list: Run[] | undefined) => !!list?.some((x) => reaches(x.km, 21));
   return weeks.filter((w, i) => w.length >= 3 || far(w) || far(weeks[i + 1])).length;
 }
 
-/** What a person has to be able to do before the plan starts, or null where a plan has no door. */
-export function door(id: string, { log, today, pace }: Facts): Door | null {
-  const ok = DOORS[id];
-  if (!ok) return null;
+/** An area where running stops, so a leg, the hip or the back. */
+const stopsRun = (area: string) => swap("run", [area]).ok === "no";
+
+/** The first thing that is missing, or "". */
+function missing(id: string, { log, today, pace, injuries = [] }: Facts): string {
   const easy = easyPace(log, today, pace);
-  return { ok: ok(runsOf(log, today, easy.v), today, easy), line: DOOR[id as "run-10"] };
+  const runs = runsOf(log, today, easy.v);
+  if (id === "run-42") {
+    const hurt = injuries.find((x) => stopsRun(x.area) && (x.day === null || today - x.day < 91));
+    if (hurt) return DOOR.injury(hurt.area);
+    if (!runs.some((x) => !x.hurt && reaches(x.km, 21))) return DOOR.once(21);
+  }
+  const asked = DOOR_KM[id]!;
+  if (!reaches(longest(runs, today), asked)) return DOOR.far(asked);
+  if (id === "run-21" && twoWeeks(runs, today) < 6) return DOOR.often("six");
+  if (id === "run-21-start" && twoWeeks(runs, today) < 4) return DOOR.often("four");
+  if (id === "run-42") {
+    if (fullWeeks(runs, today) < 6) return DOOR.weeks;
+    /* the easy pace has to come from typed distances, or nobody knows it */
+    if (!easy.known) return DOOR.typed;
+    if (easy.v < 7.5 - 1e-6) return DOOR.pace;
+  }
+  return "";
+}
+
+/** What a person has to be able to do before the plan starts, or null where a plan has no door. */
+export function door(id: string, facts: Facts): Door | null {
+  if (!DOOR_KM[id]) return null;
+  const line = missing(id, facts);
+  return { ok: !line, line };
 }
 
 /** The plan that leads to one whose door is shut. */
 export function leadsTo(id: string, facts: Facts): string {
-  const runs = runsOf(facts.log, facts.today, easyPace(facts.log, facts.today, facts.pace).v);
-  const far = longest(runs, facts.today);
-  const often = twoWeeks(runs, facts.today);
-  const to21 = id.startsWith("run-21") || id === "run-42";
-  if (id === "run-42" && DOORS["run-21"]!(runs, facts.today, { v: 0, known: false }))
-    return "run-21";
-  if (to21 && far >= 9.95 && often >= 4) return "run-21-start";
-  if (to21 && far >= 7.45) return "run-10-late";
-  if (to21 && far >= 5.95) return "run-10";
-  return id !== "run-5k" && far >= 4.95 ? "run-10-start" : "run-5k";
+  const { log, today, pace } = facts;
+  const runs = runsOf(log, today, easyPace(log, today, pace).v);
+  const far = longest(runs, today);
+  const open = (plan: string) => !missing(plan, facts);
+  if (id === "run-42" && open("run-21")) return "run-21";
+  if (id.startsWith("run-21") || id === "run-42") {
+    if (open("run-21-start")) return "run-21-start";
+    if (reaches(far, 7.5)) return "run-10-late";
+    if (open("run-10")) return "run-10";
+  }
+  if (open("run-10-start")) return "run-10-start";
+  /* the plan for 5 km is for who runs 30 minutes and ran in the last two weeks */
+  const half = within(runs, today, 0, 30).some((x) => !x.hurt && x.sec >= 0.95 * 1800);
+  return half && twoWeeks(runs, today) ? "run-5k" : "run";
+}
+
+/** Where to go from a door: null when only a distance has to be typed in. */
+export const wayTo = (id: string, facts: Facts): string | null =>
+  missing(id, facts) === DOOR.typed ? null : leadsTo(id, facts);
+
+/** After 30 days without a run the plan is over until the run of its door was done again. */
+function hasEnded(plan: string, runs: Run[], today: number) {
+  const last = runs.at(-1);
+  if (!last || today - last.day >= 30) return true;
+  const back = runs.findLastIndex((x, i) => i > 0 && x.day - runs[i - 1]!.day >= 30);
+  const since = runs.slice(back).filter((x) => !x.hurt);
+  return back > 0 && !reaches(Math.max(0, ...since.map((x) => x.km)), DOOR_KM[plan]!);
 }
 
 /** Days of the last break of a week or more, where running came back less than `since` days ago. */
@@ -107,28 +169,46 @@ function breakOf(runs: Run[], today: number, since: number) {
     const off = days[i]! - days[i - 1]!;
     if (off < 7) continue;
     /* the first run back, or today where none was done yet */
-    return today - days[i]! < since ? { off, before: days[i - 1]! } : null;
+    return today - days[i]! < since ? { off, before: days[i - 1]!, on: days[i]! } : null;
   }
   return null;
 }
 
-/** The last day of a pain in running within 8 weeks. */
-function painDay(log: readonly Entry[], today: number) {
-  const days = log
-    .filter((e) => e.kind === undefined && !!e.hurt && loads("run", e.hurt))
-    .filter((e) => e.day <= today && today - e.day <= 56)
-    .map((e) => e.day);
+const sum = (list: Run[]) => list.reduce((a, x) => a + x.km, 0);
+
+/** The most kilometres of 7 days in a row that ended a week or more ago, of two or more runs since `from`. */
+function lastFullWeek(runs: Run[], today: number, from: number) {
+  const weeks = Array.from({ length: 14 }, (_, k) => within(runs, today, 7 + k, 13 + k))
+    .map((week) => week.filter((x) => x.day >= from))
+    .filter((week) => week.length >= 2);
+  return Math.max(0, ...weeks.map(sum));
+}
+
+/** Kilometres of this week, which begins after the long run of the plan or with its first run. */
+function thisWeek(runs: Run[], plan: string, today: number) {
+  const mine = runs.filter((x) => parts[x.id]?.plan === plan && today - x.day < 30);
+  const long = mine.findLast((x) => parts[x.id]!.kind === "long");
+  const from = long ? long.day + 1 : (mine[0]?.day ?? today);
+  return sum(within(runs, today, 0, 6).filter((x) => x.day >= from));
+}
+
+/** The last day of a pain in running within 8 weeks, also of one that was said elsewhere. */
+function painDay(log: readonly Entry[], today: number, healed: Today["healed"] = []) {
+  const said = log.filter((e) => e.kind === undefined && !!e.hurt && loads("run", e.hurt));
+  const days = [...said, ...healed.filter((h) => stopsRun(h.area))]
+    .map((e) => e.day)
+    .filter((day) => day <= today && today - day <= 56);
   return days.length ? Math.max(...days) : null;
 }
 
 const down = (km: number) => Math.floor(km * 10 + 1e-6) / 10;
 
-const made = (s: Session, name: string, km: number, v: number, line: string, eased: boolean) => ({
+const made = (s: Session, name: string, km: number, me: Me, line: string, eased: boolean) => ({
   ...s,
   name,
   line,
-  steps: distanceSteps(km, v),
-  min: (km / v) * 60,
+  steps: distanceSteps(km, me),
+  min: distanceSteps(km, me).reduce((a, x) => a + x.sec, 0) / 60,
   ...(eased && { eased }),
 });
 
@@ -150,24 +230,26 @@ export const shutFor = (id: string, ses: Session, line: string) => ({
 });
 
 /** The workout of a plan as it can be done today. Never longer than the list says. */
-export function fit(s: Session, { log, today, me: own }: Day): Fitted {
+export function fit(s: Session, { log, today, me: own, healed }: Day): Fitted {
   const part = parts[s.id];
   if (!part) return { session: s, me: { ...own } };
-  const { v } = easyPace(log, today, own.easyrun ?? LIST_PACE);
+  /* as the screen shows it, or the run that was planned is saved shorter */
+  const v = Math.round(easyPace(log, today, own.easyrun ?? LIST_PACE).v * 10) / 10;
   const me = { ...own, easyrun: v };
   const runs = runsOf(log, today, v);
-  const lastRun = runs.at(-1);
-  if (!lastRun || today - lastRun.day >= 30) return { session: s, me, closed: DOOR.ended };
+  if (hasEnded(part.plan, runs, today)) return { session: s, me, closed: DOOR.ended };
 
   const plan = distancePlans.find((p) => p.id === part.plan)!;
   const long = part.kind === "long";
   const gone = breakOf(runs, today, 7);
-  const pain = painDay(log, today);
-  const free = (km: number, why = "", eased = false) => {
+  const pain = painDay(log, today, healed);
+  const free = (given: number, why = "", eased = false) => {
+    const km = Math.max(1, given);
     const name = long ? SESSION.long(km) : SESSION.easy(km);
     /* from 90 minutes on a run needs food and drink */
     const food = long && (km / v) * 60 >= 90 ? SESSION.food : "";
-    return { session: made(s, name, km, v, s.line ?? "", eased), me, why: why || food };
+    const said = why && food ? `${why}. ${food}` : why || food;
+    return { session: made(s, name, km, me, s.line ?? "", eased), me, why: said };
   };
 
   /* the easy week after a break: every run a share of one of the last week before it */
@@ -196,9 +278,16 @@ export function fit(s: Session, { log, today, me: own }: Day): Fitted {
   if (part.km === undefined) {
     /* run B waits in the easy week and on the first run after a pain */
     const least = Math.min(share, afterPain);
-    if (least === Infinity) return { session: s, me };
-    const km = down(Math.min(least, (s.min / 60) * v));
-    return free(km, gone ? SESSION.afterBreak : SESSION.afterPain, true);
+    const planned = (s.min / 60) * v;
+    /* under the run of its door it is held to the longest run too, as after missed weeks */
+    const most = reaches(far, DOOR_KM[part.plan]!) ? Infinity : 1.1 * far;
+    if (least === Infinity && planned <= most) return { session: s, me };
+    const why = gone
+      ? SESSION.afterBreak
+      : afterPain < Infinity
+        ? SESSION.afterPain
+        : SESSION.longest(down(far));
+    return free(down(Math.min(least, planned, most)), why, true);
   }
 
   /* 3 hours 30 and 10% over the longest run of 30 days, whichever comes first */
@@ -219,15 +308,13 @@ export function fit(s: Session, { log, today, me: own }: Day): Fitted {
     );
     if (far >= peak - 0.1 && share === Infinity && afterPain === Infinity) return free(part.km);
   }
-  /* in the first three weeks and after a break a week is at most a fifth longer than the one before */
-  if (!gone && (part.week <= 3 || breakOf(runs, today, 21))) {
-    const before = within(runs, today, 7, 13);
-    if (before.length >= 2) {
-      const sum = (list: Run[]) => list.reduce((a, x) => a + x.km, 0);
-      const left = 1.2 * sum(before) - sum(within(runs, today, 0, 6));
-      limits.push([Math.max(3, left), SESSION.week]);
-    }
+  /* in the first three weeks and after a break a week is at most a fifth longer than the last ones */
+  const back = breakOf(runs, today, 21);
+  if (!gone && (part.week <= 3 || back)) {
+    const full = lastFullWeek(runs, today, back ? back.on : -Infinity);
+    if (full)
+      limits.push([Math.max(3, 1.2 * full - thisWeek(runs, part.plan, today)), SESSION.week]);
   }
   const [km, why] = limits.reduce((a, b) => (b[0] < a[0] ? b : a));
-  return free(Math.max(1, down(km)), down(km) < part.km ? why : "", !!gone);
+  return free(down(km), down(km) < part.km ? why : "", !!gone);
 }

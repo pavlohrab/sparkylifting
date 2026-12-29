@@ -2,6 +2,7 @@
 import {
   CHECK,
   column,
+  door,
   fit,
   easyId,
   judgeSession,
@@ -31,6 +32,7 @@ import {
   type Opening,
   type Session,
   type Track,
+  wayTo,
 } from "../core";
 import { WHY } from "../core/words";
 import { isArea, momentOf, musclesOf, type Body, type Mark } from "../../core/body";
@@ -376,7 +378,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     const id = typeof what === "string" ? what : what.id;
     /* a distance plan has its own limits of the day, which come before all the others */
     const listed = typeof what === "string" ? sessionById(what) : what;
-    const { session, me, closed, why } = fit(listed, { log: a.all, today: a.day, me: a.you.me });
+    const { session, me, closed, why } = fit(listed, {
+      ...{ log: a.all, today: a.day, me: a.you.me, healed: a.place.healed },
+    });
     if (closed) return { ...shutFor(id, session, closed), me };
     const injured = a.place.injured ?? [];
     // "Do as planned" never opens a machine that an injury closes
@@ -574,6 +578,17 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       return followPlan({ id, week: 1 });
     },
     stopPlan: () => followPlan(null),
+    doors: async (today) => {
+      const a = await around(today);
+      const pace = a.you.me.easyrun ?? 7;
+      const facts = { log: a.all, today: a.day, pace, injuries: a.place.injuries };
+      return Object.fromEntries(
+        Object.keys(PROGRAMS).flatMap((id) => {
+          const found = door(id, facts);
+          return found ? [[id, { ...found, lead: found.ok ? null : wayTo(id, facts) }]] : [];
+        }),
+      );
+    },
     plan: async (today) => {
       const a = await around(today);
       if (!a.you.plan) return null;
@@ -666,7 +681,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         const kept = "id" in what ? ownName(c, what.id) : undefined;
         const named = c.kind === "swap" ? undefined : (what.name ?? kept);
         const plain: Running = {
-          ...runningOf(c, a.you.me, uid),
+          ...runningOf(c, c.me, uid),
           ...(named && { session: { ...c.ses, name: named }, named: true }),
         };
         return step ? clock.notched(plain, step < 0 ? -1 : 1, now()) : plain;

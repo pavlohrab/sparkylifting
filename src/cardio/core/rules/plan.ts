@@ -101,8 +101,20 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
     goto(st.week + 1);
     st.queue.push(...missed);
   };
+  /** A distance plan ends after 30 days without it, and is chosen anew. */
+  const lay = (hist: readonly Entry[], day: number) => {
+    const own = hist.filter((e) => p.weeks.some((w) => w.s.includes(idOf(e)))).at(-1);
+    return !!own && day - own.day >= 30;
+  };
   const breakAt = (day: number, hist: readonly Entry[], ill?: boolean) => {
     const g = gap(p.machine, hist, day);
+    if (isDistance(p.id) && lay(hist, day)) {
+      goto(1);
+      st.queue = [];
+      st.notch = 0;
+      st.hard = 0;
+      return 4;
+    }
     /* a distance plan goes on after a week or two, and two weeks back after more (5-race.md) */
     const i = g.never ? 0 : isDistance(p.id) ? (g.days >= 14 ? 2 : 0) : level(g.days, ill);
     if (!i) return 0;
@@ -221,7 +233,7 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
       turn();
     }
   }
-  return Object.assign(st, { breakAt });
+  return Object.assign(st, { breakAt, lay });
 }
 
 export type Replay = ReturnType<typeof replay>;

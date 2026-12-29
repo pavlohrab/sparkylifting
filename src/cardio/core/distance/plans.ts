@@ -3,7 +3,8 @@
  * parts and the long one. The optional fourth run is left out.
  */
 import { ER, I4, JOG, rep, session, st, TE } from "../sessions/kit";
-import type { CardioEntry, PlanWeek, Program, Session, Speed, Step, StepKind } from "../types";
+import { settings } from "../rules/settings";
+import type { CardioEntry, Me, PlanWeek, Program, Session, Speed, Step, StepKind } from "../types";
 import { STEP, type Title } from "../words";
 import { DISTANCE, SESSION } from "./words";
 
@@ -89,11 +90,13 @@ export const FULL: readonly Row[] = [
   [4, blocks(3, 4, 3, 33), 42.2],
 ];
 
-/** A run of a distance at an easy pace of `v` km/h: 5 minutes very easy, then easy. */
-export function distanceSteps(km: number, v: number): Step[] {
-  const warm = 5 / 60;
-  const rest = Math.max(1 / 60, (km - warm * v * JOG.x) / v);
-  return [r(5, 1, STEP.easyStart, "warm", JOG), r(rest * 60, 2, STEP.easyRun, "work", ER)];
+/** A run of a distance at the easy pace of `me`: 5 minutes very easy, then easy. */
+export function distanceSteps(km: number, me: Me): Step[] {
+  const v = me.easyrun ?? LIST_PACE;
+  const start = r(5, 1, STEP.easyStart, "warm", JOG);
+  /* at the speed that is shown, which is a walk where the jog would be too slow */
+  const rest = Math.max(1 / 60, (km - (5 / 60) * settings(start, me).speed!) / v);
+  return [start, r(rest * 60, 2, STEP.easyRun, "work", ER)];
 }
 
 function bSteps(b: B): Step[] {
@@ -165,9 +168,9 @@ function plan(id: string, rows: readonly Row[], isHidden = false) {
       return sid;
     };
     const s = [
-      add("a", "a", SESSION.easy(a), distanceSteps(a, LIST_PACE), a),
+      add("a", "a", SESSION.easy(a), distanceSteps(a, {}), a),
       add("b", "b", bName(b), bSteps(b)),
-      add("c", "long", SESSION.long(far), distanceSteps(far, LIST_PACE), far),
+      add("c", "long", SESSION.long(far), distanceSteps(far, {}), far),
     ];
     /* the lighter weeks */
     return "strides" in b ? { light: true, s } : { s };

@@ -1,5 +1,6 @@
 /** What comes next (section 2.3): the rows are tried from the strictest one. */
 import { at as item } from "../at";
+import { isDistance } from "../distance/plans";
 import { PROGRAMS, programById } from "../programs";
 import { sessionById } from "../sessions";
 import type { Entry, Machine, NextKind, NextResult, Today, Track } from "../types";
@@ -93,6 +94,7 @@ export function next(
       ...(fresh && out.kind !== "closed" ? { turned, why: turned } : {}),
     };
   }
+  if (p && planned && isDistance(p.id) && planned.lay(all, today)) planned.breakAt(today, all);
   let at: At = p && planned ? slotOf(p, planned) : { min: loose?.t };
   const own = all.filter(isCardio).filter((e) => onMachine(e, machine));
   let out: Out = { kind: st.last.kind, row: st.last.row, why: st.last.why, notch: st.notch };

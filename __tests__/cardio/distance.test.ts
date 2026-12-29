@@ -1,5 +1,13 @@
 /** The distance plans against 5-race.md: the tables, the doors and the limits of a day. */
-import { door, fit, leadsTo, PROGRAMS, sessionById, SESSIONS } from "../../src/cardio/core";
+import {
+  door,
+  fit,
+  logSteps,
+  leadsTo,
+  PROGRAMS,
+  sessionById,
+  SESSIONS,
+} from "../../src/cardio/core";
 import { liveCardio } from "../../src/cardio/services/live";
 import { cardioStore } from "../../src/cardio/services/store";
 import type { CardioEntry, Entry, Session } from "../../src/cardio/core";
@@ -76,7 +84,7 @@ const LIGHT: Record<string, number[]> = {
 };
 
 const kmOf = (s: Session, v = 7) =>
-  s.steps.reduce((a, x) => a + ((x.speed as { x: number }).x * v * x.sec) / 3600, 0);
+  logSteps(s, { easyrun: v }).reduce((a, x) => a + (x.speed! * x.sec) / 3600, 0);
 
 test.each(Object.keys(TABLE))("%s is the table of the notes", (id) => {
   const plan = PROGRAMS[id]!;
@@ -133,7 +141,7 @@ test("the door of Run 10 km is a run of 6 km in the last 30 days", () => {
   expect(door("run-10", facts([ran(60, 8)]))!.ok).toBe(false);
   expect(door("run-10", facts([ran(80, 8, { hurt: "knee" })]))!.ok).toBe(false);
   expect(leadsTo("run-10", facts([ran(80, 5.2)]))).toBe("run-10-start");
-  expect(leadsTo("run-10", facts([ran(80, 3)]))).toBe("run-5k");
+  expect(leadsTo("run-10", facts([ran(90, 4)]))).toBe("run-5k");
   expect(door("run-5k", facts([]))).toBeNull();
 });
 
@@ -177,7 +185,8 @@ test("after a pain the first run is half, the long one three quarters", () => {
 
 test("in the first three weeks a week grows by a fifth at most", () => {
   /* 9 km the week before, 8.5 of them used in this one already */
-  const log = [ran(88, 3), ran(90, 3), ran(92, 3), ran(95, 6), ran(97, 2.5)];
+  const mine = { id: "run-10-w1-a" };
+  const log = [ran(88, 3), ran(90, 3), ran(92, 3), ran(95, 6, mine), ran(97, 2.5, mine)];
   expect(kmOf(day("run-10-w1-c", log))).toBeCloseTo(3, 1);
 });
 
@@ -226,7 +235,7 @@ test("the door of Run 21 km is 10 km and three runs a week, and it offers the wa
   expect(leadsTo("run-21", facts(habit(8)))).toBe("run-10-late");
   expect(leadsTo("run-21", facts(habit(6)))).toBe("run-10");
   expect(leadsTo("run-21", facts(habit(5)))).toBe("run-10-start");
-  expect(leadsTo("run-21", facts([]))).toBe("run-5k");
+  expect(leadsTo("run-21", facts([]))).toBe("run");
 });
 
 test("the door of Run 42 km", () => {

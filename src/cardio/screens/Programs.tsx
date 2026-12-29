@@ -5,17 +5,7 @@ import { useTaps } from "../../screens/ChangeSheets";
 import { useServices } from "../../services/types";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
-import {
-  door,
-  DOOR,
-  hidden,
-  leadsTo,
-  type Machine,
-  planOpen,
-  PROGRAMS,
-  programById,
-  sessionById,
-} from "../core";
+import { DOOR, hidden, type Machine, planOpen, PROGRAMS, programById, sessionById } from "../core";
 import { WHY } from "../core/words";
 import { dayNumber, forRules } from "../services/record";
 import type { PlanView } from "../services/types";
@@ -31,29 +21,31 @@ export function Programs(p: {
   const { cardio } = useServices();
   const [rows, setRows] = useState<{ id: string; name: string; right: string }[]>([]);
   useEffect(() => {
-    void Promise.all([cardio.you(), cardio.list()]).then(([you, log]) => {
-      const opening = {
-        log: forRules(log),
-        today: dayNumber(today()),
-        me: you.me,
-        opened: you.opened,
-        plan: you.plan,
-      };
-      setRows(
-        Object.values(PROGRAMS)
-          .filter((one) => one.machine === p.machine && !hidden.has(one.id))
-          .map(({ id, name, weeks }) => ({
-            id,
-            name,
-            right:
-              you.plan?.id === id
-                ? "Your plan"
-                : planOpen(id, opening)
-                  ? `${weeks.length} weeks`
-                  : "Not open yet",
-          })),
-      );
-    });
+    void Promise.all([cardio.you(), cardio.list(), cardio.doors(today())]).then(
+      ([you, log, doors]) => {
+        const opening = {
+          log: forRules(log),
+          today: dayNumber(today()),
+          me: you.me,
+          opened: you.opened,
+          plan: you.plan,
+        };
+        setRows(
+          Object.values(PROGRAMS)
+            .filter((one) => one.machine === p.machine && !hidden.has(one.id))
+            .map(({ id, name, weeks }) => ({
+              id,
+              name,
+              right:
+                you.plan?.id === id
+                  ? "Your plan"
+                  : (doors[id]?.ok ?? planOpen(id, opening))
+                    ? `${weeks.length} weeks`
+                    : "Not open yet",
+            })),
+        );
+      },
+    );
   }, [cardio, p.machine]);
   return (
     <>
@@ -74,21 +66,35 @@ export function Programs(p: {
   );
 }
 
-export function ProgramPage(p: {
+type PageProps = {
   id: string;
   onBack: () => void;
   /** On to the workout of the plan, where Start is. */
   onUsed: () => void;
-}) {
+};
+
+/** The page of a plan. One that isn't open yet shows the plan that leads to it in its place. */
+export function ProgramPage(p: PageProps) {
+  const [id, setId] = useState(p.id);
+  const onBack = id === p.id ? p.onBack : () => setId(p.id);
+  return <PlanPage key={id} {...p} id={id} onBack={onBack} onLead={setId} />;
+}
+
+function PlanPage(p: PageProps & { onLead: (id: string) => void }) {
   const { cardio } = useServices();
   const { isTooSoon, wait } = useTaps();
   const plans = usePlanChange();
   const [plan, setPlan] = useState<PlanView | null | undefined>(undefined);
   const [open, setOpen] = useState(true);
-  const [lead, setLead] = useState<{ id: string; line: string } | null>(null);
+  const [lead, setLead] = useState<{ lead: string | null; line: string } | null>(null);
   const program = programById(p.id);
   const load = useCallback(async () => {
-    const [mine, you, log] = await Promise.all([cardio.plan(today()), cardio.you(), cardio.list()]);
+    const [mine, you, log, doors] = await Promise.all([
+      cardio.plan(today()),
+      cardio.you(),
+      cardio.list(),
+      cardio.doors(today()),
+    ]);
     const opening = {
       log: forRules(log),
       today: dayNumber(today()),
@@ -97,9 +103,8 @@ export function ProgramPage(p: {
       plan: you.plan,
     };
     /* a distance plan has a door of its own, and the way to the plan that leads to it */
-    const facts = { log, today: opening.today, pace: you.me.easyrun ?? 7 };
-    const gate = mine?.id === p.id ? null : door(p.id, facts);
-    const lead = gate && !gate.ok ? { id: leadsTo(p.id, facts), line: gate.line } : null;
+    const gate = mine?.id === p.id ? null : doors[p.id];
+    const lead = gate && !gate.ok ? gate : null;
     return {
       open: gate?.ok ?? planOpen(p.id, opening),
       lead,
@@ -157,9 +162,9 @@ export function ProgramPage(p: {
               {!open && <Note>{`Not open yet. ${needs}`}</Note>}
               <Button
                 kind="main"
-                label={lead ? DOOR.button(programById(lead.id).name) : "Use this plan"}
-                disabled={!open && !lead}
-                onPress={() => follow(lead?.id ?? p.id)}
+                label={lead?.lead ? DOOR.button(programById(lead.lead).name) : "Use this plan"}
+                disabled={!open && !lead?.lead}
+                onPress={() => (lead?.lead ? tap(() => p.onLead(lead.lead!)) : follow(p.id))}
               />
             </>
           )
