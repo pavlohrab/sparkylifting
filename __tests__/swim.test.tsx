@@ -131,7 +131,7 @@ test("a swim starts from Train with the parts and meters of its row", async () =
   }
   expect(has("4 × 50 m")).toBe(true);
   expect(has("0 of 400 m")).toBe(true);
-  expect(has("4 planned")).toBe(true);
+  expect(has("0 of 4")).toBe(true);
   expect(has("4 of 4")).toBe(false);
 });
 
@@ -141,9 +141,12 @@ test("a part is ticked, lowered and unticked", async () => {
   await tick("Steady freestyle");
   expect(done()[1]!.repeats).toBe(4);
   expect(has("4 of 4")).toBe(true);
-  await press("Less repeats", 1);
+  await press("Less done", 1);
   expect(done()[1]!.repeats).toBe(3);
   expect(has("3 of 4")).toBe(true);
+  // The tick does all, and a second one takes all out
+  await tick("Steady freestyle");
+  expect(done()[1]!.repeats).toBe(4);
   await tick("Steady freestyle");
   expect(done()).toEqual({});
   expect(has("3 of 4")).toBe(false);

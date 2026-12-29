@@ -1,4 +1,5 @@
 import type { SwimLevel } from "../core/poolParts";
+import type { PoolPart } from "../core/poolTypes";
 import type { Routine } from "../core/routineTypes";
 import type { SwimCard } from "../core/swimCards";
 import type { Swimmer, SwimPlan, SwimRow } from "../core/swimNow";
@@ -40,10 +41,19 @@ export interface SwimServices {
    * parts. `left-out`, with no items, when no part is left. Throws for a lift.
    */
   start(r: Routine, today: string, easy: boolean): Promise<StartResult>;
+  /** A pool training with no part, named "Pool". */
+  startEmpty(today: string): Promise<StartResult>;
+  /** Puts a part at the end of the running swim. */
+  addPart(part: PoolPart): Promise<void>;
+  /** Changes a part that has nothing ticked, as it is written. */
+  changePart(index: number, next: (part: PoolPart) => PoolPart): Promise<void>;
+  /** Takes a part with nothing ticked out of the running swim. */
+  removePart(index: number): Promise<{ undo(): Promise<void> }>;
   /** The rows as they are today, one for each part of the plan. `null` when no swim runs. */
   running(today: string): Promise<SwimCard[] | null>;
   /**
-   * The repeats of this card that are done, and 0 takes the tick out. Never more than its `of`.
+   * The repeats of this card that are done, and 0 takes the tick out. Never more than its `of`,
+   * and one more than that where the card says `more`.
    * A part that went into this card is finished with it.
    */
   tick(index: number, repeats: number, today: string): Promise<void>;

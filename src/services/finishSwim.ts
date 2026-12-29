@@ -107,11 +107,15 @@ export function swimFinisher(
 ): SwimFinisher {
   return async (r, a, body, now) => {
     const plan = r.pool!;
-    const sport = r.sport === "polo" ? "polo" : "swim";
     const state = { ...(await swimmer(now.day)), body };
     const cards = cardsOf({ ...plan, noBall: (await noBallOn()) === now.day }, state);
     const base = finishWorkout(r, a, body, now);
     const swum = swumParts(plan, cards);
+    // One water polo part makes it water polo
+    const isPolo = swum.some(({ planned, part }) =>
+      [planned, part].some((each) => PARTS[each.part].sport === "polo"),
+    );
+    const sport = isPolo ? "polo" : "swim";
     const exercises = doneExercises(swum, sport, now.at, steadyPace(state.pace));
 
     const said = Array.isArray(a.hurt) ? a.hurt : [];
@@ -132,7 +136,7 @@ export function swimFinisher(
         : swimTitle(cards, r.session.name, state).title;
     // Shorter than the routine on the way back, so the way goes on from it
     const eased = state.back && isChanged(plan, cards, state) ? { eased: true as const } : {};
-    const record = { ...base.record, name, pain, exercises, ...eased };
+    const record = { ...base.record, name, sport, pain, exercises, ...eased } as const;
 
     const unchanged = { ...base, record, next: [], parts: null, why: null };
     // After a long break the routine stays and nothing is said about it. 19b: the same for a
@@ -144,11 +148,17 @@ export function swimFinisher(
     if (!row || !isPool(saved) || !isPool(started)) return unchanged;
     // One that was edited during the swim stays as the person left it
     if (JSON.stringify(saved.parts) !== JSON.stringify(started.parts)) return unchanged;
-    if (!pain && isChanged(plan, cards, state)) return { ...unchanged, why: CHANGED };
+    // What was changed or removed by hand is for today only. An added part is too.
+    const own = plan.parts.slice(0, saved.parts.length);
+    if (plan.removed?.length || JSON.stringify(own) !== JSON.stringify(saved.parts)) {
+      return unchanged;
+    }
+    const routineCards = cards.slice(0, saved.parts.length);
+    if (!pain && isChanged(plan, routineCards, state)) return { ...unchanged, why: CHANGED };
 
     const { parts, why } = nextPool(
       saved.parts,
-      swum.map(({ part }) => part),
+      swumParts(plan, routineCards).map(({ part }) => part),
       {
         feel: a.feel,
         // "other" is a pain whose place nobody said, so a place that is known comes first

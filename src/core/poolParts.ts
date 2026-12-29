@@ -4,7 +4,7 @@
  */
 import type { Muscle } from "../catalog/types";
 import type { InjuryArea } from "./body";
-import type { PoolPart, PoolPartId, Sport } from "./poolTypes";
+import type { Intensity, PoolPart, PoolPartId, Sport } from "./poolTypes";
 
 /**
  * `stroke` is easy or steady freestyle, which only a shoulder or an arm that hurts can't take.
@@ -976,3 +976,10 @@ export function poolMinutes(
   }
   return minutes;
 }
+
+/** The usual one of the part, when nobody chose another. */
+export const intensityOf = ({ part, intensity }: PoolPart): Intensity => {
+  if (intensity) return intensity;
+  const { pace } = PARTS[part];
+  return pace < 0 ? 90 : pace > 0 ? 50 : 70;
+};
