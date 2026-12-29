@@ -606,8 +606,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const a = await around(today);
       if (a.warned) return { state: "closed", line: CHECK.warning };
       // A machine that is asked for has its workout also after one today
-      if (!machine && a.log.some((e) => e.date === today && (e.kind !== "timer" || e.done > 0)))
-        return { state: "done" };
+      // An empty workout leaves the workout of the plan for later today
+      const counts = (e: Record_) => (e.kind === "timer" ? e.done > 0 : !e.free || !a.you.plan);
+      if (!machine && a.log.some((e) => e.date === today && counts(e))) return { state: "done" };
       const m = machine ?? usual(a.you, a.log);
       if (!m) return { state: "never" };
       const n = upcoming(a, m);

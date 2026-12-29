@@ -30,7 +30,9 @@ const savedOn = (m: Machine, log: readonly Entry[]) =>
   cardio(log).filter((e) => e.machine === m && !e.free).length;
 
 /** The length that the rules give, and why it is another one than last time, or "". */
-export function nextLength(m: Machine, log: readonly Entry[], today: number, hold: boolean) {
+export function nextLength(m: Machine, all: readonly Entry[], today: number, hold: boolean) {
+  /* while a pain or a break holds the machine, an empty workout makes nothing longer */
+  const log = hold ? all.filter((e) => e.kind === "timer" || !e.free) : all;
   const len = easyLen(m, log, today, hold);
   const [before, newest] = cardio(log)
     .filter((e) => e.machine === m && e.day <= today && !e.eased && !e.hurt)
@@ -38,7 +40,7 @@ export function nextLength(m: Machine, log: readonly Entry[], today: number, hol
   const isHard = (e?: CardioEntry) => e?.feel === "hard" && !e.free;
   const isAgain = isHard(before) && isHard(newest) && before!.planned === newest!.planned;
   if (isAgain && len > 10) {
-    return { len: LENGTHS[LENGTHS.indexOf(len) - 1]!, why: WHY.shorter };
+    return { len: LENGTHS[LENGTHS.indexOf(len) - 1]!, why: WHY.stepShorter };
   }
   /* only "Too easy" twice makes it longer than the last ones */
   const isLonger = !!newest && len > easyLen(m, log, today, true);

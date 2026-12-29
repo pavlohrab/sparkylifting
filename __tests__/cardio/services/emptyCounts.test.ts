@@ -102,6 +102,16 @@ describe("an empty workout and the next length", () => {
     expect(await p.minutes("bike")).toBe(10);
   });
 
+  test("a pain keeps the length from before it", async () => {
+    const hurt: string[] = [];
+    const p = person({ facts: async () => ({ hurt }) });
+    await p.train("tread");
+    await p.empty("tread", 30);
+    expect((await p.offer("tread")).min).toBe(30);
+    hurt.push("knee");
+    expect((await p.offer("tread")).min).toBe(10);
+  });
+
   test("it moves no level of a machine", async () => {
     const p = person();
     await p.cardio.setLevels({ knob: false, bikeS: 5 });
