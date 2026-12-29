@@ -24,6 +24,9 @@ import { partSignals, type PartSignal } from "./restAlarm";
 import { marksBack } from "./takeBack";
 import type { WorkoutServices } from "./workoutTypes";
 
+/** Said in a signal with the words of the screen, "65 turns a minute". */
+const IN_FULL = ["speed", "rpm", "rate", "step", "spm"];
+
 /** `onChange` tells of every write of cardio. The answer stops it. */
 export type AppCardio = CardioServices & { onChange(f: () => void): () => void };
 
@@ -103,7 +106,9 @@ export function liveAppCardio(
     }
     const values = stepValues(step, session, me)
       .filter(({ key }) => !["name", "gait", "rest"].includes(key))
-      .map(({ key, big, unit, short }) => (key === "speed" ? `${big} ${unit}` : short));
+      .map(({ key, big, unit, short }) => (IN_FULL.includes(key) ? `${big} ${unit}` : short))
+      // The name of a part can be the setting of a knob: "Easy"
+      .filter((value) => value.toLowerCase() !== step.name.toLowerCase());
     return [step.name, ...values].filter(Boolean).join(", ");
   }
 

@@ -250,6 +250,22 @@ test("with the screen off each part says what to do and the end is told too", as
   expect(later().map((signal) => signal.title)).not.toEqual(titles);
 });
 
+test("a signal says each thing once, in the words of the screen", async () => {
+  const later = phone();
+  const { cardio } = await draw();
+  await act(async () => void (await cardio.start({ id: "bike-easy10" }, "2026-12-28")));
+  await wait();
+  const titles = later()
+    .slice(0, -1)
+    .map((signal) => signal.title.toLowerCase());
+  expect(titles.length).toBeGreaterThan(0);
+  for (const title of titles) {
+    expect(title).toMatch(/, \d+ turns a minute$/);
+    const said = title.split(", ");
+    expect(new Set(said).size).toBe(said.length);
+  }
+});
+
 test.each(["finish", "discard"] as const)("%s takes the planned signals back", async (way) => {
   const later = phone();
   const { cardio } = await draw();
