@@ -17,17 +17,23 @@ import { NewBests } from "./NewBests";
 /** Less up or down than this says nothing. */
 const SAME = 5;
 
-function setText(help: boolean, { kg, reps, seconds }: Best): string {
+function setText(help: boolean, { kg, reps, seconds, missing }: Best): string {
   const amount = reps ? `${reps}` : `${seconds} s`;
-  if (help) return `${kg ? `${kg} kg help` : "No help"} × ${amount}`;
-  if (kg) return `${kg} kg × ${amount}`;
+  if (help && !missing) return `${kg ? `${kg} kg help` : "No help"} × ${amount}`;
+  if (kg && !missing) return `${kg} kg × ${amount}`;
   return reps ? `${reps} ${reps === 1 ? "rep" : "reps"}` : amount;
+}
+
+/** Where it started and where it is, said once when that is the same. */
+function setsOf({ help, first, now }: Lifted): string[] {
+  const texts = [first, now].flatMap((set) => (set ? [setText(help, set)] : []));
+  return texts[0] === texts[1] ? [texts[0]!] : texts;
 }
 
 function changeText(percent: number | null): string {
   if (percent === null) return "";
   if (Math.abs(percent) < SAME) return "Same";
-  return `${percent > 0 ? "+" : ""}${percent}%`;
+  return `${percent > 0 ? "+" : ""}${Math.round(percent)}%`;
 }
 
 export function Strength() {
@@ -54,7 +60,11 @@ export function Strength() {
         Your strength
       </Text>
       <Text style={[styles.sub, { color: colors.ink2 }]}>
-        {lifted ? "Last 3 months" : "Your strength shows here after your first workout."}
+        {!lifted
+          ? "Your strength shows here after your first workout."
+          : rows.length || others.length
+            ? "Last 3 months"
+            : "Nothing in the last 3 months."}
       </Text>
       {rows.map((row) => (
         <Muscle key={row.muscle} row={row} onPress={() => setOpen(row)} />
@@ -65,19 +75,13 @@ export function Strength() {
             Other exercises
           </Text>
           {others.map((one) => (
-            <Exercise key={one.key} one={one} text={setText(one.help, one.now)} />
+            <Exercise key={one.key} one={one} />
           ))}
         </>
       )}
       <Sheet title={open?.muscle ?? ""} open={open !== null} onClose={() => setOpen(null)}>
         {open?.exercises.map((one) => (
-          <Exercise
-            key={one.key}
-            one={one}
-            text={[one.first, one.now]
-              .flatMap((set) => (set ? [setText(one.help, set)] : []))
-              .join(" → ")}
-          />
+          <Exercise key={one.key} one={one} />
         ))}
       </Sheet>
     </>
@@ -110,12 +114,18 @@ function Muscle({ row, onPress }: { row: MuscleRow; onPress: () => void }) {
   );
 }
 
-function Exercise({ one, text }: { one: Lifted; text: string }) {
+function Exercise({ one }: { one: Lifted }) {
   const { colors } = useTheme();
+  const sets = setsOf(one);
   return (
-    <View accessible style={[styles.exercise, { borderColor: colors.line }]}>
+    <View
+      accessible
+      // A screen reader doesn't say the arrow
+      accessibilityLabel={`${one.name}, ${sets.join(" to ")}`}
+      style={[styles.exercise, { borderColor: colors.line }]}
+    >
       <Text style={[styles.sub, { color: colors.ink2 }]}>{one.name}</Text>
-      <Text style={[styles.set, { color: colors.ink }]}>{text}</Text>
+      <Text style={[styles.set, { color: colors.ink }]}>{sets.join(" → ")}</Text>
     </View>
   );
 }

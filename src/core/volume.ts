@@ -58,6 +58,23 @@ export function isPair(key: string): boolean {
   );
 }
 
+/** Also two dumbbells, where each hand or leg takes its turn. */
+const SAID_TOO =
+  /^dumbbell-(bulgarian-split-squat|split-squat|step-up|step-up-to-curl|kickstand-deadlift)$/;
+const ONE_IN_TURN = /cossack-squat|woodchop/;
+
+/** Whether the weight is said as that of one dumbbell. The kg lifted goes by `isPair` alone. */
+export function isSaidEach(key: string): boolean {
+  if (isPair(key) || SAID_TOO.test(key)) return true;
+  const exercise = byId(key);
+  return (
+    !!exercise &&
+    exercise.laterality === "alternating" &&
+    gearOf(exercise) === "dumbbell" &&
+    !ONE_IN_TURN.test(key)
+  );
+}
+
 type Done = { key: string; sets: Pick<LoggedSet, "kg" | "reps" | "warmup">[] };
 
 /** The kg lifted of a finished workout. Every screen that shows it takes it from here. */

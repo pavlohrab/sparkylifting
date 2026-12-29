@@ -58,7 +58,7 @@ describe("the percent", () => {
 
   it("multiplies the months", () => {
     const kg = (ago: number) => (ago < 28 ? 66.55 : ago < 56 ? 60.5 : ago < 84 ? 55 : 50);
-    expect(percentOf(weekly(BENCH, kg))).toBe(33);
+    expect(percentOf(weekly(BENCH, kg))).toBeCloseTo(33.1);
   });
 
   it("is the mean of the exercises of the muscle", () => {
@@ -69,7 +69,7 @@ describe("the percent", () => {
   it("counts more reps at the same weight", () => {
     const all = [...weekly(BENCH, (ago) => (ago < 56 ? null : 50), 8)];
     all.push(...weekly(BENCH, (ago) => (ago < 56 ? 50 : null), 11));
-    expect(percentOf(all)).toBe(8);
+    expect(percentOf(all)).toBeCloseTo(7.89, 1);
   });
 
   it("doesn't move when an exercise is swapped", () => {
@@ -91,16 +91,83 @@ describe("the percent", () => {
   });
 
   it("takes less help as more weight, down to none", () => {
-    const all = weekly(HELPED, (ago) => (ago < 56 ? 0 : 20));
-    expect(percentOf(all, "Back")).toBe(25);
+    const all = weekly(HELPED, (ago) => (ago < 56 ? 0 : 10));
+    expect(percentOf(all, "Back")).toBeCloseTo(11.11, 1);
     expect(rowOf(all, "Back")!.main).toMatchObject({ help: true, now: { kg: 0 } });
+    expect(rowOf(all, "Back")!.main.now.missing).toBeUndefined();
   });
 
-  it("needs two workouts in both months, and two months to compare", () => {
+  it("takes a help that nobody filled in for a set without a weight", () => {
+    const never = weekly(HELPED, () => 0);
+    expect(percentOf(never, "Back")).toBeNull();
+    expect(rowOf(never, "Back")!.main.now).toMatchObject({ reps: 10, missing: true });
+    // After a big help, an empty one is forgotten and not none
+    const once = weekly(HELPED, (ago) => (ago === 0 ? 0 : 30));
+    expect(percentOf(once, "Back")).toBe(0);
+    expect(rowOf(once, "Back")!.main.now).toEqual({ kg: 30, reps: 10, seconds: null });
+    const later = weekly(HELPED, (ago) => (ago < 56 ? 30 : 0));
+    expect(percentOf(later, "Back")).toBe(0);
+  });
+
+  it("has no help and no percent for a band", () => {
+    const row = rowOf(
+      weekly("band-assisted-pull-up", () => 0, 8),
+      "Back",
+    );
+    expect(row).toMatchObject({ percent: null, main: { help: false } });
+  });
+
+  it("adds what hangs on the body to the body", () => {
+    const all = weekly("weighted-pull-up", (ago) => (ago < 56 ? 10 : 5));
+    expect(percentOf(all, "Back")).toBeCloseTo(4.76, 1);
+    // Without the belt is a weight too
+    expect(
+      percentOf(
+        weekly("weighted-pull-up", (ago) => (ago < 56 ? 5 : 0)),
+        "Back",
+      ),
+    ).toBe(5);
+  });
+
+  it("isn't rounded, so that under 5 stays under 5", () => {
+    expect(percentOf(weekly(BENCH, step(52.3)))).toBeCloseTo(4.6);
+  });
+
+  it.each([
+    ["a pain at the exercise", { pain: { after: 1, bar: [] } }, {}],
+    ["a pain that names no exercise", {}, { pain: true }],
+    ["a day of the way back", { state: "back" as const }, {}],
+  ])("never shows a fall for %s", (_, ofExercise, ofWorkout) => {
+    const all = weekly(BENCH, (ago) => (ago < 28 ? 40 : 60)).map((w) =>
+      w.date === dayBefore(TODAY, 7)
+        ? { ...w, ...ofWorkout, exercises: [{ ...w.exercises[0]!, ...ofExercise }] }
+        : w,
+    );
+    expect(percentOf(all)).toBe(0);
+  });
+
+  it("knows a pain before the first set", () => {
+    const hurt = { ...done(BENCH, []), pain: { after: 0, bar: [] } };
+    const all = [...weekly(BENCH, (ago) => (ago < 28 ? 40 : 60)), at(3, hurt)];
+    expect(percentOf(all)).toBe(0);
+  });
+
+  it("counts two records of one day once", () => {
+    const monthly = weekly(BENCH, (ago) => (ago % 28 === 0 ? (ago === 0 ? 60 : 50) : null));
+    const twice = monthly.flatMap((w) => [w, { ...w, id: `${w.id}-again` }]);
+    expect(percentOf(twice)).toBeNull();
+    const day = [at(0, done(BENCH, [set(50)])), at(0, done(BENCH, [set(60)]))];
+    expect(rowOf(day)!.main).toMatchObject({ first: null, now: { kg: 60 } });
+  });
+
+  it("is there with one month to compare, after about two months", () => {
+    expect(percentOf(weekly(BENCH, (ago) => (ago <= 91 ? 50 : null)))).toBe(0);
+  });
+
+  it("needs two workouts in both months", () => {
     expect(percentOf([at(40, done(BENCH, [set(50)])), at(0, done(BENCH, [set(60)]))])).toBeNull();
-    // After the first six, only the last two months are left, which is one comparison
-    expect(percentOf(weekly(BENCH, (ago) => (ago <= 91 ? 50 : null)))).toBeNull();
-    expect(percentOf(weekly(BENCH, (ago) => (ago <= 119 ? 50 : null)))).toBe(0);
+    // After the first six, only this month is left
+    expect(percentOf(weekly(BENCH, (ago) => (ago <= 63 ? 50 : null)))).toBeNull();
     const once = weekly(BENCH, (ago) => (ago % 28 === 0 ? 50 : null));
     expect(percentOf(once)).toBeNull();
   });

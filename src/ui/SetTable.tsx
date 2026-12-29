@@ -4,7 +4,7 @@ import type { LiveExercise, LiveSet } from "../core/running";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import type { LoggedSet } from "../core/targetTypes";
-import { isPair } from "../core/volume";
+import { isSaidEach } from "../core/volume";
 import { COLUMNS, type Field, type RowCell, SetRow } from "./SetRow";
 
 /** The field that the number pad types into. */
@@ -35,7 +35,7 @@ export function SetTable({ exercise, nextId, onTick, onSet, typing, orMore }: Pr
   const last = exercise.last.filter(({ warmup }) => !warmup);
   const working = sets.filter(({ warmup }) => !warmup);
   // Of two dumbbells the weight is that of one
-  const kgSaid = isPair(exercise.key) ? "kg each" : "kg";
+  const kgSaid = isSaidEach(exercise.key) ? "kg each" : "kg";
   return (
     <Table heads={[...(weighted ? [kgSaid] : []), timed ? "Sec" : "Reps"]}>
       {sets.map((set) => {

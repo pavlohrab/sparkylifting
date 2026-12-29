@@ -43,7 +43,7 @@ async function open(...all: WorkoutRecord[]) {
 
 /** A workout each week: 14 kg until two months ago, then 16. */
 const WEEKLY = Array.from({ length: 30 }, (_, i) =>
-  at(7 * i, bench(7 * i < 56 ? 16 : 14), ...(7 * i < 70 ? [helped(0)] : [])),
+  at(7 * i, bench(7 * i < 56 ? 16 : 14), ...(7 * i < 70 ? [helped(i ? 10 : 0)] : [])),
 );
 
 it("has a row for each muscle with the change and the newest set", async () => {
@@ -61,14 +61,17 @@ it("opens the exercises of a muscle with where they started", async () => {
   fireEvent.press(screen.getByRole("button", { name: /^Chest/ }));
   await moment();
   expect(screen.getByText("14 kg × 10 → 16 kg × 10")).toBeTruthy();
+  expect(screen.getByLabelText("Dumbbell Bench Press, 14 kg × 10 to 16 kg × 10")).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: "Close" }));
 });
 
 it("lists what has no muscle under Other exercises", async () => {
-  await open(...WEEKLY, at(3, done("own-1", "Sled thing", [set(40)])));
+  const sled = (kg: number) => done("own-1", "Sled thing", [set(kg)]);
+  await open(...WEEKLY, at(31, sled(30)), at(3, sled(40)));
   expect(screen.getByText("Other exercises")).toBeTruthy();
-  expect(screen.getByText("Sled thing")).toBeTruthy();
-  expect(screen.getByText("40 kg × 10")).toBeTruthy();
+  // Also a new best above
+  expect(screen.getAllByText("Sled thing").length).toBeGreaterThan(0);
+  expect(screen.getByText("30 kg × 10 → 40 kg × 10")).toBeTruthy();
 });
 
 it("puts an own exercise with its muscle", async () => {
@@ -79,6 +82,30 @@ it("puts an own exercise with its muscle", async () => {
 it("says Same when a muscle stayed as it was", async () => {
   await open(...Array.from({ length: 30 }, (_, i) => at(7 * i, bench(16))));
   expect(screen.getByText("Same")).toBeTruthy();
+});
+
+it("says one set once when nothing changed", async () => {
+  await open(...Array.from({ length: 4 }, (_, i) => at(7 * i, bench(16))));
+  fireEvent.press(screen.getByRole("button", { name: /^Chest/ }));
+  await moment();
+  expect(screen.getByLabelText("Dumbbell Bench Press, 16 kg × 10")).toBeTruthy();
+  expect(screen.queryByText(/→/)).toBeNull();
+});
+
+it("says Same just under 5%", async () => {
+  await open(...Array.from({ length: 30 }, (_, i) => at(7 * i, bench(7 * i < 56 ? 52.3 : 50))));
+  expect(screen.getByText("Same")).toBeTruthy();
+});
+
+it("shows reps for a help that nobody filled in", async () => {
+  await open(at(0, helped(0)));
+  expect(screen.getByRole("button", { name: "Back, Assisted Pull-Up, 8 reps" })).toBeTruthy();
+});
+
+it("says that there was nothing for 3 months", async () => {
+  await open(at(120, bench(16)));
+  expect(screen.getByText("Nothing in the last 3 months.")).toBeTruthy();
+  expect(screen.queryByText("Last 3 months")).toBeNull();
 });
 
 it("says what comes here before there is a set", async () => {

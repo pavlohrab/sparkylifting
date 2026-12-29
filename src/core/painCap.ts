@@ -378,7 +378,7 @@ const hasAllReps = ({ full }: LiftDay, e: Capped, { reps }: Cap): boolean =>
 // ---- Weights and reps
 
 /** The weight hangs on the body, as for a weighted dip. Only then is 0 kg a weight to go down to. */
-const isHungOn = ({ catalogId }: Loaded): boolean => !!catalogId?.startsWith("weighted-");
+export const isHungOn = ({ catalogId }: Loaded): boolean => !!catalogId?.startsWith("weighted-");
 
 function oneStepDown(e: Capped, kg: number): number {
   const less = lighterKg(e, kg);

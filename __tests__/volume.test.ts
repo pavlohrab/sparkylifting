@@ -1,7 +1,7 @@
 import { byId } from "../src/catalog/types";
 import { platesPerSide } from "../src/core/plates";
 import { routineExercise } from "../src/core/routineTypes";
-import { isPair, kgLifted, setsPerMuscle, workoutKg } from "../src/core/volume";
+import { isPair, isSaidEach, kgLifted, setsPerMuscle, workoutKg } from "../src/core/volume";
 
 const bench = routineExercise(byId("barbell-bench-press")!);
 const set = (kg: number, reps: number, more: { warmup?: boolean; done?: boolean } = {}) => ({
@@ -33,6 +33,25 @@ describe("setsPerMuscle", () => {
   it("counts nothing when the muscles are unknown", () => {
     expect(setsPerMuscle([{ muscles: null, sets: 3 }])).toEqual({});
   });
+});
+
+describe("the word kg each", () => {
+  it.each([
+    "dumbbell-bench-press",
+    "dumbbell-walking-lunge",
+    "dumbbell-alternating-curl",
+    "dumbbell-bulgarian-split-squat",
+    "dumbbell-kickstand-deadlift",
+  ])("is said for %s", (key) => expect(isSaidEach(key)).toBe(true));
+
+  it.each([
+    "dumbbell-cossack-squat",
+    "dumbbell-woodchop",
+    "dumbbell-single-arm-row",
+    "goblet-squat",
+    "barbell-bench-press",
+    "own-1",
+  ])("is not said for %s", (key) => expect(isSaidEach(key)).toBe(false));
 });
 
 describe("platesPerSide", () => {
