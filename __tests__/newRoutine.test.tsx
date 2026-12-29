@@ -1,6 +1,6 @@
 import type { ViewStyle } from "react-native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
-import { BackHandler, Dimensions, StyleSheet, Text } from "react-native";
+import { Dimensions, StyleSheet, Text } from "react-native";
 import { byId } from "../src/catalog/types";
 import type { Body } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
@@ -76,21 +76,6 @@ const builderIsOpen = (title: string) =>
   expect(screen.getByRole("header", { name: title })).toBeTruthy();
 const nameField = () => screen.getByLabelText("Routine name").props.value;
 const window = (size: typeof BIG) => act(() => Dimensions.set({ window: size, screen: size }));
-
-/** Takes the phone's Back button. The function presses it. */
-function phoneBack() {
-  const listeners: Parameters<typeof BackHandler.addEventListener>[1][] = [];
-  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, listener) => {
-    listeners.unshift(listener);
-    return { remove: () => listeners.splice(listeners.indexOf(listener), 1) };
-  });
-  return async () => {
-    act(() => {
-      listeners.some((listener) => listener({ type: "hardwareBackPress", timeStamp: 0 }));
-    });
-    await moment();
-  };
-}
 
 const before = Dimensions.get("window");
 beforeEach(() => window(USUAL));

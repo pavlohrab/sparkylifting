@@ -1,6 +1,6 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
-import { StyleSheet, Text } from "react-native";
+import { Text } from "react-native";
 import { byId } from "../src/catalog/types";
 import { type Injury, type Mark, momentOf } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
