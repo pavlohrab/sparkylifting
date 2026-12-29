@@ -25,6 +25,9 @@ export function useFollow(
 
   return {
     room,
+    /** How far the list is scrolled. */
+    offset: () => scrolled.current,
+    scrollTo: (y: number) => scroll.current?.scrollTo({ y, animated: false }),
     onScroll: (y: number) => {
       scrolled.current = y;
     },

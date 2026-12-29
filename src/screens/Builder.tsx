@@ -23,6 +23,7 @@ import { useToast } from "../ui/Toast";
 import { BuilderFrame, type Opened, Opening, useEditor } from "./BuilderFrame";
 import { BuilderRow, Still } from "./BuilderRow";
 import { useBody } from "./useBody";
+import { useDragRows } from "./useDragRows";
 import { aboutMinutes, Volume } from "./BuilderVolume";
 import { useFollow } from "./useFollow";
 import { StartProgram } from "./StartWeights";
@@ -90,6 +91,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
   const { exercises } = routine;
   const keys = keysOf(exercises);
   const follow = useFollow(scroll, exercises);
+  const drag = useDragRows(follow);
 
   const setExercises = (list: RoutineExercise[]) => change({ exercises: list });
 
@@ -108,6 +110,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
   const openOnly = (index: number | null) => {
     setOpenRow(index);
     follow.reset();
+    drag.rest();
   };
   const removeAt = (index: number) => {
     const old = now.current.exercises;
@@ -193,6 +196,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
     const at = list.indexOf(exercise);
     const moved = topOf(list, at) - topOf(old, index);
     follow.move(moved);
+    drag.rest();
     setExercises(list);
     setOpenRow(at);
     AccessibilityInfo.announceForAccessibility(`${exercise.name}, ${at + 1} of ${list.length}`);
@@ -226,6 +230,16 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
     });
   };
 
+  const dragRows = () =>
+    now.current.exercises.map((exercise, at) => ({
+      height: heights.current.get(keysOf(now.current.exercises)[at]!) ?? 0,
+      group: exercise.supersetGroup,
+    }));
+  const drop = (order: number[]) => {
+    const old = addExercises(now.current.exercises, []);
+    setExercises(order.map((from) => old[from]!));
+  };
+
   const letters = lettersOf(exercises);
   return (
     <BuilderFrame
@@ -233,8 +247,12 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
       title={editor.isSaved ? "Edit routine" : "New routine"}
       canSave={exercises.length > 0}
       folders={FOLDERS}
-      onScroll={follow.onScroll}
+      onScroll={(y) => {
+        follow.onScroll(y);
+        drag.onScroll();
+      }}
       room={follow.room}
+      held={drag.active}
       after={
         <SwapSheet
           exercise={swapping === null ? null : (exercises[swapping] ?? null)}
@@ -276,6 +294,18 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
               Keyboard.dismiss();
               setSwapping(index);
             }}
+            drag={{
+              ...drag.look(index),
+              onStart: () =>
+                drag.start({
+                  index,
+                  rows: dragRows,
+                  onStart: () => openOnly(null),
+                  onDrop: drop,
+                }),
+              onMove: (dy, y) => drag.move(index, dy, y),
+              onEnd: (canceled) => drag.end(index, canceled),
+            }}
             onUp={ifMoves(index, -1)}
             onDown={ifMoves(index, 1)}
             onSuperset={pair(index)}
@@ -285,6 +315,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
             }}
             onPlace={({ y, height }) => {
               heights.current.set(keys[index]!, height);
+              drag.onPlace();
               if (showRow.current !== index) return;
               showRow.current = null;
               scroll.current?.scrollTo({ y: listTop.current + y - 12 });

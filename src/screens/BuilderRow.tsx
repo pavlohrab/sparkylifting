@@ -1,13 +1,19 @@
 import { Image } from "expo-image";
 import { memo, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import Animated, { LinearTransition } from "react-native-reanimated";
+import Animated, {
+  LinearTransition,
+  useAnimatedStyle,
+  useReducedMotion,
+  withTiming,
+} from "react-native-reanimated";
 import { still } from "../catalog/media";
 import type { RoutineExercise } from "../core/routineTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { BuilderEdit, type BuilderRowProps } from "./BuilderEdit";
+import { DragHandle, type RowDrag } from "./useDragRows";
 import { clock, counted, timeSaid } from "./words";
 
 export { counted };
@@ -47,6 +53,9 @@ export function BuilderRow(p: BuilderRowProps) {
       open={open}
       onToggle={p.onToggle}
       onPlace={p.onPlace}
+      drag={p.drag}
+      onUp={p.onUp}
+      onDown={p.onDown}
     >
       {open && <BuilderEdit {...p} />}
     </RowShell>
@@ -68,16 +77,39 @@ export function RowShell(p: {
   open: boolean;
   onToggle: () => void;
   onPlace?: (place: { y: number; height: number }) => void;
+  drag: RowDrag;
+  onUp: (() => void) | null;
+  onDown: (() => void) | null;
   children: ReactNode;
 }) {
   const { colors } = useTheme();
-  const { open } = p;
+  const { open, drag } = p;
+  const reduced = useReducedMotion();
+  const { shift, finger, lifted, making } = drag;
+  const dragged = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: lifted
+          ? finger.get()
+          : making && !reduced
+            ? withTiming(shift, { duration: 150 })
+            : shift,
+      },
+    ],
+  }));
   return (
     <Animated.View
+      testID="row"
       // The open one stands still when it moves, because the list scrolls along
-      layout={open ? undefined : LinearTransition.duration(180)}
+      // With the animations of the phone off, a row could stay at the start of its move
+      layout={open || drag.still || reduced ? undefined : LinearTransition.duration(180)}
       onLayout={(e) => p.onPlace?.(e.nativeEvent.layout)}
-      style={[styles.row, { borderColor: colors.line, backgroundColor: colors.bg }]}
+      style={[
+        styles.row,
+        { borderColor: colors.line, backgroundColor: colors.bg },
+        lifted && [styles.lifted, { borderColor: colors.ink }],
+        dragged,
+      ]}
     >
       <View style={styles.head}>
         <Press label={p.pictureLabel} onPress={p.onPicture} style={styles.picture}>
@@ -106,6 +138,7 @@ export function RowShell(p: {
           </View>
           <Icon name={open ? "chevron-up" : "chevron-down"} />
         </Press>
+        <DragHandle name={p.name} drag={drag} onUp={p.onUp} onDown={p.onDown} />
       </View>
       {p.children}
     </Animated.View>
@@ -144,6 +177,7 @@ export const Still = memo(function Still({
 
 const styles = StyleSheet.create({
   row: { borderBottomWidth: 1 },
+  lifted: { zIndex: 1, elevation: 6 },
   head: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 74 },
   picture: { minHeight: 52 },
   still: { width: 52, height: 52, borderWidth: 1, borderRadius: 12 },

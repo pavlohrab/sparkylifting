@@ -304,6 +304,8 @@ export function BuilderFrame<R extends AnyRoutine>(p: {
   line?: ReactNode;
   onScroll?: (y: number) => void;
   room?: ViewStyle;
+  /** While a row is dragged, the finger doesn't scroll the list. */
+  held?: boolean;
   /** The other sheets. */
   after?: ReactNode;
   children: ReactNode;
@@ -331,6 +333,7 @@ export function BuilderFrame<R extends AnyRoutine>(p: {
       {p.line}
       <ScrollView
         ref={scroll}
+        scrollEnabled={!p.held}
         scrollEventThrottle={16}
         onScroll={(e) => p.onScroll?.(e.nativeEvent.contentOffset.y)}
         keyboardShouldPersistTaps="handled"

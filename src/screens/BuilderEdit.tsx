@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { MOST_SETS, type RoutineExercise } from "../core/routineTypes";
+import type { RowDrag } from "./useDragRows";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "../ui/Press";
 import { Stepper } from "../ui/Stepper";
@@ -27,6 +28,7 @@ export type BuilderRowProps = {
   onRemove: () => void;
   onSwap: () => void;
   /** `null` when it can't. */
+  drag: RowDrag;
   onUp: (() => void) | null;
   onDown: (() => void) | null;
   onSuperset: (() => void) | null;

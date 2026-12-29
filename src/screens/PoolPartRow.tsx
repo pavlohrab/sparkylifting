@@ -13,6 +13,7 @@ import { Action, Cell, Cells } from "./BuilderEdit";
 import { RowShell } from "./BuilderRow";
 import { PartSteppers } from "./PartSteppers";
 import { formOf, howOf, lengthsText } from "./poolWords";
+import type { RowDrag } from "./useDragRows";
 import { clock, timeSaid } from "./words";
 
 /** A drawing has many lines, so a change in one row draws the others not again. */
@@ -32,6 +33,7 @@ export function PoolPartRow(p: {
   /** Gets the part as it is by then. */
   onChange: (next: (part: PoolPart) => PoolPart) => void;
   /** `null` when it can't. */
+  drag: RowDrag;
   onUp: (() => void) | null;
   onDown: (() => void) | null;
   onRemove: () => void;
@@ -58,6 +60,9 @@ export function PoolPartRow(p: {
       open={open}
       onToggle={p.onToggle}
       onPlace={p.onPlace}
+      drag={p.drag}
+      onUp={p.onUp}
+      onDown={p.onDown}
     >
       {open && (
         <View style={styles.open}>

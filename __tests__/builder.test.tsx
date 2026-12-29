@@ -10,7 +10,11 @@ import {
   Text,
   TextInput,
 } from "react-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { GestureHandlerRootView, type PanGesture } from "react-native-gesture-handler";
+import {
+  createGestureController,
+  getByGestureTestId,
+} from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -158,6 +162,19 @@ const placeRows = (openAt: number | null = null) => {
     place(one, y, height);
     y += height;
   });
+};
+
+/** The handle of a row, taken by a finger that goes `by` down. It lets go unless `hold`. */
+const drag = (name: string, by: number, { hold = false, absoluteY = 400 } = {}) => {
+  const finger = createGestureController(getByGestureTestId(`drag ${name}`) as PanGesture);
+  act(() => {
+    finger.begin();
+    finger.activate({ translationY: 0, absoluteY });
+    finger.update({ translationY: by, absoluteY });
+  });
+  const letGo = () => act(() => finger.end({ translationY: by, absoluteY }));
+  if (!hold) letGo();
+  return letGo;
 };
 
 function app() {
@@ -1159,4 +1176,84 @@ test("every button is at least 44 high", async () => {
     const style = StyleSheet.flatten(one.props.style) as { minHeight?: number; height?: number };
     expect(style.minHeight ?? style.height).toBeGreaterThanOrEqual(44);
   }
+});
+
+describe("dragging by the handle", () => {
+  const open3 = async (saved = PUSH) => {
+    await open({ params: { routineId: saved.id }, routines: [saved] });
+    placeRows();
+  };
+
+  test("a row goes where it is let go, and is saved there", async () => {
+    await open3();
+    drag(nameOf(PRESS), 200);
+    expect(names()).toEqual([nameOf(RAISE), nameOf(CURL), nameOf(PRESS)]);
+    await go("Save");
+    expect((await list())[0]).toMatchObject({
+      exercises: [{ catalogId: RAISE }, { catalogId: CURL }, { catalogId: PRESS }],
+    });
+  });
+
+  test("an open row closes when a drag begins", async () => {
+    await open3();
+    await go(row(PRESS));
+    expect(button("Move down")).toBeTruthy();
+    const letGo = drag(nameOf(CURL), 0, { hold: true });
+    expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
+    letGo();
+  });
+
+  test("a superset moves as one", async () => {
+    await open3(routine(toggleSuperset([lift(PRESS), lift(RAISE), lift(CURL)], 0)));
+    drag(nameOf(RAISE), 100);
+    expect(names()).toEqual([nameOf(CURL), nameOf(PRESS), nameOf(RAISE)]);
+  });
+
+  test("the actions of the handle move it too", async () => {
+    await open3();
+    fireEvent(screen.getByLabelText(`Move ${nameOf(PRESS)}`), "accessibilityAction", {
+      nativeEvent: { actionName: "down" },
+    });
+    expect(names()).toEqual([nameOf(RAISE), nameOf(PRESS), nameOf(CURL)]);
+  });
+
+  test("Undo after a drag puts a removed exercise back where it was", async () => {
+    await open3();
+    await go(row(RAISE));
+    await go("Remove");
+    placeRows();
+    drag(nameOf(CURL), -74);
+    expect(names()).toEqual([nameOf(CURL), nameOf(PRESS)]);
+    await go("Undo");
+    expect(names()).toEqual([nameOf(CURL), nameOf(RAISE), nameOf(PRESS)]);
+  });
+
+  test("near the edge the list scrolls", async () => {
+    await open3();
+    const scrolled = watchScroll();
+    const letGo = drag(nameOf(PRESS), 20, { hold: true, absoluteY: 5000 });
+    await settle();
+    expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ y: 8 }));
+    letGo();
+    scrolled.mockClear();
+    await settle();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  test("a finger that rests at the edge moves nothing", async () => {
+    await open3();
+    const scrolled = watchScroll();
+    const letGo = drag(nameOf(PRESS), 0, { hold: true, absoluteY: 5000 });
+    await settle();
+    expect(scrolled).not.toHaveBeenCalled();
+    letGo();
+  });
+
+  test("with the animations of the phone off, a row moves without them", async () => {
+    jest.spyOn(require("react-native-reanimated"), "useReducedMotion").mockReturnValue(true);
+    await open3();
+    expect(screen.UNSAFE_queryAllByProps({ testID: "row" })[0]!.props.layout).toBeUndefined();
+    drag(nameOf(PRESS), 200);
+    expect(names()).toEqual([nameOf(RAISE), nameOf(CURL), nameOf(PRESS)]);
+  });
 });

@@ -35,6 +35,7 @@ import {
   sizeText,
   SPORT_NAME,
 } from "./poolWords";
+import { useDragRows } from "./useDragRows";
 import { useFollow } from "./useFollow";
 
 type Props = NativeStackScreenProps<LiftingStackParamList, "PoolRoutine">;
@@ -80,14 +81,19 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
   const { routine, isSaved, now, change } = editor;
   const { sport, parts } = routine;
   const follow = useFollow(editor.scroll, parts);
+  const drag = useDragRows(follow);
   return (
     <BuilderFrame
       editor={editor}
       title={`${isSaved ? "Edit" : "New"} pool routine`}
       canSave={parts.length > 0}
       folders={Object.values(SPORT_NAME)}
-      onScroll={follow.onScroll}
+      onScroll={(y) => {
+        follow.onScroll(y);
+        drag.onScroll();
+      }}
       room={follow.room}
+      held={drag.active}
       line={<View testID="sport" style={[styles.sport, { backgroundColor: SPORT_COLOR[sport] }]} />}
     >
       <View style={styles.inside}>
@@ -95,6 +101,7 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
           <Parts
             routine={routine}
             follow={follow}
+            drag={drag}
             place={placeOf(routine)}
             onPlace={(place) => change({ place })}
             sport={opened.routine.sport}
@@ -174,6 +181,7 @@ function Parts(p: {
   /** Its parts are offered first, also after one of the other sport was added. */
   sport: Pool["sport"];
   follow: ReturnType<typeof useFollow>;
+  drag: ReturnType<typeof useDragRows>;
   place: Place;
   onPlace: (place: Place) => void;
   /** Gets the parts as they are by then. */
@@ -208,11 +216,13 @@ function Parts(p: {
   const openOnly = (index: number | null) => {
     setOpenRow(index);
     p.follow.reset();
+    p.drag.rest();
   };
   const move = (index: number, by: -1 | 1) => {
     const part = parts[index]!;
     // It goes past its neighbor
     p.follow.move(by * (heights.current.get(keys[index + by]!) ?? 0));
+    p.drag.rest();
     onParts((old) => old.toSpliced(index, 1).toSpliced(index + by, 0, old[index]!));
     setOpenRow(index + by);
     AccessibilityInfo.announceForAccessibility(
@@ -231,6 +241,8 @@ function Parts(p: {
     });
   };
   const keys = keysOf(parts);
+  const dragRows = () =>
+    keys.map((key) => ({ height: heights.current.get(key) ?? 0, group: null }));
   return (
     <>
       {parts.length > 0 && rows.length > 0 && (
@@ -266,10 +278,25 @@ function Parts(p: {
               openOnly(openRow === index ? null : index);
             }}
             onChange={(next) => onParts((old) => old.with(index, next(old[index]!)))}
+            drag={{
+              ...p.drag.look(index),
+              onStart: () =>
+                p.drag.start({
+                  index,
+                  rows: dragRows,
+                  onStart: () => openOnly(null),
+                  onDrop: (order) => onParts((old) => order.map((from) => old[from]!)),
+                }),
+              onMove: (dy, y) => p.drag.move(index, dy, y),
+              onEnd: (canceled) => p.drag.end(index, canceled),
+            }}
             onUp={index > 0 ? () => move(index, -1) : null}
             onDown={index < parts.length - 1 ? () => move(index, 1) : null}
             onRemove={() => remove(index)}
-            onPlace={({ height }) => heights.current.set(keys[index]!, height)}
+            onPlace={({ height }) => {
+              heights.current.set(keys[index]!, height);
+              p.drag.onPlace();
+            }}
           />
         ))}
       </View>
