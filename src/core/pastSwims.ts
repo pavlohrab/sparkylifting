@@ -104,6 +104,14 @@ function changedExercise(e: DoneExercise, next: SavedPart, before: SavedPart, at
   };
 }
 
+/** As at Finish, the workout is never shorter than a time that was given to its parts just now. */
+function startFor(w: WorkoutRecord, exercises: DoneExercise[]): string {
+  const sum = (list: DoneExercise[]) => list.reduce((all, { seconds = 0 }) => all + seconds, 0);
+  const took = Date.parse(w.finishedAt) - Date.parse(w.startedAt);
+  if (sum(exercises) <= sum(w.exercises) || sum(exercises) * 1000 <= took) return w.startedAt;
+  return new Date(Date.parse(w.finishedAt) - sum(exercises) * 1000).toISOString();
+}
+
 /**
  * `parts` are those of `savedParts` with other rows or another time. Every exercise stays, also one
  * without sets, so that no part and no pain gets lost.
@@ -127,5 +135,8 @@ export function changedSwim(w: WorkoutRecord, parts: SavedPart[]): WorkoutRecord
   // The weight of that day isn't kept, so the calories change by as much as the swim did
   const [was, now] = [w.exercises, exercises].map((list) => poolKcal(swimParts(list), null, null));
   const kcal = w.kcal && was ? show((w.kcal * (now ?? 0)) / was) : undefined;
-  return { ...w, exercises, ...(w.kcal !== undefined && { kcal: kcal ?? 0 }) };
+  return {
+    ...{ ...w, exercises, startedAt: startFor(w, exercises) },
+    ...(w.kcal !== undefined && { kcal: kcal ?? 0 }),
+  };
 }

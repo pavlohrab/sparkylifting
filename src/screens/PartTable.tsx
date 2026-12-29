@@ -5,7 +5,7 @@ import type { ShownRow } from "../core/rowTypes";
 import type { PoolPart } from "../core/poolTypes";
 import { isLastTime, targetText } from "../core/swimSpeed";
 import { FONT, SIZE, useTheme } from "../theme";
-import { Button } from "../ui/Button";
+import { AddSet } from "../ui/AddSet";
 import { Cell, COLUMNS, SetRow } from "../ui/SetRow";
 import { Table } from "../ui/SetTable";
 import { columnOf, type PartCard, previousSaid, saidIn, valueIn } from "./partColumns";
@@ -49,7 +49,7 @@ export function PartTable(p: {
               testID={`row ${index} ${i}`}
               exercise={card.name}
               number={`${i + 1}`}
-              previous={previousSaid(p.last[i] ?? p.last.at(-1), column)}
+              previous={previousSaid(p.last[i], column)}
               cells={[
                 {
                   field: "amount",
@@ -72,7 +72,7 @@ export function PartTable(p: {
           );
         })}
       </Table>
-      {card.canAddRow && <Button kind="soft" icon="plus" label="Add set" onPress={p.onAdd} />}
+      {card.canAddRow && <AddSet label="Add set" onPress={p.onAdd} />}
       {target !== "" && <Text style={[styles.hint, { color: colors.ink }]}>{target}</Text>}
       {isLast && !time && (
         <Text style={[styles.hint, { color: colors.ink2 }]}>
@@ -99,8 +99,9 @@ export function PartTable(p: {
 
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
-  time: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 12 },
-  label: { fontFamily: FONT.bold, fontSize: SIZE.text },
+  // The name at the left, the field in the column of the percent
+  time: { flexDirection: "row", alignItems: "center", marginHorizontal: -SIZE.gutter },
+  label: { flex: 1, paddingLeft: SIZE.gutter, fontFamily: FONT.bold, fontSize: SIZE.text },
   hint: { fontFamily: FONT.medium, fontSize: SIZE.small },
-  field: { width: 96, marginRight: COLUMNS.tick.width - SIZE.gutter },
+  field: { width: 84, marginRight: COLUMNS.tick.width },
 });

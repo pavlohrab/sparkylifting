@@ -309,3 +309,25 @@ test("a part taken to 0 and filled in again is what it was", () => {
   const again = changedSwim(without, [parts[0]!, withSets(parts[1]!, 2)]);
   expect(swimParts(again.exercises)).toEqual(swimParts(w.exercises));
 });
+
+test("a longer time of a part makes a finished swim as long", () => {
+  const set = { kg: 0, reps: null, seconds: null, meters: 100, warmup: false, setType: null };
+  const steady = {
+    ...{ entryId: "a", key: "pool:steady", name: "", supersetGroup: null, pain: null, state: null },
+    ...{ program: false, planned: 1, asked: null, full: null, seconds: 300 },
+    sets: [{ ...set, restSeconds: 20, rir: null, rpe: 7, startedAt: null, completedAt: NOW }],
+  };
+  const startedAt = new Date(Date.parse(NOW) - 300_000).toISOString();
+  const w: WorkoutRecord = {
+    ...{ id: "w", date: TODAY, startedAt, finishedAt: NOW, name: "Pool", sport: "swim" },
+    ...{ routineId: null, feel: null, pain: false, kcal: 0 },
+    exercises: [steady],
+  };
+  const [part] = savedParts(w.exercises);
+  const took = (seconds: number) => {
+    const next = changedSwim(w, [{ ...part!, seconds }]);
+    return (Date.parse(next.finishedAt) - Date.parse(next.startedAt)) / 1000;
+  };
+  expect(took(360)).toBe(360);
+  expect(took(240)).toBe(300);
+});

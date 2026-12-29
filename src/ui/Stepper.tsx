@@ -43,6 +43,8 @@ type StepperProps = {
   onMore: (() => void) | null;
   /** With it, a tap on the number opens a field. A time such as "2:00" comes as seconds. */
   onType?: (value: number) => void;
+  /** `onType` also gets each number on its way, for a button that says it. */
+  live?: boolean | undefined;
   /** What a typed number is held between. */
   min?: number;
   max?: number;
@@ -223,21 +225,23 @@ function read(text: string, time: boolean, decimals = false): number | null {
 }
 
 /** The open field. It takes its number once, however it is left. */
-function useTyping({ value, unit, min = 0, max = Infinity, onType }: StepperProps) {
+function useTyping({ value, unit, min = 0, max = Infinity, onType, live }: StepperProps) {
   const inSeconds = unit === "s" || unit === "seconds" || value.includes(":");
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState(value);
   // Also read by listeners, which must not take a number twice.
   const draft = useRef<{ from: string; text: string } | null>(null);
   const navigation = useContext(NavigationContext);
+  const give = (text: string) => {
+    const number = read(text, inSeconds, hasDecimals(unit));
+    if (number !== null) onType?.(Math.min(max, Math.max(min, number)));
+  };
   const take = () => {
     const typed = draft.current;
     if (!typed) return;
     draft.current = null;
     setTyping(false);
-    const number =
-      typed.text === typed.from ? null : read(typed.text, inSeconds, hasDecimals(unit));
-    if (number !== null) onType?.(Math.min(max, Math.max(min, number)));
+    if (typed.text !== typed.from) give(typed.text);
   };
   const latest = useLatest(take);
   useEffect(() => {
@@ -280,6 +284,11 @@ function useTyping({ value, unit, min = 0, max = Infinity, onType }: StepperProp
     write: (next: string) => {
       if (draft.current) draft.current.text = next;
       setText(next);
+      // An empty field, or one that can't be read, is as it was
+      const from = draft.current?.from;
+      if (live && from !== undefined) {
+        give(read(next, inSeconds, hasDecimals(unit)) === null ? from : next);
+      }
     },
     take,
   };

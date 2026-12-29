@@ -74,6 +74,7 @@ export function PartChoice(p: {
               place={p.place}
               poolMeters={p.poolMeters}
               level={p.level}
+              live
               onChange={p.onChange}
             />
           </Cells>

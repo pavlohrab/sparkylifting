@@ -24,7 +24,7 @@ export function SwimLines({ workout }: { workout: WorkoutRecord }) {
             <Text style={[styles.name, { color: colors.ink }]}>{exercise.name}</Text>
             <Text style={[styles.text, { color: colors.ink2 }]}>
               {[
-                partsOf(exercise).map(said).join(", ") ||
+                partsOf(exercise).map(said).join("; ") ||
                   exercise.sets.map((set) => setText(exercise.key, set)).join(", "),
                 ...(exercise.seconds ? [clock(exercise.seconds)] : []),
                 ...(exercise.last ? [`last one ${exercise.last} s`] : []),

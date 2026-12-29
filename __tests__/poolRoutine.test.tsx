@@ -240,7 +240,7 @@ test("the parts are saved in the order that they have on the screen", async () =
   await go("Done");
   fireEvent.press(row("Breaststroke"));
   await go("Move up");
-  await go("More repeats");
+  await go("More sets");
   typeName("Three");
   await go("Save");
   await go(/^Three, /);
@@ -264,7 +264,7 @@ test("parts can be filtered by what they train", async () => {
   await makePolo();
   await go("Add parts");
   for (const [filter, inside, outside] of [
-    ["Stamina", "Freestyle", "Sprints"],
+    ["Endurance", "Freestyle", "Sprints"],
     ["Speed and power", "Sprints", "Eggbeater hold"],
     ["Staying up", "Eggbeater hold", "Sculling"],
     ["Technique", "Sculling", "Freestyle"],
@@ -556,8 +556,8 @@ test("an open part has its amounts before the large drawing and its text", async
   fireEvent.press(row("Freestyle"));
   await moment();
   const tree = JSON.stringify(screen.toJSON());
-  expect(tree.indexOf("Repeats")).toBeGreaterThan(-1);
-  expect(tree.indexOf("Repeats")).toBeLessThan(tree.indexOf(PARTS.steady.how));
+  expect(tree.indexOf("Sets")).toBeGreaterThan(-1);
+  expect(tree.indexOf("Sets")).toBeLessThan(tree.indexOf(PARTS.steady.how));
 });
 
 test("an open part of the builder gets another intensity, and it is saved", async () => {

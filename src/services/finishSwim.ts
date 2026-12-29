@@ -21,6 +21,7 @@ import {
   nextSwim,
   partsSwum,
   speedSwims,
+  wasFull,
   stepped,
 } from "../core/swimNext";
 import { cardsOf, type SwimCard } from "../core/swimCards";
@@ -212,6 +213,7 @@ async function afterEmpty(
         ...(routine.goal && { goal: routine.goal }),
         poolMeters: state.poolMeters,
         speedSwims: speedSwims(log, now.day),
+        wasFull: wasFull(log),
       });
       return next ? [{ routine, here, next }] : [];
     });
@@ -343,6 +345,7 @@ export function swimFinisher(
         ...(saved.goal && { goal: saved.goal }),
         poolMeters: state.poolMeters,
         speedSwims: speedSwims(log, now.day),
+        wasFull: wasFull(log),
       },
     );
     const { why } = next;

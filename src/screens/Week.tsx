@@ -80,6 +80,8 @@ export function Week({ onChanged }: { onChanged: () => void }) {
               {name}
             </Text>
             <View
+              // A new view: Android draws it square when the ring comes after the first draw
+              key={String(date === today)}
               style={[
                 styles.dot,
                 done && { backgroundColor: colors.green },

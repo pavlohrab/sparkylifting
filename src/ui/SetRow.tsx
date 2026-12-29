@@ -157,13 +157,14 @@ export function Cell(p: {
 /** The head of the table has the same columns. */
 export const COLUMNS = StyleSheet.create({
   number: { width: 52, alignItems: "center" },
-  last: { flex: 1, textAlign: "center" },
-  field: { flex: 1, alignItems: "center" },
+  last: { flex: 1, textAlign: "center", paddingHorizontal: 2 },
+  field: { flex: 1, alignItems: "center", paddingHorizontal: 2 },
   tick: { width: 72, minHeight: 56, alignItems: "center", justifyContent: "center" },
 });
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", minHeight: 56 },
+  // With large text the fields of two rows, or of two columns, don't touch
+  row: { flexDirection: "row", alignItems: "center", minHeight: 56, paddingVertical: 2 },
   number: COLUMNS.number,
   tap: { ...COLUMNS.number, minHeight: 56, justifyContent: "center" },
   badge: {

@@ -193,7 +193,7 @@ test("an added set survives a new app and is saved", async () => {
   swims = mockSwims({ on: true, level: 400 }, store, body, workout);
   const [card] = await cards();
   expect(card).toMatchObject({ ticked: 2, of: 2 });
-  expect(partsText([card!])).toBe("1 of 1 parts");
+  expect(partsText([card!])).toBe("1 of 1 part");
   await finish();
   expect((await saved()).exercises[0]!.sets).toHaveLength(2);
 });
@@ -353,7 +353,7 @@ test("a tap on a part opens its amounts, and the button adds exactly those", asy
   await press("Add part");
   expect(screen.queryByRole("button", { name: "Add Freestyle" })).toBeNull();
   await press(/^Freestyle, /);
-  await press("Less repeats");
+  await press("Less sets");
   await press("Intensity 90%");
   await press("Add 5 × 4 lengths (100 m)");
   expect(workout.running()!.pool!.parts[0]).toMatchObject({ repeats: 5, intensity: 90 });

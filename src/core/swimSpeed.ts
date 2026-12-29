@@ -10,7 +10,7 @@ import type { DonePart, NextPool, SwimResult } from "./swimTypes";
 const MOST_REPEATS = 10;
 const MOST_METERS = 250;
 /** Speed swims in 7 days that can still make a routine harder. */
-const MOST_IN_A_WEEK = 2;
+export const MOST_IN_A_WEEK = 2;
 /** More than one stroke, so one time says nothing. */
 const MIXED: PoolPartId[] = ["strokes", "medley", "medley2", "mednofly", "medfree", "mednobr"];
 
@@ -71,6 +71,18 @@ function swumOf(parts: PoolPart[], done: DonePart[], index: number): DonePart | 
   return done.length === parts.length && isIt(done[index]) ? done[index] : done.find(isIt);
 }
 
+const size = ({ repeats, meters }: PoolPart) => repeats * meters!;
+
+/** Whether no speed part of these can get another repeat. */
+export function isFull(parts: PoolPart[]): boolean {
+  const speed = parts.filter(isSpeed);
+  const meters = speed.reduce((sum, part) => sum + size(part), 0);
+  return (
+    speed.length > 0 &&
+    speed.every((part) => part.repeats >= MOST_REPEATS || meters + part.meters! > MOST_METERS)
+  );
+}
+
 /** One change of one speed part, in the order of the rules. A pain is handled by `nextPool`. */
 export function speedNext(parts: PoolPart[], done: DonePart[], result: SwimResult): NextPool {
   const next = parts.map((part) => ({ ...part }));
@@ -105,7 +117,6 @@ export function speedNext(parts: PoolPart[], done: DonePart[], result: SwimResul
     return same("That makes more than 2 speed swims in 7 days, so the routine stays the same.");
   }
 
-  const size = ({ repeats, meters }: PoolPart) => repeats * meters!;
   // The shortest one first, else the others would never get their turn
   const speed = [...next.entries()]
     .filter(([, part]) => isSpeed(part))
@@ -166,6 +177,7 @@ export function speedNext(parts: PoolPart[], done: DonePart[], result: SwimResul
       );
     }
   }
+  if (result.wasFull) return same("The routine stays the same.");
   const timed = next.some(hasLast);
   return same(
     timed

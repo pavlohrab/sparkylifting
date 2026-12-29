@@ -219,7 +219,7 @@ test("a running swim is shown as a swim on Train and in the bar, never as a lift
   // Only the bar says it, and leads back
   expect(has("Evening is running")).toBe(false);
   expect(screen.getAllByRole("button", { name: "Back to Evening" })).toHaveLength(1);
-  expect(has("3 planned")).toBe(true);
+  expect(has("0 of 3 parts")).toBe(true);
   expect(has(/sets/)).toBe(false);
   await press("Back to Evening");
   await tick("Freestyle");
@@ -318,8 +318,7 @@ test("a part that is closed now doesn't count as planned", async () => {
   const meters = open.reduce((sum, card) => sum + card.of * (card.now?.meters ?? 0), 0);
   expect(has(new RegExp(`of ${meters} m$`))).toBe(true);
   await press("Back");
-  expect(has(`${open.filter((card) => card.of > 0).length} parts planned`)).toBe(false);
-  expect(has(`${open.filter((card) => card.of > 0).length} planned`)).toBe(true);
+  expect(has(`0 of ${open.filter((card) => card.of > 0).length} part`)).toBe(true);
 });
 
 test("the swim is read again when the app comes back to the front", async () => {

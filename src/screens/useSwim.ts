@@ -7,6 +7,7 @@ import type { SwimCard } from "../core/swimCards";
 import type { Swimmer } from "../core/swimNow";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
+import { counted } from "./BuilderRow";
 
 /**
  * The cards of the running swim as they are today, read again at each change, each time the screen
@@ -78,11 +79,8 @@ export function useSwim(): {
 /** A part counts as done once all its repeats are. */
 export const allDone = ({ ticked, of }: SwimCard): boolean => ticked > 0 && ticked >= of;
 
-/** "2 of 4 parts" once one is begun, and "4 planned" before. Empty when none can be done today. */
+/** "2 of 4 parts", as lifting says its sets. Empty when none can be done today. */
 export function partsText(cards: SwimCard[]): string {
   const all = cards.filter((card) => card.of > 0 && (card.ticked > 0 || !card.closed)).length;
-  if (cards.some((card) => card.ticked > 0)) {
-    return `${cards.filter(allDone).length} of ${all} parts`;
-  }
-  return all ? `${all} planned` : "";
+  return all ? `${cards.filter(allDone).length} of ${counted(all, "part")}` : "";
 }

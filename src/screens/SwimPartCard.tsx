@@ -52,7 +52,6 @@ export function SwimPartCard(p: {
   const spoken =
     p.part && full ? `Part ${p.part}, ${card.name}, ${partSaid(full, p.poolMeters)},` : card.name;
   const isLost = !!full && isHalfway(full, p.poolMeters);
-  const rest = full && full.restSeconds > 0 ? `Rest ${clock(full.restSeconds)}` : "";
   const isDone = ticked > 0;
   /** With some of it done, the tick does the rest. */
   const all = card.rows.length || of;
@@ -115,12 +114,10 @@ export function SwimPartCard(p: {
       )}
       {card.why !== "" && <Text style={[styles.sub, { color: colors.redInk }]}>{card.why}</Text>}
       {p.amounts}
-      {isOpen && (card.how !== "" || rest !== "" || isLost) && (
+      {isOpen && (card.how !== "" || isLost) && (
         <Text style={[styles.sub, { color: colors.ink2 }]}>
           {card.how !== "" && <Text>{card.how}</Text>}
-          {card.how !== "" && rest !== "" && "\n"}
-          {rest !== "" && <Text>{rest}</Text>}
-          {(card.how !== "" || rest !== "") && isLost && "\n"}
+          {card.how !== "" && isLost && "\n"}
           {isLost && <Text>This doesn’t end at a wall in your pool.</Text>}
         </Text>
       )}
@@ -163,7 +160,14 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
   words: { flex: 1, minHeight: 48, justifyContent: "center" },
   // A part that isn't open is one line, which wraps where there is no room
-  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10 },
+  line: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    alignContent: "center",
+    justifyContent: "flex-start",
+    columnGap: 10,
+  },
   wraps: { flexWrap: "wrap", justifyContent: "flex-end" },
   under100: { flex: 0, width: "100%" },
   toggle: { flexDirection: "row", alignItems: "center", gap: 8 },

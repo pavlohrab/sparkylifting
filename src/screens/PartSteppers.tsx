@@ -10,7 +10,7 @@ import { clock, timeSaid } from "./words";
 type Amount = "repeats" | "meters" | "seconds" | "reps" | "restSeconds";
 
 const LABEL: Record<Amount, string> = {
-  repeats: "Repeats",
+  repeats: "Sets",
   meters: "Distance",
   seconds: "Time",
   reps: "Reps",
@@ -61,6 +61,8 @@ export function PartSteppers(p: {
   ticked?: { atMost: PoolPart | undefined };
   /** Only this amount, where the table has the others. */
   only?: Amount;
+  /** Also while a number is typed, where nothing is saved yet. */
+  live?: boolean;
   /** Gets the part as it is by then. */
   onChange: (next: (part: PoolPart) => PoolPart) => void;
 }) {
@@ -101,6 +103,7 @@ export function PartSteppers(p: {
           min={leastOf(key, part, poolMeters) / each}
           max={mostOf(key) / each}
           {...(ticked && { back: "bg" as const })}
+          live={p.live}
           onLess={less && (() => p.onChange((old) => step(old, key, -1) ?? old))}
           onMore={more && (() => p.onChange((old) => step(old, key, 1) ?? old))}
           onType={(number) => {

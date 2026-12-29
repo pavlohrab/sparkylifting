@@ -6,6 +6,7 @@ import type { LiveExercise, LiveSet } from "../core/running";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
+import { AddSet } from "../ui/AddSet";
 import { Button } from "../ui/Button";
 import { SetTable, type Typing } from "../ui/SetTable";
 import { Still } from "./BuilderRow";
@@ -135,10 +136,7 @@ export function WorkoutExercise(p: Props) {
       )}
       <View style={styles.add}>
         {/* The name is for a screen reader, which hears one button for each exercise */}
-        <Press label={`Add set to ${name}`} onPress={p.onAddSet} style={styles.addSet}>
-          <Icon name="plus" size={18} />
-          <Text style={[styles.button, { color: colors.ink }]}>Add set</Text>
-        </Press>
+        <AddSet label={`Add set to ${name}`} onPress={p.onAddSet} />
         {/* Under the sets, so that they don't move when it goes away with the last tick */}
         {p.onAsPlanned && (
           <Press
@@ -187,5 +185,4 @@ const styles = StyleSheet.create({
   button: { fontFamily: FONT.bold, fontSize: SIZE.text },
   offer: { gap: 6, padding: 12, borderRadius: 18 },
   add: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8 },
-  addSet: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: SIZE.button },
 });

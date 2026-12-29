@@ -336,6 +336,8 @@ test("sets that differ come again as they were swum, and an empty lift is passed
   swum.exercises[0] = { ...swum.exercises[0]!, seconds: 300, last: 27 };
   const { workout, services } = await draw({ workouts: [swum, empty] });
   expect(screen.getByRole("button", { name: /1?00 m, 70%; 50 m, 90%$/ })).toBeTruthy();
+  // Each set with its own length, and not the shortest one twice
+  expect(screen.getByText(/^150/)).toBeTruthy();
   await press("Do it again");
   expect(workout.running()?.pool?.parts).toEqual([
     { part: "breast", repeats: 2, meters: 50, intensity: 70, restSeconds: 20 },

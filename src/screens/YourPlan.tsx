@@ -239,21 +239,22 @@ export function YourPlan(p: {
       ]);
       const { pace, body, comeback } = swimmer;
       const drawing = drawingOf(shown, swimmer, placeOf(routine));
-      const { meters } = swimSize(shown, pace);
+      // Sets that differ are said as they are, unless today is lighter
+      const own = shown.map((row, i) => {
+        const isSame = JSON.stringify(row.now) === JSON.stringify(routine.parts[i]);
+        const sets = isSame && row.now ? routine.rows?.[i]?.rows : undefined;
+        return sets?.map((set) => ({ ...row, now: { ...row.now!, ...set, repeats: 1 } }));
+      });
+      const swumRows = shown.flatMap((row, i) => own[i] ?? [row]);
+      const { meters } = swimSize(swumRows, pace);
       const art: HeroArt | null = drawing && { kind: "pool", drawing, meters };
       const wait = waitText(routine, body, comeback);
       if (wait) return { size: wait, rows: [], art, changes: [] };
       // A part that is swum together with an earlier one has no line of its own
       const rows = shown.flatMap(({ name, now, joined }, i) => {
         if (!now) return joined === null ? [{ name, text: "Not today" }] : [];
-        const own = routine.rows?.[i]?.rows;
-        // Sets that differ are said as they are, unless today is lighter
-        const isSame = JSON.stringify(now) === JSON.stringify(routine.parts[i]);
-        const sets = own?.map((row, at) => {
-          const part = { ...now, ...row, repeats: 1 };
-          return { at, done: false, own: [], part };
-        });
-        const text = sets && isSame ? groups(sets).map(doseText).join("; ") : doseText(now);
+        const sets = own[i]?.map(({ now: part }, at) => ({ at, done: false, own: [], part }));
+        const text = sets ? groups(sets).map(doseText).join("; ") : doseText(now);
         return [{ name, text }];
       });
       const changes = shown.flatMap((row, i): Change[] => {
@@ -261,7 +262,7 @@ export function YourPlan(p: {
         const kind = !row.now && row.joined === null ? "out" : "light";
         return [{ key: String(i), name: row.name, kind, why: row.why }];
       });
-      return { size: sizeText(shown, pace), rows, art, changes };
+      return { size: sizeText(swumRows, pace), rows, art, changes };
     };
     const update = () => {
       const now = ++last;

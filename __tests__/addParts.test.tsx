@@ -91,7 +91,7 @@ test("an added part says what was added, the last one and how often", async () =
   await open();
   const row = () => within(screen.getByTestId("add-back"));
   await press(/^Backstroke, /);
-  await press("Less repeats");
+  await press("Less sets");
   await press("Intensity 80%");
   await press("Add 3 × 2 lengths (50 m)");
   expect(row().getByText("Added 3 × 2 lengths (50 m), 80%")).toBeTruthy();
@@ -105,8 +105,19 @@ test("an added part says what was added, the last one and how often", async () =
 test("a number that is still typed is in the part that the button adds", async () => {
   await open();
   await press(/^Backstroke, /);
-  fireEvent.press(screen.getByRole("adjustable", { name: "Repeats, 4" }));
-  fireEvent.changeText(screen.getByLabelText("Repeats"), "6");
-  await press("Add 4 × 2 lengths (50 m)");
+  fireEvent.press(screen.getByRole("adjustable", { name: "Sets, 4" }));
+  fireEvent.changeText(screen.getByLabelText("Sets"), "6");
+  await press("Add 6 × 2 lengths (50 m)");
   expect(parts()).toMatchObject([{ part: "back", repeats: 6 }]);
+});
+
+test("the button says the number while it is typed", async () => {
+  await open();
+  await press(/^Backstroke, /);
+  fireEvent.press(screen.getByRole("adjustable", { name: "Lengths, 2" }));
+  fireEvent.changeText(screen.getByLabelText("Lengths"), "4");
+  expect(foot().getByRole("button", { name: "Add 4 × 4 lengths (100 m)" })).toBeTruthy();
+  // Erased, it is as it was
+  fireEvent.changeText(screen.getByLabelText("Lengths"), "");
+  expect(foot().getByRole("button", { name: "Add 4 × 2 lengths (50 m)" })).toBeTruthy();
 });

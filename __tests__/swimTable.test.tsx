@@ -57,7 +57,7 @@ const has = (text: string | RegExp) => screen.queryAllByText(text).length > 0;
 /** Adds a freestyle of so many sets as the sheet offers them. */
 const addFreestyle = async (less: number) => {
   await press(/^Freestyle, /);
-  for (let i = 0; i < less; i++) await press("Less repeats");
+  for (let i = 0; i < less; i++) await press("Less sets");
   await press(/^Add \d/);
   await act(() => new Promise((done) => setTimeout(done, 600)));
   await press("Done");
@@ -82,9 +82,9 @@ test("after the swim: from the plus to 2 × 4 lengths, 70%, 5:00, saved, opened 
   await tap("Add part");
   await tap(/^Freestyle, /);
   taps++;
-  await fireEvent.press(screen.getByLabelText(/^Repeats, 6/));
-  await fireEvent.changeText(screen.getByLabelText("Repeats"), "2");
-  await fireEvent(screen.getByLabelText("Repeats"), "submitEditing");
+  await fireEvent.press(screen.getByLabelText(/^Sets, 6/));
+  await fireEvent.changeText(screen.getByLabelText("Sets"), "2");
+  await fireEvent(screen.getByLabelText("Sets"), "submitEditing");
   await tap("Add 2 × 4 lengths (100 m)");
   await act(() => new Promise((done) => setTimeout(done, 600)));
   await tap("Done");
@@ -233,4 +233,22 @@ test("a distance that passes a whole length while it is typed stays in meters", 
   await press(/set 1, 15$/);
   await type("250");
   expect((await swims.running(today()))![0]!.rows[0]!.part.meters).toBe(250);
+});
+
+test("a set that wasn't there last time has no previous one", async () => {
+  await addFreestyle(5);
+  await tick("Freestyle done");
+  await act(finish);
+  await swims.startEmpty(today());
+  await swims.addPart({ ...PARTS.steady.usual, repeats: 2 });
+  drawScreen(Swim, {}, { swims, body, workout });
+  await moment();
+  expect(screen.getAllByText("4, 70%")).toHaveLength(1);
+  expect(screen.getAllByText("None")).toHaveLength(1);
+});
+
+test("the rest is said once", async () => {
+  await addFreestyle(5);
+  expect(has(/Rest \d:\d\d/)).toBe(false);
+  expect(screen.getByRole("adjustable", { name: /^Rest, / })).toBeTruthy();
 });

@@ -15,5 +15,7 @@ export type SwimResult = {
   poolMeters?: number;
   /** The speed swims in the 7 days before this one. */
   speedSwims?: number;
+  /** An earlier swim was as long as speed gets, so what comes after that was said then. */
+  wasFull?: boolean;
 };
 export type NextPool = { parts: PoolPart[]; kind: "up" | "same" | "less"; why: string };

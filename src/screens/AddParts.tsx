@@ -44,7 +44,7 @@ type Props = {
 };
 
 const TRAINS: Record<Trains, string> = {
-  stamina: "Stamina",
+  stamina: "Endurance",
   power: "Speed and power",
   stay: "Staying up",
   technique: "Technique",

@@ -11,7 +11,7 @@ import { daysBetween } from "./body";
 import { LONG_BREAK_DAYS } from "./longBreak";
 import { type DonePart, type NextPool, nextPool, type SwimResult } from "./swim";
 import type { Swimmer } from "./swimNow";
-import { isSpeed, targetOf, withSpeedRest } from "./swimSpeed";
+import { isFull, isSpeed, MOST_IN_A_WEEK, targetOf, withSpeedRest } from "./swimSpeed";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
 
 const DAY = 86_400_000;
@@ -65,6 +65,17 @@ export const speedSwims = (log: WorkoutRecord[], day: string): number =>
     return w.sport !== "lift" && ago >= 0 && ago < 7 && hasSpeed(w);
   }).length;
 
+/**
+ * Whether an earlier swim was already as long as speed gets. One that felt too hard, or was too much
+ * for its week, said something else then.
+ */
+export const wasFull = (log: WorkoutRecord[]): boolean =>
+  log.some((w) => {
+    if (w.sport === "lift" || w.feel === "hard" || !isFull(partsSwum(w.exercises))) return false;
+    const before = log.filter(({ finishedAt }) => finishedAt < w.finishedAt);
+    return speedSwims(before, w.date) < MOST_IN_A_WEEK;
+  });
+
 /** The most meters of one swim in the 30 days before `at`. */
 export function longestMeters(log: WorkoutRecord[], at: string): number {
   const first = Date.parse(at) - 30 * DAY;
@@ -116,6 +127,7 @@ export function nextSwim(
     goal,
     poolMeters,
     speedSwims: speedSwims(before, record.date),
+    wasFull: wasFull(before),
   });
   return { ...next, before: parts };
 }

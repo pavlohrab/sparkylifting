@@ -147,3 +147,11 @@ test("a routine takes the time of the last one of an empty swim", () => {
   const next = stepped([sprint], partsSwum(exercises), speed);
   expect(next!.parts[0]).toMatchObject({ repeats: 8, target: { seconds: 27 } });
 });
+
+test("that speed parts are long enough is said once", () => {
+  const why = (log: WorkoutRecord[]) => nextSwim(sprints(28, 10), log, 400, undefined, 25).why;
+  expect(why([sprints(14, 9)])).toContain("The speed parts are long enough now.");
+  expect(why([sprints(14, 10)])).toBe("The routine stays the same.");
+  // That one said that it was too hard
+  expect(why([{ ...sprints(14, 10), feel: "hard" }])).toContain("long enough now");
+});
