@@ -14,7 +14,7 @@ import { Press } from "../ui/Press";
 import { Still } from "./BuilderRow";
 import { MACHINES } from "./cardioNames";
 import { Pic } from "./Pic";
-import { LARGE_TEXT } from "./TrainRow";
+import { LARGE_TEXT } from "./words";
 import type { useStart } from "./TrainWorkout";
 
 export function CardioToday(p: {

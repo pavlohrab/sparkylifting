@@ -1,6 +1,6 @@
 /** One part of the running swim. */
 import type { ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { NEEDS, type Place } from "../core/poolPlace";
 import { doseText } from "../core/swim";
 import type { SwimCard } from "../core/swimCards";
@@ -11,7 +11,7 @@ import { Icon } from "../ui/Icon";
 import { PoolFigure } from "../ui/PoolFigure";
 import { Press } from "../ui/Press";
 import { lengthsText } from "./poolWords";
-import { clock } from "./words";
+import { clock, LARGE_TEXT } from "./words";
 
 export function SwimPartCard(p: {
   card: SwimCard;
@@ -42,6 +42,8 @@ export function SwimPartCard(p: {
   onToggle?: () => void;
 }) {
   const { colors } = useTheme();
+  // With large text the name has a line of its own, and the tick goes under it
+  const isLarge = useWindowDimensions().fontScale > LARGE_TEXT;
   const { card } = p;
   const { now, of, ticked } = card;
   const full = now && { ...now, repeats: of };
@@ -71,7 +73,7 @@ export function SwimPartCard(p: {
       onLayout={(e) => p.onPlace(e.nativeEvent.layout.y)}
       {...(p.isNext && { testID: "next-part", accessibilityLabel: card.name })}
     >
-      <View style={styles.row}>
+      <View style={[styles.row, isLarge && styles.wraps]}>
         {p.onToggle ? (
           <Press
             label={[p.part && `Part ${p.part}`, card.name, full && doseText(full)]
@@ -80,13 +82,13 @@ export function SwimPartCard(p: {
             state={{ expanded: !!p.amounts }}
             onPress={p.onToggle}
             scale={0.98}
-            style={{ ...styles.words, ...styles.toggle }}
+            style={{ ...styles.words, ...styles.toggle, ...(isLarge && styles.under100) }}
           >
             <View style={styles.words}>{words}</View>
             <Icon name={p.amounts ? "chevron-up" : "chevron-down"} />
           </Press>
         ) : (
-          <View style={styles.words}>{words}</View>
+          <View style={[styles.words, isLarge && styles.under100]}>{words}</View>
         )}
         {of > 0 && (
           <Press
@@ -145,6 +147,8 @@ const styles = StyleSheet.create({
   card: { paddingVertical: 12, gap: 6, borderBottomWidth: 1 },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
   words: { flex: 1, minHeight: 48, justifyContent: "center" },
+  wraps: { flexWrap: "wrap", justifyContent: "flex-end" },
+  under100: { flex: 0, width: "100%" },
   toggle: { flexDirection: "row", alignItems: "center", gap: 8 },
   name: { fontFamily: FONT.bold, fontSize: 18 },
   dose: { fontFamily: FONT.semibold, fontSize: SIZE.text, fontVariant: ["tabular-nums"] },

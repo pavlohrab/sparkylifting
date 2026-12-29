@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { memo, type ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   LinearTransition,
   useAnimatedStyle,
@@ -14,7 +14,7 @@ import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { BuilderEdit, type BuilderRowProps } from "./BuilderEdit";
 import { DragHandle, type RowDrag } from "./useDragRows";
-import { clock, counted, timeSaid } from "./words";
+import { clock, counted, LARGE_TEXT, timeSaid } from "./words";
 
 export { counted };
 
@@ -85,6 +85,7 @@ export function RowShell(p: {
   const { colors } = useTheme();
   const { open, drag } = p;
   const reduced = useReducedMotion();
+  const isLarge = useWindowDimensions().fontScale > LARGE_TEXT;
   const { base, shift, finger, lifted } = drag;
   const dragged = useAnimatedStyle(() => ({
     transform: [
@@ -97,6 +98,32 @@ export function RowShell(p: {
       },
     ],
   }));
+  // With large text the name has a line of its own, so that no word is cut in two
+  const toggle = (
+    <Press
+      label={p.label}
+      state={{ expanded: open }}
+      onPress={p.onToggle}
+      scale={0.98}
+      style={isLarge ? { ...styles.toggle, ...styles.under100 } : styles.toggle}
+    >
+      <View style={styles.text}>
+        <Text testID="name" style={[styles.name, { color: colors.ink }]}>
+          {p.name}
+        </Text>
+        <View style={styles.under}>
+          <Text style={[styles.sub, { color: colors.ink2 }]}>{p.seen}</Text>
+          {p.badge && (
+            <Text style={[styles.badge, { color: colors.ink, backgroundColor: colors.soft2 }]}>
+              {p.badge}
+            </Text>
+          )}
+        </View>
+        {p.note ? <Text style={[styles.sub, { color: colors.ink }]}>{p.note}</Text> : null}
+      </View>
+      <Icon name={open ? "chevron-up" : "chevron-down"} />
+    </Press>
+  );
   return (
     <Animated.View
       testID="row"
@@ -113,34 +140,13 @@ export function RowShell(p: {
         dragged,
       ]}
     >
-      <View style={styles.head}>
+      <View style={[styles.head, isLarge && styles.wraps]}>
         <Press label={p.pictureLabel} onPress={p.onPicture} style={styles.picture}>
           {p.picture}
         </Press>
-        <Press
-          label={p.label}
-          state={{ expanded: open }}
-          onPress={p.onToggle}
-          scale={0.98}
-          style={styles.toggle}
-        >
-          <View style={styles.text}>
-            <Text testID="name" style={[styles.name, { color: colors.ink }]}>
-              {p.name}
-            </Text>
-            <View style={styles.under}>
-              <Text style={[styles.sub, { color: colors.ink2 }]}>{p.seen}</Text>
-              {p.badge && (
-                <Text style={[styles.badge, { color: colors.ink, backgroundColor: colors.soft2 }]}>
-                  {p.badge}
-                </Text>
-              )}
-            </View>
-            {p.note ? <Text style={[styles.sub, { color: colors.ink }]}>{p.note}</Text> : null}
-          </View>
-          <Icon name={open ? "chevron-up" : "chevron-down"} />
-        </Press>
+        {!isLarge && toggle}
         <DragHandle name={p.name} drag={drag} onUp={p.onUp} onDown={p.onDown} />
+        {isLarge && toggle}
       </View>
       {p.children}
     </Animated.View>
@@ -181,6 +187,8 @@ const styles = StyleSheet.create({
   row: { borderBottomWidth: 1 },
   lifted: { zIndex: 1, elevation: 6 },
   head: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 74 },
+  wraps: { flexWrap: "wrap", justifyContent: "space-between", paddingTop: 9 },
+  under100: { flex: 0, width: "100%" },
   picture: { minHeight: 52 },
   still: { width: 52, height: 52, borderWidth: 1, borderRadius: 12 },
   // The pictures are drawn on white, also in dark.

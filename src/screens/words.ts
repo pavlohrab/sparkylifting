@@ -36,3 +36,6 @@ export const injuryName = ({ area, side }: { area: InjuryArea; side: Side | null
 /** On Finish, of what has no tick. */
 export const notTicked = (count: number, noun: string) =>
   `${counted(count, noun)} ${count === 1 ? "isn’t" : "aren’t"} ticked and won’t be saved.`;
+
+/** From this text size on buttons go under a name, so that no word is cut in two. */
+export const LARGE_TEXT = 1.3;

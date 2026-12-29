@@ -3,7 +3,7 @@ import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import type { Numbers } from "../core/lookingBack";
 import { FONT, SIZE, useTheme } from "../theme";
 import { dayText } from "./pastWords";
-import { LARGE_TEXT } from "./TrainRow";
+import { LARGE_TEXT } from "./words";
 
 const HEIGHT = 120;
 

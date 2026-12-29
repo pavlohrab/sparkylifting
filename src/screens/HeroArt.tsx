@@ -10,7 +10,7 @@ import { FONT, SIZE, useTheme, PAPER } from "../theme";
 import { Gear, PLATES } from "../ui/Gear";
 import { PoolFigure } from "../ui/PoolFigure";
 import type { Drawing } from "./poolWords";
-import { LARGE_TEXT } from "./TrainRow";
+import { LARGE_TEXT } from "./words";
 
 export type HeroArt =
   | { kind: "lift"; catalogId: string; kg: number }

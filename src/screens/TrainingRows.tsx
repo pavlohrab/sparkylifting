@@ -1,7 +1,7 @@
 /** Training and Appearance in Settings. */
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
-import { Appearance, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Appearance, StyleSheet, Text, View } from "react-native";
 import { MUSCLE_NAME } from "../catalog/labels";
 import type { Muscle } from "../catalog/types";
 import { momentOf } from "../core/body";
@@ -37,7 +37,6 @@ export function TrainingRows() {
   const { colors, dark } = useTheme();
   const { settings, reminders, workout } = useServices();
   const { show } = useToast();
-  const { fontScale } = useWindowDimensions();
   const [training, setTraining] = useState<Training | null>(null);
   const [week, setWeek] = useState<ReminderSettings | null>(null);
   const [open, setOpen] = useState<Open>(null);
@@ -92,10 +91,8 @@ export function TrainingRows() {
       onPress={() => setOpen(sheet)}
       style={{ ...styles.row, borderColor: colors.line }}
     >
-      {/* Wide enough for its longest word, or else the value goes to the next line */}
-      <Text style={[styles.label, { flexBasis: ROOM * fontScale, color: colors.ink }]}>
-        {label}
-      </Text>
+      {/* It never gets narrower, so the value goes under it and no word is cut */}
+      <Text style={[styles.label, styles.whole, { color: colors.ink }]}>{label}</Text>
       <Text style={[styles.value, { color: colors.ink2 }]}>{value}</Text>
     </Press>
   );
@@ -195,8 +192,6 @@ export function TrainingRows() {
   );
 }
 
-const ROOM = 8 * SIZE.text;
-
 const styles = StyleSheet.create({
   sections: { gap: 18 },
   heading: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
@@ -210,8 +205,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   label: { flexGrow: 1, flexShrink: 1, fontFamily: FONT.bold, fontSize: SIZE.text },
+  whole: { flexShrink: 0, maxWidth: "100%" },
   name: { fontFamily: FONT.bold, fontSize: SIZE.text },
-  value: { fontFamily: FONT.medium, fontSize: SIZE.text },
+  value: { flexShrink: 1, fontFamily: FONT.medium, fontSize: SIZE.text },
   note: { fontFamily: FONT.medium, fontSize: SIZE.small },
   sheet: { gap: 10 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

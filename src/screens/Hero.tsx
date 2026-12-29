@@ -6,7 +6,7 @@ import { Button } from "../ui/Button";
 import { Press } from "../ui/Press";
 import { Still } from "./BuilderRow";
 import { Art, type HeroArt } from "./HeroArt";
-import { LARGE_TEXT } from "./TrainRow";
+import { LARGE_TEXT } from "./words";
 
 /** So many rows, and Start is still on the screen. */
 const SHOWN = 4;

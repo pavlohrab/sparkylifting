@@ -9,6 +9,7 @@ import { MACHINES } from "./cardioNames";
 import { Pic } from "./Pic";
 import { Figure } from "./PoolPartRow";
 import type { Drawing } from "./poolWords";
+import { LARGE_TEXT } from "./words";
 
 export type LiftRoutine = Extract<Routine, { sport: "lift" }>;
 type About = { name: string; isSaved: boolean; hasDraft: boolean };
@@ -21,9 +22,6 @@ export type Entry = About &
     /** `shows`: the workout that Start begins today. */
     | { routine: CardioRoutine; size: string; shows: string; waits?: boolean }
   );
-
-/** From this text size on the buttons go under the name, so that no word is cut in two. */
-export const LARGE_TEXT = 1.3;
 
 /** A routine on Train. */
 export function RoutineRow(p: {
