@@ -188,3 +188,28 @@ test("with an injured knee an open row gets no harder than today", async () => {
   // The knee makes it the easy freestyle at 50%
   expect(card!.rows[0]!.part.intensity).toBe(50);
 });
+
+test("quick taps on More count each", async () => {
+  await addFreestyle(4);
+  await press("Freestyle, set 1, 4 lengths");
+  for (let i = 0; i < 3; i++) fireEvent.press(screen.getByRole("button", { name: "More" }));
+  await moment();
+  expect((await swims.running(today()))![0]!.rows.map(({ part }) => part.meters)).toEqual([
+    175, 175,
+  ]);
+  await press("Hide");
+  await press("Freestyle, time, not set");
+  for (let i = 0; i < 3; i++) fireEvent.press(screen.getByRole("button", { name: "More" }));
+  await moment();
+  expect((await swims.running(today()))![0]!.time).toBe(180);
+});
+
+test("a part of 20 sets is ticked at once, and one of them corrected", async () => {
+  await swims.addPart({ ...PARTS.steady.usual, repeats: 20, meters: 25 });
+  await press("Done");
+  await tick("Freestyle done");
+  await press("Freestyle, set 20, 1 length");
+  await press("More");
+  await press("Hide");
+  expect(has("19 × 1 length (25 m), 70%; 2 lengths (50 m), 70%")).toBe(true);
+});

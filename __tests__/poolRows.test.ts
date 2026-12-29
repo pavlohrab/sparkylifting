@@ -3,6 +3,7 @@ import { PARTS } from "../src/core/poolParts";
 import type { RowChange } from "../src/core/poolRows";
 import type { PoolPart } from "../src/core/poolTypes";
 import type { PoolRoutine } from "../src/core/routineTypes";
+import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { mockBody } from "../src/services/mockBody";
 import { mockSwims } from "../src/services/mockSwims";
 import { mockWorkout } from "../src/services/mockWorkout";
@@ -25,7 +26,7 @@ async function started(...parts: PoolPart[]) {
   };
   await swims.start(routine, today, false);
   return {
-    ...{ swims, body, workout },
+    ...{ swims, body, workout, store },
     card: async () => (await swims.running(today))![0]!,
     change: (what: RowChange) => swims.changeRows(0, what, today),
     hurt: (area: "shoulder" | "knee") =>
@@ -105,4 +106,29 @@ test("with an injury two quick taps on Add set never give more than today allows
   const plan = workout.running()!.pool!;
   const [asked] = await swims.show({ ...plan, parts: [steady(rows.length, 3000)] }, today);
   expect(first!.part.meters ?? 0).toBeLessThanOrEqual(asked!.now?.meters ?? 0);
+});
+
+test("a running training of 0.2.0 with a corrected part opens as it was, and is saved as said", async () => {
+  const { card, change, swims, store, workout } = await started(steady(4, 100));
+  await swims.tick(0, 3, today);
+  await swims.correctPart(0, (part) => ({ ...part, meters: 75, intensity: 90 }), today);
+  expect(workout.running()!.pool!.sets).toBeUndefined();
+  expect((await card()).rows.map((r) => [r.done, r.part.meters])).toEqual([
+    [true, 75],
+    [true, 75],
+    [true, 75],
+    [false, 100],
+  ]);
+  await change(value(2, "meters", 50));
+  await swims.setTime(0, 300);
+  await swims.finish({ feel: "ok", hurt: "no", repeat: [], minutes: 3 }, today);
+  const [saved] = await store.list<WorkoutRecord>("workout");
+  expect(saved!.exercises[0]!.sets.map((set) => [set.meters, set.rpe])).toEqual([
+    [75, 9],
+    [75, 9],
+    [50, 9],
+  ]);
+  // The time at Finish was corrected, and that one counts
+  expect(Date.parse(saved!.finishedAt) - Date.parse(saved!.startedAt)).toBe(180_000);
+  expect(saved!.exercises[0]!.seconds).toBe(300);
 });

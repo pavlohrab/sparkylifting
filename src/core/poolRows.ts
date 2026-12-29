@@ -135,8 +135,11 @@ export type RowChange =
   | { kind: "add" }
   | { kind: "remove"; at: number };
 
-/** The rows that a number typed into `at` goes on to, by the rule of the weights in lifting. */
-export function following(rows: ShownRow[], at: number, key: RowKey): number[] {
+/**
+ * The rows that a number typed into `at` goes on to, by the rule of the weights in lifting. In a
+ * finished swim all rows are done, so there `isSaved` lets it go on to those too.
+ */
+export function following(rows: ShownRow[], at: number, key: RowKey, isSaved = false): number[] {
   const from = rows.findIndex((row) => row.at === at);
   const now = rows[from];
   if (!now) return [];
@@ -145,7 +148,7 @@ export function following(rows: ShownRow[], at: number, key: RowKey): number[] {
   const own = later.findIndex((row) => row.own.includes(key));
   return later
     .slice(0, own < 0 ? undefined : own)
-    .filter((row) => !row.done && read(row) === read(now))
+    .filter((row) => (isSaved || !row.done) && read(row) === read(now))
     .map((row) => row.at);
 }
 

@@ -61,7 +61,7 @@ export function useSwimEdit(workout: WorkoutRecord) {
     };
   });
   const pad = usePartPad({
-    ...{ cards, poolMeters },
+    ...{ cards, poolMeters, isSaved: true },
     onValue: (index, at, key, value, also) =>
       changeRows(index, (rows) =>
         rows.map((row) => {
@@ -98,12 +98,13 @@ export type SwimEdit = ReturnType<typeof useSwimEdit>;
 
 export function ChangeSwim({ edit }: { edit: SwimEdit }) {
   const { colors } = useTheme();
-  const { cards, pad } = edit;
+  const { cards, pad, last, poolMeters, tick, add, remove } = edit;
+  const { content } = pad;
   const [chosen, setChosen] = useState<{ part: number; at: number } | null>(null);
   const card = chosen && cards[chosen.part];
   const number = card ? card.rows.findIndex((row) => row.at === chosen.at) + 1 : 0;
   return (
-    <View ref={pad.content} collapsable={false}>
+    <View ref={content} collapsable={false}>
       <Text style={[styles.text, { color: colors.ink2 }]}>
         A set without a tick counts as not done.
       </Text>
@@ -115,11 +116,11 @@ export function ChangeSwim({ edit }: { edit: SwimEdit }) {
           <PartTable
             card={one}
             index={index}
-            poolMeters={edit.poolMeters}
-            last={edit.last[one.now!.part] ?? []}
+            poolMeters={poolMeters}
+            last={last[one.now!.part] ?? []}
             pad={pad}
-            onTick={(row) => edit.tick(index, row.at)}
-            onAdd={() => edit.add(index)}
+            onTick={(row) => tick(index, row.at)}
+            onAdd={() => add(index)}
             onRemove={(row) => {
               pad.hide();
               setChosen({ part: index, at: row.at });
@@ -136,7 +137,7 @@ export function ChangeSwim({ edit }: { edit: SwimEdit }) {
           kind="danger"
           label="Remove set"
           onPress={() => {
-            if (chosen) edit.remove(chosen.part, chosen.at);
+            if (chosen) remove(chosen.part, chosen.at);
             setChosen(null);
           }}
         />

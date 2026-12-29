@@ -28,6 +28,8 @@ const START: SwimSettings = {
   atTeamOn: null,
 };
 
+const MOST_SECONDS = 600 * 60;
+
 /** Without a level nobody has said yet how far they swim. */
 const SHORTEST: SwimLevel = 25;
 
@@ -227,7 +229,9 @@ export function runningSwim(
       withSwim(undefined, async ({ session }) => {
         await change(session.id, (now) => {
           const { [index]: _, ...times } = now.times ?? {};
-          return { ...now, times: seconds ? { ...times, [index]: seconds } : times };
+          // As long as Finish can say
+          const most = Math.min(seconds ?? 0, MOST_SECONDS);
+          return { ...now, times: most ? { ...times, [index]: most } : times };
         });
       }),
     lastRows: async (before) => {

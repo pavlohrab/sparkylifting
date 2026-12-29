@@ -17,6 +17,8 @@ type Cursor = {
   also: number[];
   /** As it was when the field was opened, because a number on its way can be one of whole lengths. */
   column?: Column;
+  /** The last step and what it began from, because the next tap can come before it is saved. */
+  step?: { from: string; to: number };
 };
 
 export type PartPad = ReturnType<typeof usePartPad>;
@@ -29,6 +31,8 @@ const snapped = (percent: number) => Math.round(percent / 10) * 10;
 export function usePartPad(p: {
   cards: PartCard[] | null;
   poolMeters: number;
+  /** The swim is finished, so a number goes on to done rows too. */
+  isSaved?: boolean;
   onValue: (part: number, at: number, key: RowKey, value: number, also: number[]) => void;
   onTime: (part: number, seconds: number | null) => void;
   onDone: (part: number, at: number) => void;
@@ -44,10 +48,14 @@ export function usePartPad(p: {
     const rows = p.cards![part]!.rows;
     const column = columnOf(rows, p.poolMeters);
     const key = field === "intensity" ? "intensity" : column.key;
-    setCursor({ part, at, field, text: null, also: following(rows, at, key), column });
+    setCursor({ part, at, field, text: null, also: following(rows, at, key, p.isSaved), column });
   };
   const openTime = (part: number) =>
     setCursor({ part, at: null, field: "amount", text: null, also: [] });
+
+  /** The number that a step begins from. One that today can hold back is read again. */
+  const steps = (stored: string, isKept: boolean) =>
+    isKept && cursor?.step?.from === stored ? cursor.step.to : Number(stored);
 
   let pad = null;
   if (cursor && card && cursor.at === null) {
@@ -66,8 +74,9 @@ export function usePartPad(p: {
           write(Number(next));
         }}
         onStep={(by) => {
-          setCursor({ ...cursor, text: null });
-          write(Math.min(MOST, Math.max(0, Number(stored) + by)));
+          const to = Math.min(MOST, Math.max(0, steps(stored, true) + by));
+          setCursor({ ...cursor, text: null, step: { from: stored, to } });
+          write(to);
         }}
         onNext={hide}
         onHide={hide}
@@ -101,9 +110,10 @@ export function usePartPad(p: {
           if (Number(next) > 0) write(Number(next));
         }}
         onStep={(by) => {
-          const next = Number(stored) + by * (effort ? 10 : 1);
-          setCursor({ ...cursor, text: null });
-          if (next >= 1) write(Math.min(MOST, next));
+          const next = steps(stored, card.free !== false) + by * (effort ? 10 : 1);
+          const to = effort ? Math.min(100, Math.max(50, next)) : Math.min(MOST, Math.max(1, next));
+          setCursor({ ...cursor, text: null, step: { from: stored, to } });
+          write(to);
         }}
         onNext={() => {
           if (!effort) return open(part, at, "intensity");

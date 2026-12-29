@@ -118,7 +118,7 @@ export function partMinutes(
 ): number | undefined {
   const seconds = cards.reduce((sum, c) => sum + (c.ticked > 0 ? (c.time ?? 0) : 0), 0);
   const clock = (Date.parse(now) - Date.parse(startedAt)) / 1000;
-  return seconds > clock ? Math.ceil(seconds / 60) : undefined;
+  return seconds > clock ? Math.min(600, Math.ceil(seconds / 60)) : undefined;
 }
 
 /**

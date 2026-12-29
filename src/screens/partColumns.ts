@@ -6,7 +6,9 @@ import type { SwimCard } from "../core/swimCards";
 import { clock } from "./words";
 
 /** What the table needs of a card, which a part of a finished swim has too. */
-export type PartCard = Pick<SwimCard, "name" | "now" | "rows" | "time" | "canAddRow">;
+export type PartCard = Pick<SwimCard, "name" | "now" | "rows" | "time" | "canAddRow"> & {
+  free?: boolean;
+};
 
 export type Column = {
   key: "meters" | "seconds" | "reps";
