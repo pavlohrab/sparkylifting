@@ -22,9 +22,10 @@ test("a row stays in its place until its edge passes the middle of a neighbor", 
 });
 
 test("the others make room by the height of the row that is dragged", () => {
-  const { shifts, lifted } = dragRows(rows(80, 120, 60), 0, 500);
+  const { shifts, places, lifted } = dragRows(rows(80, 120, 60), 0, 500);
   expect(lifted).toEqual([0]);
   expect(shifts).toEqual([220, -80, -80]);
+  expect(places).toEqual([180, -80, -80]);
 });
 
 test("the row follows the finger, but never leaves the list behind", () => {
@@ -47,5 +48,11 @@ test("another row passes a superset as one", () => {
 });
 
 test("an index that is not there changes nothing", () => {
-  expect(dragRows(rows(80), 4, 100)).toEqual({ order: [0], shifts: [0], lifted: [], top: 0 });
+  expect(dragRows(rows(80), 4, 100)).toEqual({
+    order: [0],
+    shifts: [0],
+    places: [0],
+    lifted: [],
+    top: 0,
+  });
 });
