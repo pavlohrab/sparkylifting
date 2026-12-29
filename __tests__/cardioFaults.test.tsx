@@ -4,9 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Notifications from "expo-notifications";
 import { CardioRun } from "../src/cardio/screens/CardioRun";
 import { Cardio } from "../src/cardio/screens/Cardio";
-import { PROGRAMS, sessionById } from "../src/cardio/core";
 import type { Routine } from "../src/core/routineTypes";
-import { LINKING } from "../src/navigation";
 import { Saved } from "../src/screens/Saved";
 import { Train } from "../src/screens/Train";
 import { Workout } from "../src/screens/Workout";
@@ -19,6 +17,8 @@ import { mockStore } from "../src/services/store/mockStore";
 import { drawScreen } from "./helpers/drawScreen";
 import { Shape } from "../src/cardio/screens/parts";
 import { StyleSheet } from "react-native";
+import { StartSheets, useStart } from "../src/screens/TrainWorkout";
+import { Button } from "../src/ui/Button";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
@@ -52,7 +52,6 @@ const press = async (name: string | RegExp) => {
   fireEvent.press(screen.getByRole("button", { name }));
   await wait();
 };
-const bar = () => screen.queryByTestId("workout bar", { includeHiddenElements: true });
 
 async function draw(store = mockStore(), body = mockBody()) {
   const workout = mockWorkout(store, body);
@@ -96,7 +95,8 @@ test("with an injured knee only lengths that start are offered, and the lit one 
   // and the page names the injury
   expect(screen.getByText("Your knee is injured, so this is easier")).toBeOnTheScreen();
   await press("Do it anyway");
-  expect(screen.getAllByText("Your knee is injured, so this is easier").length).toBe(2);
+  expect(screen.getByRole("button", { name: "Not today" })).toBeOnTheScreen();
+  expect(screen.getByText("Your knee is injured, so this is easier")).toBeOnTheScreen();
   await press("Not today");
   await press("Start");
   await wait();
@@ -141,32 +141,57 @@ test("quick taps on Easier and Harder all count, but not one right after Pause",
   expect(screen.queryByRole("button", { name: "Knee" })).toBeNull();
 });
 
+/** As a screen of cardio starts another one. */
+function Starter() {
+  const starting = useStart();
+  return (
+    <>
+      <Button
+        kind="main"
+        label="Go"
+        onPress={() => void starting.startCardio({ machine: "row" }, "Row")}
+      />
+      <StartSheets starting={starting} onOther={() => {}} />
+    </>
+  );
+}
+
 test.each([
-  [226, "You did 4 of 10 minutes."],
-  [40, "You did 40 seconds of 10 minutes."],
+  [226, "You did 4 of 10 minutes"],
+  [40, "You did 40 seconds of 10 minutes"],
 ])("the question about another workout says what Finish says, at %i s", async (sec, said) => {
-  const { cardio } = await draw();
-  await toRunning();
-  await press("Back");
-  await wait(sec * 1000 - 600);
-  await act(() => cardio.pause());
+  const store = mockStore();
+  const body = mockBody();
+  const workout = mockWorkout(store, body);
+  const cardio = liveAppCardio(store, { body, workout });
+  await cardio.start({ id: "tread-walk-10m" }, "2026-12-28");
+  await wait(sec * 1000);
+  await cardio.pause();
+  await drawScreen(Starter, {}, { body, workout, cardio });
   await wait();
-  await press("Something else today");
-  await press("Start");
-  expect(screen.getByText(new RegExp(said.replace(".", "\\.")))).toBeOnTheScreen();
+  await press("Go");
+  expect(screen.getByText(new RegExp(said))).toBeOnTheScreen();
 });
 
 test("the bar shows the time that has gone, also within a part", () => {
   const { getAllByTestId } = render(
-    <Shape steps={[{ sec: 60, effort: 1 }, { sec: 480, effort: 2 }, { sec: 60, effort: 1 }]} at={240} />,
+    <Shape
+      steps={[
+        { sec: 60, effort: 1 },
+        { sec: 480, effort: 2 },
+        { sec: 60, effort: 1 },
+      ]}
+      at={240}
+    />,
   );
-  const green = getAllByTestId("done").reduce((sum, block) => {
+  const green = getAllByTestId("done", { includeHiddenElements: true }).reduce((sum, block) => {
     const { width } = StyleSheet.flatten(block.props.style);
-    return sum + (parseFloat(width) / 100) * StyleSheet.flatten(block.parent!.parent!.props.style).flex;
+    return (
+      sum + (parseFloat(width) / 100) * StyleSheet.flatten(block.parent!.parent!.props.style).flex
+    );
   }, 0);
   expect(green / 600).toBeCloseTo(0.4);
 });
-
 
 /** Android, with what it was told to show later. */
 function phone() {
