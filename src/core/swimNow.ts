@@ -14,7 +14,15 @@ import {
 } from "./allowed";
 import { type Body, type InjuryArea, partOf } from "./body";
 import { EGG_HANDS_LOW, intensityOf, PARTS, partText, type SwimLevel } from "./poolParts";
-import { insteadOf, lacking, type Need, NEEDS, type Place, publicForm } from "./poolPlace";
+import {
+  inPlace,
+  insteadOf,
+  lacking,
+  type Need,
+  NEEDS,
+  type Place,
+  publicForm,
+} from "./poolPlace";
 import {
   type Affected,
   affected,
@@ -226,8 +234,7 @@ function held(rows: SwimRow[], plan: SwimPlan, state: Swimmer): SwimRow[] {
 function afterBreak(rows: SwimRow[], plan: SwimPlan, state: Swimmer): SwimRow[] {
   const { back, poolMeters, level } = state;
   if (!back) return rows;
-  const formed = (part: PoolPart): PoolPart =>
-    plan.place === "alone" ? publicForm(part, poolMeters, level).part : part;
+  const formed = (part: PoolPart): PoolPart => inPlace(part, plan.place, poolMeters, level);
   return rows.map((row, i) => {
     const { now } = row;
     if (!now || plan.done[i] || plan.unbroken?.includes(i)) return row;
@@ -248,8 +255,7 @@ function changed(plan: SwimPlan, state: Swimmer, today: Today): SwimRow[] {
   const { comeback, level, pace, poolMeters } = state;
   const { all, limits, describe, allowed } = today;
 
-  const formed = (part: PoolPart): PoolPart =>
-    place === "alone" ? publicForm(part, poolMeters, level).part : part;
+  const formed = (part: PoolPart): PoolPart => inPlace(part, place, poolMeters, level);
   /** A yes to throwing was given with the injury of the comeback, so only something else closes it. */
   const loadsOf = (part: PoolPart): Affected[] => {
     const loads = loadedBy(part.part, all);
