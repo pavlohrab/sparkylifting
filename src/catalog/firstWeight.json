@@ -1,0 +1,22 @@
+{
+  "barbell-bench-press": { "move": "bench", "tool": "free", "share": 100 },
+  "barbell-incline-bench-press": { "move": "bench", "tool": "free", "share": 80 },
+  "dumbbell-bench-press": { "move": "bench", "tool": "free", "share": 40, "two": true },
+  "machine-chest-press": { "move": "bench", "tool": "machine", "share": 90 },
+  "barbell-overhead-press": { "move": "press", "tool": "free", "share": 60 },
+  "dumbbell-shoulder-press": { "move": "press", "tool": "free", "share": 30, "two": true },
+  "machine-shoulder-press": { "move": "press", "tool": "machine", "share": 70 },
+  "dumbbell-lateral-raise": { "move": "lateral-raise", "tool": "free", "share": 10, "two": true },
+  "barbell-bent-over-row": { "move": "row", "tool": "free", "share": 90 },
+  "cable-seated-row": { "move": "row", "tool": "machine", "share": 90 },
+  "lat-pulldown": { "move": "pulldown", "tool": "machine", "share": 90 },
+  "barbell-curl": { "move": "curl", "tool": "free", "share": 45 },
+  "dumbbell-curl": { "move": "curl", "tool": "free", "share": 20, "two": true },
+  "dumbbell-overhead-triceps-extension": { "move": "triceps", "tool": "free", "share": 30 },
+  "cable-triceps-pushdown": { "move": "pushdown", "tool": "machine", "share": 50 },
+  "barbell-back-squat": { "move": "squat", "tool": "free", "share": 130 },
+  "leg-press": { "move": "squat", "tool": "machine", "share": 220 },
+  "leg-extension": { "move": "leg-extension", "tool": "machine", "share": 90 },
+  "lying-leg-curl": { "move": "leg-curl", "tool": "machine", "share": 60 },
+  "barbell-romanian-deadlift": { "move": "romanian", "tool": "free", "share": 120 }
+}
