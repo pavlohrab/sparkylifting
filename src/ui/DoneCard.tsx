@@ -9,7 +9,8 @@ export function DoneCard(p: {
   children?: ReactNode;
   value: string;
   unit: string;
-  stats: { name: string; value: string }[];
+  /** Not there where the screen says the rest itself. */
+  stats?: { name: string; value: string }[];
 }) {
   const { colors } = useTheme();
   return (
@@ -28,11 +29,13 @@ export function DoneCard(p: {
           <Text style={[styles.unit, { color: colors.onNow }]}>{p.unit}</Text>
         </View>
       </View>
-      <View style={[styles.stats, { borderColor: colors.line }]}>
-        {p.stats.map((stat) => (
-          <Stat key={stat.name} {...stat} />
-        ))}
-      </View>
+      {p.stats && (
+        <View style={[styles.stats, { borderColor: colors.line }]}>
+          {p.stats.map((stat) => (
+            <Stat key={stat.name} {...stat} />
+          ))}
+        </View>
+      )}
     </>
   );
 }

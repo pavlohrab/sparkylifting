@@ -200,17 +200,14 @@ describe("an empty workout before", () => {
   test("opens a plan once its minutes were done", async () => {
     const app = setup();
     await open(app, "Cardio", { machine: "bike" });
-    await press("Ready-made plans");
-    const closed = () => screen.queryAllByText("Not open yet").length;
+    const closed = () => screen.queryAllByText(/^Not open yet/).length;
     const before = closed();
     expect(before).toBeGreaterThan(0);
     await emptyOne(app, "bike", 20);
-    await press("Back");
-    await press("Ready-made plans");
+    await wait();
     expect(closed()).toBe(before);
     await emptyOne(app, "bike", 30);
-    await press("Back");
-    await press("Ready-made plans");
+    await wait();
     expect(closed()).toBe(before - 1);
   });
 });

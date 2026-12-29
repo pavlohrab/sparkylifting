@@ -50,6 +50,7 @@ import { useCardioRun } from "./useCardioRun";
 import { keptKeys, stampOf, type useKept } from "./useKept";
 import { useRunning } from "./useRunning";
 import { LIGHTER } from "./painWords";
+import type { Entry } from "./TrainRow";
 
 /** "3 × 8–12", and seconds with "s". */
 export function setsText({ sets, repsMin, repsMax, timed }: RoutineExercise): string {
@@ -67,6 +68,8 @@ type Next = { title: string; again?: Again } & (
       rows: HeroRow[];
       art: HeroArt | null;
       changes: Change[];
+      /** Why cardio is another one than last time. */
+      why?: string | undefined;
     }
 );
 /** The last workout, offered again where no plan says what comes. */
@@ -211,10 +214,11 @@ export function YourPlan(p: {
       );
       return firstToStart(sorted.map(({ read }) => read));
     };
-    const cardioToday = (row: { routine: CardioRoutine; name: string; size: string }): Next => {
+    const cardioToday = (row: Extract<Entry, { shows: string }>): Next => {
       const { catalogId } = MACHINES[row.routine.machine];
       const art: HeroArt = { kind: "lift", catalogId, kg: 0 };
-      return { title: row.name, routine: row.routine, size: row.size, rows: [], art, changes: [] };
+      const { name: title, routine, size, why } = row;
+      return { title, routine, size, rows: [], art, changes: [], why };
     };
     const liftToday = async (routine: Lift) => {
       const [planned, now] = await Promise.all([
@@ -353,6 +357,9 @@ export function YourPlan(p: {
       )}
       {!isRunning && next && isPool(next.routine) && noteFor(next.routine) !== "" && (
         <Text style={[styles.sub, { color: colors.ink2 }]}>{noteFor(next.routine)}</Text>
+      )}
+      {!isRunning && next && "rows" in next && !!next.why && (
+        <Text style={[styles.sub, { color: colors.ink2 }]}>{next.why}</Text>
       )}
       {!isRunning && next && "rows" in next && isPool(next.routine) && needsBall(next.routine) && (
         <NoBall changed={changed} />

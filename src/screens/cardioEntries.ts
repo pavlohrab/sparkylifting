@@ -42,7 +42,8 @@ export async function readCardio({ cardio, cardioRoutines }: LiftingServices): P
       if (offer.state === "closed") return { ...about, size: offer.line, shows: "", waits: true };
       if (offer.state !== "offer") return { ...about, size: MACHINES[machine].name, shows: "" };
       const size = offer.line || sized(offer.min);
-      return { ...about, size, shows: workout ?? offer.session.id };
+      const shows = workout ?? offer.session.id;
+      return { ...about, size, shows, ...(!offer.line && offer.why && { why: offer.why }) };
     } catch (error) {
       failed("show a cardio routine for today", error);
       return { ...about, size: MACHINES[machine].name, shows: "" };

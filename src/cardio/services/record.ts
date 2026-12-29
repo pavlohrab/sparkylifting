@@ -105,8 +105,8 @@ export const forRules = (log: Record_[]): Record_[] => withFree(log, machinesOf)
 export const forLevels = (log: Record_[]): Record_[] => withFree(log, () => []);
 
 /** The steps up to `sec` seconds. Longer than planned lengthens the last one. */
-export function stepsUpTo(all: CardioEntry["steps"], sec: number): CardioEntry["steps"] {
-  const out: CardioEntry["steps"] = [];
+export function stepsUpTo<S extends { sec: number }>(all: readonly S[], sec: number): S[] {
+  const out: S[] = [];
   let left = Math.round(sec);
   for (const s of all) {
     const n = Math.min(s.sec, left);

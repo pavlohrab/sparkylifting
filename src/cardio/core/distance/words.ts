@@ -2,17 +2,17 @@
 import type { Title } from "../words";
 
 export const DISTANCE: Record<string, Title> = {
-  "run-10-start": ["Run 10 km, gentle start", "Run 10 km, with two shorter weeks first"],
-  "run-10": ["Run 10 km", "Run further without stopping"],
-  "run-10-late": ["Run 10 km, the last weeks", "Weeks 5 to 10 of Run 10 km, on the way to 21 km"],
-  "run-21": ["Run 21 km (half marathon)", "Run a long way without stopping"],
-  "run-21-start": [
-    "Run 21 km, gentle start",
-    "Run 21 km, with two weeks first to get used to a third run",
+  "run-10-start": [
+    "Run 10 km, gentle start",
+    "For a longest run of 5 km, then the same as Run 10 km",
   ],
+  "run-10": ["Run 10 km", "For running farther without stopping"],
+  "run-10-late": ["Run 10 km, second half", "For a longest run of 8 km, on the way to 21 km"],
+  "run-21": ["Run 21 km (half marathon)", "For a half marathon without stopping"],
+  "run-21-start": ["Run 21 km, gentle start", "For two runs now, with a short third one at first"],
   "run-42": [
     "Run 42 km (marathon)",
-    "Run a marathon without stopping. It takes up to 6 hours a week",
+    "For a whole marathon, with long runs of up to 3 hours 30 minutes",
   ],
 };
 

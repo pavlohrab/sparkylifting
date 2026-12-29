@@ -165,6 +165,8 @@ export type Said = {
   answer: SaidAtFinish["answer"];
   /** The distance as it was typed, in km. */
   km?: string;
+  /** The whole time as it was corrected, in minutes. */
+  minutes?: number;
 };
 
 export type RunView = {
@@ -291,7 +293,7 @@ export interface CardioServices {
   say(said: Said): Promise<void>;
   finish(
     uid: string,
-    said?: { feel?: Feel | null; hurt?: string | null; km?: number },
+    said?: { feel?: Feel | null; hurt?: string | null; km?: number; minutes?: number },
   ): Promise<Finished>;
   discard(): Promise<void>;
 

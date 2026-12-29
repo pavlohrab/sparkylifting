@@ -32,6 +32,24 @@ export function Shape(p: { steps: readonly { sec: number; effort: number }[]; at
   );
 }
 
+/** The shape as the picture of a row. */
+export function SmallShape(p: { steps: readonly { sec: number; effort: number }[]; at?: number }) {
+  return (
+    <View style={styles.small}>
+      <Shape {...p} />
+    </View>
+  );
+}
+
+export function Heading({ text }: { text: string }) {
+  const { colors } = useTheme();
+  return (
+    <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+      {text}
+    </Text>
+  );
+}
+
 export function Row(p: { label: string; right?: string; onPress: () => void }) {
   const { colors } = useTheme();
   return (
@@ -68,6 +86,8 @@ export function Note({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  small: { width: 52 },
+  heading: { fontFamily: FONT.bold, fontSize: SIZE.h2, marginTop: 12 },
   shape: { flexDirection: "row", alignItems: "flex-end", gap: 1, alignSelf: "stretch" },
   row: {
     flexDirection: "row",
