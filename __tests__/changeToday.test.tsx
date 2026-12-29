@@ -226,7 +226,7 @@ test("when the body leaves nothing, the muscles say why", async () => {
     })),
   );
   await draw(routineOf(BENCH), { injuries });
-  await muscles("Push");
+  await muscles("Chest");
   expect(screen.getByText(/^No exercise is left for today, because /)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
 });
