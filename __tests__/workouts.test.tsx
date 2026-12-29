@@ -1,4 +1,5 @@
 import { fireEvent, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { dayBefore, momentOf } from "../src/core/body";
 import { liftDays, painCap } from "../src/core/painCap";
 import { byId } from "../src/catalog/types";
@@ -352,6 +353,14 @@ describe("Progress", () => {
     await press("Undo");
     expect(screen.getByRole("button", { name: /^Push/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Workouts of/ })).toBeTruthy();
+  });
+
+  it("has days of 48 to tap in the calendar", async () => {
+    await draw(workout("Push", ago(0)));
+    await press("Workouts");
+    const { style, hitSlop } = screen.getByRole("button", { name: /Workouts of/ }).props;
+    const { minHeight } = StyleSheet.flatten(style);
+    expect(minHeight + hitSlop.top + hitSlop.bottom).toBeGreaterThanOrEqual(48);
   });
 
   it("says that an exercise without sets hurt", async () => {

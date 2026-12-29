@@ -454,25 +454,6 @@ export function liveWorkout(
     return null;
   }
 
-  /**
-   * The sets that a repeat doesn't have, because the person left them. They aren't missing, and the
-   * routine's number still counts for the next weight.
-   */
-  async function leftByRepeat(
-    exercises: RoutineExercise[],
-    targets: Record<string, TargetView>,
-  ): Promise<Record<string, number>> {
-    const removed: Record<string, number> = {};
-    for (const e of exercises) {
-      const key = keyOf(e);
-      const length = targets[key]?.full.length ?? e.sets;
-      if (!e.program && length < e.sets && (await repeatOf(key))?.sets.length === length) {
-        removed[key] = e.sets - length;
-      }
-    }
-    return removed;
-  }
-
   /** `old` is the exercise that it takes the place of, or `null` when it comes at the end. */
   async function bringIn(
     given: RoutineExercise,
@@ -663,7 +644,6 @@ export function liveWorkout(
           planned: Object.fromEntries(
             [...exercises, ...savedExercises].map((e) => [keyOf(e), e.sets]),
           ),
-          removed: await leftByRepeat(exercises, day.targets),
           hurt: [],
           pool: null,
         };

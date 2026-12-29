@@ -6,8 +6,10 @@ import type { AddResult, Running, WorkoutServices } from "./workoutTypes";
 
 type Back = (now: LiveSession, before: LiveSession) => LiveSession;
 
-/** `before` is as it was when the sets of `key` left. */
-function undoer(workout: WorkoutServices, before: Running, key: string, back: Back) {
+const asItIs = (r: Running): Running => r;
+
+/** `before` is as it was when the sets of `key` left. `also` is what comes back with them. */
+function undoer(workout: WorkoutServices, before: Running, key: string, back: Back, also = asItIs) {
   const { session } = before;
   const pain = before.hurt.find((one) => one.key === key);
   const ids = session.exercises.flatMap((e) => e.sets.map((set) => set.id));
@@ -17,29 +19,33 @@ function undoer(workout: WorkoutServices, before: Running, key: string, back: Ba
     // Sets that come back are as they were. After a new pain they are new sets, and get lighter
     const isSamePain = now.hurt.find((one) => one.key === key) === pain;
     void workout.change(
-      (one) => ({ ...one, session: back(one.session, session) }),
+      (one) => also({ ...one, session: back(one.session, session) }),
       isSamePain ? ids : [],
     );
   };
 }
 
-/** `removed` counts the planned sets that leave with it. */
+/** `isMissed`: another set doesn’t stand in for the one that leaves. */
 function takeOut(
   workout: WorkoutServices,
   r: Running,
   key: string,
   less: LiveSession,
   back: Back,
-  removed = 0,
+  isMissed = false,
 ): () => void {
-  const undoSets = undoer(workout, r, key, back);
-  const count = (now: Running, by: number) =>
-    by ? { ...now.removed, [key]: (now.removed?.[key] ?? 0) + by } : now.removed;
-  void workout.change((now) => ({ ...now, session: less, removed: count(now, removed) }));
-  return () => {
-    undoSets();
-    if (removed) void workout.change((now) => ({ ...now, removed: count(now, -removed) }));
-  };
+  const counted =
+    (by: 1 | -1) =>
+    (now: Running): Running =>
+      isMissed
+        ? {
+            ...now,
+            removed: { ...now.removed, [key]: Math.max(0, (now.removed?.[key] ?? 0) + by) },
+          }
+        : now;
+  const undo = undoer(workout, r, key, back, counted(-1));
+  void workout.change((now) => counted(1)({ ...now, session: less }));
+  return undo;
 }
 
 /** `swap` of the service, with an Undo when the exercise came in. */
@@ -90,15 +96,15 @@ export function takeSetOut(workout: WorkoutServices, entryId: string, setId: str
   const set = exercise && removableSet(exercise, setId);
   if (!r || !exercise || !set) return null;
   const working = exercise.sets.filter((one) => !one.warmup);
-  const had = r.planned[exercise.key];
-  // A set that the person removes isn't missing. One that they had added wasn't planned
-  const isPlanned = !set.warmup && had !== undefined && working.length <= had;
+  // Without it the others can all look good, and the weight would go up. An added one wasn't planned
+  const place = working.indexOf(set);
+  const isMissed = set.completedAt !== null && place >= 0 && place < (r.planned[exercise.key] ?? 0);
   const undo = takeOut(
     ...([workout, r, exercise.key, removeSet(r.session, set.id)] as const),
     (now, before) => putSetBack(now, before, set.id),
-    isPlanned ? 1 : 0,
+    isMissed,
   );
-  return { number: set.warmup ? "W" : `${working.indexOf(set) + 1}`, undo };
+  return { number: set.warmup ? "W" : `${place + 1}`, undo };
 }
 
 export function takeExerciseOut(workout: WorkoutServices, entryId: string) {

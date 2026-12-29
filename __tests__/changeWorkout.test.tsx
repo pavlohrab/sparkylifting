@@ -129,7 +129,10 @@ const kg = (key: string) => sets(key).map((set) => set.kg);
 const marks = async () =>
   (await store.list<Mark>("mark")).filter((mark) => mark.to === null).map((mark) => mark.muscle);
 
-const options = (id: string) => press(`Options for ${nameOf(id)}`);
+const options = async (id: string) => {
+  await press(`Options for ${nameOf(id)}`);
+  later();
+};
 const itHurts = async (id: string, place = "Shoulder") => {
   await options(id);
   await press("It hurts");

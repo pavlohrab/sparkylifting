@@ -9,7 +9,7 @@ import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import type { Past } from "../services/historyTypes";
 import { useServices } from "../services/types";
-import { FONT, SIZE, useTheme } from "../theme";
+import { FONT, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Gear } from "../ui/Gear";
 import { Icon } from "../ui/Icon";
@@ -163,7 +163,7 @@ function Calendar({ days, onDay }: { days: string[]; onDay: (date: string) => vo
             key={date}
             label={`Workouts of ${dayText(date)}`}
             onPress={() => onDay(date)}
-            hitSlop={{ top: 4, bottom: 4 }}
+            hitSlop={TOUCH_SLOP}
             style={styles.cell}
           >
             <View
@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
   calendar: { flexDirection: "row", flexWrap: "wrap", marginBottom: 12 },
   cell: {
     width: `${100 / 7}%`,
-    minHeight: 36,
+    minHeight: SIZE.touch,
     alignItems: "center",
     justifyContent: "center",
     textAlign: "center",

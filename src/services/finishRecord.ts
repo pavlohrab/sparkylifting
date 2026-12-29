@@ -211,16 +211,22 @@ function doneExercise(
 ): DoneExercise {
   const e = inRoutine(r, key);
   const target = r.day.targets[key];
+  const working = all.filter(({ warmup }) => !warmup).length;
+  const inPlan = r.planned[key] ?? e?.sets ?? all.length;
+  const gone = r.removed?.[key] ?? 0;
+  // A program has its own number of sets, whatever the routine says
+  const planned =
+    (e?.program && target?.sets.length) || (gone ? Math.max(inPlan, working + gone) : inPlan);
+  const removed = planned - (target?.left ?? 0) - working;
   return {
     ...{ entryId, key, name, supersetGroup, pain, sets },
     state: stronger(r.states[key] ?? null, e ? stateToday(e, body, now.day) : null),
     program: !!e?.program,
-    // A program has its own number of sets, whatever the routine says
-    planned: (e?.program && target?.sets.length) || (r.planned[key] ?? e?.sets ?? all.length),
+    planned,
     asked: target?.sets ?? null,
     ...(target?.left && { left: target.left }),
     full: target?.full ?? null,
-    ...(r.removed?.[key] && { removed: r.removed[key] }),
+    ...(removed > 0 && { removed }),
   };
 }
 

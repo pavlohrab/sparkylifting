@@ -2,7 +2,7 @@ import { byId } from "../src/catalog/types";
 import type { Muscle } from "../src/catalog/types";
 import { routineExercise } from "../src/core/routineTypes";
 import type { Routine, RoutineExercise } from "../src/core/routineTypes";
-import { changeSet, tick } from "../src/core/running";
+import { addSet, changeSet, movedOrder, reorder, tick } from "../src/core/running";
 import type { TargetSet } from "../src/core/targetTypes";
 import type { FinishAnswers, WorkoutRecord } from "../src/core/workoutTypes";
 import { liveBody } from "../src/services/liveBody";
@@ -20,6 +20,7 @@ jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID
 const BENCH = "barbell-bench-press";
 const PRESS = "barbell-overhead-press";
 const CURL = "barbell-curl";
+const ROW = "band-row";
 const START = Date.parse("2026-01-05T10:00:00.000Z");
 const SHOULDER: Muscle[] = ["front-delts", "side-delts", "rear-delts", "rotator-cuff"];
 const OK: FinishAnswers = { feel: "ok", hurt: "no", repeat: [] };
@@ -240,6 +241,37 @@ describe("a set that was taken out", () => {
     expect(setsOf(w)).toHaveLength(3);
     expect(Math.max(...kgs(setsOf(w)))).toBe(Math.max(...lowered));
   });
+
+  it("counts a missed set also when a good one was added after it", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    const asked = Math.max(...kgs(setsOf(w)));
+    await w.change((r) => ({ ...r, session: addSet(r.session, BENCH, "extra") }));
+    for (const [i, { id }] of setsOf(w).entries()) {
+      await w.change((r) => ({
+        ...r,
+        session: changeSet(r.session, id, { reps: i === 1 ? 6 : 12 }),
+      }));
+      await tickSet(w, id);
+    }
+    takeSetOut(w, liveOf(w).entryId, setsOf(w)[1]!.id);
+    await finishOn(w, 3);
+    const target = (await next(6, routine))[BENCH]!;
+    expect(Math.max(...kgs(target.sets))).toBeLessThanOrEqual(asked);
+    expect(target.why).not.toMatch(/ of /);
+  });
+
+  it("does not put its Undo into another workout", async () => {
+    await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
+    const w = await startOn(3, routine);
+    await tickSet(w, setsOf(w)[0]!.id);
+    const taken = takeSetOut(w, liveOf(w).entryId, setsOf(w)[0]!.id)!;
+    await w.discard();
+    await w.start(routine, dateOf(3), []);
+    const other = structuredClone(w.running());
+    taken.undo();
+    expect(w.running()).toEqual(other);
+  });
 });
 
 describe("an exercise that was taken out", () => {
@@ -316,6 +348,62 @@ describe("an exercise that was taken out", () => {
     taken.undo();
     expect(setsOf(w)).toHaveLength(added + 1);
     expect(setsOf(w)[0]).toMatchObject({ id: first!.id, completedAt: expect.anything() });
+  });
+
+  it("keeps sets, warm-ups, rest and order in a superset, also after the app was stopped", async () => {
+    const w = await paired();
+    const [first, second] = setsOf(w, PRESS);
+    await w.change((r) => ({
+      ...r,
+      session: {
+        ...r.session,
+        exercises: r.session.exercises.map((e) => ({
+          ...e,
+          sets: e.sets.map((set) => (set.id === first!.id ? { ...set, warmup: true } : set)),
+        })),
+      },
+    }));
+    await tickSet(w, second!.id);
+    const before = structuredClone(w.running()!.session);
+    expect(before.rest?.setId).toBe(second!.id);
+    const warmup = takeSetOut(w, liveOf(w, PRESS).entryId, first!.id)!;
+    expect(warmup.number).toBe("W");
+    expect(setsOf(w, PRESS)).toHaveLength(2);
+    warmup.undo();
+    expect(w.running()!.session).toEqual(before);
+    const ticked = takeSetOut(w, liveOf(w, PRESS).entryId, second!.id)!;
+    ticked.undo();
+    expect(w.running()!.session.exercises).toEqual(before.exercises);
+    await w.change((r) => ({
+      ...r,
+      session: reorder(r.session, movedOrder(r.session, liveOf(w, CURL).entryId, -1)),
+    }));
+    const again = service();
+    await again.resume();
+    const [curl, ...pair] = again.running()!.session.exercises;
+    expect(curl!.key).toBe(CURL);
+    expect(pair).toEqual(before.exercises.slice(0, 2));
+  });
+
+  it("comes back next to its partner, and never between two others, after a move", async () => {
+    const move = (w: WorkoutServices, key: string, by: -1 | 1) =>
+      w.change((r) => ({
+        ...r,
+        session: reorder(r.session, movedOrder(r.session, liveOf(w, key).entryId, by)),
+      }));
+    const order = (w: WorkoutServices) => w.running()!.session.exercises.map((e) => e.key);
+    const w = await paired();
+    const partner = takeExerciseOut(w, liveOf(w, PRESS).entryId)!;
+    await move(w, BENCH, 1);
+    partner.undo();
+    expect(order(w)).toEqual([CURL, BENCH, PRESS]);
+    await w.add(lift(ROW), dateOf(3), false);
+    await move(w, ROW, -1);
+    expect(order(w)).toEqual([CURL, ROW, BENCH, PRESS]);
+    const row = takeExerciseOut(w, liveOf(w, ROW).entryId)!;
+    await move(w, BENCH, -1);
+    row.undo();
+    expect(order(w)).toEqual([BENCH, PRESS, ROW, CURL]);
   });
 
   it("does not put its Undo into another workout", async () => {

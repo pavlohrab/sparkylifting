@@ -81,7 +81,7 @@ export type Running = {
   states: Record<string, BodyState>;
   /** How many sets the saved routine has, by key. For others, the sets they came with. */
   planned: Record<string, number>;
-  /** How many planned sets of each the person took out. */
+  /** How many ticked sets of the plan the person took out, by key. No other set stands in for them. */
   removed?: Record<string, number>;
   /** What the person marked during the workout, once for each exercise. */
   hurt: SaidNow[];

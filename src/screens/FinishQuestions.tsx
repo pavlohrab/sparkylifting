@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import type { InjuryArea } from "../core/body";
 import type { Feel } from "../core/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -31,6 +31,7 @@ type Props = {
 
 export function FinishQuestions(p: Props) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const { answer, said } = p;
   const [tapped, setOpen] = useState(false);
   // What was chosen here is saved, so it is on the screen also after Back or a stop of the app
@@ -49,7 +50,7 @@ export function FinishQuestions(p: Props) {
       </Text>
       <View style={styles.feels}>
         {FEELS.map(([feel, label]) => (
-          <View key={feel} style={styles.feel}>
+          <View key={feel} style={[styles.feel, { flexBasis: 84 * fontScale }]}>
             <Chip
               label={label}
               on={p.feel === feel}
@@ -113,8 +114,8 @@ export function FinishQuestions(p: Props) {
 const styles = StyleSheet.create({
   head: { fontFamily: FONT.bold, fontSize: SIZE.h2, marginTop: 16 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  feels: { flexDirection: "row", gap: 8 },
-  feel: { flex: 1 },
+  feels: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  feel: { flexGrow: 1 },
   // Its words start where those above do, not the space around them
   hurt: { alignSelf: "flex-start", marginLeft: -18 },
   where: { gap: 8, marginTop: 8 },

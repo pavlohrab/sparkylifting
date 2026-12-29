@@ -22,6 +22,27 @@ export function putSetBack(now: LiveSession, before: LiveSession, setId: string)
   return { ...now, exercises: now.exercises.map((e) => (e === live ? { ...live, sets } : e)) };
 }
 
+/** Next to its partners, and never between two of another superset, also after they were moved. */
+function placeBack(
+  now: LiveExercise[],
+  old: LiveExercise,
+  place: number,
+  before: LiveSession,
+): number {
+  const groupAt = (at: number) => now[at]?.supersetGroup ?? null;
+  const group = old.supersetGroup;
+  const first = now.findIndex((e) => group !== null && e.supersetGroup === group);
+  if (first >= 0) {
+    const isEarlier = (e: LiveExercise) =>
+      before.exercises.findIndex(({ entryId }) => entryId === e.entryId) < place;
+    const last = now.findLastIndex((e) => e.supersetGroup === group && isEarlier(e));
+    return last < 0 ? first : last + 1;
+  }
+  let at = Math.min(place, now.length);
+  while (at > 0 && groupAt(at) !== null && groupAt(at) === groupAt(at - 1)) at++;
+  return at;
+}
+
 /** `before` had the exercise. Its partners in a superset get the group back. */
 export function putExerciseBack(
   now: LiveSession,
@@ -47,7 +68,8 @@ export function putExerciseBack(
   const others = now.exercises.map((e) =>
     partners.has(e.entryId) && e.supersetGroup === null ? { ...e, supersetGroup: group } : e,
   );
-  return { ...now, exercises: [...others.slice(0, place), old, ...others.slice(place)] };
+  const at = placeBack(others, old, place, before);
+  return { ...now, exercises: [...others.slice(0, at), old, ...others.slice(at)] };
 }
 
 /** What a swap takes of the old exercise. With a ticked set, the exercise stays with its ticked ones. */
