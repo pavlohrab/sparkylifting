@@ -103,10 +103,12 @@ async function draw({ routines = [], cardio = [], workouts = [], walks = [], ...
   await moment();
   return { services, workout, store };
 }
+/** The first card and its exercises, as they are read aloud. */
 const card = (name: string) =>
-  screen.getByRole("button", { name: new RegExp(`^Open ${name}, `) }).props
-    .accessibilityLabel as string;
-
+  [new RegExp(`^Open ${name}, `), /^Exercises: /]
+    .flatMap((label) => screen.queryAllByRole("button", { name: label }))
+    .map(({ props }) => props.accessibilityLabel as string)
+    .join(", ");
 test("the week over a new year has its days, and lifting and cardio on one day", async () => {
   at(2027, 1, 2, 0);
   await draw({
@@ -221,8 +223,8 @@ test("one that was never done comes before one that was, and then the one done t
   const push = did("2026-12-25", BENCH, 60, 8);
   const legs = did("2026-12-26", "barbell-back-squat", 60, 8, { routineId: "Legs" });
   await draw({ routines, workouts: [push] });
-  expect(card("Legs")).toBeTruthy();
+  expect(card("Legs")).toContain("Open Legs");
   screen.unmount();
   await draw({ routines, workouts: [push, legs] });
-  expect(card("Push")).toBeTruthy();
+  expect(card("Push")).toContain("Open Push");
 });

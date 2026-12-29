@@ -203,7 +203,8 @@ export function Train() {
       <ScrollView ref={page} contentContainerStyle={styles.end}>
         <View style={[styles.head, { backgroundColor: colors.now }]}>
           <View style={styles.bands}>
-            <Bands height={114} />
+            {/* So low that they end above the days of the week */}
+            <Bands height={76} />
           </View>
           <Text accessibilityRole="header" style={[styles.title, { color: colors.onNow }]}>
             Train
@@ -279,7 +280,12 @@ export function Train() {
           </View>
         )}
       </ScrollView>
-      <StartPlus swimming={swimming} start={start} startPool={starting.startPool} />
+      <StartPlus
+        swimming={swimming}
+        start={start}
+        startPool={starting.startPool}
+        whenFree={starting.whenFree}
+      />
       <StartSheets starting={starting} onOther={() => navigation.navigate("Ready")} />
       <ShortSheet routine={short} onClose={() => setShort(null)} start={start} />
       <Sheet title={menu?.name ?? ""} open={menu !== null} onClose={() => setMenu(null)}>

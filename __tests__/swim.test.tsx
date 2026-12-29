@@ -238,9 +238,7 @@ test("a lift asked for while a swim runs names the swim", async () => {
   await press("Back");
   await openPlus();
   await press("Start an empty workout");
-  fireEvent.changeText(screen.getByLabelText("Search exercises"), "Barbell Bench Press");
-  await moment();
-  await press(/^Barbell Bench Press/);
+  // At once, before an exercise is chosen
   expect(has("Evening is still running")).toBe(true);
   expect(has("You ticked 1 of 3 parts. If you discard Evening, it won’t be saved.")).toBe(true);
   await press("Back to Evening");

@@ -1,9 +1,11 @@
 /** The pool in the ready-made routines. */
 import { Fragment, useEffect, useState } from "react";
+import { StyleSheet, Text } from "react-native";
 import type { PoolRoutine } from "../core/routineTypes";
 import { swum } from "../core/swimNow";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
+import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { LevelGate } from "./LevelGate";
 import { Group, needsBall, NoBall, PlanParts, PoolPlanList, usePoolPlans } from "./PoolPlans";
@@ -26,6 +28,12 @@ export function useSwimming(open: boolean): boolean {
   return open && on;
 }
 
+/** In place of the list until it is read, so the page is never empty. */
+function Loading() {
+  const { colors } = useTheme();
+  return <Text style={[styles.loading, { color: colors.ink2 }]}>Loading the routines…</Text>;
+}
+
 /**
  * The list of the pool and the buttons under it, `null` while another tab is open.
  */
@@ -42,9 +50,11 @@ export function usePoolToday(
   if (!isOpen) return null;
   const openId = chosen ?? FIRST;
   const open = [...(swim ?? []), ...(polo ?? [])].find(({ ready }) => ready.id === openId);
+  const loading = <Loading />;
   return {
     list: (
-      <LevelGate onChoose={reread}>
+      <LevelGate onChoose={reread} loading={loading}>
+        {!swim && !polo && loading}
         {(["swim", "polo"] as const).map((sport) => {
           const plans = sport === "swim" ? swim : polo;
           return (
@@ -85,3 +95,7 @@ export function usePoolToday(
     ),
   };
 }
+
+const styles = StyleSheet.create({
+  loading: { marginTop: 16, fontFamily: FONT.medium, fontSize: SIZE.text },
+});

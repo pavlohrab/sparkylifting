@@ -119,6 +119,18 @@ export function useStart() {
       show("The workout couldn’t be discarded. Try again.");
     });
   };
+  /** Does `then`, or first asks about the running workout. `next` is what would start. */
+  const whenFree = async (next: string, then: () => void) => {
+    try {
+      const name =
+        (await cardio.running())?.running.session.name ?? workout.running()?.session.name;
+      if (name === undefined) then();
+      else setBusy({ running: name, next, replace: () => inItsPlace(async () => then()) });
+    } catch (error) {
+      addLog(`[Lifting] Could not read the running workout: ${error}`, "ERROR");
+      show("The workout couldn’t be started. Try again.");
+    }
+  };
   /** A pool training that gets its parts while it runs. */
   const startPool = async () => {
     if (starting.current) return;
@@ -191,7 +203,7 @@ export function useStart() {
     await start(routine, how);
   };
   return {
-    ...{ start, startCardio, startPool, discardAndStart, leftOut, refused, busy },
+    ...{ start, startCardio, startPool, whenFree, discardAndStart, leftOut, refused, busy },
     close: () => {
       setLeftOut(null);
       setRefused(null);
