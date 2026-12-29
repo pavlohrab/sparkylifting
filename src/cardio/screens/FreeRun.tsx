@@ -44,7 +44,7 @@ const FIELDS: Record<Machine, Field[]> = {
   run: [speed(8)],
   ellip: [level("Level")],
   row: [level("Resistance")],
-  bike: [level("Resistance")],
+  bike: [level("Level")],
   climb: [level("Level")],
 };
 
@@ -61,8 +61,9 @@ export function FreeRun(p: {
   const machine = step.machine!;
   const waiting = running.steps.slice(running.steps.indexOf(step) + 1).filter((s) => !s.same);
   const ink = { color: colors.ink };
-  /* after a pain the belt stays flat */
-  const fields = FIELDS[machine].filter((f) => !(running.eased && f.key === "inc"));
+  /* where a pain or an injury made the part lighter, the belt stays flat */
+  const isLighter = running.eased || step.effort < 3;
+  const fields = FIELDS[machine].filter((f) => !(isLighter && f.key === "inc"));
   return (
     <>
       <Text style={[styles.title, ink]}>

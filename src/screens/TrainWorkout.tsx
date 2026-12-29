@@ -285,10 +285,7 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   const isSwim = !!running?.pool;
   // As Finish says it: under a minute in seconds, then in whole minutes
   const isShort = !!cardio && cardio.done < 60;
-  // An empty workout has no length of its own
-  const minutes = cardio?.running.free
-    ? Math.round(cardio.done / 60) * 60
-    : (cardio?.running.steps.reduce((sum, step) => sum + step.sec, 0) ?? 0);
+  const minutes = cardio?.running.steps.reduce((sum, step) => sum + step.sec, 0) ?? 0;
   const done = cardio
     ? Math.round(isShort ? cardio.done : cardio.done / 60)
     : isSwim
@@ -300,6 +297,9 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
       ? counted(parts.length, "part")
       : counted(sets.length, "set");
   const name = busy?.running ?? "";
+  const timed = counted(done, isShort ? "second" : "minute");
+  // An empty workout has no length of its own
+  const did = cardio?.running.free ? timed : `${isShort ? timed : done} of ${all}`;
   const lost = done ? ` If you discard ${name}, ${done === 1 ? "it" : "they"} won’t be saved.` : "";
   return (
     <Sheet
@@ -326,7 +326,7 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
       }
     >
       <Text style={[styles.text, { color: colors.ink }]}>
-        {`You ${cardio ? "did" : "ticked"} ${isShort ? counted(done, "second") : done} of ${all}.${lost}`}
+        {`You ${cardio ? "did" : "ticked"} ${did}.${lost}`}
       </Text>
     </Sheet>
   );

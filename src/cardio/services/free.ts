@@ -134,11 +134,15 @@ const isShut = (machine: Machine, hurt: string, r: Running) =>
   swap(column(freeSession(machine)), [area(hurt)]).ok === "no" ||
   !little(freeSession(machine), hurt, 0, r.me);
 
-/** Without the waiting parts whose machine a pain closes. */
+/** Without the waiting parts whose machine a pain closes. The others get lighter. */
 export function onlyOpen(r: Running, hurt: string, now: number): Running {
   if (!r.free) return r;
   const on = at(r, now);
-  return { ...r, steps: r.steps.filter((s, k) => k <= on || !isShut(s.machine!, hurt, r)) };
+  const steps = r.steps.flatMap((s, k) => {
+    if (k <= on) return s;
+    return isShut(s.machine!, hurt, r) ? [] : lighter(s, r.me.easy ?? 3.6);
+  });
+  return { ...r, steps };
 }
 
 /** "A little" in an empty workout. Null: the machine is closed, so stop. */

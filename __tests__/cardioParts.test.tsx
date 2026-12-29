@@ -294,7 +294,7 @@ describe("the screens", () => {
     drawScreen(Sheet, {}, { cardio: { ...cardio, onChange: () => () => {} } });
     await wait();
     expect(screen.getByText("Treadmill, 5.5 km/h, 2% incline")).toBeTruthy();
-    expect(screen.getByText("Bike, resistance 7")).toBeTruthy();
+    expect(screen.getByText("Bike, level 7")).toBeTruthy();
     expect(screen.getByText(/1 km/)).toBeTruthy();
   });
 });

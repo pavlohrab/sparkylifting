@@ -10,7 +10,7 @@ export const today = () => momentOf(new Date()).day;
 
 /** A part of an empty workout with the numbers that were set, such as "Treadmill, 5.5 km/h". */
 export function numbersText({ machine, speed, inc, level }: LogStep): string {
-  const word = machine === "row" || machine === "bike" ? "resistance" : "level";
+  const word = machine === "row" ? "resistance" : "level";
   return [
     machineName(machine!),
     speed !== undefined && `${speed} km/h`,

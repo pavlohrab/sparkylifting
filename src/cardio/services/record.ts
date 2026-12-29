@@ -58,6 +58,20 @@ export function entryOf(stored: Record_): Record_ {
   };
 }
 
+export const isFree = (e: Record_): e is SavedCardio => e.kind !== "timer" && !!e.free;
+
+/**
+ * The log that plans and suggestions read. An empty workout is no step of them, and of one only a
+ * pain stays, as an entry that did no work.
+ */
+export const forRules = (log: Record_[]): Record_[] =>
+  log.flatMap((e): Record_[] => {
+    if (!isFree(e)) return [e];
+    const { uid, date, day, startedAt, name, hurt, better, id } = e;
+    const about = { uid, date, day, startedAt, name, hurt, better, id };
+    return hurt ? [{ ...about, kind: "timer", sec: 0, done: 0 }] : [];
+  });
+
 /** The steps up to `sec` seconds. Longer than planned lengthens the last one. */
 export function stepsUpTo(all: CardioEntry["steps"], sec: number): CardioEntry["steps"] {
   const out: CardioEntry["steps"] = [];

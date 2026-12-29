@@ -1,5 +1,5 @@
 /** The rows on Train of the cardio routines. */
-import { sessionById, SESSIONS } from "../cardio/core";
+import { SESSIONS } from "../cardio/core";
 import { CARDIO } from "../cardio/switch";
 import { momentOf } from "../core/body";
 import type { CardioRoutine } from "../core/routineTypes";
@@ -38,13 +38,11 @@ export async function readCardio({ cardio, cardioRoutines }: LiftingServices): P
         ? `${min} min`
         : `${MACHINES[machine].name}, ${min} min`;
     try {
-      const offer = await cardio.today(today, machine);
+      const offer = await cardio.today(today, machine, workout ?? undefined);
       if (offer.state === "closed") return { ...about, size: offer.line, shows: "", waits: true };
-      if (workout) {
-        return { ...about, size: sized(Math.round(sessionById(workout).min)), shows: workout };
-      }
       if (offer.state !== "offer") return { ...about, size: MACHINES[machine].name, shows: "" };
-      return { ...about, size: offer.line || sized(offer.min), shows: offer.session.id };
+      const size = offer.line || sized(offer.min);
+      return { ...about, size, shows: workout ?? offer.session.id };
     } catch (error) {
       failed("show a cardio routine for today", error);
       return { ...about, size: MACHINES[machine].name, shows: "" };
