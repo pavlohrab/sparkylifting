@@ -465,11 +465,11 @@ test("what is in the routine can't be marked, also not by making it again", asyn
   expect(await screen.findByRole("button", { name: "Add" })).toBeDisabled();
 });
 
-test("a toast stands above the button", async () => {
+test("a toast takes room of its own and covers no button", async () => {
   await start();
   fireEvent(screen.getByTestId("foot"), "layout", { nativeEvent: { layout: { height: 90 } } });
   act(() => kept.mock.lastCall![0]("Saved"));
-  expect(styleOf(screen.getByTestId("toast")).bottom).toBe(90 + 12);
+  expect(styleOf(screen.getByTestId("toast")).position).not.toBe("absolute");
 });
 
 test("the keyboard closes when the page of an exercise opens", async () => {

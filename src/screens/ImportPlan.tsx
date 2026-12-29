@@ -16,7 +16,7 @@ import { type Body, type InjuryArea, momentOf } from "../core/body";
 import { areasOf, sidesOf } from "../core/bodyState";
 import { outBecause } from "../core/dayPlan";
 import { aboutMe, planGuide } from "../core/planGuide";
-import { type PlanFileRead, readPlanFile, writePlanFile } from "../core/planFile";
+import { type PlanDraft, type PlanFileRead, readPlanFile, writePlanFile } from "../core/planFile";
 import { loadsArea, partText, type SwimLevel } from "../core/poolParts";
 import type { PoolPartId } from "../core/poolTypes";
 import type { Routine } from "../core/routineTypes";
@@ -45,7 +45,7 @@ const failed = (what: string, error: unknown) =>
 type Yours = { plan: Plan; routines: Routine[] };
 
 export function ImportPlan() {
-  const { plan: plans, routines, history, swims: swimming } = useServices();
+  const { plan: plans, routines, history, swims: swimming, exercises } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const insets = useSafeAreaInsets();
@@ -102,8 +102,15 @@ export function ImportPlan() {
     show(said);
   };
 
-  const check = () => {
-    const next = readPlanFile(text);
+  const check = async () => {
+    const own = await exercises.own().catch((error: unknown) => {
+      failed("read your own exercises", error);
+      return [];
+    });
+    const next = readPlanFile(
+      text,
+      own.filter(({ deleted }) => !deleted),
+    );
     setProblems([...next.problems, ...(next.problems.length ? next.notes : [])]);
     if (!next.problems.length) setRead(next);
   };
@@ -153,11 +160,17 @@ export function ImportPlan() {
           </>
         ) : (
           <>
+            <Words text="For a new plan, paste “Copy the instructions” into an AI chat such as ChatGPT or Claude. Then paste its answer into the box." />
             <Field label="Paste the plan" value={text} onChangeText={setText} short />
             {problems.map((problem) => (
               <Words key={problem} text={problem} color="redInk" />
             ))}
-            <Button kind="main" label="Check the plan" disabled={!text.trim()} onPress={check} />
+            <Button
+              kind="main"
+              label="Check the plan"
+              disabled={!text.trim()}
+              onPress={() => void check()}
+            />
             <Field label="About me" value={about ?? ""} onChangeText={setAbout} />
             <Button
               kind="soft"
@@ -184,7 +197,9 @@ export function ImportPlan() {
       </ScrollView>
       {read && (
         <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
-          {read.plan && yours && <Words text="This replaces your plan." />}
+          {read.plan && yours && (
+            <Words text={`This replaces your plan.${newDays(yours.plan, read.plan)}`} />
+          )}
           <Button
             kind="main"
             label={read.plan ? "Use this plan" : "Add the routines"}
@@ -195,6 +210,13 @@ export function ImportPlan() {
       )}
     </Screen>
   );
+}
+
+/** " It has 2 days a week, not 3." when the days change, or nothing. */
+function newDays(old: Plan, next: PlanDraft): string {
+  const days = next.daysPerWeek ?? Math.min(next.sessions.length, 7);
+  if (days === old.daysPerWeek) return "";
+  return ` It has ${days} ${days === 1 ? "day" : "days"} a week, not ${old.daysPerWeek}.`;
 }
 
 /** "your left shoulder" for what an exercise or part loads, or `null`. */

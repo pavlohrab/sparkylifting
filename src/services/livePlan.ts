@@ -327,7 +327,7 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
       }
       order.push(id);
     }
-    const daysPerWeek = Math.min(order.length, WEEK.length);
+    const daysPerWeek = draft.daysPerWeek ?? Math.min(order.length, WEEK.length);
     return { routines, plan: withDays({ start: today, order, daysPerWeek, mode, weekday }) };
   }
 
@@ -393,7 +393,8 @@ export function livePlan(store: LocalStore, newId = newUuid): PlanServices {
           const added = routines.flatMap((routine, i) => {
             const row = rows[i];
             if (row && !row.deleted) return [];
-            return [{ value: { ...routine, folder }, change: row?.change ?? 0 }];
+            const value = { ...routine, folder: draft?.keepsFolders ? routine.folder : folder };
+            return [{ value, change: row?.change ?? 0 }];
           });
           const last = brought.get(file);
           // The second of two taps

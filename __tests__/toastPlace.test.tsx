@@ -4,6 +4,8 @@ import { StyleSheet, Text, View } from "react-native";
 import { Sheet } from "../src/ui/Sheet";
 import { ToastSlot, useToast } from "../src/ui/Toast";
 import { useState } from "react";
+import { Button } from "../src/ui/Button";
+import { Screen } from "../src/ui/Screen";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
 const undo = jest.fn();
@@ -38,4 +40,23 @@ test("the message stands in its own room, and over an open sheet as before", asy
   expect(place()).toBe("absolute");
   fireEvent.press(screen.getByRole("button", { name: "Undo" }));
   expect(undo).toHaveBeenCalled();
+});
+
+function Ordinary() {
+  const { show } = useToast();
+  return (
+    <Screen>
+      <Text onPress={() => show("Plan stopped.", { undo })}>Stop</Text>
+      <Button kind="main" label="Use this plan" onPress={() => {}} />
+    </Screen>
+  );
+}
+
+test("on every screen the message takes room of its own, so it covers no button", async () => {
+  drawScreen(Ordinary);
+  await moment();
+  fireEvent.press(screen.getByText("Stop"));
+  await moment();
+  expect(screen.getAllByTestId("toast")).toHaveLength(1);
+  expect(place()).not.toBe("absolute");
 });

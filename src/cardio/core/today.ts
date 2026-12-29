@@ -5,7 +5,7 @@ import { capEffort, cut, dropOne, easyVersion, noStand, stairBreaks } from "./ru
 import { settings } from "./rules/settings";
 import { ROUNDS_ONLY, SESSIONS, sessionById, timer } from "./sessions";
 import type { DayPlace, Me, NextResult, Session, Step, SwapColumn } from "./types";
-import { CHECK, STEP, WHY } from "./words";
+import { CHECK, PLACE, STEP, WHY } from "./words";
 
 /** The column of table 5.2: running counts as running, a hill route as incline. */
 export const column = (s: Session): SwapColumn =>
@@ -174,7 +174,7 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
       run = easyVersion(run);
       if (ses.machine === "timer") run = { ...run, name: ses.name };
       eased = true;
-      why = tired;
+      why = tired || ("easy" in place ? place.why! : d.legsNext ? PLACE.legsTomorrow : "");
     }
   }
 
@@ -197,6 +197,8 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
     run = cut(run, n.min);
     shorter = true;
   }
+  /* what a pause or a pain of the last days made lighter has the reason of its row */
+  if (!why && n && (shorter || (eased && max < 5))) why = n.why;
   /* rope and the like on an easy day: 20 seconds on, 40 off */
   if (
     eased &&

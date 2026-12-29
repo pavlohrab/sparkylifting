@@ -10,12 +10,20 @@ import { onlyPairs } from "./draft";
 import { PARTS } from "./poolParts";
 import { intensityAt, poolPartOf } from "./poolSession";
 import type { PoolPart, PoolPartId } from "./poolTypes";
-import { MOST_SETS, routineExercise, type Routine, type RoutineExercise } from "./routineTypes";
+import {
+  MOST_SETS,
+  type OwnExercise,
+  routineExercise,
+  type Routine,
+  type RoutineExercise,
+} from "./routineTypes";
 import type { Plan } from "./week";
 
 const FORMAT = "sparkyfitness.workout-program";
 const SOURCE = "sparkylifting";
 const POOL = "pool:";
+/** An own exercise, which only the phone that wrote the file knows. */
+const OWN = "own:";
 /** Far more than a full plan takes. It is checked before the text is read. */
 const MAX_CHARACTERS = 1_000_000;
 
@@ -35,6 +43,8 @@ const setSchema = z.object({
   restTime: whole(0, 3600),
   /** The intensity of a part of the pool, as 5 to 10. */
   rpe: z.number().min(0).max(10).nullish(),
+  /** A throw of the throwing ladder. */
+  step: z.literal(true).optional(),
 });
 
 const presetExerciseSchema = z.object({
@@ -45,6 +55,14 @@ const presetExerciseSchema = z.object({
   repGoal: whole(1, 1000),
   incrementType: z.enum(["weight", "reps"]).nullish(),
   incrementValue: z.number().positive().max(100).nullish(),
+  /** A weight step that `incrementValue` can't say. */
+  stepKg: z.number().min(0).max(100).optional(),
+  program: z
+    .object({
+      kind: z.enum(["t1", "t2", "t3", "w531"]),
+      back: z.enum(["fsl", "bbb"]).optional(),
+    })
+    .optional(),
   sets: z.array(setSchema).max(50),
 });
 
@@ -61,6 +79,10 @@ const fileSchema = z
           description: longText,
           /** Of a ready-made swim, so only in our files. */
           waits: shortText,
+          /** Ours too, so that a routine comes back as it was. */
+          folder: shortText,
+          sport: z.enum(["swim", "polo"]).optional(),
+          place: z.enum(["alone", "team"]).optional(),
           source: longText,
           exercises: z.array(presetExerciseSchema).max(50),
         }),
@@ -71,6 +93,7 @@ const fileSchema = z
         name: z.string().trim().min(1).max(120),
         description: longText,
         scheduleType: z.enum(["weekly", "sequential"]),
+        daysPerWeek: whole(1, 7),
         sessions: z
           .array(
             z.object({
@@ -107,6 +130,10 @@ export type PlanDraft = {
   name: string;
   note: string;
   mode: Plan["mode"];
+  /** Without one, one day for each session. */
+  daysPerWeek?: number;
+  /** The routines say their own folders, or else they get one with the name of the plan. */
+  keepsFolders?: true;
   /** `routineId` is of a routine of the same file, and `weekday` 0 is Sunday. */
   sessions: { routineId: string; weekday: number | null }[];
 };
@@ -158,7 +185,8 @@ function parse(text: string): { file: WorkoutProgramFile } | { problem: string }
   return { problem: `Ask for the file again with a correct ${issue?.path.join(".")}.` };
 }
 
-type Known = { exercise: CatalogExercise } | { part: PoolPartId };
+type Exercise = CatalogExercise | OwnExercise;
+type Known = { exercise: Exercise } | { part: PoolPartId };
 
 const fold = (text: string) =>
   text
@@ -186,9 +214,12 @@ function byName(wanted: string): Known | undefined {
   return exercise ? { exercise } : undefined;
 }
 
-function find({ name, source, sourceId }: FileExercise): Known | undefined {
+function find({ name, source, sourceId }: FileExercise, own: OwnExercise[]): Known | undefined {
   if (sourceId && (!source || source === SOURCE)) {
-    if (sourceId.startsWith(POOL)) {
+    if (sourceId.startsWith(OWN)) {
+      const exercise = own.find(({ id }) => OWN + id === sourceId);
+      if (exercise) return { exercise };
+    } else if (sourceId.startsWith(POOL)) {
       const part = poolPartOf(sourceId);
       if (part) return { part };
     } else {
@@ -201,7 +232,7 @@ function find({ name, source, sourceId }: FileExercise): Known | undefined {
 
 const workingSets = ({ sets }: PresetExercise) => sets.filter((set) => set.setType !== "warmup");
 
-function liftExercise(exercise: CatalogExercise, entry: PresetExercise): RoutineExercise {
+function liftExercise(exercise: Exercise, entry: PresetExercise): RoutineExercise {
   const start = routineExercise(exercise);
   const sets = workingSets(entry);
   const [first] = sets;
@@ -215,7 +246,10 @@ function liftExercise(exercise: CatalogExercise, entry: PresetExercise): Routine
     restSeconds: first?.restTime ?? start.restSeconds,
     repsMin,
     repsMax: Math.max(repsMin, repsMax),
-    stepKg: start.stepKg && (step ?? start.stepKg),
+    stepKg: entry.stepKg ?? (start.stepKg && (step ?? start.stepKg)),
+    program: entry.program
+      ? { kind: entry.program.kind, ...(entry.program.back && { back: entry.program.back }) }
+      : null,
     supersetGroup: entry.supersetGroup ?? null,
   };
 }
@@ -233,6 +267,7 @@ function poolPart(id: PoolPartId, entry: PresetExercise): PoolPart {
     ...(usual.reps && { reps: first?.reps || usual.reps }),
     restSeconds: first?.restTime ?? usual.restSeconds,
     ...intensityAt(first?.rpe),
+    ...(first?.step && { step: first.step }),
   };
 }
 
@@ -241,8 +276,8 @@ function poolPart(id: PoolPartId, entry: PresetExercise): PoolPart {
  * one time, and a part of the pool may come again.
  */
 function routinesOf(preset: FilePreset, known: Map<string, Known>, notes: string[]): Routine[] {
-  const lifts = new Map<CatalogExercise, RoutineExercise>();
-  const again = new Set<CatalogExercise>();
+  const lifts = new Map<Exercise, RoutineExercise>();
+  const again = new Set<Exercise>();
   const parts: PoolPart[] = [];
   for (const entry of preset.exercises) {
     const found = known.get(entry.exercise);
@@ -264,16 +299,17 @@ function routinesOf(preset: FilePreset, known: Map<string, Known>, notes: string
   // Joining two can leave the partner of a superset alone
   const joined = [...lifts.values()];
   const exercises = again.size ? onlyPairs(joined) : joined;
-  const base = () => ({ id: newUuid(), name: preset.name, folder: null });
+  const base = () => ({ id: newUuid(), name: preset.name, folder: preset.folder ?? null });
   const routines: Routine[] = [];
   if (exercises.length) routines.push({ ...base(), sport: "lift", exercises });
   if (parts.length) {
     const polo = parts.some(({ part }) => PARTS[part].sport === "polo");
-    const { waits, source } = preset;
+    const { waits, source, place, sport } = preset;
     routines.push({
       ...base(),
-      sport: polo ? "polo" : "swim",
+      sport: sport ?? (polo ? "polo" : "swim"),
       parts,
+      ...(place && { place }),
       ...(waits && Object.hasOwn(PARTS, waits) && { waits: waits as PoolPartId }),
       ...(source && { source }),
     });
@@ -281,7 +317,8 @@ function routinesOf(preset: FilePreset, known: Map<string, Known>, notes: string
   return routines;
 }
 
-export function readPlanFile(text: string): PlanFileRead {
+/** `own`: the own exercises of this phone. */
+export function readPlanFile(text: string, own: OwnExercise[] = []): PlanFileRead {
   const parsed = parse(text);
   if ("problem" in parsed) return failed(parsed.problem);
   const { file } = parsed;
@@ -290,7 +327,7 @@ export function readPlanFile(text: string): PlanFileRead {
 
   const known = new Map<string, Known>();
   for (const exercise of file.exercises) {
-    const found = find(exercise);
+    const found = find(exercise, own);
     if (found) known.set(exercise.key, found);
     else notes.push(`We don’t know “${exercise.name.slice(0, 60)}”, so we leave it out.`);
   }
@@ -338,8 +375,12 @@ export function readPlanFile(text: string): PlanFileRead {
   if (inTurn.some(({ preset }) => !byPreset.has(preset ?? ""))) {
     notes.push("Some days have no routine here, so add them yourself.");
   }
+  const { daysPerWeek } = file.plan;
+  const keepsFolders = file.presets.some(({ folder }) => folder !== undefined);
   const plan: PlanDraft | null = sessions.length
     ? {
+        ...(daysPerWeek && { daysPerWeek }),
+        ...(keepsFolders && { keepsFolders }),
         name: file.plan.name,
         note: file.plan.description ?? "",
         mode: weekly ? "fixed" : "in-order",
@@ -356,11 +397,15 @@ const setsOf = (count: number, set: Omit<FileSet, "setNumber">): FileSet[] =>
 
 /** A routine has no weights, so the file has none, and the app asks for them. */
 function liftEntry(exercise: RoutineExercise): Omit<PresetExercise, "exercise"> {
-  const { timed, repsMin, repsMax, stepKg, supersetGroup, catalogId } = exercise;
+  const { timed, repsMin, repsMax, stepKg, supersetGroup, catalogId, program } = exercise;
   // With help the weight goes down, and the file can only add weight
   const assisted = isHelp(catalogId);
+  const entry = catalogId ? byId(catalogId) : undefined;
+  const hasStep = entry ? entry.metrics.includes("weight") : stepKg > 0;
   return {
     ...(supersetGroup !== null && { supersetGroup }),
+    ...(program && { program }),
+    ...(hasStep && (assisted || stepKg === 0) && { stepKg }),
     ...(!timed && repsMax > repsMin && { progressionMode: "double_progression" }),
     // SparkyFitness takes no bottom above 100
     ...(repsMin <= 100 && { repRangeMin: repsMin }),
@@ -383,6 +428,7 @@ function partEntry(part: PoolPart): Omit<PresetExercise, "exercise"> {
       ...(reps && { reps }),
       restTime: restSeconds,
       ...(part.intensity && { rpe: part.intensity / 10 }),
+      ...(part.step && { step: part.step }),
     }),
   };
 }
@@ -417,11 +463,21 @@ export function writePlanFile(routines: Routine[], plan: Plan): WorkoutProgramFi
     return {
       key: `r${index + 1}`,
       name: routine.name.slice(0, 200),
-      ...(routine.sport !== "lift" && { waits: routine.waits, source: routine.source }),
+      folder: routine.folder,
+      ...(routine.sport !== "lift" && {
+        sport: routine.sport,
+        place: routine.place,
+        waits: routine.waits,
+        source: routine.source,
+      }),
       exercises:
         routine.sport === "lift"
           ? routine.exercises.map((item) => ({
-              exercise: keyOf(item.catalogId ?? `own:${item.ownId}`, item.name, item.catalogId),
+              exercise: keyOf(
+                item.catalogId ?? OWN + item.ownId,
+                item.name,
+                item.catalogId ?? OWN + item.ownId,
+              ),
               ...liftEntry(item),
             }))
           : routine.parts.map((part) => ({
@@ -440,6 +496,7 @@ export function writePlanFile(routines: Routine[], plan: Plan): WorkoutProgramFi
     plan: {
       name: "My SparkyLifting plan",
       scheduleType: fixed ? "weekly" : "sequential",
+      daysPerWeek: plan.daysPerWeek,
       sessions: fixed
         ? [...new Set(planned)].flatMap(({ id }) =>
             plan.weekday[id] === undefined

@@ -87,6 +87,8 @@ export function SheetHost({ children }: { children: ReactNode }) {
   const keyboard = useKeyboard();
   const here = list.filter((one) => one.here);
   const last = here.at(-1);
+  // Until it has slid out, because the screens are hidden from a screen reader till then
+  useToastOverSheet(here.length > 0);
   // A closing sheet is no longer the front one, so the toast leaves its footer at once.
   const front = here.filter((one) => one.open).at(-1);
   return (
@@ -263,7 +265,6 @@ function Layer({
     lift.set(reduced ? covered : withTiming(covered, SLIDE));
   }, [covered, lift, reduced]);
   useToastAbove(front && footer ? foot : 0);
-  useToastOverSheet(shown);
 
   const swipe = usePanGesture({
     testID: "swipe",

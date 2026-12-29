@@ -1,10 +1,9 @@
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type LiveSession, restLeft } from "../core/running";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "./Press";
-import { useToastAbove } from "./Toast";
 
 /** Often enough that a second is never shown late. Only a new second draws again. */
 const often = (tell: () => void) => {
@@ -46,8 +45,6 @@ export function RestBar({ session, slim, onChange, onSkip, onEnd }: Props) {
   const { width, fontScale } = useWindowDimensions();
   // Large text on a narrow screen. The words would push the sets off it
   const tight = width / fontScale < NARROW;
-  const [height, setHeight] = useState(0);
-  useToastAbove(left > 0 ? height : 0);
   const end = useEffectEvent(onEnd);
   const isOver = left === 0;
   useEffect(() => {
@@ -60,7 +57,6 @@ export function RestBar({ session, slim, onChange, onSkip, onEnd }: Props) {
   return (
     <View
       testID="rest"
-      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
       style={[
         styles.bar,
         { backgroundColor: colors.timer, paddingBottom: 12 + bottom },

@@ -51,8 +51,10 @@ function places() {
       message = next;
       tell();
     },
-    addSlot: (slot: object) => {
-      slots.push(slot);
+    /** The last one wins, and one `under` wins over none. */
+    addSlot: (slot: object, under: boolean) => {
+      if (under) slots.unshift(slot);
+      else slots.push(slot);
       tell();
       return () => {
         slots.splice(slots.indexOf(slot), 1);
@@ -75,15 +77,19 @@ function places() {
 const PlacesContext = createContext<ReturnType<typeof places> | null>(null);
 
 /**
- * Room for the message in the column of a screen, above the buttons at its foot. It takes space, so
- * the message lies over nothing. `bottom`: nothing is under it.
+ * Room for the message in the column of a screen. It takes space, so the message lies over nothing.
+ * Every `Screen` has one at its end, `under` any that a screen puts above the buttons at its foot.
+ * `bottom`: nothing is under it.
  */
-export function ToastSlot({ bottom = false }: { bottom?: boolean }) {
+export function ToastSlot({ bottom = false, under = false }) {
   const store = useContext(PlacesContext)!;
   const focused = useIsFocused();
   const [slot] = useState(() => ({}));
   const insets = useSafeAreaInsets();
-  useEffect(() => (focused ? store.addSlot(slot) : undefined), [focused, store, slot]);
+  useEffect(
+    () => (focused ? store.addSlot(slot, under) : undefined),
+    [focused, store, slot, under],
+  );
   const message = useSyncExternalStore(store.listen, () => store.of(slot));
   if (!message) return null;
   return <View style={{ paddingBottom: bottom ? insets.bottom : 0 }}>{message}</View>;
