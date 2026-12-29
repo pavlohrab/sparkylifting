@@ -373,3 +373,78 @@ test("a target stays with a part whose intensity is the usual one of its stroke"
   const preset = { ...sent, id: 1, user_id: "u" } as unknown as WorkoutPresetOf;
   expect(fromPoolPreset(preset, same, "g2", routine)!.parts[0]).toMatchObject({ target });
 });
+
+const timed = (w: WorkoutRecord, seconds: number | undefined): WorkoutRecord => ({
+  ...w,
+  exercises: w.exercises.map(({ seconds: _, ...e }, i) =>
+    i === 1 && seconds ? { ...e, seconds } : e,
+  ),
+});
+const entryThere = (server: Server) => {
+  const [sent] = server.data.workouts;
+  return (sent!.type === "preset" ? sent!.exercises[1]! : null) as unknown as {
+    notes?: string | null;
+    duration_minutes: number;
+  };
+};
+
+test("the time of a part comes to another phone, and text of the person beside it stays", async () => {
+  const [mine, other, server] = [await phone(), await phone(), fakeServer()];
+  await save(mine, timed(swim(1, "swim"), 330));
+  server.loseNext("createWorkout");
+  await expect(sync(mine, server)).rejects.toThrow();
+  await sync(mine, server);
+  expect(entryThere(server)).toMatchObject({ duration_minutes: 5.5 });
+  await sync(other, server);
+  const there = async () => (await only(other)).exercises.map((e) => e.seconds);
+  expect(await there()).toEqual([undefined, 330, undefined, undefined]);
+
+  // Written on the web, before and after ours
+  entryThere(server).notes = `Cold $& water. ${entryThere(server).notes} Felt good.`;
+  await save(other, timed(await only(other), 360));
+  await sync(other, server);
+  expect(entryThere(server)).toMatchObject({
+    notes: "Cold $& water. Time of all sets 6:00 Felt good.",
+    duration_minutes: 6,
+  });
+
+  await save(mine, { ...(await only(mine)), feel: "hard" });
+  await sync(mine, server);
+  expect((await only(mine)).exercises[1]!.seconds).toBe(360);
+
+  await save(mine, timed(await only(mine), undefined));
+  await sync(mine, server);
+  expect(entryThere(server).notes).toBe("Cold $& water. Felt good.");
+  expect((await only(mine)).exercises[1]!.seconds).toBeUndefined();
+});
+
+test("a time that is said after the first sync goes under what was written on the web", async () => {
+  const [mine, server] = [await phone(), fakeServer()];
+  const w = swim(1, "swim");
+  await save(mine, w);
+  await sync(mine, server);
+  entryThere(server).notes = "With fins";
+  await save(mine, timed(w, 300));
+  await sync(mine, server);
+  expect(entryThere(server).notes).toBe("With fins\nTime of all sets 5:00");
+  expect((await only(mine)).exercises[1]!.seconds).toBe(300);
+});
+
+test("the time of the last one comes to another phone and is never the time of all sets", async () => {
+  const [mine, other, server] = [await phone(), await phone(), fakeServer()];
+  const w = swim(1, "swim");
+  const withLast = (last: number): WorkoutRecord => ({
+    ...w,
+    exercises: w.exercises.map((e, i) => (i === 1 ? { ...e, last } : e)),
+  });
+  for (const last of [27, 26]) {
+    await save(mine, withLast(last));
+    await sync(mine, server);
+    expect(entryThere(server).notes ?? "").not.toContain("Time of all sets");
+    await sync(other, server);
+    const there = (await only(other)).exercises[1]!;
+    expect(there).toMatchObject({ last });
+    expect(there).not.toHaveProperty("seconds");
+    expect(there.sets.at(-1)!.seconds).toBeNull();
+  }
+});

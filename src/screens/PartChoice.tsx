@@ -4,7 +4,6 @@ import { MUSCLE_NAME } from "../catalog/labels";
 import { intensityOf, type PartInfo, type SwimLevel } from "../core/poolParts";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
-import { doseText } from "../core/swim";
 import { FONT, SIZE, useTheme } from "../theme";
 import { IntensityRow } from "../ui/IntensityRow";
 import { Icon } from "../ui/Icon";
@@ -12,7 +11,7 @@ import { Press } from "../ui/Press";
 import { Cells } from "./BuilderEdit";
 import { PartSteppers } from "./PartSteppers";
 import { Figure } from "./PoolPartRow";
-import type { formOf } from "./poolWords";
+import { type formOf, partSaid } from "./poolWords";
 
 /** `part`: what the button adds. `form`: as the pool has it. */
 export type Offer = {
@@ -44,7 +43,7 @@ export function PartChoice(p: {
   const { name } = form;
   const muscles = info.main.map((muscle) => MUSCLE_NAME[muscle]).join(", ");
   // Closed, an added part shows what was added and not the usual amounts
-  const about = added && !open ? muscles : `${doseText(form.part)}. ${muscles}`;
+  const about = added && !open ? muscles : `${partSaid(form.part, p.poolMeters)}. ${muscles}`;
   return (
     <View
       testID={`add-${info.id}`}

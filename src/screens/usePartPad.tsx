@@ -1,12 +1,12 @@
 /** The number pad of a part in the pool: lengths, seconds or reps, intensity, and its time. */
 import { intensityOf } from "../core/poolParts";
-import { following, type RowKey } from "../core/poolRows";
+import { following } from "../core/poolRows";
+import type { RowKey } from "../core/rowTypes";
 import type { Intensity } from "../core/poolTypes";
 import { isLastTime } from "../core/swimSpeed";
-import type { SwimCard } from "../core/swimCards";
 import { type Key, MOST, NumberPad, typed } from "../ui/NumberPad";
 import type { Field } from "../ui/SetRow";
-import { columnOf, valueIn } from "./partColumns";
+import { type Column, columnOf, type PartCard, valueIn } from "./partColumns";
 import { usePad } from "./useSetPad";
 
 /** A row of a part, or the time under its table where `at` is `null`. */
@@ -16,6 +16,10 @@ type Cursor = {
   field: Field;
   text: string | null;
   also: number[];
+  /** As it was when the field was opened, because a number on its way can be one of whole lengths. */
+  column?: Column;
+  /** The last step and what it began from, because the next tap can come before it is saved. */
+  step?: { from: string; to: number };
 };
 
 export type PartPad = ReturnType<typeof usePartPad>;
@@ -26,8 +30,10 @@ const MOST_OF = { meters: 3000, seconds: 1800, reps: 30 };
 const snapped = (percent: number) => Math.round(percent / 10) * 10;
 
 export function usePartPad(p: {
-  cards: SwimCard[] | null;
+  cards: PartCard[] | null;
   poolMeters: number;
+  /** The swim is finished, so a number goes on to done rows too. */
+  isSaved?: boolean;
   onValue: (part: number, at: number, key: RowKey, value: number, also: number[]) => void;
   onTime: (part: number, seconds: number | null) => void;
   onDone: (part: number, at: number) => void;
@@ -37,15 +43,20 @@ export function usePartPad(p: {
   );
   const card = cursor ? p.cards?.[cursor.part] : undefined;
   const shown = card?.rows.find((each) => each.at === cursor?.at);
-  const column = card && columnOf(card.rows, p.poolMeters);
+  const column = cursor?.column;
 
   const open = (part: number, at: number, field: Field) => {
     const rows = p.cards![part]!.rows;
-    const key = field === "intensity" ? "intensity" : columnOf(rows, p.poolMeters).key;
-    setCursor({ part, at, field, text: null, also: following(rows, at, key) });
+    const column = columnOf(rows, p.poolMeters);
+    const key = field === "intensity" ? "intensity" : column.key;
+    setCursor({ part, at, field, text: null, also: following(rows, at, key, p.isSaved), column });
   };
   const openTime = (part: number) =>
     setCursor({ part, at: null, field: "amount", text: null, also: [] });
+
+  /** The number that a step begins from. One that today can hold back is read again. */
+  const steps = (stored: string, isKept: boolean) =>
+    isKept && cursor?.step?.from === stored ? cursor.step.to : Number(stored);
 
   let pad = null;
   if (cursor && card && cursor.at === null) {
@@ -66,8 +77,9 @@ export function usePartPad(p: {
           write(Number(next));
         }}
         onStep={(by) => {
-          setCursor({ ...cursor, text: null });
-          write(Math.min(MOST, Math.max(0, Number(stored) + by)));
+          const to = Math.min(MOST, Math.max(0, steps(stored, true) + by));
+          setCursor({ ...cursor, text: null, step: { from: stored, to } });
+          write(to);
         }}
         onNext={hide}
         onHide={hide}
@@ -92,7 +104,7 @@ export function usePartPad(p: {
     const number = card.rows.findIndex((each) => each.at === at) + 1;
     pad = (
       <NumberPad
-        title={`${effort ? "Intensity" : column.head}, set ${number}`}
+        title={`${effort ? "Intensity" : column.key === "seconds" ? "Seconds" : column.head}, set ${number}`}
         decimal={false}
         nextLabel={effort ? "Set done" : "Next"}
         onKey={(key: Key) => {
@@ -101,9 +113,10 @@ export function usePartPad(p: {
           if (Number(next) > 0) write(Number(next));
         }}
         onStep={(by) => {
-          const next = Number(stored) + by * (effort ? 10 : 1);
-          setCursor({ ...cursor, text: null });
-          if (next >= 1) write(Math.min(MOST, next));
+          const next = steps(stored, card.free !== false) + by * (effort ? 10 : 1);
+          const to = effort ? Math.min(100, Math.max(50, next)) : Math.min(MOST, Math.max(1, next));
+          setCursor({ ...cursor, text: null, step: { from: stored, to } });
+          write(to);
         }}
         onNext={() => {
           if (!effort) return open(part, at, "intensity");

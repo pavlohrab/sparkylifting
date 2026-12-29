@@ -27,8 +27,8 @@ export const speedRest = (meters: number) => (meters <= 15 ? 45 : meters <= 25 ?
  * Whether the time of a card is that of its last repeat. A part that is written with less than 25 m
  * and gets a whole length in a public pool has no target, so its time isn't asked for.
  */
-export const isLastTime = ({ now, planned }: { now: PoolPart | null; planned?: PoolPart }) =>
-  !!now && hasLast(now) && (planned?.meters ?? 25) >= 25;
+export const isLastTime = (card: { now: PoolPart | null; planned?: PoolPart; ofAll?: boolean }) =>
+  !!card.now && !card.ofAll && hasLast(card.now) && (card.planned?.meters ?? 25) >= 25;
 
 /**
  * A full rest, where the part still has the one of the level. A rest of your own stays. `was`: the

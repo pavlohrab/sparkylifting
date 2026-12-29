@@ -1,7 +1,7 @@
 /**
  * The running swim. Its parts are never kept here: `useSwim` reads them as they are today.
  */
-import { type RouteProp, StackActions, useNavigation, useRoute } from "@react-navigation/native";
+import { StackActions, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useKeepAwake } from "expo-keep-awake";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -56,9 +56,7 @@ export function Swim() {
   const { cards, swimmer, last, failed, again } = useSwim();
   const [asking, setAsking] = useState<number | null>(null);
   const [undo, setUndo] = useState<{ index: number; run: () => Promise<void> } | null>(null);
-  // An empty training that was just started asks for its first part at once
-  const params = useRoute<RouteProp<LiftingStackParamList, "Swim">>().params;
-  const [adding, setAdding] = useState(params?.add === true);
+  const [adding, setAdding] = useState(false);
   /** The part that was tapped to see its amounts. The next one shows them without. */
   const [shown, setShown] = useState<number | null>(null);
   const busy = useRef(false);

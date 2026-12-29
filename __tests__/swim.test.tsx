@@ -132,7 +132,7 @@ test("a swim starts from Train with the parts and meters of its row", async () =
   for (const name of ["Freestyle", "Butterfly"]) {
     expect(tickOf(name)).toBeOnTheScreen();
   }
-  expect(has("4 × 50 m, 70%")).toBe(true);
+  expect(has("4 × 2 lengths (50 m), 70%")).toBe(true);
   expect(has("0 of 400 m")).toBe(true);
 });
 

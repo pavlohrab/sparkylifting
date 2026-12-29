@@ -35,6 +35,7 @@ beforeEach(async () => {
   await moment();
   if (expect.getState().currentTestName?.startsWith("after the swim")) return;
   await plus("Pool", "Start an empty workout");
+  await press("Add part");
 });
 
 const press = async (name: string | RegExp, at = 0) => {
@@ -76,22 +77,24 @@ test("after the swim: from the plus to 2 × 4 lengths, 70%, 5:00, saved, opened 
   taps++;
   await sportTab("Pool");
   await tap("Start an empty workout");
-  // The sheet of the parts is open by itself
+  // Empty, as a lifting workout is
+  expect(screen.queryByRole("button", { name: /^Freestyle, / })).toBeNull();
+  await tap("Add part");
   await tap(/^Freestyle, /);
   taps++;
   await fireEvent.press(screen.getByLabelText(/^Repeats, 6/));
   await fireEvent.changeText(screen.getByLabelText("Repeats"), "2");
   await fireEvent(screen.getByLabelText("Repeats"), "submitEditing");
-  await tap("Add 2 × 100 m");
+  await tap("Add 2 × 4 lengths (100 m)");
   await act(() => new Promise((done) => setTimeout(done, 600)));
   await tap("Done");
   taps++;
   await tick("Freestyle done");
-  expect(taps).toBe(8);
+  expect(taps).toBe(9);
   await press("Freestyle, time, not set");
   await type("5");
   await press("Done");
-  expect(has("2 × 100 m, 70%, 5:00")).toBe(true);
+  expect(has("2 × 4 lengths (100 m), 70%, 5:00")).toBe(true);
   for (const set of [1, 2]) {
     const row = `Freestyle, set ${set}`;
     expect(screen.getByRole("button", { name: `${row}, 4 lengths` })).toBeTruthy();
@@ -110,7 +113,7 @@ test("after the swim: from the plus to 2 × 4 lengths, 70%, 5:00, saved, opened 
   expect(Date.parse(saved.finishedAt) - Date.parse(saved.startedAt)).toBe(300_000);
   expect(toSession(saved, (key) => key, null).exercises![0]).toMatchObject({ duration_minutes: 5 });
   drawScreen(() => <SwimDone workout={saved} />);
-  expect(screen.getByText("2 × 100 m, 70%, 5:00")).toBeTruthy();
+  expect(screen.getByText("2 × 4 lengths (100 m), 70%, 5:00")).toBeTruthy();
 });
 
 test("a row has numbers of its own, and they go on to the rows after it", async () => {
@@ -197,4 +200,37 @@ test("a speed part asks for the last one in seconds, and for no other time", asy
   await press(/Freestyle, last one/i);
   await type("27");
   expect((await swims.running(today()))!.at(-1)!.time).toBe(27);
+});
+
+test("quick taps on More count each", async () => {
+  await addFreestyle(4);
+  await press("Freestyle, set 1, 4 lengths");
+  for (let i = 0; i < 3; i++) fireEvent.press(screen.getByRole("button", { name: "More" }));
+  await moment();
+  expect((await swims.running(today()))![0]!.rows.map(({ part }) => part.meters)).toEqual([
+    175, 175,
+  ]);
+  await press("Hide");
+  await press("Freestyle, time, not set");
+  for (let i = 0; i < 3; i++) fireEvent.press(screen.getByRole("button", { name: "More" }));
+  await moment();
+  expect((await swims.running(today()))![0]!.time).toBe(180);
+});
+
+test("a part of 20 sets is ticked at once, and one of them corrected", async () => {
+  await swims.addPart({ ...PARTS.steady.usual, repeats: 20, meters: 25 });
+  await press("Done");
+  await tick("Freestyle done");
+  await press("Freestyle, set 20, 1 length");
+  await press("More");
+  await press("Hide");
+  expect(has("19 × 1 length (25 m), 70%; 2 lengths (50 m), 70%")).toBe(true);
+});
+
+test("a distance that passes a whole length while it is typed stays in meters", async () => {
+  await swims.addPart({ ...PARTS.sprint.usual, repeats: 1, meters: 15 });
+  await press("Done");
+  await press(/set 1, 15$/);
+  await type("250");
+  expect((await swims.running(today()))![0]!.rows[0]!.part.meters).toBe(250);
 });

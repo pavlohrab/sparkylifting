@@ -1,6 +1,7 @@
 import type { Best, Numbers } from "../core/lookingBack";
 import type { SetsChange, StrengthLine, WorkoutEntry } from "../core/pastWorkouts";
 import type { Muscle } from "../catalog/types";
+import type { SavedPart } from "../core/pastSwims";
 import type { DonePart } from "../core/swim";
 import type { LastSet } from "../core/planGuide";
 import type { ExerciseMuscles } from "../core/routineTypes";
@@ -51,8 +52,8 @@ export interface HistoryServices {
   lastSets(today: string): Promise<LastSet[]>;
   /** The workouts of every sport, newest first, 20 on a page. */
   past(pages: number, today: string): Promise<Past>;
-  /** As `change`, with the parts of `changeableParts` in the same order. */
-  changeSwim(sessionId: string, parts: DonePart[]): Promise<{ undo(): Promise<void> }>;
+  /** As `change`, with parts of `savedParts` that have other rows or another time. */
+  changeSwim(sessionId: string, parts: SavedPart[]): Promise<{ undo(): Promise<void> }>;
   onDay(date: string): Promise<WorkoutEntry[]>;
   strength(today: string): Promise<{ lines: StrengthLine[]; bests: Best[] }>;
   /**

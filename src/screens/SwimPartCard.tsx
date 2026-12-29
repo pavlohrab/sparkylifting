@@ -1,10 +1,9 @@
 /** One part of the running swim. */
 import type { ReactNode } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { NEEDS, type Place } from "../core/poolPlace";
+import { isHalfway, NEEDS, type Place } from "../core/poolPlace";
 import { groups } from "../core/poolRows";
 import type { PoolPart } from "../core/poolTypes";
-import { doseText } from "../core/swim";
 import { isLastTime } from "../core/swimSpeed";
 import type { SwimCard } from "../core/swimCards";
 import type { Repeats } from "../services/swimsTypes";
@@ -13,7 +12,7 @@ import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { PoolFigure } from "../ui/PoolFigure";
 import { Press } from "../ui/Press";
-import { lengthsText } from "./poolWords";
+import { partSaid } from "./poolWords";
 import { clock, LARGE_TEXT } from "./words";
 
 export function SwimPartCard(p: {
@@ -50,15 +49,16 @@ export function SwimPartCard(p: {
   const { card } = p;
   const { now, of, ticked } = card;
   const full = now && { ...now, repeats: of };
-  const spoken = p.part && full ? `Part ${p.part}, ${card.name}, ${doseText(full)},` : card.name;
-  const lengths = full ? lengthsText(full, p.poolMeters) : "";
+  const spoken =
+    p.part && full ? `Part ${p.part}, ${card.name}, ${partSaid(full, p.poolMeters)},` : card.name;
+  const isLost = !!full && isHalfway(full, p.poolMeters);
   const rest = full && full.restSeconds > 0 ? `Rest ${clock(full.restSeconds)}` : "";
   const isDone = ticked > 0;
   /** With some of it done, the tick does the rest. */
   const all = card.rows.length || of;
   const isAll = isDone && ticked >= all;
   const isDeep = !!now && NEEDS[now.part].includes("deep");
-  const dose = full ? saidDose(card, full) : "";
+  const dose = full ? saidDose(card, full, p.poolMeters) : "";
   const isOpen = !!p.amounts;
   const words = (
     <>
@@ -115,13 +115,13 @@ export function SwimPartCard(p: {
       )}
       {card.why !== "" && <Text style={[styles.sub, { color: colors.redInk }]}>{card.why}</Text>}
       {p.amounts}
-      {isOpen && (card.how !== "" || rest !== "" || lengths !== "") && (
+      {isOpen && (card.how !== "" || rest !== "" || isLost) && (
         <Text style={[styles.sub, { color: colors.ink2 }]}>
           {card.how !== "" && <Text>{card.how}</Text>}
           {card.how !== "" && rest !== "" && "\n"}
           {rest !== "" && <Text>{rest}</Text>}
-          {(card.how !== "" || rest !== "") && lengths !== "" && "\n"}
-          {lengths !== "" && <Text>{lengths}</Text>}
+          {(card.how !== "" || rest !== "") && isLost && "\n"}
+          {isLost && <Text>This doesn’t end at a wall in your pool.</Text>}
         </Text>
       )}
       {/* Below what is tapped, so that a tick moves nothing under the finger */}
@@ -150,13 +150,12 @@ export function SwimPartCard(p: {
 }
 
 /** As its rows are once one was changed, and the time of all of them after it. */
-function saidDose({ rows, time, now, planned }: SwimCard, full: PoolPart): string {
+function saidDose(card: SwimCard, full: PoolPart, poolMeters: number): string {
+  const { rows, time, now } = card;
   const alike = rows.length && now ? groups(rows) : [full];
-  const amounts = alike.length === 1 ? doseText(alike[0]!) : alike.map(doseText).join("; ");
+  const amounts = alike.map((part) => partSaid(part, poolMeters)).join("; ");
   if (!time) return amounts;
-  return isLastTime({ now, planned })
-    ? `${amounts}, last one ${time} s`
-    : `${amounts}, ${clock(time)}`;
+  return isLastTime(card) ? `${amounts}, last one ${time} s` : `${amounts}, ${clock(time)}`;
 }
 
 const styles = StyleSheet.create({

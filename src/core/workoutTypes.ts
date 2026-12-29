@@ -89,6 +89,8 @@ export type WorkoutRecord = {
   /** A swim that was shorter than its routine, on the way back after a long break. */
   eased?: true;
   exercises: DoneExercise[];
+  /** The pool of a swim, so that its lengths can be said. One from before we kept it has none. */
+  poolMeters?: number;
   /** Brought in from a file of Hevy. */
   from?: "hevy";
 };

@@ -135,7 +135,7 @@ export function partMinutes(
     0,
   );
   const clock = (Date.parse(now) - Date.parse(startedAt)) / 1000;
-  return seconds > clock ? Math.ceil(seconds / 60) : undefined;
+  return seconds > clock ? Math.min(600, Math.ceil(seconds / 60)) : undefined;
 }
 
 /**
@@ -295,6 +295,7 @@ export function swimFinisher(
       pain,
       exercises,
       ...eased,
+      poolMeters: state.poolMeters,
       // 0 says that there is nothing to count, so that the server makes no guess of its own
       kcal: kcal ?? 0,
     } as const;

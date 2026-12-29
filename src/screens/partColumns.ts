@@ -1,8 +1,17 @@
 /** The column of a part's table beside the intensity, and what was done last time. */
 import { intensityOf } from "../core/poolParts";
-import type { ShownRow } from "../core/poolRows";
+import type { ShownRow } from "../core/rowTypes";
 import type { PoolPart } from "../core/poolTypes";
+import type { SwimCard } from "../core/swimCards";
 import { clock } from "./words";
+
+/** What the table needs of a card, which a part of a finished swim has too. */
+export type PartCard = Pick<SwimCard, "name" | "now" | "rows" | "time" | "canAddRow"> & {
+  planned?: PoolPart;
+  free?: boolean;
+  /** Its time was saved as that of all its sets, also when it is a speed part. */
+  ofAll?: boolean;
+};
 
 export type Column = {
   key: "meters" | "seconds" | "reps";

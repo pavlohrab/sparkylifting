@@ -142,7 +142,7 @@ test("who swam 75 m in place of 100 m says so on the row, after its tick", async
   await tickBox();
   await press("Freestyle, set 1, 4 lengths");
   await press("Less");
-  expect(has("75 m, 70%; 100 m, 70%")).toBe(true);
+  expect(has("3 lengths (75 m), 70%; 4 lengths (100 m), 70%")).toBe(true);
   expect(has("175 of 175 m")).toBe(true);
   expect(screen.getByRole("checkbox", { name: "Freestyle done" })).toBeChecked();
 });
@@ -222,7 +222,7 @@ test("an empty pool training is named Pool, and its parts are added, changed and
   await press("Add part");
   await addPart("Freestyle");
   await press("Done");
-  expect(has("6 × 100 m, 70%")).toBe(true);
+  expect(has("6 × 4 lengths (100 m), 70%")).toBe(true);
   await press("Options for Freestyle, set 6");
   await press("Remove set");
   await press("More rest");
@@ -314,14 +314,14 @@ test("two parts with one name are told apart, and intensity goes on to the rows 
   ]);
   await draw();
   expect(
-    screen.getByRole("checkbox", { name: "Part 2, Freestyle, 2 × 100 m, 70%, done" }),
+    screen.getByRole("checkbox", { name: "Part 2, Freestyle, 2 × 4 lengths (100 m), 70%, done" }),
   ).toBeTruthy();
-  await press("Part 2, Freestyle, 2 × 100 m, 70%");
+  await press("Part 2, Freestyle, 2 × 4 lengths (100 m), 70%");
   // The first part is open too
   await press("Freestyle, set 1, 70 percent");
   await press("More");
   await press("More");
-  expect(has("2 × 100 m, 90%")).toBe(true);
+  expect(has("2 × 4 lengths (100 m), 90%")).toBe(true);
   await swims.tick(1, 2, today());
   await finish();
   const { exercises } = (await saved()) as { exercises: { sets: { rpe?: number }[] }[] };
@@ -355,10 +355,10 @@ test("a tap on a part opens its amounts, and the button adds exactly those", asy
   await press(/^Freestyle, /);
   await press("Less repeats");
   await press("Intensity 90%");
-  await press("Add 5 × 100 m");
+  await press("Add 5 × 4 lengths (100 m)");
   expect(workout.running()!.pool!.parts[0]).toMatchObject({ repeats: 5, intensity: 90 });
   expect(screen.queryByRole("button", { name: /^Add 5/ })).toBeNull();
-  expect(has("Added 5 × 100 m, 90%")).toBe(true);
+  expect(has("Added 5 × 4 lengths (100 m), 90%")).toBe(true);
   expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
 });
 
@@ -368,7 +368,7 @@ test("two quick taps on Add add one part", async () => {
   await press("Add part");
   await press(/^Breaststroke, /);
   await press("Intensity 60%");
-  const add = screen.getByRole("button", { name: "Add 4 × 50 m" });
+  const add = screen.getByRole("button", { name: "Add 4 × 2 lengths (50 m)" });
   act(() => {
     fireEvent.press(add);
     fireEvent.press(add);
