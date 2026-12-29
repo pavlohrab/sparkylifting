@@ -468,7 +468,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       plan,
       opened: plan ? [...new Set([...you.opened, plan.id])] : you.opened,
     }));
-    return { undo: async () => void (await changeYou((you) => ({ ...you, plan: before.plan }))) };
+    // Also what was opened: a plan taken by accident was never chosen, and none was stopped
+    const { plan: old, opened } = before;
+    return { undo: async () => void (await changeYou((you) => ({ ...you, plan: old, opened }))) };
   };
 
   /** Whether a pain, a warning or an injury closes the machine, or makes it easy. */

@@ -224,6 +224,24 @@ test("a stopped plan of running doesn't come back on Train", async () => {
   expect((await cardio.today("2099-01-01", "run")).state).toBe("offer");
 });
 
+test("a plan of running that was used by accident and undone leaves Train as it was", async () => {
+  const cardio = await draw(undefined, async (app) => {
+    const started = await app.start({ empty: "run" }, "2026-01-01");
+    if (started.state !== "started") throw new Error(started.state);
+    await app.finish(started.uid, { feel: "ok", hurt: null, minutes: 30 });
+  });
+  const offer = () => cardio.today("2099-01-01");
+  expect((await offer()).state).toBe("offer");
+  const { undo } = await cardio.follow("run");
+  await undo();
+  expect((await offer()).state).toBe("offer");
+  // Undo of another plan doesn't bring back one that was stopped
+  await cardio.follow("run");
+  await cardio.stopPlan();
+  await (await cardio.follow("run")).undo();
+  expect((await offer()).state).toBe("never");
+});
+
 test("a plan counts its own weeks in the names of its workouts", () => {
   for (const id of ["run", "run-ext"])
     PROGRAMS[id]!.weeks.forEach(({ s }, i) => {
