@@ -2,7 +2,9 @@
  * An edit replaces the exercises on the server. A workout that this app didn't make has things
  * there that the phone never got, such as notes and sets that weren't checked off. They go back.
  */
+import { poolPartOf } from "../core/poolSession";
 import type { WorkoutRecord } from "../core/workoutTypes";
+import { timeIn, withTime } from "./partTime";
 import type {
   CreatePresetSessionRequest,
   PresetSessionResponse,
@@ -125,19 +127,22 @@ export function withTheirs(
     if (!stored) return exercise;
     const { notes, calories_burned } = stored as typeof stored &
       Pick<SentExercise, "notes" | "calories_burned">;
-    const key = w.exercises.find((e) => e.entryId === exercise.id)!.key;
+    const { key, seconds } = w.exercises.find((e) => e.entryId === exercise.id)!;
+    const isPart = poolPartOf(key) !== null;
+    const isSameTime = !isPart || timeIn(notes) === (seconds ?? null);
+    const written = isSameTime ? (notes ?? null) : withTime(notes, seconds);
     const isSameKey = stored.exercise_id !== null && keyOf(stored.exercise_id) === key;
     return {
       ...exercise,
       exercise_id: isSameKey ? stored.exercise_id : exercise.exercise_id,
       // The phone has no times for a set that was never checked off.
-      duration_minutes: stored.duration_minutes,
+      ...(isSameTime && { duration_minutes: stored.duration_minutes }),
       ...(typeof calories_burned === "number" &&
       !(isChanged && exercise.calories_burned !== undefined)
         ? { calories_burned }
         : {}),
       // A workout of this app has none unless one was written on the web
-      ...(allCameIn && notes == null ? {} : { notes: notes ?? null }),
+      ...(allCameIn && notes == null && isSameTime ? {} : { notes: written }),
       sets: setsWith(exercise.sets ?? [], stored.sets, cameIn),
     };
   });

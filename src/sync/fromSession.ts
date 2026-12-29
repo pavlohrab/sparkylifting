@@ -1,5 +1,7 @@
 /** A workout of SparkyFitness as one of ours, for those that were made elsewhere. */
 import type { DoneExercise, DoneSet, Feel, PainSaid, WorkoutRecord } from "../core/workoutTypes";
+import { poolPartOf } from "../core/poolSession";
+import { timeIn } from "./partTime";
 import { poolSportOf } from "./poolPreset";
 import type { ExerciseSessionResponse, WorkoutSessionFeedbackResponse } from "./serverTypes";
 
@@ -85,6 +87,8 @@ export function fromSession(
     if (!sets.length && !pain && !unplaced) return [];
     const name = e.exercise_snapshot?.name ?? (s.type === "individual" ? s.name : null) ?? "";
     const key = e.exercise_id === null ? null : keyOf(e.exercise_id);
+    const isPart = key !== null && poolPartOf(key) !== null;
+    const time = isPart && timeIn((e as Entry & { notes?: string | null }).notes);
     return [
       {
         entryId: e.id,
@@ -97,6 +101,7 @@ export function fromSession(
         planned: sets.length,
         asked: null,
         full: null,
+        ...(time && { seconds: time }),
         sets,
       },
     ];

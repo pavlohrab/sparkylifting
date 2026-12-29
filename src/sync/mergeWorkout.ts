@@ -137,6 +137,12 @@ export function merge(
     return added ? { ...t!, sets: [], pain: placedPain(t!, []) } : null;
   };
 
+  /** The time of all sets of a part. One that is gone on the web stays here. */
+  const withTimeOf = (e: DoneExercise): DoneExercise => {
+    const [p, t, b] = [mine, there, before].map((side) => side.get(e.entryId)?.seconds);
+    return t && t !== b && p === b && mine.has(e.entryId) ? { ...e, seconds: t } : e;
+  };
+
   const phoneIds = w.exercises.map((e) => e.entryId);
   const webIds = theirs.exercises.map((e) => e.entryId);
   const known = new Set(base.exercises.map((e) => e.entryId));
@@ -147,7 +153,7 @@ export function merge(
 
   const exercises = order.flatMap((id) => {
     const e = exerciseOf(id);
-    return e && (e.sets.length || e.pain || isOpen(e)) ? [e] : [];
+    return e && (e.sets.length || e.pain || isOpen(e)) ? [withTimeOf(e)] : [];
   });
   return {
     ...w,

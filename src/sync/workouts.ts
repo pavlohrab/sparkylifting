@@ -7,6 +7,7 @@ import { forgetGone, isExerciseGone, passRefusal, statusOf } from "./refusals";
 import { madeElsewhere, sameInstant, sameNumber, theirFeedback, withTheirs } from "./keepTheirs";
 import type { SentExercise } from "./keepTheirs";
 import { snapshotOf } from "./mergeWorkout";
+import { timeIn, withTime } from "./partTime";
 import { originalOf, reconcile, setLink, type Original } from "./reconcile";
 import { canEditGroupedWorkout } from "./serverTypes";
 import type {
@@ -72,6 +73,7 @@ export function toSession(
         : w.from === "hevy" && !before
           ? minutesBetween(Date.parse(w.startedAt), Date.parse(w.finishedAt))
           : minutesBetween(before ? lastDone(before) : Date.parse(w.startedAt), lastDone(e)),
+      ...(e.seconds && { notes: withTime(null, e.seconds) }),
       // The calories of a swim are of all of it, so the first part carries them. The others say 0,
       // because the server makes a guess of its own where there is no number.
       ...(w.kcal !== undefined && { calories_burned: before ? 0 : Math.round(w.kcal) }),
@@ -198,6 +200,8 @@ const sameDetails = (server: PresetSessionResponse, sent: readonly SentExercise[
     const stored = server.exercises[i]!;
     return (
       sameNumber(stored.superset_group, exercise.superset_group) &&
+      timeIn((stored as typeof stored & Pick<SentExercise, "notes">).notes) ===
+        timeIn(exercise.notes) &&
       (exercise.sets ?? []).every((set, j) => {
         const there = stored.sets[j]!;
         return (
