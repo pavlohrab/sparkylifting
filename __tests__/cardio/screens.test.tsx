@@ -680,7 +680,7 @@ test("where the machine is closed, the button of the sheet finishes", async () =
   expect(screen.getByRole("button", { name: "Save workout" })).toBeOnTheScreen();
 });
 
-test.each(["Head", "Knee"])("Undo takes back %s and the workout goes on", async (place) => {
+test.each(["Head", "Knee"])("Undo takes back %s and the workout stays paused", async (place) => {
   await toPaused(90_000);
   const before = (await cardio.running())!.running;
   await press("It hurts");
@@ -688,7 +688,8 @@ test.each(["Head", "Knee"])("Undo takes back %s and the workout goes on", async 
   await press("Undo");
   await wait();
   const after = (await cardio.running())!;
-  expect(after.paused).toBe(false);
+  expect(after.paused).toBe(true);
+  expect(screen.getByRole("button", { name: "Go on" })).toBeOnTheScreen();
   expect(after.running).toMatchObject({ hurt: null, eased: false, over: false });
   expect(after.running.steps).toEqual(before.steps);
   expect(after.running.session.name).toBe(before.session.name);

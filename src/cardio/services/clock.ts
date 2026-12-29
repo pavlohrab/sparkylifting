@@ -34,6 +34,9 @@ export function view(r: Running, now: number): RunView {
   const at = position(r, now);
   const { i, step, start } = place(r, Math.max(0, at));
   const over = r.over || at >= total(r.steps);
+  /* the rest of a part that was changed in the middle is still that part */
+  let end = start + step.sec;
+  for (let j = i + 1; r.steps[j]?.same; j++) end += r.steps[j]!.sec;
   return {
     running: r,
     position: at,
@@ -42,7 +45,7 @@ export function view(r: Running, now: number): RunView {
     step,
     part: r.steps.slice(0, i + 1).filter((s) => !s.same).length,
     parts: r.steps.filter((s) => !s.same).length,
-    left: Math.max(0, start + step.sec - Math.max(start, at)),
+    left: Math.max(0, end - Math.max(start, at)),
     done: doneSteps(r, now).reduce((a, b) => a + b, 0),
   };
 }

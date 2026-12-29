@@ -156,12 +156,11 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
       closeSheet();
     });
   };
-  /** Takes the last place back. Without a place before it the workout goes on. */
+  /** Takes the last place back. The workout stays as it was before the tap, so paused. */
   const takeBack = (last: Tapped) =>
     tap(async () => {
       await last.undo.undo();
       if (last.before) return setHurt(last.before);
-      await cardio.goOn();
       closeSheet();
     });
   const ink = { color: colors.ink };
