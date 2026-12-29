@@ -15,6 +15,7 @@ import { liveWorkout } from "../src/services/liveWorkout";
 import { mockExercises } from "../src/services/mockExercises";
 import { openStore } from "../src/services/store/openStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
+import { toSession } from "../src/sync/workouts";
 import { createRawTestDb } from "./helpers/testDb";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
@@ -529,6 +530,23 @@ describe("the time that was said at Finish", () => {
     expect(record!.date).toBe("2026-12-28");
     expect(minutes(record!)).toBe(said);
     expect(Date.parse(record!.finishedAt)).toBeLessThanOrEqual(Date.now());
+  });
+
+  test.each([5, 50])("%s minutes hold all sets, in their order", async (said) => {
+    const long = swimOf([part("steady", { repeats: 8, meters: 400 }), part("kick")]);
+    await swim(long);
+    await app.swims.finish({ ...OK, minutes: said }, dayOf(0));
+    const [record] = await log();
+    const times = record!.exercises.flatMap(({ sets }) =>
+      sets.flatMap(({ startedAt, completedAt }) => [startedAt!, completedAt!].map(Date.parse)),
+    );
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(times[0]).toBeGreaterThanOrEqual(Date.parse(record!.startedAt));
+    expect(times.at(-1)).toBe(Date.parse(record!.finishedAt));
+    // The server adds up the minutes of the parts
+    const sent = toSession(record!, () => "x", null).exercises!;
+    const minutesSent = sent.reduce((sum, one) => sum + (one.duration_minutes ?? 0), 0);
+    expect(minutesSent).toBeCloseTo(said);
   });
 
   test("a pain that was said after that time still counts once it is healed", async () => {

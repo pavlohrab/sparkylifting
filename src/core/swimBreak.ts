@@ -21,7 +21,9 @@ const AFTER_PAIN = 0.7;
 /** What today is on the way back into the pool. Lifting in between doesn't count. */
 export function swimBack(log: WorkoutRecord[], today: string): WayBack | null {
   const swims = log.filter((w) => w.sport !== "lift" && (w.pain || w.date <= today));
-  swims.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  // By their end, because a start that was moved back can be before an earlier swim
+  const endOf = ({ savedAt, finishedAt }: WorkoutRecord) => Date.parse(savedAt ?? finishedAt);
+  swims.sort((a, b) => endOf(a) - endOf(b));
   const list = swims.map(training);
   const back = wayBackOf(list, today);
   if (!back) return null;

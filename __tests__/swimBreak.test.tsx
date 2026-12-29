@@ -105,6 +105,20 @@ test("after a swim that hurt on the way back, the next one is shorter than that 
   expect(swimBack([swim(35, { pain: true })], TODAY)!.part).toBe(0.7);
 });
 
+test("a swim whose start was moved back is still the last one, so its pain counts", () => {
+  const eased = { eased: true as const };
+  const date = dayBefore(TODAY, 2);
+  const morning = { startedAt: `${date}T10:00:00.000Z`, finishedAt: `${date}T11:00:00.000Z` };
+  // Started at 11:30, and at Finish the person said two and a half hours
+  const moved = { startedAt: `${date}T09:30:00.000Z`, finishedAt: `${date}T12:00:00.000Z` };
+  const log = [
+    swim(84),
+    swim(2, { ...eased, ...morning }),
+    swim(2, { ...eased, ...moved, id: "second", pain: true }),
+  ];
+  expect(swimBack(log, TODAY)!.part).toBeCloseTo(0.49);
+});
+
 const BODY = { marks: [], injuries: [] } as unknown as Swimmer["body"];
 const swimmer = (more: Partial<Swimmer> = {}): Swimmer => ({
   ...{ body: BODY, comeback: null, rows: [], level: 400, pace: null, poolMeters: 25 },

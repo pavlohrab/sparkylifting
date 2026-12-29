@@ -441,5 +441,7 @@ function swimsAfter({ from, to }: Injury, { workouts }: Body): Body["workouts"] 
   if (!to) return [];
   // Never before its start, also when the clock of the phone went back in between
   const end = Math.max(Date.parse(from.at), Date.parse(to.at));
-  return workouts.filter(({ sport, startedAt }) => sport !== "lift" && Date.parse(startedAt) > end);
+  const swims = workouts.filter((w) => w.sport !== "lift" && Date.parse(w.startedAt) > end);
+  // By their end, because a start that was moved back can be before an earlier swim
+  return swims.sort((a, b) => Date.parse(a.finishedAt) - Date.parse(b.finishedAt));
 }

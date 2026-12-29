@@ -37,6 +37,7 @@ const MEDLEYS: PoolPartId[] = ["medley", "medley2", "strokes"];
 
 /** A part as it was swum, or was to be swum: `repeats` of it, and `done` of those. */
 type Swum = { planned: PoolPart; part: DonePart };
+type Entries = ReturnType<typeof toPoolSession>;
 
 /** Also the parts that are open or were skipped. One that is left out today isn't in it. */
 function swumParts(plan: SwimPlan, cards: SwimCard[]): Swum[] {
@@ -64,15 +65,17 @@ function isChanged(plan: SwimPlan, cards: SwimCard[], { poolMeters, level }: Swi
   });
 }
 
+/** `from`: no set begins before it. */
 function doneExercises(
   swum: Swum[],
   sport: "swim" | "polo",
   endedAt: string,
   pace: number,
+  from: string | null,
 ): DoneExercise[] {
   const parts = swum.map(({ part }) => part);
   // One for each part with a finished repeat, in the same order
-  const entries = toPoolSession(parts, sport, endedAt, pace);
+  const entries = within(toPoolSession(parts, sport, endedAt, pace), from, endedAt);
   let next = 0;
   return parts.map((part) => {
     const { sourceId, name } = poolExercise(part.part, sport);
@@ -90,6 +93,26 @@ function doneExercises(
       })),
     };
   });
+}
+
+/**
+ * The times of the sets are worked out from the pace, which can be slower than the person swam. With
+ * a time that was said, they all get shorter alike to fit in it.
+ */
+function within(entries: Entries, from: string | null, endedAt: string): Entries {
+  const [start, end] = [Date.parse(from ?? ""), Date.parse(endedAt)];
+  const first = Date.parse(entries[0]?.sets[0]?.startedAt ?? "");
+  if (!(first < start)) return entries;
+  const fit = (at: string) =>
+    new Date(end - Math.round(((end - Date.parse(at)) * (end - start)) / (end - first)));
+  return entries.map((entry) => ({
+    ...entry,
+    sets: entry.sets.map((set) => ({
+      ...set,
+      startedAt: fit(set.startedAt).toISOString(),
+      completedAt: fit(set.completedAt).toISOString(),
+    })),
+  }));
 }
 
 const metersOf = (exercises: DoneExercise[]) =>
@@ -139,7 +162,8 @@ export function swimFinisher(
     const sport = isPolo ? "polo" : "swim";
     const times = timesOf(r.session.startedAt, now.at, a.minutes);
     const endedAt = times.finishedAt;
-    const exercises = doneExercises(swum, sport, endedAt, steadyPace(state.pace));
+    const from = a.minutes ? times.startedAt : null;
+    const exercises = doneExercises(swum, sport, endedAt, steadyPace(state.pace), from);
 
     const said = Array.isArray(a.hurt) ? a.hurt : [];
     // Marked on the body while the swim was going on, whatever is said at Finish

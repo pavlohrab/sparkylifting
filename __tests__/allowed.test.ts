@@ -367,6 +367,19 @@ describe("rowsNow", () => {
   const after = (now: StageNow | null, swims: Done[], over = healed) =>
     rowsNow(null, now ? [stopped(now, on(10))] : [], body({ over: [over], workouts: swims }));
 
+  it("takes the swims in the order in which they ended, also with a start that was moved back", () => {
+    const shoulder = injury("shoulder", "left", on(1), on(10));
+    const from = at("shoulder", 4, { side: "left", throwStep: 2 });
+    const throws = { step: 2 as const, hurt: false, hard: false };
+    const first = swim(on(12, 10), { throws, finishedAt: on(12, 11).at });
+    const moved = swim(on(12, 9), {
+      ...{ throws: { ...throws, hurt: true }, good: false },
+      finishedAt: on(12, 13).at,
+    });
+    const [now] = after(from, [moved, first], shoulder);
+    expect(now!.at).toMatchObject({ throwStep: 1, goodThrowDays: 0 });
+  });
+
   it("has the stage of a comeback once", () => {
     expect(rowsNow(knee2, [], body({ injuries: [open] }))).toEqual([row(knee2)]);
     expect(short(rowsNow(at(null, 3), [], NO_BODY))).toEqual([3]);
