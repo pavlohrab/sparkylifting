@@ -235,6 +235,9 @@ test("an injury says Do it anyway and asks once first", async () => {
   expect(screen.queryByRole("button", { name: "Do as planned" })).toBeNull();
   await press("Do it anyway");
   expect(planned).not.toHaveBeenCalled();
+  // The safe one is at the bottom, as in every other question
+  const labels = screen.getAllByRole("button").map((each) => each.props.accessibilityLabel);
+  expect(labels.slice(-2)).toEqual(["Do it anyway", "Not today"]);
   await press("Not today");
   expect(planned).not.toHaveBeenCalled();
   await press("Do it anyway");

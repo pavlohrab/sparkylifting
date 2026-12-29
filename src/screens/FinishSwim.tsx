@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { type InjuryArea, momentOf } from "../core/body";
 import { kcalText, poolKcal } from "../core/poolCalories";
-import type { SwimCard } from "../core/swimCards";
+import { hasNoParts, type SwimCard } from "../core/swimCards";
 import { metersSwum } from "../core/swimNow";
 import type { FinishAnswers } from "../core/workoutTypes";
 import { addLog } from "../log";
@@ -97,7 +97,7 @@ export function FinishSwim({ running }: { running: Running }) {
             <>
               <Text style={[styles.head, { color: colors.ink }]}>No parts are ticked yet</Text>
               <Text style={[styles.text, { color: colors.ink2 }]}>
-                {running.pool?.parts.every((_, i) => running.pool?.removed?.includes(i))
+                {running.pool && hasNoParts(running.pool)
                   ? "Go back and add a part."
                   : "Go back and tick the parts you did."}
               </Text>

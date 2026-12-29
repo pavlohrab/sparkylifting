@@ -127,6 +127,10 @@ function canAdd(row: SwimRow, state: Swimmer): boolean {
   return !isHeld && meters === null && !holds && !!row.now && !isClosed(row.now, state);
 }
 
+/** Nothing was added, or all of it was removed. A part that the body closes today was added too. */
+export const hasNoParts = ({ parts, removed }: SwimPlan): boolean =>
+  parts.every((_, i) => removed?.includes(i));
+
 /** The row without what only the screen needs. */
 const rowOf = (card: SwimCard): SwimRow => {
   const { ticked: _, of: __, closed: ___, more: ____, atMost: _____, ...row } = card;

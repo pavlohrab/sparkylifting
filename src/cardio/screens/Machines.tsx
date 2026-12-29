@@ -236,9 +236,8 @@ export function MachinePage(p: {
         open={asking}
         onClose={() => setAsking(false)}
         footer={
-          // The safe one is where Do it anyway was, so a second quick tap changes nothing
+          // The safe one is at the bottom, and `tap` takes no second quick tap
           <>
-            <Button kind="soft" label="Not today" onPress={() => tap(() => setAsking(false))} />
             <Button
               kind="danger"
               label="Do it anyway"
@@ -249,6 +248,7 @@ export function MachinePage(p: {
                 })
               }
             />
+            <Button kind="soft" label="Not today" onPress={() => tap(() => setAsking(false))} />
           </>
         }
       >

@@ -3,6 +3,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { RunView } from "../cardio/services/types";
+import { hasNoParts } from "../core/swimCards";
 import type { LiveSession } from "../core/running";
 import type { LiftingStackParamList } from "../navigation";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -42,7 +43,9 @@ function LiftBar(p: Props) {
 
 function SwimBar(p: Props) {
   const { cards } = useSwim();
-  return <Bar {...p} screen="Swim" text={cards ? partsText(cards) : ""} />;
+  const pool = useRunning()?.pool;
+  const text = pool && hasNoParts(pool) ? "No parts yet" : cards ? partsText(cards) : "";
+  return <Bar {...p} screen="Swim" text={text} />;
 }
 
 function CardioBar({ view, onHeight }: { view: RunView; onHeight: (height: number) => void }) {

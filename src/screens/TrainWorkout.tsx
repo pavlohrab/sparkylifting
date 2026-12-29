@@ -7,6 +7,7 @@ import { momentOf } from "../core/body";
 import { keyOf } from "../core/dayPlan";
 import { waitText } from "../core/poolReady";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
+import { hasNoParts } from "../core/swimCards";
 import { EASY, swum } from "../core/swimNow";
 import type { Change, DayItem } from "../core/targetTypes";
 import { addLog } from "../log";
@@ -281,9 +282,8 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   const did = cardio?.running.free ? timed : `${isShort ? timed : done} of ${all}`;
   const lost = done ? ` If you discard ${name}, ${done === 1 ? "it" : "they"} won’t be saved.` : "";
   const total = isSwim ? parts.length : sets.length;
-  // A part that the body closes was added too
   const pool = running?.pool;
-  const isNoneAdded = pool ? pool.parts.length === (pool.removed?.length ?? 0) : total === 0;
+  const isNoneAdded = pool ? hasNoParts(pool) : total === 0;
   const kind = isSwim ? "parts" : "exercises";
   const said =
     cardio || total > 0

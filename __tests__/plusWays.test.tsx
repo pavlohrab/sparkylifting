@@ -7,6 +7,7 @@ import { Plans } from "../src/screens/Plans";
 import { PoolRoutine } from "../src/screens/PoolRoutine";
 import { Ready } from "../src/screens/Ready";
 import { Train } from "../src/screens/Train";
+import { WorkoutBar } from "../src/screens/WorkoutBar";
 import { mockBody } from "../src/services/mockBody";
 import { mockRoutines } from "../src/services/mockRoutines";
 import { mockStore } from "../src/services/store/mockStore";
@@ -89,8 +90,15 @@ test("a pool training with a part is never said to have none", async () => {
   const [card] = (await swims.running(momentOf(new Date()).day))!;
   // As a part that the body closes
   const running = async () => [{ ...card!, of: 0 }];
-  await drawScreen(Train, { Ready }, { swims: { ...swims, running }, body, workout });
+  const WithBar = () => (
+    <>
+      <Train />
+      <WorkoutBar onHeight={() => {}} />
+    </>
+  );
+  await drawScreen(WithBar, { Ready }, { swims: { ...swims, running }, body, workout });
   await act(moment);
+  expect(screen.queryByText("No parts yet")).toBeNull();
   await plus("Lifting", "Start an empty workout");
   expect(screen.getByText("You haven’t ticked any parts.")).toBeTruthy();
 });

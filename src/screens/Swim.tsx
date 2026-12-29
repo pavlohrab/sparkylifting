@@ -8,7 +8,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import type { PoolPart } from "../core/poolTypes";
-import type { SwimCard } from "../core/swimCards";
+import { hasNoParts, type SwimCard } from "../core/swimCards";
 import { metersSwum, mostIntensity, swimNow } from "../core/swimNow";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -136,7 +136,7 @@ export function Swim() {
       </Screen>
     );
   }
-  const isEmpty = plan.parts.every((_, i) => plan.removed?.includes(i));
+  const isEmpty = hasNoParts(plan);
   /** The meters of the whole training. Water polo can have none. */
   const planned = metersOf(cards ?? [], swimmer?.pace ?? null, (card) =>
     card.closed ? card.ticked : card.of,

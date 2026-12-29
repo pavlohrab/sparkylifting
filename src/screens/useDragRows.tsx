@@ -48,7 +48,7 @@ type Held = {
   timer: ReturnType<typeof setInterval>;
 };
 
-export type RowToDrag = {
+type RowToDrag = {
   index: number;
   /** As they are now. */
   rows: () => DragRow[];

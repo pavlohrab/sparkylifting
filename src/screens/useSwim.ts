@@ -68,11 +68,10 @@ export function useSwim(): {
   return { cards, swimmer, failed: read === "failed", again: () => setTries(tries + 1) };
 }
 
-/** "2 of 4 parts" once one is ticked, and "4 parts planned" before. */
+/** "2 of 4 parts" once one is ticked, and "4 planned" before. Empty when none can be done today. */
 export function partsText(cards: SwimCard[]): string {
   const all = cards.filter((card) => card.of > 0 && (card.ticked > 0 || !card.closed)).length;
   const ticked = cards.filter((card) => card.ticked > 0).length;
-  if (!all && !ticked) return "No parts yet";
   if (ticked) return `${ticked} of ${all} parts`;
-  return `${all} planned`;
+  return all ? `${all} planned` : "";
 }
