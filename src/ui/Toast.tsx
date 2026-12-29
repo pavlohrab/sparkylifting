@@ -22,6 +22,8 @@ type Message = { id: number; text: string; undo: (() => void) | undefined };
 type Show = (text: string, options?: { undo?: () => void }) => void;
 
 const TIME = 4500;
+/** Longer when there is something to take back. */
+const UNDO_TIME = 8000;
 const ToastContext = createContext<{ show: Show } | null>(null);
 
 /** The heights kept free below the toast, by footers and the bar of the tabs. The last one wins. */
@@ -63,11 +65,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!message) return;
     const close = () => setMessage(null);
-    let timer = setTimeout(close, TIME);
+    const base = message.undo ? UNDO_TIME : TIME;
+    let timer = setTimeout(close, base);
     let gone = false;
     // Android gives more time to a person who asked for it in its settings.
-    void AccessibilityInfo.getRecommendedTimeoutMillis(TIME).then((time) => {
-      if (gone || time <= TIME) return;
+    void AccessibilityInfo.getRecommendedTimeoutMillis(base).then((time) => {
+      if (gone || time <= base) return;
       clearTimeout(timer);
       timer = setTimeout(close, time);
     });

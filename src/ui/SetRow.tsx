@@ -23,6 +23,8 @@ type Props = {
   /** The first open set of the workout. */
   next: boolean;
   onTick: () => void;
+  /** Not for the only set, which goes with its exercise. */
+  onNumber?: (() => void) | undefined;
   /** Set when the number pad types into this row. */
   open: { field: Field; text: string | null } | null;
   onCell: (field: Field) => void;
@@ -39,6 +41,17 @@ export function SetRow(p: Props) {
   // What was done is a number of its own
   const more = p.orMore && !done && amount !== null;
   const said = number === "W" ? "warm-up" : `set ${number}`;
+  const badge = (
+    // A new view: Android draws it square when a color appears after the first draw
+    <View
+      key={String(next)}
+      style={[styles.badge, { backgroundColor: next ? colors.goal : "transparent" }]}
+    >
+      <Text style={[styles.value, { color: next ? (dark ? colors.bg : colors.ink) : colors.ink }]}>
+        {number}
+      </Text>
+    </View>
+  );
   return (
     <View
       ref={open ? p.rowRef : undefined}
@@ -46,19 +59,13 @@ export function SetRow(p: Props) {
       testID={`set ${set.id}`}
       style={[styles.row, done && { backgroundColor: colors.greenSoft }]}
     >
-      <View style={styles.number}>
-        {/* A new view: Android draws it square when a color appears after the first draw */}
-        <View
-          key={String(next)}
-          style={[styles.badge, { backgroundColor: next ? colors.goal : "transparent" }]}
-        >
-          <Text
-            style={[styles.value, { color: next ? (dark ? colors.bg : colors.ink) : colors.ink }]}
-          >
-            {number}
-          </Text>
-        </View>
-      </View>
+      {p.onNumber ? (
+        <Press label={`Options for ${exercise}, ${said}`} onPress={p.onNumber} style={styles.tap}>
+          {badge}
+        </Press>
+      ) : (
+        <View style={styles.number}>{badge}</View>
+      )}
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
@@ -165,6 +172,7 @@ export const COLUMNS = StyleSheet.create({
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", minHeight: 56 },
   number: COLUMNS.number,
+  tap: { ...COLUMNS.number, minHeight: 56, justifyContent: "center" },
   badge: {
     minWidth: 32,
     minHeight: 32,

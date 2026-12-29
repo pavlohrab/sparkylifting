@@ -50,6 +50,12 @@ describe("explain", () => {
     });
   });
 
+  it("blames nobody for a set that was removed", () => {
+    const hold = { sets: sets(40, 10, 10, 10), reason: "unfinished" as const };
+    const { text } = why(done(40, 10, 10), hold.sets, { hold, removed: 1 });
+    expect(text).toBe("Last time you did 40 kg for 10, 10 reps. Your target stays 40 kg × 10.");
+  });
+
   it("keeps the target when a set is missing", () => {
     const hold = { sets: sets(40, 10, 10, 10), reason: "unfinished" as const };
     expect(why(done(40, 10, 10), hold.sets, { hold })).toEqual({

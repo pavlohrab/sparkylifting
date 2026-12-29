@@ -387,6 +387,35 @@ describe("After a stop of the app", () => {
   });
 });
 
+describe("Repeat today’s sets", () => {
+  it("gives exactly the ticked sets", async () => {
+    await start([]);
+    await lighten(40);
+    await act(async () => {
+      const [first, second] = workout.running()!.session.exercises[0]!.sets;
+      for (const { id } of [first!, second!]) {
+        await workout.change((r) => ({
+          ...r,
+          session: tick(r.session, id, new Date().toISOString()),
+        }));
+      }
+    });
+    await openFinish();
+    await tap(/Repeat today/);
+    expect(shownSets()).toEqual(["40 kg × 8, 8"]);
+  });
+
+  it("is not there when the suggestion is the same", async () => {
+    await start([]);
+    await lighten(40);
+    await tickAll(BENCH);
+    await openFinish();
+    // A hard day is repeated by itself
+    await tap("Too hard");
+    expect(screen.queryByRole("button", { name: /Repeat today/ })).toBeNull();
+  });
+});
+
 describe("Next time", () => {
   it("says why the bench press gets lighter", async () => {
     await start([done(62.5, 7)]);

@@ -28,6 +28,8 @@ export type BaseTarget = {
 export type Hold = {
   sets: TargetSet[];
   reason: "day" | "injury" | "pain" | "unfinished" | "repeat";
+  /** For a repeat: how many sets the routine had then. */
+  planned?: number;
 };
 
 type Session = ExerciseRecentSessionSet[];
@@ -308,9 +310,8 @@ export function holdAfter({
   from: TargetView["from"];
   repeat: boolean;
 }): Hold | null {
-  const last = done.at(-1);
   const wasLighter = dayItem?.kind === "light" || from === "pain" || from === "light";
-  if (!repeat || !last || wasLighter || pain || state === "injury" || state === "hurt") return null;
-  const sets = times(Math.max(planned, done.length), (i) => done[i] ?? last);
-  return { sets, reason: "repeat" };
+  if (!repeat || done.length === 0 || wasLighter || pain || state === "injury" || state === "hurt")
+    return null;
+  return { sets: done, reason: "repeat", planned };
 }

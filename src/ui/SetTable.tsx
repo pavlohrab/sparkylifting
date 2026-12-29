@@ -21,10 +21,11 @@ type Props = {
   /** The first open set of the workout. */
   nextId: string | undefined;
   onTick: (set: LiveSet) => void;
+  onSet: (set: LiveSet) => void;
   typing: Typing;
 };
 
-export function SetTable({ exercise, nextId, onTick, typing, orMore }: Props) {
+export function SetTable({ exercise, nextId, onTick, onSet, typing, orMore }: Props) {
   const { colors } = useTheme();
   const { timed, sets, name } = exercise;
   const { cell } = typing;
@@ -58,6 +59,7 @@ export function SetTable({ exercise, nextId, onTick, typing, orMore }: Props) {
             weighted={weighted}
             next={set.id === nextId}
             onTick={() => onTick(set)}
+            onNumber={sets.length > 1 ? () => onSet(set) : undefined}
             open={cell?.setId === set.id ? cell : null}
             onCell={(field) => typing.onCell(set, field)}
             rowRef={typing.rowRef}

@@ -89,6 +89,16 @@ describe("Toast", () => {
     );
   };
 
+  test("stays 8 seconds when there is something to take back", () => {
+    jest.spyOn(AccessibilityInfo, "getRecommendedTimeoutMillis").mockResolvedValue(0);
+    start();
+    act(() => toast.show("Bench removed.", { undo: jest.fn() }));
+    wait(7900);
+    expect(screen.queryByText("Bench removed.")).toBeTruthy();
+    wait(200);
+    expect(screen.queryByText("Bench removed.")).toBeNull();
+  });
+
   test("shows the text above the bottom inset, and a screen reader reads it", () => {
     const read = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockReturnValue();
     start();

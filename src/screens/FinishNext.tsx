@@ -78,11 +78,20 @@ export function FinishNext({ running, exercise, next, repeats, onRepeat }: Props
   const { colors } = useTheme();
   const { key, name, live } = exercise;
   const hurt = running.hurt.some((one) => one.key === key);
+  const done = live ? doneSets(live) : [];
+  // What the suggestion has already is nothing to choose
+  const isSame =
+    !!next &&
+    next.sets.length === done.length &&
+    next.sets.every(({ kg, reps, seconds }, i) => {
+      const set = done[i]!;
+      return set.kg === kg && set.reps === reps && set.seconds === seconds;
+    });
   const offers =
-    onRepeat && (repeats || (!!next && !hurt && !isLighter(key, live ? doneSets(live) : [], next)));
+    onRepeat && (repeats || (!!next && !hurt && !isSame && !isLighter(key, done, next)));
   const why =
     next &&
-    (repeats && !isLighter(key, live ? doneSets(live) : [], next)
+    (repeats && !isLighter(key, done, next)
       ? "You repeat today’s sets."
       : next.why.replace(/^Last time/, "Today"));
   const catalogId = byId(key) ? key : null;

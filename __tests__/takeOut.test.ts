@@ -96,6 +96,13 @@ const finishOn = async (w: WorkoutServices, day: number) => {
   await w.finish(OK, dateOf(day));
 };
 
+/** Takes the last open set, or else the last one. */
+function takeLast(w: WorkoutServices, key?: string) {
+  const live = key ? liveOf(w, key) : liveOf(w);
+  const set = live.sets.findLast((one) => one.completedAt === null) ?? live.sets.at(-1)!;
+  return takeSetOut(w, live.entryId, set.id);
+}
+
 describe("a set that was taken out", () => {
   const routine = routineOf(lift(BENCH));
 
@@ -115,28 +122,28 @@ describe("a set that was taken out", () => {
     }));
     await tickSet(w, third!.id);
     const before = setsOf(w);
-    const taken = takeSetOut(w, liveOf(w).entryId)!;
-    expect(taken.place).toBe(1);
+    const taken = takeLast(w)!;
+    expect(taken.number).toBe("2");
     expect(setsOf(w).map((s) => s.id)).toEqual([first!.id, third!.id]);
     taken.undo();
     expect(setsOf(w)).toEqual(before);
   });
 
-  it("is none with every set ticked, and never the only set", async () => {
+  it("takes a ticked one, and never the only set", async () => {
     await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
     const w = await startOn(3, routine);
     await tickAll(w);
-    expect(takeSetOut(w, liveOf(w).entryId)).toBeNull();
+    expect(takeLast(w)).not.toBeNull();
     const one = routineOf(lift(CURL, { sets: 1 }));
     await w.discard();
     await w.start(one, dateOf(3), []);
-    expect(takeSetOut(w, liveOf(w, CURL).entryId)).toBeNull();
+    expect(takeLast(w, CURL)).toBeNull();
   });
 
   it("makes nothing heavier, and the routine's sets come again", async () => {
     await history(routine, { [BENCH]: sets(60, 12, 12, 12) });
     const w = await startOn(3, routine);
-    takeSetOut(w, liveOf(w).entryId);
+    takeLast(w);
     await tickAll(w);
     const asked = kgs(setsOf(w));
     await finishOn(w, 3);
@@ -159,7 +166,7 @@ describe("a set that was taken out", () => {
     const limit = kgs((await next(6, routine))[BENCH]!.sets);
     for (const day of [6, 9, 12]) {
       const w = await startOn(day, routine);
-      takeSetOut(w, liveOf(w).entryId);
+      takeLast(w);
       await tickAll(w);
       await finishOn(w, day);
     }
@@ -172,7 +179,7 @@ describe("a set that was taken out", () => {
     await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
     const w = await startOn(3, routine);
     const all = setsOf(w);
-    const taken = takeSetOut(w, liveOf(w).entryId)!;
+    const taken = takeLast(w)!;
     await w.change((r) => r);
     let again = service();
     await again.resume();
@@ -193,7 +200,7 @@ describe("a set that was taken out", () => {
       ...r,
       session: changeSet(r.session, last, { kg: 57.5, typed: true }),
     }));
-    takeSetOut(w, liveOf(w).entryId)!.undo();
+    takeLast(w)!.undo();
     expect(setsOf(w)[2]).toMatchObject({ id: last, kg: 57.5, typed: true });
   });
 
@@ -215,7 +222,7 @@ describe("a set that was taken out", () => {
     await store.write([{ kind: "workout", id: done!.id, value: null }]);
 
     const short = await startOn(3, routine);
-    takeSetOut(short, liveOf(short).entryId);
+    takeLast(short);
     await top(short);
     await finishOn(short, 3);
     const target = (await next(6, routine))[BENCH]!;
@@ -226,7 +233,7 @@ describe("a set that was taken out", () => {
   it("comes back lighter when something hurt after it was taken out", async () => {
     await history(routine, { [BENCH]: sets(60, 10, 10, 10) });
     const w = await startOn(3, routine);
-    const taken = takeSetOut(w, liveOf(w).entryId)!;
+    const taken = takeLast(w)!;
     await w.hurts(BENCH, "shoulder", dateOf(3));
     const lowered = kgs(setsOf(w));
     taken.undo();
@@ -347,7 +354,7 @@ describe("fewer sets by the person's choice never count as all of them", () => {
   it("does not forget a taken set when the exercise is swapped", async () => {
     await history(one, { [BENCH]: sets(60, 10, 10, 10) });
     const w = await startOn(3, one);
-    takeSetOut(w, liveOf(w).entryId);
+    takeLast(w);
     await w.swap(liveOf(w).entryId, lift(PRESS), dateOf(3), true);
     expect(setsOf(w, PRESS)).toHaveLength(2);
     await tickAll(w);

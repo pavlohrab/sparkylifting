@@ -91,14 +91,14 @@ export function BuilderEdit(p: BuilderRowProps) {
             `Fewest ${unit}`,
             ({ repsMin }) => repsMin,
             reps,
-            (repsMin, { repsMax }) => ({ repsMin, repsMax: Math.max(repsMin, repsMax) }),
+            (repsMin, { repsMax }) => ({ repsMin: Math.min(repsMin, repsMax) }),
             seconds,
           )}
           {stepper(
             `Most ${unit}`,
             ({ repsMax }) => repsMax,
             reps,
-            (repsMax, { repsMin }) => ({ repsMax, repsMin: Math.min(repsMax, repsMin) }),
+            (repsMax, { repsMin }) => ({ repsMax: Math.max(repsMax, repsMin) }),
             seconds,
           )}
         </>

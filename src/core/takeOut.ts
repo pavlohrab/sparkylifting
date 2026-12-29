@@ -7,9 +7,9 @@ import {
   removeSet,
 } from "./running";
 
-/** The last set that isn't ticked. The only set stays, because Remove exercise takes that one. */
-export function removableSet({ sets }: LiveExercise): LiveSet | undefined {
-  return sets.length > 1 ? sets.findLast((set) => set.completedAt === null) : undefined;
+/** The only set stays, because Remove exercise takes that one. */
+export function removableSet({ sets }: LiveExercise, setId: string): LiveSet | undefined {
+  return sets.length > 1 ? sets.find((set) => set.id === setId) : undefined;
 }
 
 /** `before` had the set. What happened since it was taken out stays. */

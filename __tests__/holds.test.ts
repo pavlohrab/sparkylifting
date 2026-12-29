@@ -36,7 +36,8 @@ describe("holdAfter", () => {
     ["a day without more weight", { from: "day", dayItem: itemOf("hold") }],
     ["two of three sets", { done: three(40).slice(1) }],
   ])("has the sets to repeat, after %s", (_name, day) => {
-    expect(after({ ...day, repeat: true })).toEqual({ sets: three(40), reason: "repeat" });
+    const sets = day.done ?? three(40);
+    expect(after({ ...day, repeat: true })).toEqual({ sets, reason: "repeat", planned: 3 });
   });
 
   it.each<[string, Partial<Day>]>([
