@@ -154,6 +154,10 @@ export type LogStep = {
   stand?: boolean;
   speed?: number;
   split?: number;
+  /** Of an empty workout, where another part can be on another machine. */
+  machine?: Machine;
+  /** Level or resistance, as it was set. */
+  level?: number;
 };
 
 /** A day is a number that the caller counts. `hurt` is a body word, or a warning sign. */

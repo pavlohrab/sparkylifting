@@ -42,7 +42,7 @@ type StepperProps = {
   /** What a typed number is held between. */
   min?: number;
   max?: number;
-  /** Stands after the number. "s" and "seconds" also take a time, and "kg" takes decimals. */
+  /** Stands after the number. "s" and "seconds" also take a time. "kg", "km/h" and "%" take decimals. */
   unit?: string;
   /** What a screen reader says in place of the value and the unit. */
   spoken?: string;
@@ -82,7 +82,7 @@ export function Stepper(p: StepperProps) {
               autoFocus
               selectTextOnFocus
               autoComplete="off"
-              keyboardType={p.unit === "kg" ? "decimal-pad" : "number-pad"}
+              keyboardType={hasDecimals(p.unit) ? "decimal-pad" : "number-pad"}
               returnKeyType="done"
               style={[styles.field, { color: colors.ink, backgroundColor: colors.bg }]}
             />
@@ -206,6 +206,8 @@ function Step(p: {
   );
 }
 
+const hasDecimals = (unit: string | undefined) => ["kg", "km/h", "%"].includes(unit ?? "");
+
 /** A time where one is meant, else a number, which is whole unless it can have decimals. */
 function read(text: string, time: boolean, decimals = false): number | null {
   const typed = text.trim();
@@ -227,7 +229,8 @@ function useTyping({ value, unit, min = 0, max = Infinity, onType }: StepperProp
     if (!typed) return;
     draft.current = null;
     setTyping(false);
-    const number = typed.text === typed.from ? null : read(typed.text, inSeconds, unit === "kg");
+    const number =
+      typed.text === typed.from ? null : read(typed.text, inSeconds, hasDecimals(unit));
     if (number !== null) onType?.(Math.min(max, Math.max(min, number)));
   };
   const latest = useLatest(take);

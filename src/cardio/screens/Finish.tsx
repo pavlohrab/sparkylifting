@@ -11,10 +11,15 @@ import { useServices } from "../../services/types";
 import { FONT, SIZE, useTheme } from "../../theme";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
+import { SheetInput } from "../../ui/SheetInput";
 import { NotOpened } from "../../ui/NotOpened";
 import { useToast } from "../../ui/Toast";
+import * as clock from "../services/clock";
+import { parts } from "../services/free";
 import type { Record_, RunView, Said } from "../services/types";
 import { Note, Page, Shape } from "./parts";
+import { PartTime } from "./PartTime";
+import { machineName } from "./words";
 
 const NOTHING_SAID: Said = { feel: null, answer: { chosen: {} } };
 
@@ -57,7 +62,7 @@ export function FinishCardio(p: {
   // The Back button of the phone does what the arrow does
   const onBack = useEffectEvent(() => {
     if (saving.current) return true;
-    if (run && !run.over) p.onBack();
+    if (run && (!run.over || (run.running.free && !run.running.over))) p.onBack();
     else p.onGone();
     return true;
   });
@@ -82,7 +87,7 @@ export function FinishCardio(p: {
     );
   }
   const { running, done } = run;
-  const { feel, answer } = atFinish ?? running.atFinish ?? NOTHING_SAID;
+  const { feel, answer, km = "" } = atFinish ?? running.atFinish ?? NOTHING_SAID;
   const say = (next: Said) => {
     setAtFinish(next);
     cardio.say(next).catch((error: unknown) => {
@@ -101,12 +106,16 @@ export function FinishCardio(p: {
   const said = !where ? [] : [where === "other" ? "" : where];
   const short = done < 60;
   const chest = running.hurt === "chest-pain";
-  const canBack = !run.over;
+  // An empty workout that ran out still takes another part
+  const canBack = !run.over || (!!running.free && !running.over);
   const minutes = short ? Math.round(done) : Math.round(done / 60);
   const unit = `${short ? "second" : "minute"}${minutes === 1 ? "" : "s"}`;
   const back = () => {
     if (!saving.current && !isTooSoon()) p.onBack();
   };
+  /* the time of each part of an empty workout */
+  const times = running.free ? parts(running.steps, clock.doneSteps(running, 0)) : [];
+  const hasDistance = times.some((t) => ["tread", "run", "row"].includes(t.machine));
   const save = async () => {
     if (saving.current || isTooSoon()) return;
     saving.current = true;
@@ -123,7 +132,11 @@ export function FinishCardio(p: {
     try {
       // The workout holds one place. The others go on the body first
       for (const area of more) await cardio.hurt(area, "worse");
-      const result = await cardio.finish(running.uid, { feel, hurt });
+      const distance = Number(km.trim().replace(",", "."));
+      const result = await cardio.finish(running.uid, {
+        ...{ feel, hurt },
+        ...(distance > 0 && { km: distance }),
+      });
       if (result.state === "saved") {
         setState("saved");
         return p.onSaved(result.entry);
@@ -174,7 +187,21 @@ export function FinishCardio(p: {
           <Text style={[styles.big, { color: colors.ink }]}>{minutes}</Text>
           <Text style={[styles.unit, { color: colors.ink2 }]}>{unit}</Text>
         </View>
-        <Shape steps={steps} at={run.position} />
+        {running.free ? (
+          times.map((part, i) => (
+            <PartTime key={i} name={machineName(part.machine)} sec={part.sec} />
+          ))
+        ) : (
+          <Shape steps={steps} at={run.position} />
+        )}
+        {!short && hasDistance && (
+          <SheetInput
+            label="Distance, km (optional)"
+            value={km}
+            onChangeText={(next) => say({ feel, answer, km: next })}
+            inputMode="decimal"
+          />
+        )}
         {chest && (
           <Note>
             No more training today. If the pain doesn’t go away or comes back, call 112. No cardio
@@ -187,11 +214,11 @@ export function FinishCardio(p: {
           <FinishQuestions
             water
             feel={feel}
-            onFeel={(next) => say({ feel: next, answer })}
+            onFeel={(next) => say({ feel: next, answer, km })}
             names={names}
             said={said}
             answer={answer}
-            onAnswer={(next) => say({ feel, answer: next })}
+            onAnswer={(next) => say({ feel, answer: next, km })}
           />
         )}
       </Page>

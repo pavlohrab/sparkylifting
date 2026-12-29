@@ -11,6 +11,8 @@ import { SheetInput } from "../../ui/SheetInput";
 import { useToast } from "../../ui/Toast";
 import type { Record_, Undo } from "../services/types";
 import { Shape } from "./parts";
+import { PartTime } from "./PartTime";
+import { numbersText } from "./words";
 
 /** More minutes than this are a slip, such as 4500 for 45. */
 const MOST = 600;
@@ -124,7 +126,7 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
     ),
   }[view];
   // Says why it has no Change and no Delete
-  const from = entry.watch ? `${entry.km ? `, ${entry.km} km` : ""}, from SparkyFitness` : "";
+  const from = `${entry.km ? `, ${entry.km} km` : ""}${entry.watch ? ", from SparkyFitness" : ""}`;
   const title = { show: entry.name, delete: "Delete this workout?", change: "Change minutes" }[
     view
   ];
@@ -141,9 +143,14 @@ export function CardioSheet(p: { uid: string; onClose: () => void; onDone: () =>
               ? `${entry.name}, ${dayText(entry.date)}`
               : `${dayText(entry.date)}, ${done} min${from}`}
           </Text>
-          {view === "show" && !entry.watch && entry.kind !== "timer" && (
-            <Shape steps={entry.steps} />
-          )}
+          {view === "show" &&
+            !entry.watch &&
+            entry.kind !== "timer" &&
+            (entry.free ? (
+              entry.steps.map((s, i) => <PartTime key={i} name={numbersText(s)} sec={s.sec} />)
+            ) : (
+              <Shape steps={entry.steps} />
+            ))}
         </>
       )}
     </Sheet>

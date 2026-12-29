@@ -1,23 +1,10 @@
 /** The running workout as pure functions of saved timestamps. */
 import { adjust, little, logSteps, settings, type CardioEntry } from "../core";
+import { easedFree, freeSteps } from "./free";
+import { place, position, split, total } from "./time";
 import type { Running, RunStep, RunView } from "./types";
 
-export const total = (steps: readonly { sec: number }[]) => steps.reduce((a, s) => a + s.sec, 0);
-
-/** A phone clock that was set back never takes time away. */
-export const position = (r: Running, now: number): number =>
-  Math.min(total(r.steps), r.at + (r.since === null ? 0 : Math.max(0, now - r.since) / 1000));
-
-function place(r: Running, at: number) {
-  let start = 0;
-  for (let i = 0; i < r.steps.length; i++) {
-    const step = r.steps[i]!;
-    if (at < start + step.sec) return { i, step, start };
-    start += step.sec;
-  }
-  const i = r.steps.length - 1;
-  return { i, step: r.steps[i]!, start: start - r.steps[i]!.sec };
-}
+export { position, total };
 
 /** Seconds done of each step. */
 export function doneSteps(r: Running, now: number): number[] {
@@ -28,6 +15,12 @@ export function doneSteps(r: Running, now: number): number[] {
     start += s.sec;
     return Math.max(0, Math.round(run - (r.skipped[i] ?? 0)));
   });
+}
+
+/** The second at which the part of this step began. A changed part is cut into several. */
+function partStart(steps: RunStep[], i: number): number {
+  while (i > 0 && steps[i]!.same) i--;
+  return total(steps.slice(0, i));
 }
 
 export function view(r: Running, now: number): RunView {
@@ -49,6 +42,7 @@ export function view(r: Running, now: number): RunView {
     part: r.steps.slice(0, i + 1).filter((s) => !s.same).length,
     parts: r.steps.filter((s) => !s.same).length,
     left: Math.max(0, start + step.sec - Math.max(0, at)),
+    spent: Math.max(0, at - partStart(r.steps, i)),
     done: doneSteps(r, now).reduce((a, b) => a + b, 0),
   };
 }
@@ -68,21 +62,6 @@ export function skipped(r: Running, now: number): Running {
   const left = [...r.skipped];
   left[i] = (left[i] ?? 0) + start + step.sec - at;
   return { ...r, skipped: left, at: start + step.sec, since: now };
-}
-
-/** Cuts the current part here, so that a change counts only from now on. */
-function split(r: Running, now: number): { r: Running; from: number } {
-  const at = position(r, now);
-  if (at <= 0) return { r, from: 0 };
-  const { i, step, start } = place(r, at);
-  const run = Math.round(at - start);
-  if (run <= 0) return { r, from: i };
-  if (run >= step.sec) return { r, from: i + 1 };
-  const steps = [...r.steps];
-  steps.splice(i, 1, { ...step, sec: run }, { ...step, sec: step.sec - run, same: true });
-  const left = [...r.skipped];
-  left.splice(i, 1, left[i] ?? 0, 0);
-  return { r: { ...r, steps, skipped: left }, from: i + 1 };
 }
 
 /** One notch easier or harder, from now on. */
@@ -108,6 +87,7 @@ function numbers(r: Running): Record<string, number | undefined> {
   const { i } = place(r, Math.max(0, position(r, 0)) + 0.5);
   const step = r.steps.slice(i).find((s) => s.effort);
   if (!step) return {};
+  if (r.free) return { ...step.set };
   const n = settings(step, r.me);
   const { machine } = r.session;
   /* where the screen says an effort in words, the effort is what goes down */
@@ -137,6 +117,7 @@ export function moves(from: Running, to: Running) {
 
 /** "A little": easy and flat from now on, and no number higher than now. Null: stop. */
 export function eased(given: Running, hurt: string, now: number): Running | null {
+  if (given.free) return easedFree(given, hurt, now);
   const { r, from } = split(given, now);
   const easy = little({ ...r.session, steps: r.steps }, hurt, from, r.me);
   if (!easy) return null;
@@ -164,10 +145,14 @@ export function eased(given: Running, hurt: string, now: number): Running | null
 
 /** The log steps of the whole workout and of what was done. */
 export function record(r: Running, now: number) {
-  const all: CardioEntry["steps"] = logSteps({ ...r.session, steps: r.steps }, r.me).map(
-    // Always set, or the muscles would be read from the workout by a number that no longer fits
-    (s, i) => ({ ...s, run: !!r.steps[i]?.run, arms: !!r.steps[i]?.arms }),
-  );
+  const all: CardioEntry["steps"] = r.free
+    ? freeSteps(r.steps)
+    : logSteps({ ...r.session, steps: r.steps }, r.me).map(
+        // Always set, or the muscles would be read from the workout by a number that no longer fits
+        (s, i) => ({ ...s, run: !!r.steps[i]?.run, arms: !!r.steps[i]?.arms }),
+      );
   const done = doneSteps(r, now);
-  return { all, steps: all.flatMap((s, i) => (done[i] ? [{ ...s, sec: done[i]! }] : [])) };
+  const steps = all.flatMap((s, i) => (done[i] ? [{ ...s, sec: done[i]! }] : []));
+  // An empty workout planned nothing, so what was done is all of it
+  return { all: r.free ? steps : all, steps };
 }

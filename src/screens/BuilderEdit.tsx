@@ -139,11 +139,17 @@ export function Cell({ children }: { children: ReactNode }) {
   return <View style={[styles.cell, large && styles.wide]}>{children}</View>;
 }
 
-export function Action(p: { label: string; onPress: (() => void) | null; danger?: boolean }) {
+export function Action(p: {
+  label: string;
+  /** What a screen reader says, where several have the same label. */
+  spoken?: string;
+  onPress: (() => void) | null;
+  danger?: boolean;
+}) {
   const { colors } = useTheme();
   return (
     <Press
-      label={p.label}
+      label={p.spoken ?? p.label}
       disabled={!p.onPress}
       onPress={() => p.onPress?.()}
       style={{ ...styles.action, backgroundColor: colors.soft, opacity: p.onPress ? 1 : 0.45 }}

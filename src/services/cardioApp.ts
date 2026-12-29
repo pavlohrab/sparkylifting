@@ -95,6 +95,8 @@ export function liveAppCardio(
       if (!step.same && start > view.position) {
         dates.push(Math.round(Date.now() + (start - view.position) * 1000));
       }
+      // Nobody knows when a part without a length ends
+      if (step.open) break;
       start += step.sec;
     }
     return partSignals(session.name, dates);

@@ -16,9 +16,10 @@ import { Sheet } from "../../ui/Sheet";
 import { useToast } from "../../ui/Toast";
 import { stepValues } from "../core";
 import { eased, moves, notched } from "../services/clock";
-import type { RunView, Undo } from "../services/types";
+import type { RunStep, RunView, Undo } from "../services/types";
+import { FreeRun, PartButtons } from "./FreeRun";
 import { Note, Page, Shape } from "./parts";
-import { clockText } from "./words";
+import { clockText, machineName } from "./words";
 
 /** What of the workout is on the screen. It changes with the time once a second, and not paused. */
 const drawn = (v: RunView | null) => v && JSON.stringify([v.running, v.over, Math.ceil(v.left)]);
@@ -61,7 +62,9 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
   const tick = useEffectEvent((view: RunView | null) => {
     keep(view);
     if (!view) return p.onGone();
-    if (view.over && sheet !== "chest") p.onFinish();
+    // Back from Finish, an empty workout that ran out still takes a part
+    const canAdd = view.running.free && !view.running.over && view.paused;
+    if (view.over && !canAdd && sheet !== "chest") p.onFinish();
   });
   useEffect(() => {
     wait();
@@ -88,6 +91,19 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
     }
   };
 
+  const removePart = ({ id, machine }: RunStep) =>
+    tap(async () => {
+      const taken = await cardio.removePart(id!);
+      if (!taken) return;
+      show(`${machineName(machine!)} removed.`, {
+        undo: () =>
+          void tap(async () => {
+            const back = await taken.undo();
+            if (back.state === "closed") show(back.line);
+          }),
+      });
+    });
+
   /** The stop card shows at once, also when the pain can't be written. */
   const tapChest = async () => {
     try {
@@ -113,12 +129,12 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
     );
   }
   const { running, step, paused } = run;
-  const { session, steps, me } = running;
-  const values = stepValues(step, session, me);
+  const { session, steps, me, free } = running;
+  const values = free ? [] : stepValues(step, session, me);
   const [main, ...more] = values;
   /** A button that would take no number its way now is not offered. */
   const canNotch = (by: -1 | 1) =>
-    moves(running, notched(running, by, 0))[by < 0 ? "down" : "up"].length > 0;
+    !free && moves(running, notched(running, by, 0))[by < 0 ? "down" : "up"].length > 0;
   const [easierCan, harderCan] = [canNotch(-1), canNotch(1)];
   const now = values.map((v) => v.short || v.big).join(", ");
   /* A number fills the width, words wrap */
@@ -128,7 +144,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
     ? "Then you are done"
     : `Next: ${after.effort ? after.name.toLowerCase() : "rest"}`;
   const numbers =
-    session.machine === "bike" && me.knob
+    !free && session.machine === "bike" && me.knob
       ? NUMBERS.bike
       : session.machine === "climb" && !me.showSteps && !me.stairS
         ? NUMBERS.climb
@@ -193,7 +209,22 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
       <View style={[styles.body, { paddingBottom: bottom + 16 }]}>
         {/* It scrolls with large text, so that Pause never leaves the screen */}
         <ScrollView style={styles.grow} contentContainerStyle={styles.numbers}>
-          {paused ? (
+          {free ? (
+            <FreeRun
+              run={run}
+              onSet={(key, value, part) => {
+                // Not through `tap`: a held button steps fast
+                void cardio
+                  .setNumber(key, value, part)
+                  .then(() => cardio.running())
+                  .then(keep, (error: unknown) => {
+                    addLog(`[Cardio] Could not set the number: ${error}`, "ERROR");
+                    show("That couldn’t be saved. Try again.");
+                  });
+              }}
+              onRemove={(part) => void removePart(part)}
+            />
+          ) : paused ? (
             <>
               <Text style={[styles.next, ink]}>Paused</Text>
               {session.machine !== "timer" && (
@@ -225,7 +256,20 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
             </>
           )}
         </ScrollView>
-        <Shape steps={steps} at={run.position} />
+        {free ? (
+          <PartButtons
+            run={run}
+            onNext={() => void tap(() => cardio.nextPart())}
+            onAdd={(machine, minutes) =>
+              void tap(async () => {
+                const added = await cardio.addPart(machine, minutes);
+                if (added.state === "closed") show(added.line);
+              })
+            }
+          />
+        ) : (
+          <Shape steps={steps} at={run.position} />
+        )}
         {paused ? (
           <>
             <Button kind="main" label="Go on" onPress={() => void tap(() => cardio.goOn())} />

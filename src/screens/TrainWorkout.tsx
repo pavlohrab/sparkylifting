@@ -258,7 +258,10 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   const sets = running?.session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup) ?? [];
   const parts = cards?.filter((card) => card.of > 0) ?? [];
   const isSwim = !!running?.pool;
-  const minutes = cardio?.running.steps.reduce((sum, step) => sum + step.sec, 0) ?? 0;
+  // An empty workout has no length of its own
+  const minutes = cardio?.running.free
+    ? Math.floor(cardio.done / 60) * 60
+    : (cardio?.running.steps.reduce((sum, step) => sum + step.sec, 0) ?? 0);
   const done = cardio
     ? Math.floor(cardio.done / 60)
     : isSwim

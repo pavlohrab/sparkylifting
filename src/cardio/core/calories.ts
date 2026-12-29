@@ -65,7 +65,8 @@ export function cardio(e: Entry | PlainEntry, kg?: number): number {
   return steps.reduce((sum, s) => {
     const min = s.sec / 60;
     if (!s.effort) return sum;
-    if (e.machine === "tread" || e.machine === "run") {
+    const machine = s.machine ?? e.machine;
+    if (machine === "tread" || machine === "run") {
       const kmh = typeof s.speed === "number" ? s.speed : average;
       return (
         sum +
@@ -74,11 +75,11 @@ export function cardio(e: Entry | PlainEntry, kg?: number): number {
           : byEffort(s.run ? "run" : "walk", s.effort, min, kg))
       );
     }
-    if (e.machine === "row" && s.split !== undefined && s.split > 30) {
+    if (machine === "row" && s.split !== undefined && s.split > 30) {
       const kcal = rowSplit(s.split, min);
       if (kcal !== null) return sum + kcal;
     }
-    return sum + byEffort(e.machine, s.effort, min, kg);
+    return sum + byEffort(machine, s.effort, min, kg);
   }, 0);
 }
 

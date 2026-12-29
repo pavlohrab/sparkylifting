@@ -76,11 +76,10 @@ async function toRunning() {
 const urls: unknown[] = [];
 
 /** Android, with what it was told to show later. Nobody has been asked for the permission. */
-function phone() {
+function phone(granted = false) {
   const planned = new Map<string, number>();
   urls.length = 0;
   const answer = (granted: boolean) => ({ granted, canAskAgain: true }) as never;
-  let granted = false;
   jest.mocked(Notifications.getPermissionsAsync).mockImplementation(async () => answer(granted));
   jest.mocked(Notifications.requestPermissionsAsync).mockImplementation(async () => {
     granted = true;
@@ -127,6 +126,25 @@ test("each new part vibrates at its time with the screen off, none after Pause o
   await act(() => cardio.discard());
   await wait();
   expect(later()).toEqual([]);
+});
+
+test("a part behind one without a length vibrates too, also after a new speed", async () => {
+  // The app has asked before
+  const later = phone(true);
+  const { cardio } = await draw();
+  await act(async () => {
+    await cardio.start({ empty: "tread" }, "2026-12-28");
+    await cardio.addPart("bike", 5);
+    await cardio.addPart("row", null);
+  });
+  await wait();
+  expect(later()).toEqual([]);
+  await act(() => cardio.setNumber("speed", 5));
+  await wait(60_000);
+  await act(() => cardio.setNumber("speed", 6));
+  await act(() => cardio.nextPart());
+  await wait();
+  expect(later()).toHaveLength(1);
 });
 
 test("from Train to a running workout, back to Train, and again by the bar to Finish", async () => {
