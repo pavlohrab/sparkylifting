@@ -89,13 +89,22 @@ describe("firstWeight: kinds and parts", () => {
     ["machine to free, 0.60", "machine-chest-press", "barbell-bench-press", 65],
     ["machine to machine, 0.60", "cable-seated-row", "machine-seated-row", 60],
     ["compound to isolation, 0.55", "leg-press", "leg-extension", 20],
+    ["compound to compound, 0.55", "lat-pulldown", "cable-seated-row", 55],
   ])("%s, under 28 days", (_, from, to, kg) => {
     expect(kgFor(to, [on(27, from, set(100))])).toBe(kg);
     expect(kgFor(to, [on(28, from, set(100))])).toBeNull();
   });
 
-  it("takes no other move for a compound, from an isolation or without a shared muscle", () => {
-    expect(kgFor("cable-seated-row", [on(3, "lat-pulldown", set(100))])).toBeNull();
+  it.each([
+    ["dumbbell-fly", "barbell-bench-press"],
+    ["dumbbell-fly", "machine-chest-press"],
+    ["barbell-curl", "cable-seated-row"],
+    ["dumbbell-curl", "barbell-bent-over-row"],
+  ])("gives nothing from %s, an isolation, to %s", (from, to) => {
+    expect(kgFor(to, [on(3, from, set(100))])).toBeNull();
+  });
+
+  it("takes no other move from an isolation or without a shared muscle", () => {
     expect(kgFor("leg-extension", [on(3, "lying-leg-curl", set(100))])).toBeNull();
     expect(
       kgFor("cable-overhead-triceps-extension", [on(3, "barbell-bench-press", set(100))]),
@@ -353,10 +362,9 @@ describe("firstWeight: made-up people", () => {
   it.each([
     ["Anna", anna, "machine-chest-press", 10],
     ["Anna", anna, "leg-extension", 10],
-    // A row from a pulldown is a compound from a compound
-    ["Anna", anna, "cable-seated-row", null],
+    ["Anna", anna, "cable-seated-row", 12.5],
     ["Ben", ben, "dumbbell-bench-press", 8],
-    ["Ben", ben, "cable-seated-row", null],
+    ["Ben", ben, "cable-seated-row", 20],
     ["Ben", ben, "barbell-back-squat", null],
     ["Carl", carl, "dumbbell-seated-shoulder-press", 14],
     ["Carl", carl, "leg-extension", 35],

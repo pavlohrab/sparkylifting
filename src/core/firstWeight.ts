@@ -122,11 +122,11 @@ function kindOf(from: Source, to: Share, exercise: CatalogExercise) {
   if (same) {
     return from.tool === "free" ? { rank: 1, part: 0.65 } : { rank: 2, part: 0.6 };
   }
-  const toSingleJoint =
+  // From another move only a compound says something, about an exercise of the same main muscle
+  const related =
     from.exercise.mechanic === "compound" &&
-    exercise.mechanic === "isolation" &&
     from.exercise.primary.some((muscle) => exercise.primary.includes(muscle));
-  return toSingleJoint && !OWN_ONLY.includes(to.move) ? { rank: 3, part: 0.55 } : null;
+  return related && !OWN_ONLY.includes(to.move) ? { rank: 3, part: 0.55 } : null;
 }
 
 /** The empty bar, the smallest dumbbell or one step. */
