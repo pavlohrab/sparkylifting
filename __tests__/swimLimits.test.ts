@@ -270,14 +270,14 @@ describe("the meters of a stage", () => {
     for (const row of none.slice(1)) {
       expect(row).toMatchObject({ why: "Not more than 200 m in stage 1.", joined: null });
     }
-    expect(none[1]!.name).toBe("Steady freestyle");
+    expect(none[1]!.name).toBe("Freestyle");
   });
 });
 
 describe("the holds of a stage", () => {
   it("are 4 x 15 s in stage 1 for the whole swim", () => {
     const rows = swimNow(planOf(["egg", "easy", "eggwall"]), comeback("head", 1));
-    expect(rows[0]!.now).toEqual(usual("egg", { repeats: 4, seconds: 15 }));
+    expect(rows[0]!.now).toEqual(usual("egg", { repeats: 4, seconds: 15, intensity: 50 }));
     expect(rows[0]!.why).toBe("Not more than 4 × 15 s in one place in stage 1.");
     expect(secondsOf(swum(rows))).toBe(60);
     for (const parts of PLANS) {
@@ -299,7 +299,10 @@ describe("the holds of a stage", () => {
 
   it("don't count jumps, or parts that move", () => {
     const rows = swimNow(planOf(["jump", "turn"]), comeback("head", 4));
-    expect(rows.map(({ now }) => now)).toEqual([usual("jump"), usual("turn")]);
+    expect(rows.map(({ now }) => now)).toEqual([
+      usual("jump", { intensity: 50 }),
+      usual("turn", { intensity: 50 }),
+    ]);
   });
 
   it("leave out the last one when the finished ones took all of the time", () => {

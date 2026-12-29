@@ -8,7 +8,7 @@ import { newUuid } from "../newUuid";
 import { isHelp } from "./assisted";
 import { onlyPairs } from "./draft";
 import { PARTS } from "./poolParts";
-import { poolPartOf } from "./poolSession";
+import { intensityAt, poolPartOf } from "./poolSession";
 import type { PoolPart, PoolPartId } from "./poolTypes";
 import { MOST_SETS, routineExercise, type Routine, type RoutineExercise } from "./routineTypes";
 import type { Plan } from "./week";
@@ -33,6 +33,8 @@ const setSchema = z.object({
   duration: whole(0, 3600),
   distance: z.number().min(0).max(10).nullish(),
   restTime: whole(0, 3600),
+  /** The intensity of a part of the pool, as 5 to 10. */
+  rpe: z.number().min(0).max(10).nullish(),
 });
 
 const presetExerciseSchema = z.object({
@@ -230,6 +232,7 @@ function poolPart(id: PoolPartId, entry: PresetExercise): PoolPart {
     ...(usual.seconds && { seconds: first?.duration || usual.seconds }),
     ...(usual.reps && { reps: first?.reps || usual.reps }),
     restSeconds: first?.restTime ?? usual.restSeconds,
+    ...intensityAt(first?.rpe),
   };
 }
 
@@ -379,6 +382,7 @@ function partEntry(part: PoolPart): Omit<PresetExercise, "exercise"> {
       ...(seconds && { duration: seconds }),
       ...(reps && { reps }),
       restTime: restSeconds,
+      ...(part.intensity && { rpe: part.intensity / 10 }),
     }),
   };
 }

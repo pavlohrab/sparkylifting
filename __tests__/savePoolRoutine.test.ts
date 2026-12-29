@@ -185,5 +185,5 @@ test("no name of a part has a number that its own dose can contradict", () => {
   });
   const others = (Object.keys(PARTS) as PoolPartId[]).filter((id) => id !== "four");
   expect(others.filter((id) => /\d/.test(PARTS[id].name))).toEqual([]);
-  expect(doseText(PARTS.strokes.usual)).toBe("4 × 25 m");
+  expect(doseText(PARTS.strokes.usual)).toBe("4 × 25 m, 70%");
 });

@@ -1,5 +1,8 @@
 import { poolKcal } from "../src/core/poolCalories";
 import { intensityOf, PARTS } from "../src/core/poolParts";
+import { partsOf } from "../src/core/pastSwims";
+import { readPlanFile, writePlanFile } from "../src/core/planFile";
+import type { Plan, PoolRoutine } from "../src/core/routineTypes";
 import { fromPoolSession, toPoolSession } from "../src/core/poolSession";
 import type { PoolPartId } from "../src/core/poolTypes";
 import { doseText } from "../src/core/swim";
@@ -23,11 +26,38 @@ test("the intensity is stored as rpe and comes back", () => {
   expect(fromPoolSession([entry!])[0]!.intensity).toBe(50);
 });
 
-test("calories grow with the intensity, and there are none without a weight", () => {
+test("calories grow with the intensity, for a slow and for a fast swimmer", () => {
+  for (const pace of [180, 70, null]) {
+    const at = (intensity: 50 | 100) => poolKcal([{ ...part, done: 2, intensity }], pace, 75)!;
+    expect(at(100)).toBeGreaterThan(at(50));
+  }
   for (const id of Object.keys(PARTS) as PoolPartId[]) {
     const usual = { ...PARTS[id].usual, done: PARTS[id].usual.repeats };
     const at = (intensity: 50 | 100) => poolKcal([{ ...usual, intensity }], 90, 75) ?? 0;
     expect(at(100)).toBeGreaterThanOrEqual(at(50));
   }
-  expect(poolKcal([{ ...part, done: 2 }], 120, null)).toBeNull();
+});
+
+test("without a known weight the calories are for 70 kg, rounded down to 10", () => {
+  const swum = [{ ...part, repeats: 10, done: 10 }];
+  expect(poolKcal(swum, 120, null)).toBe(poolKcal(swum, 120, 70));
+  expect(poolKcal(swum, 120, null)! % 10).toBe(0);
+});
+
+test("old data has the usual intensity, and a changed one stays in a saved copy", () => {
+  const sets = [{ meters: 100, seconds: null, reps: null, restSeconds: 20, rpe: null }];
+  const [old] = partsOf({ key: "pool:steady", sets });
+  expect(old!.intensity).toBeUndefined();
+  expect(intensityOf(old!)).toBe(70);
+
+  const routine: PoolRoutine = {
+    id: "r",
+    name: "Mine",
+    sport: "swim",
+    place: "team",
+    parts: [{ ...PARTS.steady.usual, intensity: 90 }],
+  };
+  const file = writePlanFile([routine], { order: ["r"], days: {} } as unknown as Plan);
+  const read = readPlanFile(JSON.stringify(file));
+  expect(read.routines[0]).toMatchObject({ parts: [{ part: "steady", intensity: 90 }] });
 });

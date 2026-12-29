@@ -27,7 +27,7 @@ test("2 × 50 m at 2:00 with 30 s of rest are two sets that end with the visit",
   expect(entry).toEqual({
     exercise: {
       sourceId: "pool:steady",
-      name: "Steady freestyle",
+      name: "Freestyle",
       healthActivityType: "swimming_pool",
     },
     sets: [
@@ -95,12 +95,12 @@ test("a part that isn't ticked gives nothing and takes no time", () => {
 test("in water polo every exercise is its own, with water polo as its activity", () => {
   expect(poolExercise("easy", "polo")).toEqual({
     sourceId: "pool:easy:polo",
-    name: "Easy freestyle",
+    name: "Freestyle",
     healthActivityType: "water_polo",
   });
   expect(poolExercise("easy", "swim")).toEqual({
     sourceId: "pool:easy",
-    name: "Easy freestyle",
+    name: "Freestyle",
     healthActivityType: "swimming_pool",
   });
 });

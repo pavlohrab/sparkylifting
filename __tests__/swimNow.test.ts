@@ -87,7 +87,7 @@ describe("an injury and a pain", () => {
     expect(rows[0]!.now).toEqual({ part: "easy", repeats: 3, meters: 25, restSeconds: 30 });
     // 75 m and 4 x 50 m are more than the 200 m of row 1
     expect(rows[1]!.now).toEqual({ part: "easy", repeats: 2, meters: 50, restSeconds: 20 });
-    const why = "It loads your left shoulder and legs, so you do easy freestyle today.";
+    const why = "It loads your left shoulder and legs, so you do freestyle today.";
     const cut = `${why} Not more than 200 m while you are injured.`;
     expect(rows.map((row) => row.why)).toEqual([why, cut]);
     expect(rows[0]!.loads.map(({ area }) => area)).toEqual(["shoulder", "knee"]);
@@ -119,7 +119,7 @@ describe("an injury and a pain", () => {
         ["shoulder", "right"],
       ]),
     );
-    expect(one("fly", both).why).toBe("It loads both shoulders, so you do easy freestyle today.");
+    expect(one("fly", both).why).toBe("It loads both shoulders, so you do freestyle today.");
     const sore = swimmer(bodyWith([["shoulder", "left"]], ["front-delts"]));
     expect(one("fly", sore).why).toMatch(/^It loads your left shoulder[,.]/);
   });
@@ -263,8 +263,9 @@ describe("the stages", () => {
   it("says why a part isn't in the row", () => {
     const row = one("four", comeback("head", 3));
     expect(row.why).toBe("Not before stage 5. Not more than 450 m in stage 3.");
-    expect(row.now).toEqual({ part: "steady", repeats: 4, meters: 100, restSeconds: 20 });
-    expect(row.name).toBe("Steady freestyle");
+    const steady = { part: "steady", repeats: 4, meters: 100, restSeconds: 20 };
+    expect(row.now).toEqual({ ...steady, intensity: 50 });
+    expect(row.name).toBe("Freestyle");
     expect(row.how).toBe("Swim every repeat at your steady pace.");
   });
 

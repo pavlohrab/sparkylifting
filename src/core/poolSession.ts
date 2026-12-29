@@ -96,7 +96,7 @@ const doseOf = ({
   meters ? { meters } : { ...(seconds && { seconds }), ...(reps && { reps }) };
 
 /** The nearest of our six, or nothing for a set without one. */
-function intensityAt(rpe: number | null | undefined): Pick<PoolPart, "intensity"> {
+export function intensityAt(rpe: number | null | undefined): Pick<PoolPart, "intensity"> {
   if (!rpe) return {};
   return { intensity: (Math.min(10, Math.max(5, Math.round(rpe))) * 10) as Intensity };
 }

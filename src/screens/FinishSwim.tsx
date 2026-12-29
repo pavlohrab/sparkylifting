@@ -39,10 +39,10 @@ export function FinishSwim({ running }: { running: Running }) {
   const seconds = useSecondsSince(running.session.startedAt);
   const [why, setWhy] = useState<string | null>(null);
   const { settings } = useServices();
-  const [body, setBody] = useState<{ kg: number; pace: number | null } | null>(null);
+  const [body, setBody] = useState<{ kg: number | null; pace: number | null } | null>(null);
   useEffect(() => {
     Promise.all([settings.weightKg(), swims.settings()]).then(
-      ([kg, { pace }]) => kg && setBody({ kg, pace }),
+      ([kg, { pace }]) => setBody({ kg, pace }),
       (error: unknown) => addLog(`[Lifting] Could not read the body weight: ${error}`, "ERROR"),
     );
   }, [settings, swims]);

@@ -1,7 +1,9 @@
 /**
  * The calories of a pool training, by the formulas of `cardio/core/calories.ts`. Net, so without the
- * energy at rest. The intensity counts once: in the speed of what is swum, or as the effort of what
- * is done in one place. The pace of a part is left out, because it says the effort again.
+ * energy at rest. What is swum costs per meter what it costs at the steady pace of the person, and
+ * the intensity multiplies that: this step is our estimate, because the research has no intensity.
+ * What is done in one place takes its effort from the intensity. The pace of a part is left out,
+ * because it says the effort again.
  */
 import { NET, show, swim } from "../cardio/core/calories";
 import { intensityOf, PARTS } from "./poolParts";
@@ -33,26 +35,34 @@ const SWUM_BY_TIME: PoolPartId[] = ["four", "counter"];
 function ofPart(part: PoolPart & { done: number }, pace: number | null, kg: number): number {
   const { meters, seconds = 0, done } = part;
   const intensity = intensityOf(part);
-  // The steady pace of the person is that of 70%. The step from there is our estimate.
-  const speed = ((pace ? 100 / pace : USUAL_SPEED) * intensity) / 70;
+  const speed = pace ? 100 / pace : USUAL_SPEED;
   const stroke = STROKE[part.part] ?? "crawl";
   const distance = meters || (SWUM_BY_TIME.includes(part.part) ? seconds * speed : 0);
-  if (distance) return swim({ meters: distance * done, secPer100: 100 / speed, stroke }, kg);
+  if (distance) {
+    const steady = swim({ meters: distance * done, secPer100: 100 / speed, stroke }, kg);
+    // Our estimate: 1% more or less for each percent from 70%
+    return steady * (1 + (intensity - 70) / 100);
+  }
   const effort = EFFORT[intensity];
   const table = PARTS[part.part].loads.includes("eggbeater") ? NET.tread! : NET.polo!;
   const met = (table[Math.floor(effort)]! + table[Math.ceil(effort)]!) / 2;
   return (met * kg * seconds * done) / 3600;
 }
 
-/** `done` of each part was swum. Null without a weight, and under 10 kcal. */
+/** As cardio sends without a known weight. */
+const USUAL_KG = 70;
+
+/**
+ * `done` of each part was swum. Rounded down to 10, so what is shown is what is sent. Null under
+ * 10 kcal.
+ */
 export function poolKcal(
   parts: (PoolPart & { done: number })[],
   pace: number | null,
   kg: number | null,
 ): number | null {
-  if (!kg) return null;
-  const sum = parts.reduce((total, part) => total + ofPart(part, pace, kg), 0);
-  return show(sum) > 0 ? sum : null;
+  const sum = parts.reduce((total, part) => total + ofPart(part, pace, kg || USUAL_KG), 0);
+  return show(sum) || null;
 }
 
 export const kcalText = (kcal: number) => `About ${show(kcal)} kcal`;

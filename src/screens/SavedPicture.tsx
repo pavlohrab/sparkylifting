@@ -33,12 +33,15 @@ const PLATES = [
 ] as const;
 
 /** What the drawing says, for a screen reader. */
+/** Two parts of the pool can have one name. */
+const namesOf = (parts: SavedSummary["parts"]) => [...new Set(parts.map((id) => PARTS[id].name))];
+
 export function said({ name, date, big, facts, parts }: SavedSummary, muscles: Worked): string {
   return [
     `${name}, ${date}`,
     `${big.value.toLocaleString("en")} ${big.unit}`,
     ...facts.map(({ label, value }) => `${label} ${value}`),
-    ...parts.map((part) => PARTS[part].name),
+    ...namesOf(parts),
     ...(Object.keys(muscles).length ? [sentence({ left: muscles, right: muscles })] : []),
   ].join(", ");
 }
@@ -54,10 +57,7 @@ export function SavedPicture(p: { summary: SavedSummary; muscles: Worked; svg: R
     .map(({ label, value }) =>
       label === "Sets" ? `${value} ${value === "1" ? "set" : "sets"}` : value,
     );
-  const rows = [
-    ...facts.slice(inHead),
-    ...parts.map((part) => ({ label: PARTS[part].name, value: "" })),
-  ];
+  const rows = [...facts.slice(inHead), ...namesOf(parts).map((label) => ({ label, value: "" }))];
   const { most, step } = sport === "lift" ? LIFTS : SWIMS;
   const hasBody = Object.keys(muscles).length > 0;
   const ink = { fill: colors.onNow, fontFamily: FONT.bold };

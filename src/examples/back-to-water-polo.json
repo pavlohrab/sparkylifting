@@ -76,7 +76,7 @@
     },
     {
       "key": "easy",
-      "name": "Easy freestyle",
+      "name": "Freestyle",
       "source": "sparkylifting",
       "sourceId": "pool:easy"
     },
@@ -88,7 +88,7 @@
     },
     {
       "key": "steady",
-      "name": "Steady freestyle",
+      "name": "Freestyle",
       "source": "sparkylifting",
       "sourceId": "pool:steady"
     },
@@ -262,7 +262,7 @@
     },
     {
       "key": "pool-1",
-      "name": "Pool 1, easy freestyle",
+      "name": "Pool 1, freestyle",
       "description": "Slow, with long rests. No throwing.",
       "exercises": [
         {

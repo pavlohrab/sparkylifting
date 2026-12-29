@@ -1,5 +1,7 @@
 /** The parts of finished swims as they are shown, counted and corrected, read from the log. */
 import { NothingLeft } from "./pastWorkouts";
+import { show } from "../cardio/core/calories";
+import { poolKcal } from "./poolCalories";
 import { fromPoolSession } from "./poolSession";
 import type { DonePart } from "./swim";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
@@ -61,5 +63,10 @@ export function changedSwim(w: WorkoutRecord, parts: DonePart[]): WorkoutRecord 
   if (!exercises.some(({ sets }) => sets.length > 0)) {
     throw new NothingLeft("One repeat has to stay. To remove everything, delete the swim.");
   }
-  return { ...w, exercises };
+  // The weight of that day isn't kept, so the calories change by as much as the swim did
+  const [before, after] = [w.exercises, exercises].map((list) =>
+    poolKcal(swimParts(list), null, null),
+  );
+  const kcal = w.kcal && before ? show((w.kcal * (after ?? 0)) / before) : undefined;
+  return { ...w, exercises, ...(w.kcal !== undefined && { kcal: kcal ?? 0 }) };
 }

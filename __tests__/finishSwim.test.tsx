@@ -134,7 +134,7 @@ test("Finish asks as for a lift and saves the swim with the line on the next one
   expect(has(/kg/)).toBe(false);
   // The picture names what was swum, with its meters and time
   const picture = screen.getByRole("image").props.accessibilityLabel;
-  expect(picture).toMatch(/400 m swum, Time \d+ min.*Easy freestyle/);
+  expect(picture).toMatch(/400 m swum, Time \d+ min.*Freestyle/);
 });
 
 test("a place chosen at Finish goes into the record and marks the body", async () => {

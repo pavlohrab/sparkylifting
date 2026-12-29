@@ -108,9 +108,11 @@ const press = async (name: string | RegExp, at = 0) => {
 const has = (text: string | RegExp) => screen.queryAllByText(text).length > 0;
 const button = (name: string | RegExp) => screen.queryAllByRole("button", { name }).length > 0;
 const done = () => workout.running()?.pool?.done ?? {};
-const tickOf = (name: string) => screen.getByRole("checkbox", { name: `${name} done` });
-const tick = async (name: string) => {
-  fireEvent.press(tickOf(name));
+/** The first two parts of Evening are both freestyle, so `at` says which one. */
+const tickOf = (name: string, at = 0) =>
+  screen.getAllByRole("checkbox", { name: `${name} done` })[at]!;
+const tick = async (name: string, at = 0) => {
+  fireEvent.press(tickOf(name, at));
   await moment();
 };
 /** Leaves the swim, changes the body as another screen does, and comes back. */
@@ -126,10 +128,10 @@ test("a swim starts from Train with the parts and meters of its row", async () =
   await draw();
   expect(button(/^Evening, 400 m/)).toBe(true);
   await press("Start Evening");
-  for (const name of ["Easy freestyle", "Steady freestyle", "Butterfly"]) {
+  for (const name of ["Freestyle", "Butterfly"]) {
     expect(tickOf(name)).toBeOnTheScreen();
   }
-  expect(has("4 × 50 m")).toBe(true);
+  expect(has("4 × 50 m, 70%")).toBe(true);
   expect(has("0 of 400 m")).toBe(true);
   expect(has("4 planned")).toBe(true);
   expect(has("4 of 4")).toBe(false);
@@ -138,13 +140,13 @@ test("a swim starts from Train with the parts and meters of its row", async () =
 test("a part is ticked, lowered and unticked", async () => {
   await draw();
   await press("Start Evening");
-  await tick("Steady freestyle");
+  await tick("Freestyle", 1);
   expect(done()[1]!.repeats).toBe(4);
   expect(has("4 of 4")).toBe(true);
   await press("Less repeats", 1);
   expect(done()[1]!.repeats).toBe(3);
   expect(has("3 of 4")).toBe(true);
-  await tick("Steady freestyle");
+  await tick("Freestyle", 1);
   expect(done()).toEqual({});
   expect(has("3 of 4")).toBe(false);
 });
@@ -152,7 +154,7 @@ test("a part is ticked, lowered and unticked", async () => {
 test("an injury marked in the middle changes the open parts, and the ticked one stays", async () => {
   await draw();
   await press("Start Evening");
-  await tick("Easy freestyle");
+  await tick("Freestyle");
   await away(() => injure("shoulder"));
   expect(screen.queryByRole("checkbox", { name: "Butterfly done" })).toBeNull();
   expect(has(/shoulder/i)).toBe(true);
@@ -220,7 +222,7 @@ test("a running swim is shown as a swim on Train and in the bar, never as a lift
   expect(has("3 planned")).toBe(true);
   expect(has(/sets/)).toBe(false);
   await press("Back to Evening");
-  await tick("Easy freestyle");
+  await tick("Freestyle");
   await press("Back");
   expect(has("1 of 3 parts")).toBe(true);
 });
@@ -228,7 +230,7 @@ test("a running swim is shown as a swim on Train and in the bar, never as a lift
 test("a lift asked for while a swim runs names the swim", async () => {
   await draw(HARD, lift);
   await press("Start Evening");
-  await tick("Easy freestyle");
+  await tick("Freestyle");
   await press("Back");
   await press("Start an empty workout");
   fireEvent.changeText(screen.getByLabelText("Search exercises"), "Barbell Bench Press");
@@ -251,7 +253,7 @@ test("the workout link opens the swim", async () => {
 test("discarding asks first", async () => {
   await draw();
   await press("Start Evening");
-  await tick("Easy freestyle");
+  await tick("Freestyle");
   expect(button("Discard swim")).toBe(false);
   await press("Workout menu");
   await press("Discard workout");
@@ -280,7 +282,7 @@ test("Easy parts only starts the easy version", async () => {
   await draw();
   await press("More for Evening");
   await press("Easy parts only");
-  expect(tickOf("Easy freestyle")).toBeOnTheScreen();
+  expect(tickOf("Freestyle")).toBeOnTheScreen();
   expect(screen.queryByRole("checkbox", { name: "Butterfly done" })).toBeNull();
 });
 
