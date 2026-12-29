@@ -1,13 +1,14 @@
 /** What the first card of Train draws: the number to load, and the bar, the thing or the swimmer. */
+import { Image } from "expo-image";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { FadeInRight } from "react-native-reanimated";
+import { still } from "../catalog/media";
 import { byId } from "../catalog/types";
 import { gearOf } from "../core/gear";
 import { platesPerSide } from "../core/plates";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Gear, PLATES } from "../ui/Gear";
 import { PoolFigure } from "../ui/PoolFigure";
-import { Still } from "./BuilderRow";
 import type { Drawing } from "./poolWords";
 import { LARGE_TEXT } from "./TrainRow";
 
@@ -28,13 +29,16 @@ export function Art({ art }: { art: HeroArt }) {
     );
   }
   const { catalogId, kg } = art;
-  // Without a weight there is no number, so the exercise is the picture
+  // Without a weight there is no number and no bar, so the picture fills their place
   if (!kg) {
     return (
       <View style={styles.tile}>
-        <View style={styles.grown}>
-          <Still catalogId={catalogId} name={byId(catalogId)?.name ?? ""} />
-        </View>
+        <Image
+          source={still(catalogId)}
+          contentFit="contain"
+          accessible={false}
+          style={styles.picture}
+        />
       </View>
     );
   }
@@ -121,17 +125,8 @@ const styles = StyleSheet.create({
   unit: { fontSize: SIZE.text, letterSpacing: 0 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   // The pictures are drawn on white, also in dark
-  tile: {
-    alignSelf: "flex-end",
-    width: 140,
-    height: 140,
-    borderRadius: 16,
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  grown: { transform: [{ scale: 2.4 }] },
+  tile: { height: 208, padding: 8, borderRadius: 16, backgroundColor: "#fff" },
+  picture: { flex: 1 },
   pool: { width: 160 },
   bar: { height: 112, marginTop: 8, marginHorizontal: -SIZE.gutter, justifyContent: "center" },
   // The steel keeps its colors in both themes
