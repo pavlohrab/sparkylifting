@@ -85,15 +85,15 @@ export function RowShell(p: {
   const { colors } = useTheme();
   const { open, drag } = p;
   const reduced = useReducedMotion();
-  const { shift, finger, lifted, making } = drag;
+  const { base, shift, finger, lifted } = drag;
   const dragged = useAnimatedStyle(() => ({
     transform: [
       {
         translateY: lifted
-          ? finger.get()
-          : making && !reduced
-            ? withTiming(shift, { duration: 150 })
-            : shift,
+          ? base + finger.get()
+          : reduced
+            ? base + shift
+            : withTiming(base + shift, { duration: 150 }),
       },
     ],
   }));
@@ -103,10 +103,12 @@ export function RowShell(p: {
       // The open one stands still when it moves, because the list scrolls along
       // With the animations of the phone off, a row could stay at the start of its move
       layout={open || drag.still || reduced ? undefined : LinearTransition.duration(180)}
-      onLayout={(e) => p.onPlace?.(e.nativeEvent.layout)}
+      onLayout={({ nativeEvent: { layout } }) =>
+        p.onPlace?.({ y: layout.y + base, height: layout.height })
+      }
       style={[
         styles.row,
-        { borderColor: colors.line, backgroundColor: colors.bg },
+        { top: -base, borderColor: colors.line, backgroundColor: colors.bg },
         lifted && [styles.lifted, { borderColor: colors.ink }],
         dragged,
       ]}

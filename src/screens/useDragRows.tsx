@@ -16,16 +16,21 @@ const STEP = 8;
 const FRAME = 16;
 
 export type RowDrag = {
+  /**
+   * How far earlier drags moved the row. It is drawn this much lower and laid out this much higher.
+   * So nothing is taken back at the drop, where the new order would be seen first with the old
+   * moves.
+   */
+  base: number;
   /** How far the row is drawn from where it is, while another one is dragged. */
   shift: number;
   /** The same of the dragged one. It changes without a new drawing of the screen. */
   finger: SharedValue<number>;
   lifted: boolean;
-  /** A row is in the air, and this one makes room. */
-  making: boolean;
   /** Its new place is drawn without a move, because it is there already. */
   still: boolean;
-  onStart: () => void;
+  /** The finger is `dy` lower than where it touched the handle. */
+  onStart: (dy: number) => void;
   onMove: (dy: number, y: number) => void;
   onEnd: (canceled: boolean) => void;
 };
@@ -33,6 +38,7 @@ export type RowDrag = {
 type Held = {
   index: number;
   rows: () => DragRow[];
+  keys: string[];
   onDrop: (order: number[]) => void;
   /** Of what is dragged, and of the list, as the finger took it. */
   top: number;
@@ -46,7 +52,8 @@ export type RowToDrag = {
   index: number;
   /** As they are now. */
   rows: () => DragRow[];
-  /** Closes what is open. */
+  keys: string[];
+  /** Closes it. */
   onStart: () => void;
   /** The old places of the rows, in their new order. Only when it changed. */
   onDrop: (order: number[]) => void;
@@ -56,6 +63,7 @@ export function useDragRows(follow: ReturnType<typeof useFollow>) {
   const [drawn, setDrawn] = useState<{ shifts: number[]; lifted: number[] } | "dropped" | null>(
     null,
   );
+  const [bases, setBases] = useState<Record<string, number>>({});
   const held = useRef<Held | null>(null);
   const finger = useSharedValue(0);
   const screen = useWindowDimensions().height;
@@ -105,17 +113,17 @@ export function useDragRows(follow: ReturnType<typeof useFollow>) {
       setDrawn(null);
     },
     /** How a row is drawn. */
-    look: (index: number) => {
+    look: (index: number, key: string) => {
       const air = drawn === "dropped" ? null : drawn;
       return {
+        base: bases[key] ?? 0,
         shift: air?.shifts[index] ?? 0,
         finger,
         lifted: !!air?.lifted.includes(index),
-        making: !!air,
         still: drawn !== null,
       };
     },
-    start: (row: RowToDrag) => {
+    start: (row: RowToDrag, dy: number) => {
       if (held.current) return;
       const rows = row.rows();
       const first = dragRows(rows, row.index, 0).lifted[0];
@@ -125,7 +133,7 @@ export function useDragRows(follow: ReturnType<typeof useFollow>) {
       Keyboard.dismiss();
       row.onStart();
       const timer = setInterval(roll, FRAME);
-      held.current = { ...row, top, scrolled, dy: 0, y: screen / 2, timer };
+      held.current = { ...row, top, scrolled, dy, y: screen / 2, timer };
       draw();
     },
     move: (index: number, dy: number, y: number) => {
@@ -136,10 +144,15 @@ export function useDragRows(follow: ReturnType<typeof useFollow>) {
     end: (index: number, canceled: boolean) => {
       const now = held.current;
       if (now?.index !== index) return;
-      const { order } = dragRows(now.rows(), now.index, wanted(now));
+      const { order, places } = dragRows(now.rows(), now.index, wanted(now));
+      const isMoved = !canceled && order.some((from, at) => from !== at);
       stop();
       setDrawn("dropped");
-      if (!canceled && order.some((from, at) => from !== at)) now.onDrop(order);
+      if (!isMoved) return;
+      setBases((old) =>
+        Object.fromEntries(now.keys.map((key, at) => [key, (old[key] ?? 0) + places[at]!])),
+      );
+      now.onDrop(order);
     },
   };
 }
@@ -152,12 +165,21 @@ export function DragHandle(p: {
   onUp: (() => void) | null;
   onDown: (() => void) | null;
 }) {
+  const touched = useRef(0);
+  /** The way until it was taken, which `translationY` leaves out. */
+  const before = useRef(0);
   const pan = usePanGesture({
     testID: `drag ${p.name}`,
     runOnJS: true,
     minDistance: 0,
-    onActivate: () => p.drag.onStart(),
-    onUpdate: (e) => p.drag.onMove(e.translationY, e.absoluteY),
+    onBegin: (e) => {
+      touched.current = e.absoluteY;
+    },
+    onActivate: (e) => {
+      before.current = e.absoluteY - touched.current - e.translationY;
+      p.drag.onStart(before.current + e.translationY);
+    },
+    onUpdate: (e) => p.drag.onMove(before.current + e.translationY, e.absoluteY),
     onFinalize: (e) => p.drag.onEnd(e.canceled),
   });
   return (

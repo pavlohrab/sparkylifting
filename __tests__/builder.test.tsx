@@ -168,7 +168,7 @@ const placeRows = (openAt: number | null = null) => {
 const drag = (name: string, by: number, { hold = false, absoluteY = 400 } = {}) => {
   const finger = createGestureController(getByGestureTestId(`drag ${name}`) as PanGesture);
   act(() => {
-    finger.begin();
+    finger.begin({ absoluteY });
     finger.activate({ translationY: 0, absoluteY });
     finger.update({ translationY: by, absoluteY });
   });
@@ -1194,13 +1194,42 @@ describe("dragging by the handle", () => {
     });
   });
 
-  test("an open row closes when a drag begins", async () => {
+  test("an open row closes when it is dragged itself", async () => {
     await open3();
     await go(row(PRESS));
-    expect(button("Move down")).toBeTruthy();
-    const letGo = drag(nameOf(CURL), 0, { hold: true });
+    const letGo = drag(nameOf(PRESS), 200, { hold: true });
     expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
     letGo();
+    expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
+  });
+
+  test("another open row stays open, also in its new place", async () => {
+    await open3();
+    await go(row(PRESS));
+    placeRows(0);
+    drag(nameOf(CURL), -500);
+    expect(names()).toEqual([nameOf(CURL), nameOf(PRESS), nameOf(RAISE)]);
+    expect(button(row(PRESS)).props.accessibilityState).toMatchObject({ expanded: true });
+  });
+
+  test("the way before the handle was taken counts too", async () => {
+    await open3();
+    const finger = createGestureController(
+      getByGestureTestId(`drag ${nameOf(PRESS)}`) as PanGesture,
+    );
+    act(() => {
+      finger.begin({ absoluteY: 400 });
+      finger.activate({ translationY: 0, absoluteY: 480 });
+      finger.end({ translationY: 0, absoluteY: 480 });
+    });
+    expect(names()).toEqual([nameOf(RAISE), nameOf(PRESS), nameOf(CURL)]);
+  });
+
+  test("no row jumps at the drop: its way is taken off where it is laid out", async () => {
+    await open3();
+    drag(nameOf(PRESS), 200);
+    const tops = screen.getAllByTestId("row").map((one) => StyleSheet.flatten(one.props.style).top);
+    expect(tops).toEqual([74, 74, -148]);
   });
 
   test("a superset moves as one", async () => {

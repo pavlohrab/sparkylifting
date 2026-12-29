@@ -508,7 +508,7 @@ test("a part is dragged by its handle, and Undo puts a removed one back", async 
   await go("Remove");
   const finger = createGestureController(getByGestureTestId("drag Breaststroke") as PanGesture);
   act(() => {
-    finger.begin();
+    finger.begin({ absoluteY: 400 });
     finger.activate({ translationY: 0, absoluteY: 400 });
     finger.update({ translationY: -74, absoluteY: 400 });
     finger.end({ translationY: -74, absoluteY: 400 });
@@ -530,7 +530,7 @@ test("Undo with a second finger ends the drag, and no part gets lost", async () 
     );
   const finger = createGestureController(getByGestureTestId("drag Freestyle") as PanGesture);
   act(() => {
-    finger.begin();
+    finger.begin({ absoluteY: 400 });
     finger.activate({ translationY: 0, absoluteY: 400 });
     finger.update({ translationY: 74, absoluteY: 400 });
   });

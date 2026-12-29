@@ -239,6 +239,7 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
     }));
   const drop = (order: number[]) => {
     const old = addExercises(now.current.exercises, []);
+    setOpenRow((open) => (open === null ? null : order.indexOf(open)));
     setExercises(order.map((from) => old[from]!));
   };
 
@@ -297,14 +298,19 @@ function Editor({ route, navigation, opened }: Props & { opened: Opened<LiftRout
               setSwapping(index);
             }}
             drag={{
-              ...drag.look(index),
-              onStart: () =>
-                drag.start({
-                  index,
-                  rows: dragRows,
-                  onStart: () => openOnly(null),
-                  onDrop: drop,
-                }),
+              ...drag.look(index, keys[index]!),
+              onStart: (dy) =>
+                drag.start(
+                  {
+                    index,
+                    keys,
+                    rows: dragRows,
+                    // Another one stays open: without it the list is shorter, and the row leaves the finger
+                    onStart: () => openRow === index && openOnly(null),
+                    onDrop: drop,
+                  },
+                  dy,
+                ),
               onMove: (dy, y) => drag.move(index, dy, y),
               onEnd: (canceled) => drag.end(index, canceled),
             }}

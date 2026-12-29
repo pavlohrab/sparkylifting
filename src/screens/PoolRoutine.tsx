@@ -245,6 +245,10 @@ function Parts(p: {
   const keys = keysOf(parts);
   const dragRows = () =>
     keys.map((key) => ({ height: heights.current.get(key) ?? 0, group: null }));
+  const drop = (order: number[]) => {
+    setOpenRow((open) => (open === null ? null : order.indexOf(open)));
+    onParts((old) => order.map((from) => old[from]!));
+  };
   return (
     <>
       {parts.length > 0 && rows.length > 0 && (
@@ -281,14 +285,19 @@ function Parts(p: {
             }}
             onChange={(next) => onParts((old) => old.with(index, next(old[index]!)))}
             drag={{
-              ...p.drag.look(index),
-              onStart: () =>
-                p.drag.start({
-                  index,
-                  rows: dragRows,
-                  onStart: () => openOnly(null),
-                  onDrop: (order) => onParts((old) => order.map((from) => old[from]!)),
-                }),
+              ...p.drag.look(index, keys[index]!),
+              onStart: (dy) =>
+                p.drag.start(
+                  {
+                    index,
+                    keys,
+                    rows: dragRows,
+                    // Another one stays open: without it the list is shorter, and the row leaves the finger
+                    onStart: () => openRow === index && openOnly(null),
+                    onDrop: drop,
+                  },
+                  dy,
+                ),
               onMove: (dy, y) => p.drag.move(index, dy, y),
               onEnd: (canceled) => p.drag.end(index, canceled),
             }}

@@ -8,6 +8,8 @@ export type Dragged = {
   order: number[];
   /** Of each row, how far it is drawn from where it is. */
   shifts: number[];
+  /** The same once it is let go, with the dragged ones in their new places. */
+  places: number[];
   /** The rows under the finger, by their old places. */
   lifted: number[];
   /** Where the first of them is drawn, from the top of the list. */
@@ -27,7 +29,10 @@ export function dragRows(rows: DragRow[], index: number, wanted: number): Dragge
   });
   const from = blocks.findIndex((block) => block.includes(index));
   const lifted = blocks[from];
-  if (!lifted) return { order: all, shifts: all.map(() => 0), lifted: [], top: 0 };
+  if (!lifted) {
+    const none = all.map(() => 0);
+    return { order: all, shifts: none, places: none, lifted: [], top: 0 };
+  }
 
   const topOf = (list: number[]) => sum(rows, all.slice(0, list[0]));
   const height = sum(rows, lifted);
@@ -41,10 +46,9 @@ export function dragRows(rows: DragRow[], index: number, wanted: number): Dragge
   const others = blocks.filter((block) => block !== lifted);
   const place = blocks.filter((block, at) => at !== from && isBefore(block, at)).length;
   const order = others.toSpliced(place, 0, lifted).flat();
-  const shifts = all.map((at) =>
-    lifted.includes(at)
-      ? top - topOf(lifted)
-      : sum(rows, order.slice(0, order.indexOf(at))) - sum(rows, all.slice(0, at)),
+  const places = all.map(
+    (at) => sum(rows, order.slice(0, order.indexOf(at))) - sum(rows, all.slice(0, at)),
   );
-  return { order, shifts, lifted, top };
+  const shifts = places.map((place, at) => (lifted.includes(at) ? top - topOf(lifted) : place));
+  return { order, shifts, places, lifted, top };
 }
