@@ -10,7 +10,7 @@ import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 
-function lost({ exercises }: LiveSession): string {
+export function setsLost({ exercises }: LiveSession): string {
   const ticked = exercises.flatMap((e) => e.sets).filter((set) => set.completedAt !== null).length;
   if (ticked === 0) return "You haven’t ticked any sets.";
   return ticked === 1
@@ -18,26 +18,48 @@ function lost({ exercises }: LiveSession): string {
     : `You ticked ${ticked} sets. They won’t be saved.`;
 }
 
-/** The menu of the workout, with the one question before it is thrown away. */
-export function DiscardMenu(
-  p: ({ session: LiveSession } | { name: string; lost: string; discard: () => Promise<void> }) & {
-    onGone: () => void;
-  },
-) {
+export function partsLost(ticked: number): string {
+  if (ticked === 0) return "You haven’t ticked any parts.";
+  return ticked === 1
+    ? "You ticked 1 part. It won’t be saved."
+    : `You ticked ${ticked} parts. They won’t be saved.`;
+}
+
+export type Discard = { lost: string; discard: () => Promise<void>; onGone: () => void };
+
+/** The one question before a workout is thrown away. */
+export function DiscardAsk(p: Discard & { open: boolean; onClose: () => void }) {
   const { colors } = useTheme();
-  const { workout } = useServices();
   const { show } = useToast();
-  const [open, setOpen] = useState<"menu" | "ask" | null>(null);
   const discard = async () => {
-    setOpen(null);
+    p.onClose();
     try {
-      await ("session" in p ? workout.discard() : p.discard());
+      await p.discard();
       p.onGone();
     } catch (error) {
       addLog(`[Lifting] Could not discard the workout: ${error}`, "ERROR");
       show("The workout couldn’t be discarded. Try again.");
     }
   };
+  return (
+    <Sheet title="Discard this workout?" open={p.open} onClose={p.onClose}>
+      <View style={styles.ask}>
+        <Text style={[styles.lost, { color: colors.ink2 }]}>{p.lost}</Text>
+        <Button kind="danger" label="Discard workout" onPress={() => void discard()} />
+        <Button kind="soft" label="Keep going" onPress={p.onClose} />
+      </View>
+    </Sheet>
+  );
+}
+
+/** The menu of the running workout. */
+export function DiscardMenu(
+  p: ({ session: LiveSession } | { name: string; lost: string; discard: () => Promise<void> }) & {
+    onGone: () => void;
+  },
+) {
+  const { workout } = useServices();
+  const [open, setOpen] = useState<"menu" | "ask" | null>(null);
   return (
     <>
       <Press label="Workout menu" onPress={() => setOpen("menu")} style={styles.dots}>
@@ -50,15 +72,13 @@ export function DiscardMenu(
       >
         <Button kind="danger" label="Discard workout" onPress={() => setOpen("ask")} />
       </Sheet>
-      <Sheet title="Discard this workout?" open={open === "ask"} onClose={() => setOpen(null)}>
-        <View style={styles.ask}>
-          <Text style={[styles.lost, { color: colors.ink2 }]}>
-            {"session" in p ? lost(p.session) : p.lost}
-          </Text>
-          <Button kind="danger" label="Discard workout" onPress={() => void discard()} />
-          <Button kind="soft" label="Keep going" onPress={() => setOpen(null)} />
-        </View>
-      </Sheet>
+      <DiscardAsk
+        open={open === "ask"}
+        onClose={() => setOpen(null)}
+        lost={"session" in p ? setsLost(p.session) : p.lost}
+        discard={"session" in p ? () => workout.discard() : p.discard}
+        onGone={p.onGone}
+      />
     </>
   );
 }

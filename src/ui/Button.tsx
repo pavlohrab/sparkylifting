@@ -3,13 +3,14 @@ import { type ColorName, FONT, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Icon, type IconName } from "./Icon";
 import { Press } from "./Press";
 
-type Kind = "main" | "soft" | "quiet" | "danger";
+type Kind = "main" | "soft" | "quiet" | "danger" | "quietDanger";
 
 const LOOK: Record<Kind, { ink: ColorName; back?: ColorName; minHeight: number }> = {
   main: { ink: "onAction", back: "action", minHeight: SIZE.mainButton },
   soft: { ink: "ink", back: "soft", minHeight: SIZE.button },
   danger: { ink: "redInk", back: "soft", minHeight: SIZE.button },
   quiet: { ink: "ink", minHeight: SIZE.touch },
+  quietDanger: { ink: "redInk", minHeight: SIZE.touch },
 };
 
 export function Button(p: {
@@ -67,4 +68,5 @@ const styles = StyleSheet.create({
   soft: {},
   danger: {},
   quiet: { textDecorationLine: "underline" },
+  quietDanger: { textDecorationLine: "underline" },
 });

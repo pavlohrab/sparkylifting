@@ -16,7 +16,7 @@ import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { DoneCard } from "../ui/DoneCard";
 import { Screen } from "../ui/Screen";
-import { DiscardMenu } from "./DiscardMenu";
+import { partsLost } from "./DiscardMenu";
 import { FinishFoot } from "./FinishFoot";
 import { hurtOf } from "./finishHurt";
 import { FinishQuestions } from "./FinishQuestions";
@@ -73,22 +73,16 @@ export function FinishSwim({ running }: { running: Running }) {
   const { name } = running.session;
   const title = `Finish ${name}`;
   const ticked = cards?.filter((card) => card.ticked > 0) ?? [];
+  const discard = {
+    lost: cards ? partsLost(ticked.length) : "It won’t be saved.",
+    discard: () => workout.discard(),
+    onGone: () => navigation.dispatch(StackActions.popTo("Tabs", { screen: "Train" })),
+  };
   if (!cards || ticked.length === 0) {
     return (
       <Screen>
-        <BackBar
-          title={title}
-          onBack={navigation.goBack}
-          right={
-            <DiscardMenu
-              name={name}
-              lost="You haven’t ticked any parts."
-              discard={() => workout.discard()}
-              onGone={() => navigation.dispatch(StackActions.popTo("Tabs", { screen: "Train" }))}
-            />
-          }
-        />
-        <View style={styles.page}>
+        <BackBar title={title} onBack={navigation.goBack} />
+        <View style={[styles.page, styles.grow]}>
           {failed && (
             <>
               <Text style={[styles.text, { color: colors.redInk }]}>
@@ -107,6 +101,7 @@ export function FinishSwim({ running }: { running: Running }) {
             </>
           )}
         </View>
+        <FinishFoot discard={discard} />
       </Screen>
     );
   }
@@ -163,6 +158,7 @@ export function FinishSwim({ running }: { running: Running }) {
         </View>
       </ScrollView>
       <FinishFoot
+        discard={discard}
         state={state}
         onSave={() => void save(() => swims.finish(answers, momentOf(new Date()).day))}
       />
@@ -172,6 +168,7 @@ export function FinishSwim({ running }: { running: Running }) {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
+  grow: { flex: 1 },
   head: { fontFamily: FONT.bold, fontSize: SIZE.h2, marginTop: 16 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
 });

@@ -4,7 +4,6 @@ import { BackHandler, View } from "react-native";
 import { kcalText } from "../../core/poolCalories";
 import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
-import { DiscardMenu } from "../../screens/DiscardMenu";
 import { FinishFoot } from "../../screens/FinishFoot";
 import { FinishQuestions } from "../../screens/FinishQuestions";
 import { PLACES } from "../../screens/places";
@@ -123,6 +122,15 @@ export function FinishCardio(p: {
   const back = () => {
     if (!saving.current && !isTooSoon()) p.onBack();
   };
+  /** A named place comes before "Something else", which is "" and may have none. */
+  const places = () => [
+    ...new Set(
+      Object.entries(answer.chosen)
+        .sort(([x], [y]) => y.length - x.length)
+        // A pain without a place is kept as "other", so that Save never waits
+        .map(([, area]) => area ?? "other"),
+    ),
+  ];
   const distance = () => {
     const typed = Number(km.trim().replace(",", "."));
     return typed > 0 ? typed : undefined;
@@ -139,15 +147,7 @@ export function FinishCardio(p: {
     if (saving.current || isTooSoon()) return;
     saving.current = true;
     setState("saving");
-    // A named place comes before "Something else", which is "" and may have none
-    const [hurt = null, ...more] = [
-      ...new Set(
-        Object.entries(answer.chosen)
-          .sort(([x], [y]) => y.length - x.length)
-          // A pain without a place is kept as "other", so that Save never waits
-          .map(([, area]) => area ?? "other"),
-      ),
-    ];
+    const [hurt = null, ...more] = places();
     try {
       // The workout holds one place. The others go on the body first
       for (const area of more) await cardio.hurt(area, "worse");
@@ -169,37 +169,34 @@ export function FinishCardio(p: {
     }
   };
   const discard = async () => {
+    // What was said to hurt here is never lost with the workout
+    for (const area of places()) await cardio.hurt(area, "worse");
+    await cardio.discard();
+  };
+  const close = async () => {
     try {
-      await cardio.discard();
+      await discard();
       p.onGone();
     } catch (error) {
       addLog(`[Cardio] Could not discard: ${error}`, "ERROR");
       show("The workout couldn’t be discarded. Try again.");
     }
   };
+  const asked = {
+    lost: chest ? "It won’t be saved. The chest pain stays noted." : "It won’t be saved.",
+    discard,
+    onGone: p.onGone,
+  };
   return (
     <>
-      <BackBar
-        title={`Finish ${name}`}
-        onBack={canBack ? back : p.onGone}
-        right={
-          // With something to save, Back leads to the running workout, which has the menu
-          (!canBack || short) && (
-            <DiscardMenu
-              name={name}
-              lost={chest ? "It won’t be saved. The chest pain stays noted." : "It won’t be saved."}
-              discard={() => cardio.discard()}
-              onGone={p.onGone}
-            />
-          )
-        }
-      />
+      <BackBar title={`Finish ${name}`} onBack={canBack ? back : p.onGone} />
       <Page
         foot={
           !short ? undefined : canBack ? (
             <Button kind="soft" label={`Back to ${name}`} onPress={back} />
           ) : (
-            <Button kind="main" label="Close" onPress={() => void discard()} />
+            // Under a minute and over: there is nothing to lose, and one way out
+            <Button kind="main" label="Close" onPress={() => void close()} />
           )
         }
       >
@@ -246,7 +243,8 @@ export function FinishCardio(p: {
           />
         )}
       </Page>
-      {!short && <FinishFoot state={state} onSave={() => void save()} />}
+      {!short && <FinishFoot state={state} onSave={() => void save()} discard={asked} />}
+      {short && canBack && <FinishFoot discard={asked} />}
     </>
   );
 }

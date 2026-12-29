@@ -22,7 +22,7 @@ import { Stat } from "../ui/Stat";
 import { useToast } from "../ui/Toast";
 import { AddParts } from "./AddParts";
 import { useTaps } from "./ChangeSheets";
-import { DiscardMenu } from "./DiscardMenu";
+import { DiscardMenu, partsLost } from "./DiscardMenu";
 import { hasLowHands } from "./poolWords";
 import { SwimHurts } from "./SwimHurts";
 import { SwimPartCard } from "./SwimPartCard";
@@ -30,7 +30,6 @@ import { SwimPartChange } from "./SwimPartChange";
 import { useRunning } from "./useRunning";
 import { useSwim } from "./useSwim";
 import { Time } from "./Time";
-import { counted } from "./words";
 
 const metersOf = (cards: SwimCard[], pace: number | null, repeats: (card: SwimCard) => number) => {
   const parts = cards.flatMap((card) =>
@@ -152,11 +151,7 @@ export function Swim() {
             />
             <DiscardMenu
               name={running.session.name}
-              lost={
-                ticked
-                  ? `You ticked ${counted(ticked, "part")}. ${ticked === 1 ? "It" : "They"} won’t be saved.`
-                  : "You haven’t ticked any parts."
-              }
+              lost={partsLost(ticked)}
               discard={() => workout.discard()}
               onGone={navigation.goBack}
             />
