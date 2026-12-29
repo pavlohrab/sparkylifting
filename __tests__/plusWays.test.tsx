@@ -1,11 +1,13 @@
 /** The ways through the plus on Train that a person can take wrong, too quickly or in between. */
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { Button, StyleSheet, Text } from "react-native";
+import { momentOf } from "../src/core/body";
 import { PARTS } from "../src/core/poolParts";
 import { Plans } from "../src/screens/Plans";
 import { PoolRoutine } from "../src/screens/PoolRoutine";
 import { Ready } from "../src/screens/Ready";
 import { Train } from "../src/screens/Train";
+import { mockBody } from "../src/services/mockBody";
 import { mockRoutines } from "../src/services/mockRoutines";
 import { mockStore } from "../src/services/store/mockStore";
 import { mockSwims } from "../src/services/mockSwims";
@@ -76,6 +78,21 @@ test("an empty pool training asks about the running workout, as lifting does", a
   expect(header("Push is still running")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Discard Push and start Pool" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Back to Push" })).toBeTruthy();
+});
+
+test("a pool training with a part is never said to have none", async () => {
+  const [store, body] = [mockStore(), mockBody()];
+  const workout = mockWorkout(store, body);
+  const swims = mockSwims({ on: true }, store, body, workout);
+  await swims.startEmpty(momentOf(new Date()).day);
+  await swims.addPart(PARTS.steady.usual);
+  const [card] = (await swims.running(momentOf(new Date()).day))!;
+  // As a part that the body closes
+  const running = async () => [{ ...card!, of: 0 }];
+  await drawScreen(Train, { Ready }, { swims: { ...swims, running }, body, workout });
+  await act(moment);
+  await plus("Lifting", "Start an empty workout");
+  expect(screen.getByText("You haven’t ticked any parts.")).toBeTruthy();
 });
 
 const sportColor = () =>

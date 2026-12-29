@@ -28,8 +28,6 @@ type Navigation = NativeStackNavigationProp<LiftingStackParamList>;
 type LeftOut = { changes: Change[]; items: DayItem[] };
 type How = {
   asPlanned?: string[];
-  /** The running workout is to be discarded for it. */
-  replaces?: boolean;
   easy?: boolean;
   /** What "Discard X and start …" calls it, when the name of the routine says too little. */
   next?: string;
@@ -193,7 +191,7 @@ export function useStart() {
         const rows = await swims.show(planOf(routine.parts, placeOf(routine)), today);
         const isLeft = swum(rows).some((part) => !how.easy || EASY.includes(part.part));
         if (!isLeft || (await waiting(routine, how, today))) {
-          await tellSwim(routine, { ...how, replaces: true }, today);
+          await tellSwim(routine, how, today);
           return;
         }
       } else {
@@ -215,7 +213,7 @@ export function useStart() {
     await start(routine, how);
   };
   return {
-    ...{ start, startCardio, startLift, startPool, whenFree, discardAndStart, leftOut, busy },
+    ...{ start, startCardio, startLift, startPool, whenFree, leftOut, busy },
     close: () => {
       setLeftOut(null);
       setBusy(null);
@@ -285,10 +283,17 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   const did = cardio?.running.free ? timed : `${isShort ? timed : done} of ${all}`;
   const lost = done ? ` If you discard ${name}, ${done === 1 ? "it" : "they"} won’t be saved.` : "";
   const total = isSwim ? parts.length : sets.length;
+  // A part that the body closes was added too
+  const pool = running?.pool;
+  const isNoneAdded = pool ? pool.parts.length === (pool.removed?.length ?? 0) : total === 0;
+  const kind = isSwim ? "parts" : "exercises";
   const said =
-    !cardio && total === 0
-      ? `You haven’t added any ${isSwim ? "parts" : "exercises"}.`
-      : `You ${cardio ? "did" : "ticked"} ${did}.${lost}`;
+    cardio || total > 0
+      ? `You ${cardio ? "did" : "ticked"} ${did}.${lost}`
+      : // The parts that can't be read may have been ticked
+        isSwim && !cards && !isNoneAdded
+        ? ""
+        : `You haven’t ${isNoneAdded ? "added" : "ticked"} any ${kind}.`;
   return (
     <Sheet
       title={`${name} is still running`}

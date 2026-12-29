@@ -86,3 +86,16 @@ test("it can’t be pressed while it saves", async () => {
   await press("Save workout");
   expect(screen.getByRole("button", { name: "Discard workout" })).toBeDisabled();
 });
+
+test("a question that is open goes when Save was first", async () => {
+  const { workout } = await draw(1);
+  jest.spyOn(workout, "finish").mockReturnValue(new Promise(() => {}));
+  later();
+  const save = screen.getByRole("button", { name: "Save workout" });
+  await act(async () => {
+    fireEvent.press(save);
+    fireEvent.press(screen.getByRole("button", { name: "Discard workout" }));
+    await moment();
+  });
+  expect(screen.queryByText("Discard this workout?")).toBeNull();
+});
