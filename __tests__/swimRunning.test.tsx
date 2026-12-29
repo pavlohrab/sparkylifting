@@ -54,6 +54,11 @@ const press = async (name: string | RegExp, at = 0) => {
   fireEvent.press(screen.getAllByRole("button", { name })[at]!);
   await moment();
 };
+/** Opens a part in Add parts and taps the button that names its amounts. */
+const addPart = async (name: string) => {
+  await press(new RegExp(`^${name}, `));
+  await press(/^Add \d/);
+};
 const has = (text: string | RegExp) => screen.queryAllByText(text).length > 0;
 const cards = async () => (await swims.running(today()))!;
 const doneRepeats = () => workout.running()!.pool!.done[0]?.repeats ?? 0;
@@ -129,7 +134,7 @@ test("an empty pool training is named Pool, and its parts are added, changed and
   expect(workout.running()).toMatchObject({ routineId: null, session: { name: "Pool" } });
   await draw();
   await press("Add part");
-  await press("Add Freestyle");
+  await addPart("Freestyle");
   await press("Done");
   expect(has("6 × 100 m, 70%")).toBe(true);
   expect(has("0 of 6")).toBe(true);
@@ -266,4 +271,19 @@ test("what is swum by time is in the meters, as an estimate", async () => {
   await draw();
   expect(has(/^0 of about \d[\d,]*\d m$/)).toBe(true);
   expect(has("2 × 3:25, 90%")).toBe(true);
+});
+
+test("a tap on a part opens its amounts, and the button adds exactly those", async () => {
+  await swims.startEmpty(today());
+  await draw();
+  await press("Add part");
+  expect(screen.queryByRole("button", { name: "Add Freestyle" })).toBeNull();
+  await press(/^Freestyle, /);
+  await press("Less repeats");
+  await press("Intensity 90%");
+  await press("Add 5 × 100 m");
+  expect(workout.running()!.pool!.parts[0]).toMatchObject({ repeats: 5, intensity: 90 });
+  expect(screen.queryByRole("button", { name: /^Add 5/ })).toBeNull();
+  expect(has("Added")).toBe(true);
+  expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
 });

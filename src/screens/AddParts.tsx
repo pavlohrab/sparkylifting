@@ -14,9 +14,9 @@ import {
 } from "../core/poolParts";
 import { affected, loadedBy } from "../core/poolSubstitute";
 import type { Place } from "../core/poolPlace";
-import type { PoolPart, Intensity } from "../core/poolTypes";
+import type { PoolPart } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
-import { doseText } from "../core/swim";
+import { amountsText, doseText } from "../core/swim";
 import { placesOf, type Swimmer, swimNow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -24,6 +24,8 @@ import { IntensityRow } from "../ui/IntensityRow";
 import { Chip } from "../ui/Chip";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
+import { Cells } from "./BuilderEdit";
+import { PartSteppers } from "./PartSteppers";
 import { Figure } from "./PoolPartRow";
 import { formOf, hasLowHands, howOf, noteOf, planOf, SPORT_NAME } from "./poolWords";
 
@@ -95,8 +97,8 @@ function Choices({ sport, parts, place, swimmer, onAdd }: Props) {
   const offers = useMemo(() => {
     const all = affected(swimmer.body, swimmer.comeback);
     const limits = limitsOf(swimmer.rows);
-    const offer = ({ id, usual }: PartInfo, intensity?: Intensity) => {
-      const part = { ...fitToLevel(usual, swimmer.level), ...(intensity && { intensity }) };
+    const offer = ({ id, usual }: PartInfo, chosen?: PoolPart) => {
+      const part = chosen ?? fitToLevel(usual, swimmer.level);
       const form = formOf(part, place, swimmer.poolMeters, swimmer.level);
       const plan = { ...planOf([part], place), noBall: false, easy: false, done: {} };
       const rows = swimNow(plan, swimmer);
@@ -107,7 +109,7 @@ function Choices({ sport, parts, place, swimmer, onAdd }: Props) {
       return { part, form, note, how: howOf(rows[0], form.part, form.how) };
     };
     const each = Object.values(PARTS).map(
-      (info) => [info.id, (intensity?: Intensity) => offer(info, intensity)] as const,
+      (info) => [info.id, (chosen?: PoolPart) => offer(info, chosen)] as const,
     );
     return new Map(each.map(([id, at]) => [id, { usual: at(), at }]));
   }, [swimmer, place]);
@@ -143,6 +145,9 @@ function Choices({ sport, parts, place, swimmer, onAdd }: Props) {
                   offers={offers.get(info.id)!}
                   lowHands={lowHands}
                   alone={place === "alone"}
+                  place={place}
+                  poolMeters={swimmer.poolMeters}
+                  level={swimmer.level}
                   count={parts.filter(({ part }) => part === info.id).length}
                   open={shown === info.id}
                   onToggle={() => setShown(shown === info.id ? null : info.id)}
@@ -162,8 +167,11 @@ type Offer = { part: PoolPart; form: ReturnType<typeof formOf>; note: string; ho
 
 function Choice(p: {
   info: PartInfo;
-  /** `usual`: at the level of the person. `at`: with a chosen intensity. */
-  offers: { usual: Offer; at: (intensity: Intensity) => Offer };
+  /** `usual`: at the level of the person. `at`: with chosen amounts. */
+  offers: { usual: Offer; at: (chosen: PoolPart) => Offer };
+  place: Place;
+  poolMeters: number;
+  level: SwimLevel;
   lowHands: boolean;
   alone: boolean;
   /** How often it is in the routine. */
@@ -174,43 +182,58 @@ function Choice(p: {
 }) {
   const { colors } = useTheme();
   const { info, count, open, lowHands, alone } = p;
-  const [intensity, setIntensity] = useState<Intensity | null>(null);
-  const { part, form, note, how } = intensity ? p.offers.at(intensity) : p.offers.usual;
+  /** `null` while the amounts are the usual ones. */
+  const [chosen, setChosen] = useState<PoolPart | null>(null);
+  const { part, form, note, how } = chosen ? p.offers.at(chosen) : p.offers.usual;
+  const change = (next: (old: PoolPart) => PoolPart) =>
+    setChosen((old) => next(old ?? p.offers.usual.part));
   const { name } = form;
   const muscles = info.main.map((muscle) => MUSCLE_NAME[muscle]).join(", ");
   const about = `${doseText(form.part)}. ${muscles}`;
   return (
     <View testID={`add-${info.id}`} style={[styles.row, { borderColor: colors.line }]}>
-      <View style={styles.head}>
-        <Press
-          label={[name, about, note].filter(Boolean).join(", ")}
-          state={{ expanded: open }}
-          onPress={p.onToggle}
-          scale={0.98}
-          style={styles.toggle}
-        >
-          <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
-          <Text style={[styles.sub, { color: colors.ink2 }]}>{about}</Text>
-          {count > 0 && (
-            <Text style={[styles.sub, { color: colors.ink }]}>
-              {count > 1 ? `Added ${count} times` : "Added"}
-            </Text>
-          )}
-          {note !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{note}</Text>}
-        </Press>
-        <Press
-          label={`Add ${name}`}
-          onPress={() => p.onAdd(part)}
-          style={{ ...styles.add, backgroundColor: colors.soft }}
-        >
-          <Text style={[styles.addText, { color: colors.ink }]}>{count ? "Add again" : "Add"}</Text>
-        </Press>
-      </View>
+      <Press
+        label={[name, about, note].filter(Boolean).join(", ")}
+        state={{ expanded: open }}
+        onPress={p.onToggle}
+        scale={0.98}
+        style={styles.toggle}
+      >
+        <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
+        <Text style={[styles.sub, { color: colors.ink2 }]}>{about}</Text>
+        {count > 0 && (
+          <Text style={[styles.sub, { color: colors.ink }]}>
+            {count > 1 ? `Added ${count} times` : "Added"}
+          </Text>
+        )}
+        {note !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{note}</Text>}
+      </Press>
       {open && (
         <View style={styles.open}>
+          <Cells>
+            <PartSteppers
+              part={part}
+              place={p.place}
+              poolMeters={p.poolMeters}
+              level={p.level}
+              onChange={change}
+            />
+          </Cells>
+          <IntensityRow
+            value={intensityOf(part)}
+            onChange={(intensity) => change((old) => ({ ...old, intensity }))}
+          />
+          <Button
+            kind="soft"
+            label={`Add ${amountsText(form.part)}`}
+            onPress={() => {
+              p.onAdd(part);
+              setChosen(null);
+              p.onToggle();
+            }}
+          />
           <Figure part={part.part} moving large lowHands={lowHands} alone={alone} />
           <Text style={[styles.how, { color: colors.ink }]}>{how}</Text>
-          <IntensityRow value={intensityOf(part)} onChange={setIntensity} />
         </View>
       )}
     </View>
@@ -222,19 +245,9 @@ const styles = StyleSheet.create({
   from: { marginTop: 28, fontFamily: FONT.bold, fontSize: SIZE.h2 },
   group: { marginTop: 18, fontFamily: FONT.semibold, fontSize: SIZE.small },
   row: { borderBottomWidth: 1 },
-  head: { flexDirection: "row", alignItems: "center", gap: 12 },
-  toggle: { flex: 1, minHeight: 72, justifyContent: "center", paddingVertical: 9 },
+  toggle: { minHeight: 72, justifyContent: "center", paddingVertical: 9 },
   name: { fontFamily: FONT.semibold, fontSize: SIZE.h3 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
-  add: {
-    minWidth: 60,
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 14,
-    borderRadius: SIZE.buttonRadius,
-  },
-  addText: { fontFamily: FONT.bold, fontSize: 15 },
   open: { gap: 8, paddingBottom: 14 },
   how: { fontFamily: FONT.medium, fontSize: SIZE.text },
 });

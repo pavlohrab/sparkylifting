@@ -74,6 +74,11 @@ const makePolo = async () => {
   await start([pool("Polo", [], { sport: "polo" })]);
   await go(/^Polo, /);
 };
+/** Opens a part in Add parts and taps the button that names its amounts. */
+const add = async (name: string) => {
+  await go(new RegExp(`^${name}, .*%\\. `));
+  await go(/^Add \d/);
+};
 const names = () => screen.queryAllByTestId("name").map(({ props }) => props.children);
 const row = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, .*\\d`) });
 const typeName = (name: string) =>
@@ -98,7 +103,7 @@ test("swimming and water polo are two sports, with their own folder and color", 
     colors.push(sportColor().backgroundColor);
     typeName(`My ${sport}`);
     await go("Add parts");
-    await go(`Add ${part}`);
+    await add(part);
     await go("Done");
     await go("Save");
   }
@@ -127,7 +132,7 @@ test("the level is asked before the first routine", async () => {
   await go("Back");
   await make("Swimming");
   await go("Add parts");
-  await go("Add Freestyle");
+  await add("Freestyle");
   await go("Done");
   typeName("Short");
   await go("Save");
@@ -138,7 +143,7 @@ test("the parts are saved in the order that they have on the screen", async () =
   await start();
   await make("Swimming");
   await go("Add parts");
-  for (const name of ["Freestyle", "Backstroke", "Breaststroke"]) await go(`Add ${name}`);
+  for (const name of ["Freestyle", "Backstroke", "Breaststroke"]) await add(name);
   await go("Done");
   fireEvent.press(row("Breaststroke"));
   await go("Move up");
@@ -172,11 +177,11 @@ test("parts can be filtered by what they train", async () => {
     ["Technique", "Sculling", "Freestyle"],
   ] as const) {
     await go(filter);
-    expect(screen.getByRole("button", { name: `Add ${inside}` })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: `Add ${outside}` })).toBeNull();
+    expect(screen.getByRole("button", { name: new RegExp(`^${inside}, `) })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: new RegExp(`^${outside}, `) })).toBeNull();
   }
   await go("Technique");
-  expect(screen.getByRole("button", { name: "Add Freestyle" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^Freestyle, / })).toBeTruthy();
 });
 
 test.each([
@@ -220,9 +225,9 @@ test("with an injured shoulder butterfly can be added, and stays in the routine"
   await start([], { body: INJURED });
   await make("Swimming");
   await go("Add parts");
-  const add = within(screen.getByTestId("add-fly"));
-  expect(add.getByText("Not today. It loads your left shoulder.")).toBeTruthy();
-  await go("Add Butterfly");
+  const fly = within(screen.getByTestId("add-fly"));
+  expect(fly.getByText("Not today. It loads your left shoulder.")).toBeTruthy();
+  await add("Butterfly");
   await go("Done");
   expect(names()).toEqual(["Butterfly"]);
   expect(screen.getByText("Your left shoulder changes this plan today.")).toBeTruthy();
@@ -279,7 +284,7 @@ test("at a low level Add parts has each part once", async () => {
   await start([], { level: 100 });
   await make("Swimming");
   await go("Add parts");
-  expect(screen.getAllByRole("button", { name: "Add Medley" })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: /^Medley, / })).toHaveLength(1);
 });
 
 const labelOf = (name: string) =>
@@ -369,7 +374,7 @@ const flipPlan = async () => {
 const makePlanned = async () => {
   await make("Swimming");
   await go("Add parts");
-  await go("Add Freestyle");
+  await add("Freestyle");
   await go("Done");
   typeName("Long swim");
   await flipPlan();
@@ -412,7 +417,7 @@ test("the builder shows the muscles of a pool routine", async () => {
   await makePolo();
   expect(screen.queryByRole("header", { name: "Minutes per muscle" })).toBeNull();
   await go("Add parts");
-  await go("Add Eggbeater hold");
+  await add("Eggbeater hold");
   await go("Done");
   expect(screen.getByRole("header", { name: "Minutes per muscle" })).toBeTruthy();
   // 6 times 30 seconds, as plain minutes
@@ -425,8 +430,8 @@ test("after Move down the list scrolls along, so the button stays under the fing
   await start();
   await make("Swimming");
   await go("Add parts");
-  await go("Add Freestyle");
-  await go("Add Backstroke");
+  await add("Freestyle");
+  await add("Backstroke");
   await go("Done");
   fireEvent.press(row("Freestyle"));
   let y = 0;
@@ -441,16 +446,15 @@ test("after Move down the list scrolls along, so the button stays under the fing
   scroll.mockRestore();
 });
 
-test("the button of a part that was added says that a tap adds it again", async () => {
+test("the part that was added says so", async () => {
   await start();
   await make("Swimming");
   await go("Add parts");
-  await go("Add Backstroke");
-  const add = within(screen.getByTestId("add-back"));
-  expect(add.getByText("Add again")).toBeTruthy();
-  expect(add.getByText("Added")).toBeTruthy();
-  await go("Add Backstroke");
-  expect(add.getByText("Added 2 times")).toBeTruthy();
+  await add("Backstroke");
+  const row2 = within(screen.getByTestId("add-back"));
+  expect(row2.getByText("Added")).toBeTruthy();
+  await add("Backstroke");
+  expect(row2.getByText("Added 2 times")).toBeTruthy();
 });
 
 test("an open part has its amounts before the large drawing and its text", async () => {
