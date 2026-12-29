@@ -213,3 +213,11 @@ test("a part of 20 sets is ticked at once, and one of them corrected", async () 
   await press("Hide");
   expect(has("19 × 1 length (25 m), 70%; 2 lengths (50 m), 70%")).toBe(true);
 });
+
+test("a distance that passes a whole length while it is typed stays in meters", async () => {
+  await swims.addPart({ ...PARTS.sprint.usual, repeats: 1, meters: 15 });
+  await press("Done");
+  await press(/set 1, 15$/);
+  await type("250");
+  expect((await swims.running(today()))![0]!.rows[0]!.part.meters).toBe(250);
+});

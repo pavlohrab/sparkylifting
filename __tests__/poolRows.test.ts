@@ -117,7 +117,6 @@ test("a running training of 0.2.0 with a corrected part opens as it was, and is 
     [true, 75],
     [true, 75],
     [true, 75],
-    [false, 100],
   ]);
   await change(value(2, "meters", 50));
   await swims.setTime(0, 300);
@@ -131,4 +130,19 @@ test("a running training of 0.2.0 with a corrected part opens as it was, and is 
   // The time at Finish was corrected, and that one counts
   expect(Date.parse(saved!.finishedAt) - Date.parse(saved!.startedAt)).toBe(180_000);
   expect(saved!.exercises[0]!.seconds).toBe(300);
+});
+
+test("sets that today doesn't give are not stored, and a part has at most 99 sets and 600 minutes", async () => {
+  const held = await started(steady(2, 100));
+  await held.hurt("shoulder");
+  for (let i = 0; i < 12; i++) await held.change({ kind: "add" });
+  const { of } = await held.card();
+  expect(held.workout.running()!.pool!.sets?.[0]?.rows.length ?? of).toBe(of);
+
+  const free = await started(steady(98, 25));
+  await free.change({ kind: "add" });
+  await free.change({ kind: "add" });
+  await free.swims.setTime(0, 1000 * 60);
+  const card = await free.card();
+  expect([card.rows.length, card.canAddRow, card.time]).toEqual([99, false, 36_000]);
 });
