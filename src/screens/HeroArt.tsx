@@ -6,7 +6,7 @@ import { still } from "../catalog/media";
 import { byId } from "../catalog/types";
 import { gearOf } from "../core/gear";
 import { platesPerSide } from "../core/plates";
-import { FONT, SIZE, useTheme } from "../theme";
+import { FONT, SIZE, useTheme, PAPER } from "../theme";
 import { Gear, PLATES } from "../ui/Gear";
 import { PoolFigure } from "../ui/PoolFigure";
 import type { Drawing } from "./poolWords";
@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   // The pictures are drawn on white, also in dark
   tile: { height: 208, padding: 8, borderRadius: 16, backgroundColor: "#fff" },
-  picture: { flex: 1 },
+  picture: { flex: 1, filter: PAPER },
   pool: { width: 160 },
   bar: { height: 112, marginTop: 8, marginHorizontal: -SIZE.gutter, justifyContent: "center" },
   // The steel keeps its colors in both themes

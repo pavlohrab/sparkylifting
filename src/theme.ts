@@ -151,6 +151,12 @@ export const SIZE = {
 /** Makes a button of 44 take touches on 48, and it looks the same. */
 export const TOUCH_SLOP = { top: 2, bottom: 2 };
 
+/**
+ * The exercise pictures are drawn on a paper of 241 to 254, which shows as a gray square on a white
+ * tile. This much brighter, it is white.
+ */
+export const PAPER = [{ brightness: 1.06 }];
+
 /** For buttons and the toast. It goes 16% too far and comes back. */
 export const SPRING = { mass: 1, stiffness: 720, damping: 27 };
 /** A sheet moves much further than a button, so it hardly goes past its place. */

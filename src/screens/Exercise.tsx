@@ -18,7 +18,7 @@ import { ladder, variations } from "../core/variations";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { useServices } from "../services/types";
-import { type ColorName, FONT, SIZE, useTheme } from "../theme";
+import { type ColorName, FONT, SIZE, useTheme, PAPER } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 import { ExerciseRow } from "../ui/ExerciseRow";
@@ -396,6 +396,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: SIZE.sheetRadius,
     backgroundColor: "#fff",
+    filter: PAPER,
   },
   equipment: {
     flexDirection: "row",

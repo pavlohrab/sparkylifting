@@ -96,6 +96,11 @@ describe("the animation", () => {
     expect(styleOf(movement())).toMatchObject({ width: "100%", aspectRatio: 4 / 3 });
   });
 
+  test("its off-white paper is made as white as the tile", async () => {
+    await open("push-up");
+    expect(styleOf(movement()).filter).toEqual([{ brightness: 1.06 }]);
+  });
+
   test("is one picture, which doesn't say the name again", async () => {
     await open("push-up");
     expect(picture().props.accessibilityLabel).toBe("Animation");
