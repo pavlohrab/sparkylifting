@@ -60,6 +60,12 @@ test("a corrected time stays when somebody only looked back, also after a kill",
   expect(said(app)).toBe(20);
 });
 
+test("a corrected time stays when a part is given the amounts that it has", async () => {
+  const app = await correctedAt30();
+  await app.swims.changePart(1, (p) => ({ ...p }));
+  expect(said(app)).toBe(20);
+});
+
 test.each<[string, (app: App) => Promise<unknown>]>([
   ["a part is ticked", (app) => app.swims.tick(1, 4, TODAY)],
   ["a tick is taken back", (app) => app.swims.tick(0, 0, TODAY)],

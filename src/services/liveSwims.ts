@@ -101,7 +101,7 @@ export function runningSwim(
     workout.change((r) => {
       if (r.session.id !== id || !r.pool) return r;
       const pool = f(r.pool);
-      if (pool === r.pool) return r;
+      if (JSON.stringify(pool) === JSON.stringify(r.pool)) return r;
       if (!r.atFinish) return { ...r, pool };
       const { minutes: _, ...atFinish } = r.atFinish;
       return { ...r, pool, atFinish };
