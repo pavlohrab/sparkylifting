@@ -282,7 +282,7 @@ export function Train() {
       </ScrollView>
       <StartPlus
         swimming={swimming}
-        start={start}
+        startLift={starting.startLift}
         startPool={starting.startPool}
         whenFree={starting.whenFree}
       />

@@ -24,7 +24,7 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as SafeArea from "react-native-safe-area-context";
 import * as Labels from "../src/catalog/labels";
-import { byId, CATALOG } from "../src/catalog/types";
+import { CATALOG } from "../src/catalog/types";
 import { type OwnExercise, routineExercise } from "../src/core/routineTypes";
 import { addLog } from "../src/log";
 import type { LiftingStackParamList } from "../src/navigation";
@@ -69,16 +69,12 @@ function Before({ route, navigation }: NativeStackScreenProps<LiftingStackParamL
   const { show } = useToast();
   if (params) got(name, params);
   kept(show, (to) => navigation.navigate("ChooseExercise", to));
-  const choose = (one: boolean) => () =>
-    navigation.navigate("ChooseExercise", { returnTo: name as "Builder", one });
+  const choose = () => navigation.navigate("ChooseExercise", { returnTo: name as "Builder" });
   return (
     <>
       <Text>{name}</Text>
-      <Text accessibilityRole="button" onPress={choose(false)}>
+      <Text accessibilityRole="button" onPress={choose}>
         Many
-      </Text>
-      <Text accessibilityRole="button" onPress={choose(true)}>
-        One
       </Text>
     </>
   );
@@ -108,7 +104,6 @@ const keyboard = (height: number) =>
   });
 
 async function start({
-  one = false,
   from = "Builder" as "Builder" | "Workout",
   exercises = mockExercises({ own: OWN }),
   has = undefined as string[] | undefined,
@@ -142,8 +137,8 @@ async function start({
     </GestureHandlerRootView>,
   );
   if (has) {
-    act(() => kept.mock.lastCall![1]({ returnTo: "Builder", one, has }));
-  } else press(one ? "One" : "Many");
+    act(() => kept.mock.lastCall![1]({ returnTo: "Builder", has }));
+  } else press("Many");
   await wait();
   got.mockClear();
 }
@@ -362,81 +357,22 @@ test("the catalog is there when your own can't be read", async () => {
   expect(addLog).toHaveBeenCalledWith("[Lifting] Own exercises can't be read: Error: no", "ERROR");
 });
 
-describe("choosing one", () => {
-  test("a tap brings it back at once", async () => {
-    await start({ one: true, from: "Workout" });
-    expect(screen.queryByRole("button", { name: /^Add/ })).toBeNull();
-    expect(screen.queryAllByRole("checkbox")).toEqual([]);
-    type("plank");
-    const [name] = names("button");
-    press(new RegExp(`^${name},`));
-    await wait();
-    expect(screen.getByText("Workout")).toBeTruthy();
-    expect(got).toHaveBeenLastCalledWith("Workout", {
-      added: [routineExercise(catalog(name!))],
-    });
-    expect(byId(got.mock.lastCall![1].added[0].catalogId)?.name).toBe(name);
-  });
-
-  test("two quick taps bring one", async () => {
-    await start({ one: true });
-    const { onPress } = screen.UNSAFE_getAllByProps({ typed: "" })[0]!.props;
-    act(() => {
-      onPress(catalog("Dumbbell Bench Press"));
-      onPress(catalog("Barbell Bench Press"));
-    });
-    await wait();
-    expect(got).toHaveBeenCalledTimes(1);
-    expect(got.mock.lastCall![1].added[0].name).toBe("Dumbbell Bench Press");
-  });
-
-  test("a tap and a quick one on the info button open no page", async () => {
-    await start({ one: true });
-    const { onPress, onHowTo } = screen.UNSAFE_getAllByProps({ typed: "" })[0]!.props;
-    act(() => onPress(catalog("Dumbbell Bench Press")));
-    act(() => onHowTo(catalog("Dumbbell Bench Press")));
-    await wait();
-    expect(screen.queryByRole("header", { name: "Dumbbell Bench Press" })).toBeNull();
-    expect(screen.getByText("Builder")).toBeTruthy();
-  });
-
-  test("the info button and a quick tap on the row choose nothing", async () => {
-    await start({ one: true });
-    const { onPress, onHowTo } = screen.UNSAFE_getAllByProps({ typed: "" })[0]!.props;
-    act(() => onHowTo(catalog("Dumbbell Bench Press")));
-    act(() => onPress(catalog("Dumbbell Bench Press")));
-    await wait();
-    expect(got).not.toHaveBeenCalled();
-  });
-
-  test("the page of an exercise opens here too", async () => {
-    await start({ one: true });
-    type("bench press");
-    press("How to do Dumbbell Bench Press");
-    await wait();
-    expect(screen.getByRole("header", { name: "Dumbbell Bench Press" })).toBeTruthy();
-  });
+test("nothing lies under the keyboard or the bar below", async () => {
+  jest
+    .spyOn(SafeArea, "useSafeAreaInsets")
+    .mockReturnValue({ top: 24, right: 0, bottom: 24, left: 0 });
+  await start();
+  const free = () => styleOf(screen.getByTestId("foot")).paddingBottom;
+  const inList = () => styleOf({ props: { style: list().props.contentContainerStyle } });
+  expect(free()).toBe(24);
+  // Android leaves the navigation bar out of the height.
+  keyboard(312);
+  expect(free()).toBe(312 + 24);
+  // The list ends above it, so it adds nothing of its own.
+  expect(inList().paddingBottom).toBe(24);
+  keyboard(0);
+  expect(free()).toBe(24);
 });
-
-test.each([false, true])(
-  "nothing lies under the keyboard or the bar below, one: %s",
-  async (one) => {
-    jest
-      .spyOn(SafeArea, "useSafeAreaInsets")
-      .mockReturnValue({ top: 24, right: 0, bottom: 24, left: 0 });
-    await start({ one });
-    const free = () => styleOf(screen.getByTestId("foot")).paddingBottom;
-    const inList = () => styleOf({ props: { style: list().props.contentContainerStyle } });
-    expect(free()).toBe(24);
-    // Android leaves the navigation bar out of the height.
-    keyboard(312);
-    expect(free()).toBe(312 + 24);
-    // The list ends above it, so it adds nothing of its own.
-    expect(inList().paddingBottom).toBe(24);
-    keyboard(0);
-    expect(free()).toBe(24);
-  },
-);
 
 test("a tap with the keyboard open counts", async () => {
   await start();
@@ -495,12 +431,12 @@ test.each(["light", "dark"] as const)("the empty circle is seen in %s", async (s
   jest.mocked(useColorScheme).mockReset();
 });
 
-test.each([false, true])("what is in the routine says so, one: %s", async (one) => {
+test("what is in the routine says so", async () => {
   const squat = catalog("Barbell Back Squat");
-  await start({ one, has: [squat.id, "own-hold"] });
+  await start({ has: [squat.id, "own-hold"] });
   const said = (name: string) => {
     type(name);
-    const found = within(list()).getAllByRole(one ? "button" : "checkbox", {
+    const found = within(list()).getAllByRole("checkbox", {
       name: new RegExp(`^${name},`),
     })[0]!;
     const words = within(found).queryByText("In your routine");

@@ -7,8 +7,7 @@ import type { Sport } from "./services/settingsTypes";
 import type { PoolRoutine, Routine, RoutineExercise } from "./core/routineTypes";
 
 export type LiftingStackParamList = {
-  /** `added`: the first exercise of an empty workout, from ChooseExercise, used once. */
-  Tabs: { added?: RoutineExercise[] } | undefined;
+  Tabs: undefined;
   Welcome: undefined;
   Connect: undefined;
   /** `added`: what ChooseExercise brings back, used once. */
@@ -26,8 +25,8 @@ export type LiftingStackParamList = {
   Builder:
     { routineId?: string; start?: Routine; note?: string; added?: RoutineExercise[] } | undefined;
   PoolRoutine: { routineId?: string; sport: PoolRoutine["sport"]; start?: PoolRoutine };
-  /** `one`: a tap chooses, for a swap. `has`: catalog and own ids that are in the routine. */
-  ChooseExercise: { returnTo: "Builder" | "Workout" | "Tabs"; one?: boolean; has?: string[] };
+  /** `has`: catalog and own ids that are in the routine. */
+  ChooseExercise: { returnTo: "Builder" | "Workout"; has?: string[] };
   License: { title: string; text: string };
   /** `id`: one ready plan. */
   Plans: { id?: string } | undefined;

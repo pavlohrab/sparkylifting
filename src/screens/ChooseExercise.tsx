@@ -1,14 +1,6 @@
 import { usePreventRemove } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import {
-  type ComponentRef,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ComponentRef, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { Keyboard, StyleSheet, type TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CatalogExercise } from "../catalog/types";
@@ -21,18 +13,17 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToastAbove } from "../ui/Toast";
 import { useKeyboard } from "../ui/useKeyboard";
-import { useTaps } from "./ChangeSheets";
 import { counted } from "./ExerciseFilters";
 import { ExerciseFinder, useCramped } from "./Exercises";
 import { type Made, madeAsRow } from "./NewExerciseSheet";
 import { useMine } from "./useMine";
 
-/** The list of the tab, where a tap marks an exercise, or with `one` chooses it. */
+/** The list of the tab, where a tap marks an exercise. */
 export function ChooseExercise({
   route,
   navigation,
 }: NativeStackScreenProps<LiftingStackParamList, "ChooseExercise">) {
-  const { returnTo, one = false, has } = route.params;
+  const { returnTo, has } = route.params;
   const cramped = useCramped();
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const mine = useMine();
@@ -41,11 +32,6 @@ export function ChooseExercise({
   /** Goes back without them. Set while it asks. */
   const [leave, setLeave] = useState<(() => void) | null>(null);
   const adds = useRef(false);
-  // It opens under the finger that gave up the running workout, and a second tap would start another
-  const { wait, isTooSoon } = useTaps();
-  useEffect(() => {
-    if (returnTo === "Tabs") wait();
-  }, [returnTo, wait]);
   const bring = useCallback(
     (chosen: readonly Made[]) => {
       // A second quick tap would add them again.
@@ -67,8 +53,6 @@ export function ChooseExercise({
   });
   const press = useCallback(
     (exercise: CatalogExercise) => {
-      if (isTooSoon()) return;
-      if (one) return bring([exercise]);
       // Little fits, so the count and Add show only without the keyboard.
       if (cramped) Keyboard.dismiss();
       setMarked((old) => {
@@ -76,22 +60,20 @@ export function ChooseExercise({
         return others.length < old.length ? others : [...old, exercise];
       });
     },
-    [bring, cramped, isTooSoon, one],
+    [cramped],
   );
   const made = useCallback(
     (exercise: Made) => {
       // Making one with the name of one that is there gives that one.
       if (has?.includes(exercise.id)) return;
-      if (one) return bring([exercise]);
       setMarked((old) =>
         old.some(({ id }) => id === exercise.id) ? old : [...old, madeAsRow(exercise)],
       );
     },
-    [bring, has, one],
+    [has],
   );
   const howTo = useCallback(
     ({ id }: CatalogExercise) => {
-      // With `one` a tap on the row may have gone back already.
       if (!navigation.isFocused()) return;
       Keyboard.dismiss();
       navigation.navigate("Exercise", { id });
@@ -103,32 +85,24 @@ export function ChooseExercise({
   return (
     <Screen>
       <ExerciseFinder
-        title={
-          <BackBar
-            title={one ? "Choose an exercise" : "Add exercises"}
-            icon="x"
-            onBack={navigation.goBack}
-          />
-        }
+        title={<BackBar title="Add exercises" icon="x" onBack={navigation.goBack} />}
         above={0}
         field={field}
         mine={mine}
         onMade={made}
         onPress={press}
         onHowTo={howTo}
-        marked={one ? undefined : ids}
+        marked={ids}
         has={inRoutine}
         keepsFree
       />
       <Foot>
-        {!one && (
-          <Button
-            kind="main"
-            label={marked.length ? `Add ${counted(marked.length)}` : "Add"}
-            disabled={!marked.length}
-            onPress={() => bring(marked)}
-          />
-        )}
+        <Button
+          kind="main"
+          label={marked.length ? `Add ${counted(marked.length)}` : "Add"}
+          disabled={!marked.length}
+          onPress={() => bring(marked)}
+        />
       </Foot>
       <Sheet
         title="Leave without adding?"
