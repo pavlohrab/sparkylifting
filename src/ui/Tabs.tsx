@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -28,7 +29,12 @@ export function Tabs<Name extends string>({
   const room = (width - 2 * SIZE.gutter - 2 * PAD) / names.length - 2 * PAD;
   const fits = (name: string) =>
     name.split(" ").every((word) => word.length * LETTER * fontScale <= room);
-  const at = useSharedValue(names.indexOf(open));
+  const index = names.indexOf(open);
+  const at = useSharedValue(index);
+  // Also when the open one changes without a tap, as when the last tab is read
+  useEffect(() => {
+    at.set(reduced ? index : withSpring(index, SHEET_SPRING));
+  }, [at, index, reduced]);
   const sliding = useAnimatedStyle(() => ({ transform: [{ translateX: `${at.value * 100}%` }] }));
   return (
     <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: colors.soft }]}>
@@ -41,17 +47,14 @@ export function Tabs<Name extends string>({
           ]}
         />
       </View>
-      {names.map((name, i) => (
+      {names.map((name) => (
         <Press
           key={name}
           role="tab"
           label={name}
           state={{ selected: name === open }}
           hitSlop={TOUCH_SLOP}
-          onPress={() => {
-            at.set(reduced ? i : withSpring(i, SHEET_SPRING));
-            onOpen(name);
-          }}
+          onPress={() => onOpen(name)}
           style={styles.tab}
         >
           {/* With no room for a word it gets smaller, with a line for each, and is never cut */}

@@ -8,7 +8,16 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { LevelAnswers, LEVEL_QUESTION } from "../ui/LevelQuestion";
 import { useToast } from "../ui/Toast";
 
-export function LevelGate({ children, onChoose }: { children: ReactNode; onChoose?: () => void }) {
+/** `loading` shows until your level is read. */
+export function LevelGate({
+  children,
+  onChoose,
+  loading = null,
+}: {
+  children: ReactNode;
+  onChoose?: () => void;
+  loading?: ReactNode;
+}) {
   const { colors } = useTheme();
   const { swims } = useServices();
   const { show } = useToast();
@@ -36,7 +45,7 @@ export function LevelGate({ children, onChoose }: { children: ReactNode; onChoos
     }
   };
 
-  if (level === undefined) return null;
+  if (level === undefined) return loading;
   if (level !== null) return <>{children}</>;
   return (
     <View style={styles.all}>
