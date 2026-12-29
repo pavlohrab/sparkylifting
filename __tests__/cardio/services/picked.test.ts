@@ -22,9 +22,9 @@ test.each([
   [{ legsPrev: true }, TIRED],
   [{ sore: true }, SORE],
   [{}, ""],
-])("the picked workout says why before Start: %j", async (facts, why) => {
+])("the picked workout says why before Start: %j", async (facts, line) => {
   const offer = await open(facts).today(DAY, "tread", "tread-waves");
-  expect(offer).toMatchObject({ state: "offer", why });
+  expect(offer).toMatchObject({ state: "offer", line });
 });
 
 test("made easier it keeps its name, and no part says up without a hill", async () => {

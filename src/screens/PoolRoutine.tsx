@@ -82,8 +82,9 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Pool> }) {
   const { sport, parts } = routine;
   const follow = useFollow(editor.scroll, parts);
   const drag = useDragRows(follow);
-  // A new empty one takes the shortest level while nobody has said one, as the running training does
-  const Gate = opened.routine.parts.length ? LevelGate : Fragment;
+  // Only a ready-made one needs your level. In an empty or an own one the shortest is taken while
+  // nobody has said one, as in the running training
+  const Gate = opened.routine.parts.length && !opened.isSaved ? LevelGate : Fragment;
   return (
     <BuilderFrame
       editor={editor}

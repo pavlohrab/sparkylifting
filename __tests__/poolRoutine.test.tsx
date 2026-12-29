@@ -161,11 +161,14 @@ test("a new empty routine asks no level and takes the shortest one, as the runni
   ]);
 });
 
-test("a saved routine still asks the level", async () => {
+test("an own routine opens with its parts, also when nobody has said a level", async () => {
   await start([pool("Legs", [PARTS.steady.usual])], { level: null });
   await go(/^Legs, /);
-  expect(screen.getByText("How far can you swim without stopping?")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Add parts" })).toBeNull();
+  expect(screen.queryByText("How far can you swim without stopping?")).toBeNull();
+  expect(row("Freestyle")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add parts" })).toBeTruthy();
+  // Looking changes nothing in it
+  expect(await routines.list()).toMatchObject([{ parts: [PARTS.steady.usual] }]);
 });
 
 test("without a level no part is longer or harder than at the shortest one", () => {

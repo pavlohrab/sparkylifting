@@ -223,7 +223,11 @@ describe("the first Train", () => {
     fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(place()).not.toBe("absolute"));
     // The plus keeps its place, so its height stays free under the message
-    expect(JSON.stringify(screen.toJSON())).toContain(`"paddingBottom":${PLUS_TOP}`);
+    const around = [];
+    for (let each = screen.getByTestId("toast").parent; each; each = each.parent) {
+      around.push(styleOf(each)?.paddingBottom);
+    }
+    expect(around).toContain(PLUS_TOP);
     await openTab("Settings");
     await waitFor(() => expect(place()).not.toBe("absolute"));
   });
