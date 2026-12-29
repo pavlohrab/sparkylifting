@@ -44,9 +44,13 @@ type Parts = {
   feel?: WorkoutRecord["feel"];
   from?: "hevy";
   hurt?: boolean;
+  state?: WorkoutRecord["exercises"][number]["state"];
+  /** The full target, when less was asked for. */
+  full?: TargetSet[];
 };
 function workout(date: string, sets: TargetSet[], parts: Parts = {}): WorkoutRecord {
   const { routineId = "r1", feel = "ok", from, hurt = false } = parts;
+  const { state = null, full } = parts;
   const asked = from ? null : sets;
   return {
     ...{ id: `${date} ${routineId}`, date, name: "w", sport: "lift", routineId, feel },
@@ -56,7 +60,7 @@ function workout(date: string, sets: TargetSet[], parts: Parts = {}): WorkoutRec
     exercises: [
       {
         ...{ entryId: date, key: BENCH, name: "Bench press", supersetGroup: null },
-        ...{ state: null, program: false, planned: sets.length, asked, full: asked },
+        ...{ state, program: false, planned: sets.length, asked, full: full ?? asked },
         pain: hurt ? { after: sets.length, bar: [] } : null,
         sets: sets.map(done),
       },
@@ -187,6 +191,147 @@ describe("work outside a routine counts for it", () => {
     const view = await target([before, back]);
     expect(heaviest(view.sets)).toBeLessThanOrEqual(70);
   });
+});
+
+describe("an empty workout with fewer sets than the routine", () => {
+  it.each([
+    ["three sets", times(3, 110, 5)],
+    ["one set", at(110, 5)],
+    ["one heavy set after lighter ones", [...times(4, 100, 5), ...at(140, 5)]],
+    ["many sets with too few reps", times(5, 130, 2)],
+    ["a typing error of ten times the weight", times(5, 1025, 5)],
+  ])("goes up one step from the routine after %s", async (_name, sets) => {
+    expect((await target([ownHeavy, free(sets)])).sets).toEqual(times(5, 102.5, 5));
+  });
+
+  it("says why it is only one step", async () => {
+    const view = await target([ownHeavy, free(times(3, 110, 5))]);
+    expect(view.why).toBe(
+      "Last time you did 110 kg for 5, 5, 5 reps. That was 3 of 5 sets, so the routine goes up only one step.",
+    );
+  });
+
+  it("stays one step above the routine after two of them", async () => {
+    const two = [free(times(3, 102.5, 5), {}, "2026-12-22"), free(times(3, 105, 5))];
+    expect((await target([ownHeavy, ...two])).sets).toEqual(times(5, 102.5, 5));
+  });
+
+  it("goes up one step from an empty workout that had all sets", async () => {
+    const two = [free(times(5, 102.5, 5), {}, "2026-12-22"), free(times(3, 110, 5))];
+    expect((await target([ownHeavy, ...two])).sets).toEqual(times(5, 105, 5));
+  });
+
+  it("does not go up when it felt too hard", async () => {
+    const view = await target([ownHeavy, free(times(3, 110, 5), { feel: "hard" })]);
+    expect(view.sets).toEqual(times(5, 100, 5));
+    expect(view.why).toContain("it felt too hard, so the routine does not go up");
+  });
+
+  it("goes down at most one step after one light set", async () => {
+    expect((await target([ownHeavy, free(at(60, 5))])).sets).toEqual(times(5, 90, 5));
+  });
+
+  it("adds one rep and no more without a weight", async () => {
+    const e = lift({ sets: 3, repsMin: 8, repsMax: 15, stepKg: 0 });
+    const view = await target([workout(OWN, times(3, 0, 10)), free(at(0, 15))], e);
+    expect(view.sets).toEqual(times(3, 0, 11));
+  });
+});
+
+describe("an empty workout with all sets of the routine", () => {
+  it("takes its weight as it is, also far above a routine that was too light", async () => {
+    const own = workout(OWN, times(5, 60, 5));
+    expect((await target([own, free(times(5, 100, 5))])).sets).toEqual(times(5, 102.5, 5));
+  });
+
+  it("asks for a weight on the steps of the routine after one in pounds", async () => {
+    const view = await target([ownHeavy, free(times(5, 102.06, 5), { from: "hevy" })]);
+    expect(view.sets).toEqual(times(5, 102.5, 5));
+  });
+
+  it("keeps a routine whose sets go up as it is", async () => {
+    const e = lift({ sets: 3, repsMin: 5, repsMax: 5 });
+    const sets = [...at(80, 5), ...at(90, 5), ...at(100, 5)];
+    const view = await target([workout(OWN, sets), free(sets)], e);
+    expect(kgs(view.sets)).toEqual([82.5, 92.5, 102.5]);
+  });
+
+  it("does not take unmarked warm-ups for sets of a lighter weight", async () => {
+    const view = await target([ownHeavy, free([...at(60, 5), ...at(80, 5), ...times(3, 95, 5)])]);
+    expect(kgs(view.sets)).toEqual(Array(5).fill(95));
+  });
+});
+
+describe("after a pain or an injury", () => {
+  const hurt = workout("2026-12-01", times(5, 100, 5), { hurt: true });
+  const full = times(5, 100, 5);
+  const good = (date: string, kg: number) => workout(date, times(5, kg, 5), { full });
+  const wayUp = [
+    ...[good("2026-12-04", 90), good("2026-12-07", 90), good("2026-12-10", 92.5)],
+    ...[good("2026-12-13", 95), good("2026-12-16", 97.5)],
+  ];
+  const heavier = free(times(5, 110, 5));
+
+  it("counts again when the routine is back at its weight", async () => {
+    const back = [hurt, ...wayUp, good("2026-12-19", 100)];
+    expect((await target([...back, heavier])).sets).toEqual(times(5, 112.5, 5));
+  });
+
+  it("does not count while the limit of the pain stands", async () => {
+    const [first, second] = wayUp;
+    const view = await target([hurt, first!, second!, heavier]);
+    expect(heaviest(view.sets)).toBeLessThan(100);
+  });
+
+  it("counts after an injury only from the first good day on", async () => {
+    const injured = workout("2026-12-10", times(5, 90, 5), { state: "injury", full });
+    const before = free(times(5, 110, 5), {}, "2026-12-12");
+    expect(heaviest((await target([injured, before, ownHeavy])).sets)).toBe(102.5);
+    expect(heaviest((await target([injured, before, ownHeavy, heavier])).sets)).toBe(112.5);
+  });
+
+  it("does not count after an injury when only light work was done since", async () => {
+    const injured = workout("2026-12-10", times(5, 90, 5), { state: "injury", full });
+    const start = workout("2026-12-05", times(5, 100, 5));
+    const lightOne = free(times(5, 40, 5), {}, "2026-12-15");
+    expect(heaviest((await target([start, injured, lightOne, heavier])).sets)).toBe(102.5);
+  });
+
+  it("goes down when it was too hard two times in a row", async () => {
+    const hard = (date: string) => free(times(3, 110, 5), { feel: "hard" }, date);
+    const view = await target([ownHeavy, hard("2026-12-22"), hard("2026-12-24")]);
+    expect(view.sets).toEqual(times(5, 90, 5));
+  });
+});
+
+it("says the same on the card, in the workout, at Finish and in Saved", async () => {
+  const other = free(times(3, 110, 5));
+  await store.write([
+    { kind: "routine", id: "r1", value: routineOf(heavy) },
+    ...[ownHeavy, other].map((value) => ({ kind: "workout" as const, id: value.id, value })),
+  ]);
+  const service = liveWorkout(store, liveBody(store, mockExercises()));
+  const card = (await service.prepare(routineOf(heavy), TODAY, [])).targets[BENCH]!;
+  await service.start(routineOf(heavy), TODAY, []);
+  const running = service.running()!;
+  expect(running.session.exercises[0]!.sets.map(({ kg }) => kg)).toEqual(kgs(card.sets));
+  expect(running.day.targets[BENCH]!.why).toBe(card.why);
+  await service.change((r) => ({
+    ...r,
+    session: {
+      ...r.session,
+      exercises: r.session.exercises.map((one) => ({
+        ...one,
+        sets: one.sets.map((set) => ({ ...set, completedAt: `${TODAY}T10:00:00.000Z` })),
+      })),
+    },
+  }));
+  const answers = { feel: "ok" as const, hurt: [], repeat: [] };
+  const atFinish = await service.preview(answers, TODAY);
+  const saved = await service.finish(answers, TODAY);
+  expect(saved.targets).toEqual(atFinish);
+  const next = await service.prepare(routineOf(heavy), "2026-12-30", []);
+  expect(next.targets[BENCH]!.sets).toEqual(saved.targets[BENCH]!.sets);
 });
 
 describe("the review of the week", () => {

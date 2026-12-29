@@ -86,8 +86,8 @@ export function findOne(
   const best = others.reduce((a, b) => (compare(e, b.sets, a.sets) > 0 ? b : a), first).sets;
   if (lastThree.some(({ sets }) => compare(e, sets, best) > 0)) return null;
   // It doesn't stand still when it went further outside the routine
-  const past = (day: LiftDay) => compare(e, day.sets, best) > 0;
-  if (freeWentPast(all, key, lastThree[0]!.date, past)) return null;
+  const isPast = (sets: LoggedSet[]) => compare(e, sets, best) > 0;
+  if (freeWentPast(all, e, lastThree[0]!.date, best, isPast)) return null;
   return { key, routineId, kind: "still", best, hard: lastThree.some(wasTooHard) };
 }
 

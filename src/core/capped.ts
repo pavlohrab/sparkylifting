@@ -12,6 +12,7 @@ import {
   daysUntil,
   easedMost,
   hardest,
+  isGoodDay,
   painCap,
   painsInRow,
   wasLess,
@@ -149,6 +150,15 @@ export function lightAgain(history: LiftDay[], today: string): LightAgain | null
   if (!way || (again && way.part > ONE_STEP_PART)) return again;
   return { kind: "way", ...way };
 }
+
+/** If the exercise was done as planned without pain on `date`, and no limit from a pain was left then. */
+export const wasGoodAgain = (history: LiftDay[], e: Capped, date: string, today: string): boolean =>
+  isGoodDay(history, date) &&
+  painCap(
+    history.filter((day) => day.date <= date),
+    e,
+    today,
+  ) === null;
 
 /** If a limit from a pain still stands, or it is lighter after a break or a too hard day. */
 export const isHeldBack = (history: LiftDay[], e: Capped, today: string): boolean =>

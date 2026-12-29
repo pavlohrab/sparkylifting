@@ -5,7 +5,8 @@ import { momentOf, musclesOf } from "../core/body";
 import type { Body, InjuryArea, Mark } from "../core/body";
 import { dayPlan, stateToday } from "../core/dayPlan";
 import { explain } from "../core/explain";
-import { filled, withFreeWork } from "../core/freeWork";
+import type { OneStep } from "../core/explain";
+import { withFreeWork } from "../core/freeWork";
 import {
   heldAgain,
   isWarmupOrDropSetType,
@@ -73,9 +74,12 @@ import type {
   SwimFinisher,
 } from "./workoutTypes";
 
-/** What the next target starts from, and what waits in place of it. */
-/** `seen`: the days that the target was made from, where `withFreeWork` left some sets out. */
-type Start = { base: BaseTarget; hold: Hold | null; seen?: LiftDay[] };
+/**
+ * What the next target starts from, and what waits in place of it. `seen`: the days that it was made
+ * from, where `withFreeWork` left some sets out. `oneStep`: those were fewer sets than the routine
+ * has, so only one step of it counts.
+ */
+type Start = { base: BaseTarget; hold: Hold | null; seen?: LiftDay[]; oneStep?: OneStep | null };
 
 const keyOf = ({ catalogId, ownId }: RoutineExercise): string => catalogId ?? ownId ?? "";
 
@@ -1135,7 +1139,7 @@ function startOf(
   const key = keyOf(e);
   const held = stateToday(e, body, today) !== null;
   const free = withFreeWork(all, e, routineId, today, held);
-  const used = free ?? all;
+  const used = free?.workouts ?? all;
   // Light work elsewhere doesn't end a repeat either
   const ended = isOver && (!free || isRepeatOver(used, snapshots, key));
   // After a repeat the routine starts from the lighter of its own and the other, as before
@@ -1155,10 +1159,12 @@ function startOf(
 
   const baseOf = (from: typeof past) => {
     const made = e.timed ? timedTarget(e, lastSets(from), answers) : baseTarget(e, from, answers);
-    return free ? { ...made, sets: filled(made.sets, made.last.length, free, key) } : made;
+    const fit = free?.fit(made.sets, made.last);
+    return fit ? { ...made, sets: fit.sets, oneStep: fit.step } : { ...made, oneStep: null };
   };
   // The routine's own history can be older than the workout that ended the repeat
-  const base = ended ? lighterBase(e, baseOf(past), baseOf(anywhere)) : baseOf(past);
+  const [ofOwn, other] = [baseOf(past), ended ? baseOf(anywhere) : null];
+  const base = other && lighterBase(e, ofOwn, other) === other ? other : ofOwn;
   if (repeat && !ended) {
     // Exactly the sets that were chosen, unless the routine has another number of them by now
     const sets = repeat.planned === e.sets ? repeat.sets : sameSets(repeat.sets, e.sets);
@@ -1181,7 +1187,7 @@ function startOf(
     }
     return { base, seen: history, hold: { ...again, sets } };
   }
-  if (!wait) return { base, seen: history, hold: null };
+  if (!wait) return { base, seen: history, hold: null, oneStep: base.oneStep };
   const sets = wait.sets ? sameSets(wait.sets, e.sets) : noMoreThanHurt(base.sets, wait.days);
   return { base, seen: history, hold: { sets, reason: wait.reason } };
 }
@@ -1233,7 +1239,7 @@ export function targetOf(
 function whyOf(
   e: RoutineExercise,
   { sets }: TargetView,
-  { base, hold: waits }: Start,
+  { base, hold: waits, oneStep = null }: Start,
   history: LiftDay[],
   today: string,
 ): string {
@@ -1255,6 +1261,7 @@ function whyOf(
     planned: waits && last && !isNothing ? last.planned : isFew ? e.sets : done.length,
     had: waits && last && !isNothing ? last.had : undefined,
     assisted: isHelp(e.catalogId) && e.stepKg > 0,
+    oneStep,
     tooHard: !hold && !!last && wasTooHard(last),
     weighted: e.stepKg > 0,
   }).text;
