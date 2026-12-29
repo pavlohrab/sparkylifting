@@ -430,21 +430,31 @@ test("a time that is said after the first sync goes under what was written on th
   expect((await only(mine)).exercises[1]!.seconds).toBe(300);
 });
 
-test("the time of the last one comes to another phone and is never the time of all sets", async () => {
+test("the time of the last one comes to another phone, and an edit there keeps a newer one", async () => {
   const [mine, other, server] = [await phone(), await phone(), fakeServer()];
   const w = swim(1, "swim");
   const withLast = (last: number): WorkoutRecord => ({
     ...w,
     exercises: w.exercises.map((e, i) => (i === 1 ? { ...e, last } : e)),
   });
-  for (const last of [27, 26]) {
-    await save(mine, withLast(last));
-    await sync(mine, server);
-    expect(entryThere(server).notes ?? "").not.toContain("Time of all sets");
-    await sync(other, server);
-    const there = (await only(other)).exercises[1]!;
+  const hasOn = async (store: LocalStore, last: number) => {
+    const there = (await only(store)).exercises[1]!;
     expect(there).toMatchObject({ last });
     expect(there).not.toHaveProperty("seconds");
     expect(there.sets.at(-1)!.seconds).toBeNull();
-  }
+  };
+  await save(mine, withLast(27));
+  await sync(mine, server);
+  await sync(other, server);
+  await hasOn(other, 27);
+
+  await save(mine, withLast(26));
+  await sync(mine, server);
+  await save(other, { ...(await only(other)), feel: "hard" });
+  await sync(other, server);
+  await hasOn(other, 26);
+  expect(entryThere(server).notes ?? "").not.toContain("Time of all sets");
+  const [sent] = server.data.workouts;
+  const { sets } = (sent as Extract<typeof sent, { type: "preset" }>)!.exercises[1]!;
+  expect(sets.at(-1)).toMatchObject({ duration: 26 });
 });
