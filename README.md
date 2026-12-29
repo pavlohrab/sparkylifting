@@ -32,6 +32,13 @@ SparkyLifting is a private, open-source Android app that tracks your lifting, sw
 - On the treadmill, bike and other cardio machines, the app times each part of the workout for you.
 - You can import your workouts and routines from Hevy.
 
+<p align="center">
+  <img src=".github/readme/screen-1.webp" alt="A running workout with ticked sets and the rest timer" width="24%">
+  <img src=".github/readme/screen-2.webp" alt="Progress with the sets of each muscle this week" width="24%">
+  <img src=".github/readme/screen-3.webp" alt="A running swim with its parts" width="24%">
+  <img src=".github/readme/screen-4.webp" alt="A running treadmill walk with its speed and the time left" width="24%">
+</p>
+
 ## Download
 
 You can download the app under [Releases](https://github.com/pavlohrab/sparkylifting/releases) when the first version is out. It needs Android 9 or later.
