@@ -232,9 +232,14 @@ export function ExerciseFinder({
     () => new Set([...CATALOG, ...mine.own].map(({ name }) => comparable(name))),
     [mine.own],
   );
+  /** Only the filters hide what the word finds, so there is nothing to create. */
+  const isHidden =
+    !!wanted && found?.length === 0 && find({ ...NO_FILTERS, q: wanted.q }, own).length > 0;
   /** What was typed, when no exercise has exactly that name. */
   const fresh =
-    wanted && !isEmptyName(wanted.q) && !names.has(comparable(wanted.q)) ? wanted.q.trim() : null;
+    wanted && !isHidden && !isEmptyName(wanted.q) && !names.has(comparable(wanted.q))
+      ? wanted.q.trim()
+      : null;
   async function made(exercise: Made) {
     await mine.reload();
     setMaking(null);

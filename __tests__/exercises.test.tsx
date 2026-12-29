@@ -576,6 +576,13 @@ describe("nothing found", () => {
     expect(within(list()).getByRole("button", { name: "Create “zzzz”" })).toBeTruthy();
   });
 
+  test("offers no new one for a word that only the filters hide", () => {
+    press("Barbell");
+    type("dumbbell curl");
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Create/ })).toBeNull();
+  });
+
   test("Clear filters is there with a filter, and keeps what was typed", () => {
     press("Barbell");
     type("dumbbell curl zzzz");

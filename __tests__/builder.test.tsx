@@ -625,7 +625,8 @@ describe("the exercises", () => {
       await editCurl({ repsMin: 8, repsMax: 12 });
       typeIn("Fewest reps", "15");
       await go("More most reps");
-      expect(screen.getByText("3 × 15–16, rest 2:00")).toBeTruthy();
+      // The fewest stopped at the most
+      expect(screen.getByText("3 × 12–13, rest 2:00")).toBeTruthy();
     });
 
     test("is taken when another one is opened", async () => {
@@ -646,8 +647,8 @@ describe("the exercises", () => {
       await go("Save");
       expect(((await list())[0] as Lifting).exercises[0]).toMatchObject({
         sets: 20,
-        repsMin: 6,
-        repsMax: 6,
+        repsMin: 8,
+        repsMax: 8,
       });
     });
 
