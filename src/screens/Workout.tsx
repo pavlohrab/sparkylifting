@@ -31,7 +31,7 @@ import { newUuid } from "../newUuid";
 import { useServices } from "../services/types";
 import { asFew } from "../services/lighterStart";
 import type { DayView, Running, WorkoutServices } from "../services/workoutTypes";
-import { SIZE } from "../theme";
+import { SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Burst } from "../ui/Burst";
 import { Button } from "../ui/Button";
@@ -126,6 +126,7 @@ async function doAsPlanned(
 export function Workout() {
   const { workout } = useServices();
   const { show } = useToast();
+  const { colors } = useTheme();
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList, "Workout">>();
   const added = useRoute<RouteProp<LiftingStackParamList, "Workout">>().params?.added;
   const running = useRunning();
@@ -195,8 +196,9 @@ export function Workout() {
   }
 
   return (
-    <Screen>
+    <Screen top="now">
       <BackBar
+        back="now"
         title={session.name}
         icon="chevron-down"
         onBack={navigation.goBack}
@@ -204,6 +206,7 @@ export function Workout() {
           <View style={styles.right}>
             <Button
               kind="main"
+              small
               label="Finish"
               onPress={() => {
                 pad.hide();
@@ -223,7 +226,7 @@ export function Workout() {
       >
         <ScrollView {...pad.list} keyboardShouldPersistTaps="handled">
           <View ref={pad.content} collapsable={false} style={styles.page}>
-            <View style={styles.stats}>
+            <View style={[styles.stats, { borderColor: colors.line }]}>
               <Time startedAt={session.startedAt} />
               <Stat name="Sets" value={`${done} of ${sets.length}`} />
             </View>
@@ -335,5 +338,12 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   right: { flexDirection: "row", alignItems: "center", gap: 4 },
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
-  stats: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
+  stats: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 28,
+    rowGap: 8,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+  },
 });

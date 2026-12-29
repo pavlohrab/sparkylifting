@@ -1,5 +1,5 @@
 import { StyleSheet, Text } from "react-native";
-import { type ColorName, FONT, SIZE, useTheme } from "../theme";
+import { type ColorName, FONT, SIZE, TOUCH_SLOP, useTheme } from "../theme";
 import { Icon, type IconName } from "./Icon";
 import { Press } from "./Press";
 
@@ -22,6 +22,8 @@ export function Button(p: {
   icon?: IconName;
   /** As high as the main button beside it. */
   tall?: boolean;
+  /** For the end of a top bar. */
+  small?: boolean;
 }) {
   const { colors } = useTheme();
   const { ink, back, minHeight } = LOOK[p.kind];
@@ -30,15 +32,21 @@ export function Button(p: {
       label={p.said ?? p.label}
       onPress={p.onPress}
       disabled={p.disabled}
+      {...(p.small && { hitSlop: TOUCH_SLOP })}
       style={{
         ...styles.button,
         minHeight: p.tall ? SIZE.mainButton : minHeight,
         backgroundColor: back && colors[back],
         opacity: p.disabled ? 0.45 : 1,
+        ...(p.small && styles.small),
       }}
     >
       {p.icon && <Icon name={p.icon} size={18} color={colors[ink]} />}
-      <Text style={[styles.text, styles[p.kind], { color: colors[ink] }]}>{p.label}</Text>
+      <Text
+        style={[styles.text, styles[p.kind], p.small && styles.smallText, { color: colors[ink] }]}
+      >
+        {p.label}
+      </Text>
     </Press>
   );
 }
@@ -53,6 +61,8 @@ const styles = StyleSheet.create({
     borderRadius: SIZE.buttonRadius,
   },
   text: { flexShrink: 1, textAlign: "center", fontFamily: FONT.bold, fontSize: SIZE.text },
+  small: { minHeight: 46, paddingHorizontal: 16 },
+  smallText: { fontSize: 15 },
   main: { fontSize: 17 },
   soft: {},
   danger: {},
