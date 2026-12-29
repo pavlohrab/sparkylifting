@@ -11,7 +11,10 @@ const minutesOf = (id: string) => Math.round(sessionById(id).min);
 export function planFacts({ weeks }: Program): string {
   const minutes = weeks.flatMap(({ s }) => s.map(minutesOf));
   const each = span(weeks.map(({ s }) => s.length));
-  return `${weeks.length} weeks, ${each} workouts a week, ${span(minutes)} min`;
+  const [least, most] = [Math.min(...minutes), Math.max(...minutes)];
+  const long =
+    most < 180 ? `${span(minutes)} min` : `${least} min to ${Math.round(most / 60)} hours`;
+  return `${weeks.length} weeks, ${each} workouts a week, ${long}`;
 }
 
 /** A bar for each week, as high as its minutes, for the drawing of a workout. */

@@ -18,6 +18,7 @@ import {
   type Length,
   type Machine,
   programById,
+  isDoor,
   SESSIONS,
   sessionById,
 } from "../core";
@@ -198,11 +199,13 @@ export function MachinePage(p: {
         {offer?.state === "closed" && (
           <>
             <Note>{offer.line}</Note>
-            <Button
-              kind="soft"
-              label="A doctor said yes"
-              onPress={() => change(cardio.doctorSaidYes())}
-            />
+            {!isDoor(offer.line) && (
+              <Button
+                kind="soft"
+                label="A doctor said yes"
+                onPress={() => change(cardio.doctorSaidYes())}
+              />
+            )}
           </>
         )}
         {done && (

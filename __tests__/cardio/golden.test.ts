@@ -17,6 +17,7 @@ import * as settings from "../../src/cardio/core/rules/settings";
 import * as start from "../../src/cardio/core/rules/start";
 import * as targets from "../../src/cardio/core/rules/targets";
 import { SESSIONS, timer } from "../../src/cardio/core/sessions";
+import { isDistance } from "../../src/cardio/core/distance/plans";
 import { PLACE, WHY } from "../../src/cardio/core/words";
 import golden from "./golden/golden.json";
 
@@ -24,6 +25,7 @@ import golden from "./golden/golden.json";
 jest.mock("../../src/cardio/core/words", () => {
   const app = jest.requireActual("../../src/cardio/core/words");
   const said = new Map([
+    ["The whole 5 km", "Race, 5 km"],
     ["Find an easy pace", "Find a pace at which you can talk"],
     ["Hold it steady", "Hold effort 3"],
     ["Ten minutes at a steady pace", "Ten minutes at a pace at which you can say a short sentence"],
@@ -80,6 +82,10 @@ type Kit = {
 };
 const kit: Kit = require("./golden/make.mjs");
 
+/* the mock has no distance plans; they are held to the notes in distance.test.ts */
+const without = <T>(all: Readonly<Record<string, T>>, of: (id: string) => string) =>
+  Object.fromEntries(Object.entries(all).filter(([id]) => !isDistance(of(id))));
+
 /** The app says what a plan is for and counts its weeks itself. The mock has both in the line. */
 const MOCK_LINES: Record<string, string> = {
   walk: "Three walks a week, from 20 to 45 minutes",
@@ -111,8 +117,11 @@ const OURS = /^(tread-walk-(22|24|26|28|33|36|39|42|45)|bike-easy-\d+|climb-easy
 
 const api = {
   CD: {
-    sessions: Object.fromEntries(Object.entries(SESSIONS).filter(([id]) => !OURS.test(id))),
-    programs: PROGRAMS,
+    sessions: without(
+      Object.fromEntries(Object.entries(SESSIONS).filter(([id]) => !OURS.test(id))),
+      (id) => id.replace(/-w\d+-[abc]$/, ""),
+    ),
+    programs: without(PROGRAMS, (id) => id),
     timer,
   },
   CR: {

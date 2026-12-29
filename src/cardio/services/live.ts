@@ -2,15 +2,19 @@
 import {
   CHECK,
   column,
+  door,
+  fit,
   easyId,
   judgeSession,
   length,
   locked,
   muscles,
+  nameNow,
   notRested,
   planIds,
   planOpen,
   PROGRAMS,
+  shutFor,
   suggest,
   swap,
   isHard,
@@ -29,6 +33,7 @@ import {
   type Opening,
   type Session,
   type Track,
+  wayTo,
 } from "../core";
 import { WHY } from "../core/words";
 import { isArea, momentOf, musclesOf, type Body, type Mark } from "../../core/body";
@@ -379,7 +384,12 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   /** The timer is in no list of workouts, so it comes as it is. */
   function judged(a: Around, what: string | Session, n: NextResult | null) {
     const id = typeof what === "string" ? what : what.id;
-    const session = typeof what === "string" ? sessionById(what) : what;
+    /* a distance plan has its own limits of the day, which come before all the others */
+    const listed = typeof what === "string" ? sessionById(what) : what;
+    const { session, me, closed, why } = fit(listed, {
+      ...{ log: a.all, today: a.day, me: a.you.me, healed: a.place.healed },
+    });
+    if (closed) return { ...shutFor(id, session, closed), me };
     const injured = a.place.injured ?? [];
     // "Do as planned" never opens a machine that an injury closes
     const shut = injured.some((x) => swap(column(session), [x]).ok === "no");
@@ -390,12 +400,16 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         open: a.hurt,
         injured,
         day: a.place,
-        me: a.you.me,
+        me,
         own: !shut && a.you.asDone[id] === a.today,
       },
       n,
     );
-    const shown = { ...judged, ses: flatNames(judged.ses) };
+    const line = judged.line || (why ?? "");
+    const shown = { ...judged, line, ses: flatNames(judged.ses), me };
+    /* a run that was cut says the kilometres that are left */
+    if (clock.total(shown.ses.steps) !== clock.total(session.steps))
+      shown.ses = { ...shown.ses, name: nameNow(shown.ses, me) };
     return shut ? { ...shown, can: false } : shown;
   }
 
@@ -586,6 +600,17 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       });
     },
     stopPlan: () => followPlan(null),
+    doors: async (today) => {
+      const a = await around(today);
+      const pace = a.you.me.easyrun ?? 7;
+      const facts = { log: a.all, today: a.day, pace, injuries: a.place.injuries };
+      return Object.fromEntries(
+        Object.keys(PROGRAMS).flatMap((id) => {
+          const found = door(id, facts);
+          return found ? [[id, { ...found, lead: found.ok ? null : wayTo(id, facts) }]] : [];
+        }),
+      );
+    },
     plan: async (today) => {
       const a = await around(today);
       if (!a.you.plan) return null;
@@ -645,7 +670,14 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     start: async (what, today) => {
       if ("empty" in what) return startEmpty(what.empty, today);
       const a = await around(today);
-      let c: { id: string; kind: string; line: string; ses: Session; eased?: boolean };
+      let c: {
+        id: string;
+        kind: string;
+        line: string;
+        ses: Session;
+        eased?: boolean;
+        me: You["me"];
+      };
       let step = 0;
       if ("timer" in what) c = judged(a, timer(what.timer.pattern, what.timer.options), null);
       else {
@@ -673,10 +705,13 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         const kept = "id" in what ? ownName(c, what.id) : undefined;
         const named = c.kind === "swap" ? undefined : (what.name ?? kept);
         const plain: Running = {
-          ...runningOf(c, a.you.me, uid),
+          ...runningOf(c, c.me, uid),
           ...(named && { session: { ...c.ses, name: named }, named: true }),
         };
-        return step ? clock.notched(plain, step < 0 ? -1 : 1, now()) : plain;
+        if (!step) return plain;
+        const moved = clock.notched(plain, step < 0 ? -1 : 1, now());
+        const name = nameNow({ ...moved.session, steps: moved.steps }, moved.me);
+        return { ...moved, session: { ...moved.session, name } };
       });
     },
     running: async () => {

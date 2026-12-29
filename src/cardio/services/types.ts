@@ -33,6 +33,8 @@ export type DayFacts = DayPlace & {
   /** Which of them are injuries. */
   injured?: string[];
   healed?: Today["healed"];
+  /** Every injury with the day it has healed, or null while it is open. */
+  injuries?: { area: string; day: number | null }[];
   /** The marks that are open on this day. A pain can be over without a change in the store. */
   marks?: Mark[];
 };
@@ -258,6 +260,8 @@ export interface CardioServices {
   /** Of these workouts, those that are still locked. They are not shown. */
   locked(today: string, ids: string[]): Promise<string[]>;
   follow(program: string): Promise<Undo>;
+  /** The distance plans that ask for something first: whether it is there, else what is missing and the plan to it. */
+  doors(today: string): Promise<Record<string, { ok: boolean; line: string; lead: string | null }>>;
   stopPlan(): Promise<Undo>;
   plan(today: string): Promise<PlanView | null>;
 

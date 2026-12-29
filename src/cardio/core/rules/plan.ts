@@ -1,5 +1,6 @@
 /** A plan, worked out from the log every time. */
 import { at } from "../at";
+import { isDistance, reached } from "../distance/plans";
 import { SESSIONS } from "../sessions";
 import type { CardioEntry, Entry, NextKind, Program, Session } from "../types";
 import { WHY } from "../words";
@@ -102,9 +103,22 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
     goto(st.week + 1);
     st.queue.push(...missed);
   };
+  /** A distance plan ends after 30 days without it, and is chosen anew. */
+  const lay = (hist: readonly Entry[], day: number) => {
+    const own = hist.filter((e) => p.weeks.some((w) => w.s.includes(idOf(e)))).at(-1);
+    return !!own && day - own.day >= 30;
+  };
   const breakAt = (day: number, hist: readonly Entry[], ill?: boolean) => {
     const g = gap(p.machine, hist, day);
-    const i = g.never ? 0 : level(g.days, ill);
+    if (isDistance(p.id) && lay(hist, day)) {
+      goto(1);
+      st.queue = [];
+      st.notch = 0;
+      st.hard = 0;
+      return 4;
+    }
+    /* a distance plan goes on after a week or two, and two weeks back after more (5-race.md) */
+    const i = g.never ? 0 : isDistance(p.id) ? (g.days >= 14 ? 2 : 0) : level(g.days, ill);
     if (!i) return 0;
     goto(Math.min(st.week, backWeek(st.week, i)));
     st.queue = [];
@@ -149,7 +163,8 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
     }
     if (!mine || !isCardio(e)) continue;
     /* a day gives one step at most, as in the pool and in lifting */
-    const isGood = !e.eased && e.feel !== "hard" && enough(e, SESSIONS[e.id]);
+    const isDone = isDistance(p.id) ? reached(e) : enough(e, SESSIONS[e.id]);
+    const isGood = !e.eased && e.feel !== "hard" && isDone;
     if (isGood && st.counted.at(-1)?.day === e.day) {
       /* a lighter one keeps its own reason */
       if (!st.notch) st.last = { row: 11, kind: "same", why: WHY.oneADay };
@@ -200,7 +215,7 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
       continue;
     }
     st.hard = 0;
-    if (!enough(e, SESSIONS[e.id])) {
+    if (!isDone) {
       const stops = (st.stops[eid] || 0) + 1;
       st.stops[eid] = stops;
       st.short = stops >= 3;
@@ -229,7 +244,7 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
       turn();
     }
   }
-  return Object.assign(st, { breakAt });
+  return Object.assign(st, { breakAt, lay });
 }
 
 export type Replay = ReturnType<typeof replay>;
