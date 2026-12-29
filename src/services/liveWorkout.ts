@@ -2,9 +2,10 @@ import type { Muscle } from "../catalog/types";
 import { isHelp } from "../core/assisted";
 import { capped, mayGoUpTired, wasHeld } from "../core/capped";
 import { momentOf, musclesOf } from "../core/body";
-import type { InjuryArea, Mark } from "../core/body";
+import type { Body, InjuryArea, Mark } from "../core/body";
 import { dayPlan, stateToday } from "../core/dayPlan";
 import { explain } from "../core/explain";
+import { filled, withFreeWork } from "../core/freeWork";
 import {
   heldAgain,
   isWarmupOrDropSetType,
@@ -73,7 +74,8 @@ import type {
 } from "./workoutTypes";
 
 /** What the next target starts from, and what waits in place of it. */
-type Start = { base: BaseTarget; hold: Hold | null };
+/** `seen`: the days that the target was made from, where `withFreeWork` left some sets out. */
+type Start = { base: BaseTarget; hold: Hold | null; seen?: LiftDay[] };
 
 const keyOf = ({ catalogId, ownId }: RoutineExercise): string => catalogId ?? ownId ?? "";
 
@@ -566,7 +568,10 @@ export function liveWorkout(
           // A program sets its own weights, so nothing is held for it
           const start = e.program
             ? { base: await programs.target(routine.id, e, all), hold: null }
-            : startOf(e, all, routine.id, today, isOver ? null : held, isOver);
+            : startOf(e, all, routine.id, today, held, isOver, {
+                body: bodyNow,
+                snapshots,
+              });
           full[keyOf(e)] = fullTarget(start.base, start.hold);
           return start;
         }),
@@ -1125,10 +1130,16 @@ function startOf(
   today: string,
   repeat: Hold | null,
   isOver: boolean,
+  { body, snapshots }: { body: Body; snapshots: unknown[] },
 ): Start {
   const key = keyOf(e);
-  const [past, anywhere] = pastSetsBoth(all, key, routineId);
-  const history = liftDays(all, key);
+  const held = stateToday(e, body, today) !== null;
+  const free = withFreeWork(all, e, routineId, today, held);
+  const used = free ?? all;
+  // Light work elsewhere doesn't end a repeat either
+  const ended = isOver && (!free || isRepeatOver(used, snapshots, key));
+  const [past, anywhere] = pastSetsBoth(used, key, routineId, false, !!free);
+  const history = liftDays(used, key);
   const wait = waiting(history);
   // While it waits, only what was known on the first of those days counts. Later the answers to the
   // days before it are too old, and a weight that was too hard would come back. A day that only
@@ -1136,19 +1147,23 @@ function startOf(
   const wasHeldTired = (at: string) => wasHeld(history, e, at);
   const waits = wait?.days.filter(({ at, hard }) => !(hard && wasHeldTired(at)));
   const waitsAt = new Set(waits?.map(({ at }) => at));
-  const known = all.filter(({ startedAt }) => !waitsAt.has(startedAt));
+  const known = used.filter(({ startedAt }) => !waitsAt.has(startedAt));
   // A weight that was too hard still is after a break, so the answers don't get too old
   const lastDay = liftDays(known, key).at(-1)?.date ?? today;
   const answers = signal(known, key, lastDay, wasHeldTired);
 
-  const baseOf = (from: typeof past) =>
-    e.timed ? timedTarget(e, lastSets(from), answers) : baseTarget(e, from, answers);
+  const baseOf = (from: typeof past) => {
+    const made = e.timed
+      ? timedTarget(e, lastSets(from), answers)
+      : baseTarget(e, from, answers);
+    return free ? { ...made, sets: filled(made.sets, made.last.length, free, key) } : made;
+  };
   // The routine's own history can be older than the workout that ended the repeat
-  const base = isOver ? lighterBase(e, baseOf(past), baseOf(anywhere)) : baseOf(past);
-  if (repeat) {
+  const base = ended ? lighterBase(e, baseOf(past), baseOf(anywhere)) : baseOf(past);
+  if (repeat && !ended) {
     // Exactly the sets that were chosen, unless the routine has another number of them by now
     const sets = repeat.planned === e.sets ? repeat.sets : sameSets(repeat.sets, e.sets);
-    return { base, hold: { ...repeat, sets } };
+    return { base, seen: history, hold: { ...repeat, sets } };
   }
   const again = heldAgain(history, e);
   if (again) {
@@ -1165,11 +1180,11 @@ function startOf(
         return { ...set, kg: easier(e, set.kg, kg) };
       });
     }
-    return { base, hold: { ...again, sets } };
+    return { base, seen: history, hold: { ...again, sets } };
   }
-  if (!wait) return { base, hold: null };
+  if (!wait) return { base, seen: history, hold: null };
   const sets = wait.sets ? sameSets(wait.sets, e.sets) : noMoreThanHurt(base.sets, wait.days);
-  return { base, hold: { sets, reason: wait.reason } };
+  return { base, seen: history, hold: { sets, reason: wait.reason } };
 }
 
 /**
@@ -1210,7 +1225,7 @@ export function targetOf(
   const isNew = item.kind === "hold" && base.last.length === 0 && !hold;
   const target = nextTarget(base, hold, isPlanned || isNew ? null : item);
   const hasWhy = target.from === "day" || target.from === "program";
-  const own = hasWhy ? target.why : whyOf(e, target, from, history, today);
+  const own = hasWhy ? target.why : whyOf(e, target, from, from.seen ?? history, today);
   const why = isNew && !isPlanned ? [item.why, own].filter(Boolean).join(" ") : own;
   const view = capped({ ...target, why }, e, history, item, today, asPlanned);
   return newHere(view, item, e, history, today);
