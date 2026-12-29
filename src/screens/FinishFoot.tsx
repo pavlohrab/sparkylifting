@@ -34,7 +34,7 @@ export function FinishFoot(p: {
         disabled={busy}
         onPress={() => !isTooSoon() && setAsking(true)}
       />
-      <DiscardAsk {...p.discard} open={asking} onClose={() => setAsking(false)} />
+      <DiscardAsk {...p.discard} open={asking && !busy} onClose={() => setAsking(false)} />
     </View>
   );
 }
