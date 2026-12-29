@@ -157,11 +157,11 @@ export function record(r: Running, now: number) {
   return { all: r.free ? steps : all, steps };
 }
 
-/** The machine that the most seconds were on. */
+/** The machine that the most seconds were on. Without any second none was used, and any will do. */
 function most(steps: CardioEntry["steps"]): Machine {
   const sec = new Map<Machine, number>();
   for (const s of steps) sec.set(s.machine!, (sec.get(s.machine!) ?? 0) + s.sec);
-  return [...sec].sort((a, b) => b[1] - a[1])[0]![0];
+  return [...sec].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "tread";
 }
 
 /** What was done, for the record of the workout and for its calories before it is saved. */

@@ -203,7 +203,7 @@ export function FinishCardio(p: {
           )
         }
       >
-        <View>
+        <View style={{ gap: 8 }}>
           <DoneCard
             value={String(minutes)}
             unit={unit}
