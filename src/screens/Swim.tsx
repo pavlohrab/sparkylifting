@@ -72,7 +72,7 @@ export function Swim() {
     places.current[index] = y;
     if (tapped.current !== index || !by) return;
     tapped.current = null;
-    pad.list.ref.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: false });
+    list.ref.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: false });
   };
   useKeepAwake();
   // A link can be tapped after its swim was discarded
@@ -150,6 +150,7 @@ export function Swim() {
     },
     onDone: (index, at) => changeRows(index, { kind: "tick", at }),
   });
+  const { list, content } = pad;
   const choose = (index: number, what: "keep" | "notHere") =>
     void change(async () => {
       const { undo: run } = await swims[what](index);
@@ -184,10 +185,12 @@ export function Swim() {
   /** The meters of the whole training. Water polo can have none. */
   const planned = metersOf(cards ?? [], swimmer?.pace ?? null, "all");
   // The open part is the first one after the last that was ticked
-  const isOpen = (card: SwimCard) =>
-    !!card.now && !card.closed && card.ticked < Math.max(card.of, card.rows.length);
+  const isOpen = (card: SwimCard, i: number) =>
+    !!card.now &&
+    !card.closed &&
+    (running.pool?.sets?.[i] ? card.ticked < card.rows.length : card.ticked === 0 && card.of > 0);
   const last_ = cards?.reduce((found, card, i) => (card.ticked > 0 ? i : found), 0) ?? 0;
-  const later = cards?.findIndex((card, i) => i >= last_ && isOpen(card)) ?? -1;
+  const later = cards?.findIndex((card, i) => i >= last_ && isOpen(card, i)) ?? -1;
   const found = later >= 0 ? later : (cards?.findIndex(isOpen) ?? -1);
   // With all of them done the last one stays open, for its time
   const next = found >= 0 ? found : last_;
@@ -219,14 +222,13 @@ export function Swim() {
         }
       />
       <ScrollView
-        ref={pad.list.ref}
-        onLayout={pad.list.onLayout}
+        {...list}
         scrollEventThrottle={16}
         onScroll={(e) => {
           offset.current = e.nativeEvent.contentOffset.y;
         }}
       >
-        <View style={styles.page} ref={pad.content}>
+        <View style={styles.page} ref={content}>
           {failed && (
             <>
               <Text style={[styles.text, { color: colors.redInk }]}>

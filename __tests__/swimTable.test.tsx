@@ -1,4 +1,5 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import { PARTS } from "../src/core/poolParts";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
 import { Swim } from "../src/screens/Swim";
 import { Train } from "../src/screens/Train";
@@ -106,7 +107,7 @@ test("after the swim: from the plus to 2 × 4 lengths, 70%, 5:00, saved, opened 
   ]);
   // Longer than the clock, so the training took as long
   expect(Date.parse(saved.finishedAt) - Date.parse(saved.startedAt)).toBe(300_000);
-  expect(toSession(saved, (key) => key, null).exercises[0]).toMatchObject({ duration_minutes: 5 });
+  expect(toSession(saved, (key) => key, null).exercises![0]).toMatchObject({ duration_minutes: 5 });
   drawScreen(() => <SwimDone workout={saved} />);
   expect(screen.getByText("2 × 100 m, 70%, 5:00")).toBeTruthy();
 });
@@ -150,5 +151,8 @@ test("the next training shows what was swum last time", async () => {
   await tick("Freestyle done");
   await act(finish);
   await swims.startEmpty(today());
-  expect((await swims.lastRows()).steady).toMatchObject([{ meters: 100, intensity: 70 }]);
+  await swims.addPart(PARTS.steady.usual);
+  drawScreen(Swim, {}, { swims, body: mockBody(), workout });
+  await moment();
+  expect(screen.getAllByText("4, 70%").length).toBeGreaterThan(0);
 });

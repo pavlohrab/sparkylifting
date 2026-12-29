@@ -54,8 +54,8 @@ export function SwimPartCard(p: {
   const rest = full && full.restSeconds > 0 ? `Rest ${clock(full.restSeconds)}` : "";
   const isDone = ticked > 0;
   /** With some of it done, the tick does the rest. */
-  const all = card.rows.length;
-  const isAll = isDone && ticked >= Math.max(of, all);
+  const all = card.rows.length || of;
+  const isAll = isDone && ticked >= all;
   const isDeep = !!now && NEEDS[now.part].includes("deep");
   const dose = full ? saidDose(card, full) : "";
   const isOpen = !!p.amounts;
@@ -81,9 +81,7 @@ export function SwimPartCard(p: {
       <View style={[styles.row, isLarge && styles.wraps]}>
         {p.onToggle ? (
           <Press
-            label={[p.part && `Part ${p.part}`, card.name, dose]
-              .filter(Boolean)
-              .join(", ")}
+            label={[p.part && `Part ${p.part}`, card.name, dose].filter(Boolean).join(", ")}
             state={{ expanded: !!p.amounts }}
             onPress={p.onToggle}
             scale={0.98}
@@ -100,7 +98,7 @@ export function SwimPartCard(p: {
             role="checkbox"
             state={{ checked: isAll || (isDone && "mixed") }}
             label={`${spoken} done`}
-            onPress={() => p.onTick(isAll ? 0 : Math.max(of, all))}
+            onPress={() => p.onTick(isAll ? 0 : all)}
             style={{ ...styles.tick, backgroundColor: isAll ? colors.action : colors.soft2 }}
           >
             <Icon name="check" color={isAll ? colors.onAction : colors.ink} />

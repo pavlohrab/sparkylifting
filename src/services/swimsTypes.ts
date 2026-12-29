@@ -56,11 +56,7 @@ export interface SwimServices {
    */
   correctPart(index: number, next: (part: PoolPart) => PoolPart, today: string): Promise<void>;
   /** Ticks, changes, adds or removes one row of a part. */
-  changeRows(
-    index: number,
-    change: RowChange,
-    today: string,
-  ): Promise<{ undo(): Promise<void> }>;
+  changeRows(index: number, change: RowChange, today: string): Promise<{ undo(): Promise<void> }>;
   /** The time of all sets of a part together, or none. */
   setTime(index: number, seconds: number | null): Promise<void>;
   /** The done rows of each part, from the last workout that had it. */

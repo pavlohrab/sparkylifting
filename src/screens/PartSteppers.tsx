@@ -90,23 +90,27 @@ export function PartSteppers(p: {
     if (!less && !more) return null;
     const isRest = key === "restSeconds";
     const isClock = isRest || (key === "seconds" && value >= 60);
+    // As the table of a running part says it: in lengths, where the part ends at a wall
+    const inLengths = key === "meters" && value % poolMeters === 0;
+    const each = inLengths ? poolMeters : 1;
     return (
       <Cell key={key}>
         <Stepper
-          label={LABEL[key]}
-          value={isClock ? clock(value) : String(value)}
-          min={leastOf(key, part, poolMeters)}
-          max={mostOf(key)}
+          label={inLengths ? "Lengths" : LABEL[key]}
+          value={isClock ? clock(value) : String(value / each)}
+          min={leastOf(key, part, poolMeters) / each}
+          max={mostOf(key) / each}
           {...(ticked && { back: "bg" as const })}
           onLess={less && (() => p.onChange((old) => step(old, key, -1) ?? old))}
           onMore={more && (() => p.onChange((old) => step(old, key, 1) ?? old))}
-          onType={(typed) => {
+          onType={(number) => {
+            const typed = number * each;
             const unit = key === "meters" ? poolMeters : key === "repeats" ? roundOf(part) : 1;
             const whole = Math.max(unit, Math.round(typed / unit) * unit);
             p.onChange((old) => withAmount(old, key, unit === 1 ? typed : whole) ?? old);
           }}
           {...(isRest && { spoken: timeSaid(value) })}
-          {...(key === "meters" && { unit: "m" })}
+          {...(key === "meters" && !inLengths && { unit: "m" })}
           {...(key === "seconds" && { spoken: timeSaid(value), ...(!isClock && { unit: "s" }) })}
         />
       </Cell>

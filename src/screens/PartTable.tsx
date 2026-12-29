@@ -71,11 +71,7 @@ export function PartTable(p: {
         })}
       </Table>
       {canAdd && <Button kind="soft" icon="plus" label="Add set" onPress={p.onAdd} />}
-      <View
-        ref={here?.at === null ? pad.row : undefined}
-        collapsable={false}
-        style={styles.time}
-      >
+      <View ref={here?.at === null ? pad.row : undefined} collapsable={false} style={styles.time}>
         <Text style={[styles.label, { color: colors.ink }]}>Time</Text>
         <View style={styles.field}>
           <Cell

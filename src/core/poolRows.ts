@@ -150,8 +150,14 @@ export function changedRows(
     if (all.length < 2) return null;
     return { ...hand, rows: all.filter((_, at) => at !== change.at) };
   }
-  const { at, key, value, also } = change;
-  if (!all[at]) return null;
+  const { at, key, also } = change;
+  const row = all[at];
+  if (!row) return null;
+  // A done row that something holds back gets less, and never more than it was ticked with
+  const held =
+    !card.free && row.done ? (card.atMost ?? shown.find((s) => s.at === at)?.part) : null;
+  const most = held && (key === "intensity" ? intensityOf(held) : held[key]);
+  const value = most ? Math.min(change.value, most) : change.value;
   return {
     ...hand,
     rows: all.map((row, i) => {

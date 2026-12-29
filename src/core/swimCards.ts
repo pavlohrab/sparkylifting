@@ -56,7 +56,10 @@ export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
   return countsOf(plan, state).map((card, i) => {
     const time = plan.times?.[i];
     const rows = rowsFor(plan, state, card, i);
-    return { ...card, rows, ...(time && { time }) };
+    if (!plan.sets?.[i] || !rows.length) return { ...card, rows, ...(time && { time }) };
+    // Once its rows were changed, they say how many there are
+    const { more: _, ...own } = card;
+    return { ...own, rows, of: rows.length, ...(time && { time }) };
   });
 }
 
