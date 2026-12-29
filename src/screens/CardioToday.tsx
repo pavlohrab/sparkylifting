@@ -150,6 +150,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   start: {
+    marginLeft: 8,
     minHeight: 48,
     justifyContent: "center",
     paddingHorizontal: 16,
