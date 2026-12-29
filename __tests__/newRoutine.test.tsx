@@ -293,7 +293,7 @@ describe("Train", () => {
     expect(screen.getAllByRole("button")).toHaveLength(2);
   });
 
-  test("shows the routines in their folders, and those without one below", async () => {
+  test("shows the routines in their folders, and those without one above them", async () => {
     const saved = [
       lifting("a", "Arms"),
       lifting("p", "Push", "Gym"),
@@ -316,10 +316,9 @@ describe("Train", () => {
     card.push("Barbell Curl", "3 × 8–12");
     expect(words().slice(15)).toEqual(
       card.concat(
-        ["Routines"],
+        ["Routines", "Arms", about, "Start"],
         ["Gym", "Legs", about, "Start", "Push", about, "Start"],
         ["Home", "Floor", about, "Start"],
-        ["Arms", about, "Start"],
       ),
     );
     expect(screen.queryByText(/SparkyFitness/)).toBeNull();

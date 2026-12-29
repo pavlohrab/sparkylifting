@@ -84,10 +84,10 @@ const listed = (entries: Entry[] | "failed") =>
     ? []
     : entries.flatMap((entry) => ("shows" in entry && entry.isSaved ? [entry.shows] : []));
 
-/** The folders by name, and what is in none at the end. */
+/** What is in no folder first, so that it never looks like one of the last, and then the folders. */
 function byFolder(entries: Entry[]): [folder: string | null, entries: Entry[]][] {
   const names = new Set(entries.flatMap(({ routine }) => routine.folder ?? []));
-  const folders = [...[...names].sort((a, b) => a.localeCompare(b)), null];
+  const folders = [null, ...[...names].sort((a, b) => a.localeCompare(b))];
   return folders.map((name) => [name, entries.filter(({ routine }) => routine.folder === name)]);
 }
 
