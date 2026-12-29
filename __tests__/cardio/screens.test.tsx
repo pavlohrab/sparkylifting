@@ -42,7 +42,10 @@ afterEach(() => jest.useRealTimers());
 const wait = async (ms = 600) => {
   await act(() => jest.advanceTimersByTimeAsync(ms));
 };
-const press = async (name: string) => {
+/** The row of a plan, and the one of the plan that is followed. */
+const rowOf = (name: string) => new RegExp(`^${name}, `);
+const yours = (name: string) => `Your plan, ${name}, week 1 of 8`;
+const press = async (name: string | RegExp) => {
   fireEvent.press(screen.getByRole("button", { name }));
   await wait();
 };
@@ -61,7 +64,7 @@ test("a machine opens its workout and Start goes straight to the clock", async (
   await draw();
   await press("Treadmill");
   expect(screen.getByRole("button", { name: "10 min" })).toBeSelected();
-  expect(screen.getByRole("button", { name: "Ready-made plans" })).toBeOnTheScreen();
+  expect(screen.getByText("Ready-made plans")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "All workouts" })).toBeOnTheScreen();
   await press("Start");
   expect(screen.getByRole("button", { name: "Pause" })).toBeOnTheScreen();
@@ -220,16 +223,14 @@ test("the hardware back goes from a machine to the machines", async () => {
 test("a program is followed with one tap and can be stopped", async () => {
   await draw();
   await press("Elliptical");
-  await press("Ready-made plans");
   const name = "ellip-1";
   const { PROGRAMS } = require("../../src/cardio/core");
-  await press(`${PROGRAMS[name].name}, ${PROGRAMS[name].weeks.length} weeks`);
+  await press(rowOf(PROGRAMS[name].name));
   await press("Use this plan");
   expect((await cardio.you()).plan?.id).toBe(name);
   // On to the workout of the plan, where Start is
   expect(screen.getByRole("button", { name: "Start" })).toBeOnTheScreen();
-  await press("Ready-made plans");
-  await press(`${PROGRAMS[name].name}, Your plan`);
+  await press(yours(PROGRAMS[name].name));
   await press("Stop this plan");
   expect((await cardio.you()).plan).toBeNull();
 });
@@ -243,14 +244,13 @@ test("another program and Stop this plan each say so and can be taken back", asy
   await cardio.follow(one!.id);
   await draw();
   await press("Elliptical");
-  await press("Ready-made plans");
-  await press(`${two!.name}, ${two!.weeks.length} weeks`);
+  await press(rowOf(two!.name));
   await press("Use this plan");
   expect(screen.getByText(`${two!.name} is your plan now.`)).toBeOnTheScreen();
   await press("Undo");
   expect((await cardio.you()).plan?.id).toBe(one!.id);
-  await press("Ready-made plans");
-  await press(`${one!.name}, Your plan`);
+  await act(async () => listeners.forEach((tell) => tell()));
+  await press(yours(one!.name));
   await press("Stop this plan");
   expect(screen.getByText("Plan stopped.")).toBeOnTheScreen();
   await press("Undo");
@@ -263,8 +263,7 @@ test("a plan that can't be saved says so", async () => {
   jest.spyOn(cardio, "follow").mockRejectedValue(new Error("full"));
   await draw();
   await press("Elliptical");
-  await press("Ready-made plans");
-  await press(`${PROGRAMS["ellip-1"]!.name}, ${PROGRAMS["ellip-1"]!.weeks.length} weeks`);
+  await press(rowOf(PROGRAMS["ellip-1"]!.name));
   await press("Use this plan");
   expect(screen.getByText("The plan couldn’t be saved. Try again.")).toBeOnTheScreen();
 });
@@ -315,7 +314,10 @@ test("All workouts leaves the locked ones out and Start takes the chosen one", a
     .filter((s) => s.machine === "tread")
     .map((s) => s.id);
   const locked = await cardio.locked("2026-12-28", ids);
-  const label = (id: string) => `${sessionById(id).name}, ${sessionById(id).min} min`;
+  const label = (id: string) => {
+    const { name, line, min } = sessionById(id);
+    return [name, line, `${min} min`].filter(Boolean).join(", ");
+  };
   const open = ids.filter((id) => !/(-w\d+(-?[a-z])?|-\d+[a-z])$|-mini/.test(id));
   const shut = open.filter((id) => locked.includes(id));
   expect(shut.length).toBeGreaterThan(0);
@@ -340,7 +342,7 @@ test("a ride of a plan names it, and a lighter one says why", async () => {
   });
   await draw();
   await press("Bike");
-  expect(screen.getByText("From zero to 30 minutes, week 1")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: yours("From zero to 30 minutes") })).toBeOnTheScreen();
   expect(screen.getByText("You trained legs yesterday.")).toBeOnTheScreen();
 });
 
@@ -367,7 +369,7 @@ test("a second tap on a row opens nothing more", async () => {
   await draw();
   fireEvent.press(screen.getByRole("button", { name: "Treadmill" }));
   await wait(50);
-  fireEvent.press(screen.getByRole("button", { name: "Ready-made plans" }));
+  fireEvent.press(screen.getByRole("button", { name: "All workouts" }));
   await wait();
   expect(isThere("10 min")).toBe(true);
 });
@@ -375,7 +377,7 @@ test("a second tap on a row opens nothing more", async () => {
 test("a second tap on Back goes back once", async () => {
   await draw();
   await press("Treadmill");
-  await press("Ready-made plans");
+  await press("All workouts");
   fireEvent.press(screen.getByRole("button", { name: "Back" }));
   await wait(50);
   fireEvent.press(screen.getByRole("button", { name: "Back" }));
@@ -396,11 +398,9 @@ test("a second tap on Start starts once", async () => {
 test("a second tap on the plan button does not take it back", async () => {
   await draw();
   await press("Elliptical");
-  await press("Ready-made plans");
-  await press(`${PROGRAMS["ellip-1"]!.name}, ${PROGRAMS["ellip-1"]!.weeks.length} weeks`);
+  await press(rowOf(PROGRAMS["ellip-1"]!.name));
   await press("Use this plan");
-  await press("Ready-made plans");
-  await press(`${PROGRAMS["ellip-1"]!.name}, Your plan`);
+  await press(yours(PROGRAMS["ellip-1"]!.name));
   fireEvent.press(screen.getByRole("button", { name: "Stop this plan" }));
   await wait(50);
   fireEvent.press(screen.getByRole("button", { name: "Use this plan" }));
@@ -428,8 +428,7 @@ test("a finished program offers the next one and takes it only on the tap", asyn
   });
   await draw();
   await press("Elliptical");
-  await press("Ready-made plans");
-  await press(`${first.name}, Your plan`);
+  await press(rowOf(first.name));
   expect((await cardio.you()).plan?.id).toBe("ellip-1");
   await press("Use this plan");
   expect((await cardio.you()).plan?.id).toBe(after.id);
@@ -443,8 +442,7 @@ test("a program that is not open can't be used", async () => {
   const shut = Object.values(PROGRAMS).find((p) => !planOpen(p.id, opening))!;
   const names = { tread: "Treadmill", bike: "Bike", ellip: "Elliptical", row: "Rower" };
   await press({ ...names, run: "Run", climb: "Stair climber" }[shut.machine]);
-  await press("Ready-made plans");
-  await press(`${shut.name}, Not open yet`);
+  await press(new RegExp(`^${shut.name}, .*Not open yet`));
   expect(screen.getByRole("button", { name: "Use this plan" })).toBeDisabled();
   await press("Use this plan");
   expect(use).not.toHaveBeenCalled();
@@ -787,7 +785,7 @@ test("a picked workout that will be easier says why above Start", async () => {
   await draw();
   await press("Treadmill");
   await press("All workouts");
-  await press("Gentle waves, 20 min");
+  await press(/^Gentle waves, .*20 min$/);
   expect(screen.getByText(why)).toBeOnTheScreen();
 });
 
@@ -799,7 +797,7 @@ test("a picked workout that another one replaces shows that one, and can be done
   await draw();
   await press("Rower");
   await press("All workouts");
-  await press(`${picked.name}, ${Math.round(picked.min)} min`);
+  await press(new RegExp(`^${picked.name}, .*${Math.round(picked.min)} min$`));
   expect(screen.getByText("Your knee hurts, so no rowing today.")).toBeOnTheScreen();
   expect(screen.queryByText(`Rower, ${Math.round(picked.min)} min`)).toBeNull();
   await press("Do as planned");

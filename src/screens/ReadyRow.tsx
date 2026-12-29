@@ -1,4 +1,4 @@
-/** One row for every list of ready-made ones: picture, name, one line, chevron. */
+/** One row for every list of ready-made ones: picture, name, one line or two, chevron. */
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -11,6 +11,8 @@ export function ReadyRow(p: {
   icon?: IconName;
   name: string;
   line?: string;
+  /** A second line, such as how long it is. */
+  more?: string;
   /** The line says why it waits. */
   waits?: boolean;
   /** What a screen reader says, when it is more than the name and the line. */
@@ -21,7 +23,7 @@ export function ReadyRow(p: {
   const { colors } = useTheme();
   return (
     <Press
-      label={p.label ?? (p.line ? `${p.name}, ${p.line}` : p.name)}
+      label={p.label ?? [p.name, p.line, p.more].filter(Boolean).join(", ")}
       onPress={p.onPress}
       style={{ ...styles.row, borderColor: colors.line }}
     >
@@ -33,6 +35,7 @@ export function ReadyRow(p: {
             {p.line}
           </Text>
         )}
+        {!!p.more && <Text style={[styles.sub, { color: colors.ink2 }]}>{p.more}</Text>}
       </View>
       <Icon name={p.end ?? "chevron-right"} />
     </Press>
