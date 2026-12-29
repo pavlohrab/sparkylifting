@@ -380,6 +380,28 @@ describe("rowsNow", () => {
     expect(now!.at).toMatchObject({ throwStep: 1, goodThrowDays: 0 });
   });
 
+  it("takes a swim of an earlier day first, also when it was ended later", () => {
+    const shoulder = injury("shoulder", "left", on(1), on(10));
+    const from = at("shoulder", 4, { side: "left", throwStep: 2 });
+    const throws = { step: 2 as const, hurt: false, hard: false };
+    const late = swim(on(11), { throws, finishedAt: on(20).at });
+    const hurt = swim(on(12), { throws: { ...throws, hurt: true }, good: false });
+    const [now] = after(from, [late, hurt], shoulder);
+    expect(now!.at).toMatchObject({ throwStep: 1, goodThrowDays: 0 });
+  });
+
+  it("counts a pain in a swim whose start was moved to before the shoulder healed", () => {
+    const shoulder = injury("shoulder", "left", on(1), on(10));
+    const from = at("shoulder", 4, { side: "left", throwStep: 2 });
+    const throws = { step: 2 as const, hurt: false, hard: false };
+    const moved = { finishedAt: on(10, 11).at, throws };
+    const hurt = swim(on(10, 8), { ...moved, good: false, throws: { ...throws, hurt: true } });
+    expect(after(from, [hurt], shoulder)[0]!.at.throwStep).toBe(1);
+    // A good one doesn't, because nobody knows that it began after that
+    const [good] = after(from, [swim(on(10, 8), moved)], shoulder);
+    expect(good!.at).toMatchObject({ throwStep: 2, goodThrowDays: 0 });
+  });
+
   it("has the stage of a comeback once", () => {
     expect(rowsNow(knee2, [], body({ injuries: [open] }))).toEqual([row(knee2)]);
     expect(short(rowsNow(at(null, 3), [], NO_BODY))).toEqual([3]);

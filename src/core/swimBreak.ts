@@ -3,6 +3,7 @@
  * the same functions, with the part taken off the repeats or the seconds. It is worked out from the
  * finished swims each time.
  */
+import { daysBetween } from "./body";
 import { PARTS } from "./poolParts";
 import { secondsOf } from "./poolSubstitute";
 import type { PoolPart, PoolPartId } from "./poolTypes";
@@ -21,9 +22,10 @@ const AFTER_PAIN = 0.7;
 /** What today is on the way back into the pool. Lifting in between doesn't count. */
 export function swimBack(log: WorkoutRecord[], today: string): WayBack | null {
   const swims = log.filter((w) => w.sport !== "lift" && (w.pain || w.date <= today));
-  // By their end, because a start that was moved back can be before an earlier swim
+  // By the day and then by their end. A start that was moved back can be before an earlier swim, and
+  // one from the server can have ended long after its day.
   const endOf = ({ savedAt, finishedAt }: WorkoutRecord) => Date.parse(savedAt ?? finishedAt);
-  swims.sort((a, b) => endOf(a) - endOf(b));
+  swims.sort((a, b) => daysBetween(b.date, a.date) || endOf(a) - endOf(b));
   const list = swims.map(training);
   const back = wayBackOf(list, today);
   if (!back) return null;

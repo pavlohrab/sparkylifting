@@ -4,6 +4,7 @@
  * injuries and the finished swims, and never stored.
  */
 import type { Body, Injury, InjuryArea, Side, Throws } from "./body";
+import { daysBetween } from "./body";
 import { lastOver } from "./bodyState";
 import { type Load, PARTS, type SwimLevel } from "./poolParts";
 import type { PoolPart, PoolPartId } from "./poolTypes";
@@ -436,12 +437,19 @@ function comebackOf(injury: Injury, stopped: Stopped[]): Stopped | null {
   return own[0] ?? null;
 }
 
-/** The swims that started after the injury healed, the oldest first. */
+/**
+ * The swims that started after the injury healed, the oldest first. One that hurt or was too hard
+ * also counts when it ended after that, because its start can have been moved back at Finish.
+ */
 function swimsAfter({ from, to }: Injury, { workouts }: Body): Body["workouts"] {
   if (!to) return [];
   // Never before its start, also when the clock of the phone went back in between
   const end = Math.max(Date.parse(from.at), Date.parse(to.at));
-  const swims = workouts.filter((w) => w.sport !== "lift" && Date.parse(w.startedAt) > end);
-  // By their end, because a start that was moved back can be before an earlier swim
-  return swims.sort((a, b) => Date.parse(a.finishedAt) - Date.parse(b.finishedAt));
+  const swims = workouts.filter(
+    (w) => w.sport !== "lift" && Date.parse(w.good ? w.startedAt : w.finishedAt) > end,
+  );
+  // As in `swimBack`: by the day and then by their end
+  return swims.sort(
+    (a, b) => daysBetween(b.day, a.day) || Date.parse(a.finishedAt) - Date.parse(b.finishedAt),
+  );
 }

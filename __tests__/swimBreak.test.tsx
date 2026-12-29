@@ -119,6 +119,11 @@ test("a swim whose start was moved back is still the last one, so its pain count
   expect(swimBack(log, TODAY)!.part).toBeCloseTo(0.49);
 });
 
+test("an old swim that was ended on the server only today is no last time", () => {
+  const late = { ...swim(40), finishedAt: `${TODAY}T10:00:00.000Z` };
+  expect(swimBack([late, swim(30), swim(20), swim(10), swim(2)], TODAY)).toBeNull();
+});
+
 const BODY = { marks: [], injuries: [] } as unknown as Swimmer["body"];
 const swimmer = (more: Partial<Swimmer> = {}): Swimmer => ({
   ...{ body: BODY, comeback: null, rows: [], level: 400, pace: null, poolMeters: 25 },
