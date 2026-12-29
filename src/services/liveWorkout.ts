@@ -42,7 +42,7 @@ import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
 import { previewOf } from "./finishPreview";
-import { type From, withFirstWeights } from "./firstWeights";
+import { withFirstWeights } from "./firstWeights";
 import {
   chosenHurt,
   finishWorkout,
@@ -70,6 +70,7 @@ import type {
   AddResult,
   DayView,
   FinishResult,
+  FirstFrom,
   Running,
   SaidNow,
   StartResult,
@@ -229,7 +230,7 @@ export function liveWorkout(
     return now ? [...all, now] : all;
   }
 
-  async function firstFrom(today: string): Promise<From> {
+  async function firstFrom(today: string): Promise<FirstFrom> {
     const [workouts, bodyNow, { suggest }] = await Promise.all([
       known(),
       body.read(today),

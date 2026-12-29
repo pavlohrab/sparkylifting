@@ -1,4 +1,3 @@
-import type { From } from "./firstWeights";
 import type { Body, InjuryArea, Mark, Moment } from "../core/body";
 import type { BodyState } from "../core/bodyState";
 import type { Sport } from "../core/poolTypes";
@@ -20,6 +19,17 @@ export type DayView = {
   changes: Change[];
   /** By the key of the exercise, also for one that is left out. */
   targets: Record<string, TargetView>;
+};
+
+/**
+ * What a first weight is worked out from. `workouts` are those of `body.forTargets`, with what hurt
+ * in the ones that weren't finished.
+ */
+export type FirstFrom = {
+  workouts: WorkoutRecord[];
+  body: Body;
+  today: string;
+  suggest: boolean;
 };
 
 export type StartResult =
@@ -187,7 +197,7 @@ export interface WorkoutServices {
    */
   change(f: (r: Running) => Running, back?: string[]): Promise<void>;
   /** What a first weight is worked out from, as a workout that starts today does it. */
-  firstFrom(today: string): Promise<From>;
+  firstFrom(today: string): Promise<FirstFrom>;
   /** After Suggest the next weight was switched. Only the exercises that aren't started change. */
   suggestChanged(today: string): Promise<void>;
   /**

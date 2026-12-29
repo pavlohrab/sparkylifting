@@ -4,18 +4,13 @@
  */
 import shares from "../catalog/firstWeight.json";
 import { byId } from "../catalog/types";
-import type { Body } from "../core/body";
 import { keyOf, stateToday } from "../core/dayPlan";
 import { firstWeight, lightestKg, type Guess } from "../core/firstWeight";
 import { lighterKg } from "../core/loads";
 import { rowOf } from "../core/muscleStrength";
 import { liftDays } from "../core/painCap";
 import { routineExercise, type RoutineExercise } from "../core/routineTypes";
-import type { WorkoutRecord } from "../core/workoutTypes";
-import type { DayView } from "./workoutTypes";
-
-/** `workouts` are those of `body.forTargets`, with what hurt in the ones that weren't finished. */
-export type From = { workouts: WorkoutRecord[]; body: Body; today: string; suggest: boolean };
+import type { DayView, FirstFrom } from "./workoutTypes";
 
 /** The sentence of `explain` for a first time, which the line of the guess takes the place of. */
 const OWN_PICK = /\s*This is your first time, so [^.]*\./;
@@ -23,7 +18,7 @@ const OWN_PICK = /\s*This is your first time, so [^.]*\./;
 /** Whether an exercise gets a guess today, and which. */
 export function guessFor(
   e: RoutineExercise,
-  { workouts, body, today, suggest }: From,
+  { workouts, body, today, suggest }: FirstFrom,
 ): Guess | null {
   const { catalogId, program, timed, repsMin, stepKg } = e;
   if (!suggest || !catalogId || program || timed) return null;
@@ -48,7 +43,7 @@ export const NEW_REPS = 8;
  * them with. One from the same move comes first, then the more common one. `done` has the keys of
  * those that are listed as done.
  */
-export function newExercises(muscle: string, from: From, done: string[] = []): NewExercise[] {
+export function newExercises(muscle: string, from: FirstFrom, done: string[] = []): NewExercise[] {
   const found = Object.entries(shares).flatMap(([key, { move }]) => {
     const exercise = byId(key);
     if (!exercise || exercise.rank <= 0 || done.includes(key)) return [];
@@ -62,7 +57,7 @@ export function newExercises(muscle: string, from: From, done: string[] = []): N
   return found.slice(0, NEW_MOST).map(({ one }) => one);
 }
 
-export async function withFirstWeights(day: DayView, from: From): Promise<DayView> {
+export async function withFirstWeights(day: DayView, from: FirstFrom): Promise<DayView> {
   const { routine } = day;
   if (routine.sport !== "lift") return day;
   let { items, changes } = day;
