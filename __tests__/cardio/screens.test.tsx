@@ -326,6 +326,24 @@ test("All workouts leaves the locked ones out and Start takes the chosen one", a
   expect((await cardio.running())?.running.session.id).toBe(last);
 });
 
+test("a ride of a plan names it, and a lighter one says why in place of Easy today", async () => {
+  await cardio.follow("bike-1");
+  const session = sessionById("tread-walk-10m");
+  const offer = { state: "offer" as const, session, min: 10, line: "Easy today" };
+  jest.spyOn(cardio, "today").mockResolvedValue({
+    ...offer,
+    why: "You trained legs yesterday.",
+    eased: true,
+    can: true,
+    injury: false,
+  });
+  await draw();
+  await press("Bike");
+  expect(screen.getByText("From zero to 30 minutes, week 1")).toBeOnTheScreen();
+  expect(screen.getByText("You trained legs yesterday.")).toBeOnTheScreen();
+  expect(screen.queryByText("Easy today")).toBeNull();
+});
+
 test("Do as planned and A doctor said yes reach cardio", async () => {
   const planned = jest.spyOn(cardio, "doAsPlanned");
   const session = sessionById("tread-walk-10m");

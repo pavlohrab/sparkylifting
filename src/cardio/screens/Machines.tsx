@@ -20,7 +20,7 @@ import {
   SESSIONS,
   sessionById,
 } from "../core";
-import { WHY } from "../core/words";
+import { CHECK, WHY } from "../core/words";
 import { forRules } from "../services/record";
 import type { Session } from "../core/types";
 import type { CardioServices, Offer, PlanView, StartWhat } from "../services/types";
@@ -53,6 +53,8 @@ type Shown = {
   lit: Length | undefined;
   /** The plan of this machine, when it is finished. */
   done: PlanView | null;
+  /** "From zero to 30 minutes, week 1", on the suggested ride of a plan. */
+  ride: string;
 };
 
 export function MachinePage(p: {
@@ -79,8 +81,11 @@ export function MachinePage(p: {
       cardio.today(today(), machine, p.id),
       cardio.plan(today()),
     ]);
-    const done = plan?.over && programById(plan.id).machine === machine ? plan : null;
-    if (p.id) return { offer, id: p.id, lengths: [], lit: undefined, done };
+    const mine = plan && programById(plan.id).machine === machine ? plan : null;
+    const done = mine?.over ? mine : null;
+    const ride =
+      mine && !mine.over && !p.id ? `${programById(mine.id).name}, week ${mine.week}` : "";
+    if (p.id) return { offer, id: p.id, lengths: [], lit: undefined, done, ride };
     const id =
       offer.state === "offer"
         ? offer.session.id
@@ -104,7 +109,7 @@ export function MachinePage(p: {
     const lit =
       lengths.find(({ length }) => easyId(machine, log, length) === id) ??
       lengths.find(({ min }) => offer.state === "offer" && offer.min === min);
-    return { offer, id, lengths, lit: lit?.length, done };
+    return { offer, id, lengths, lit: lit?.length, done, ride };
   }, [cardio, machine, p.id]);
   const [isUnread, setUnread] = useState(false);
   const read = useCallback(
@@ -130,8 +135,10 @@ export function MachinePage(p: {
   const offer = shown?.offer;
   const session =
     offer?.state === "offer" ? offer.session : !p.id && shown?.id ? sessionById(shown.id) : null;
-  // A picked one says why it is easier, where the suggested one says that it is
-  const line = offer?.state === "offer" ? (p.id && offer.why) || offer.line : "";
+  // What is lighter says why, and "Easy today" stays only where we have no reason
+  const said = offer?.state === "offer" ? offer.line : "";
+  const own = !!p.id || said === CHECK.easyToday;
+  const line = (own && offer?.state === "offer" && offer.why) || said;
   const can = offer?.state === "offer" && offer.can;
   const min = session ? Math.round(session.steps.reduce((a, s) => a + s.sec, 0) / 60) : 0;
   const injury = offer?.state === "offer" && offer.injury;
@@ -210,6 +217,7 @@ export function MachinePage(p: {
           <>
             <Shape steps={session.steps} />
             <Note>{`${what(session)}, ${min} min`}</Note>
+            {!!shown?.ride && <Note>{shown.ride}</Note>}
           </>
         )}
         {!!shown?.lengths.length && (

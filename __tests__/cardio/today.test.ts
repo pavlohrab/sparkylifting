@@ -28,6 +28,7 @@ test("chest pain closes every workout, also with Do as planned", () => {
 test("after legs every machine is easy and says only Easy today", () => {
   const out = judge("tread-fastslow", null, { ...calm, day: { legs: true } })!;
   expect(out).toMatchObject({ kind: "easy", line: "Easy today", can: true });
+  expect(out.why).toBe("You may not be rested yet, so do the easy version today.");
   expect(out.ses.steps.every((s) => s.effort <= 2 && !s.inc)).toBe(true);
   expect(judge("tread-fastslow", null, { ...calm, day: { legs: true }, own: true })).toMatchObject({
     kind: "go",
