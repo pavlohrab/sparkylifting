@@ -1,16 +1,26 @@
 /** Cardio as the app has it: with the body, the week and the other workouts. */
 import type { Muscle } from "../catalog/types";
+import { stepValues } from "../cardio/core";
+import { CLOCK } from "../cardio/core/words";
 import { liveCardio } from "../cardio/services/live";
 import { cardioStore } from "../cardio/services/store";
-import type { CardioServices, DayFacts, MarkBack, Record_ } from "../cardio/services/types";
+import type {
+  CardioServices,
+  DayFacts,
+  MarkBack,
+  Record_,
+  Running,
+  RunStep,
+} from "../cardio/services/types";
 import { dayBefore, isArea, musclesOf } from "../core/body";
 import type { Body } from "../core/body";
 import { areasOf, lastOver, stateOf } from "../core/bodyState";
 import { addLog } from "../log";
+import { MACHINES } from "../screens/cardioNames";
 import type { BodyServices } from "./bodyTypes";
 import { cardioMuscles } from "./cardioTired";
 import type { LocalStore } from "./store/storeTypes";
-import { partSignals } from "./restAlarm";
+import { partSignals, type PartSignal } from "./restAlarm";
 import { marksBack } from "./takeBack";
 import type { WorkoutServices } from "./workoutTypes";
 
@@ -84,22 +94,38 @@ export function liveAppCardio(
     return steps.filter((step) => step !== null) as MarkBack[];
   }
 
-  /** Plans when each later part of the running workout starts. None while paused or over. */
+  /** What to do in a part, such as "Walk, 5.0 km/h". An empty workout has only what was set. */
+  function toDo(step: RunStep, { session, me, free }: Running): string {
+    if (free) {
+      const speed = step.set?.speed;
+      const machine = MACHINES[step.machine ?? session.machine].name;
+      return speed === undefined ? machine : `${machine}, ${speed.toFixed(1)} ${CLOCK.kmh}`;
+    }
+    const values = stepValues(step, session, me)
+      .filter(({ key }) => !["name", "gait", "rest"].includes(key))
+      .map(({ key, big, unit, short }) => (key === "speed" ? `${big} ${unit}` : short));
+    return [step.name, ...values].filter(Boolean).join(", ");
+  }
+
+  /** Plans a signal for each later part and for the end. None while paused or over. */
   async function signals() {
     const view = await cardio.running();
-    if (!view || view.paused || view.over) return partSignals("", []);
+    if (!view || view.paused || view.over) return partSignals([]);
     const { session, steps } = view.running;
-    const dates: number[] = [];
+    const later: PartSignal[] = [];
+    const tell = (second: number, title: string) =>
+      later.push({ date: Math.round(Date.now() + (second - view.position) * 1000), title });
     let start = 0;
+    let isOpen = false;
     for (const step of steps) {
-      if (!step.same && start > view.position) {
-        dates.push(Math.round(Date.now() + (start - view.position) * 1000));
-      }
+      if (!step.same && start > view.position) tell(start, toDo(step, view.running));
       // Nobody knows when a part without a length ends
-      if (step.open) break;
+      isOpen = !!step.open;
+      if (isOpen) break;
       start += step.sec;
     }
-    return partSignals(session.name, dates);
+    if (!isOpen) tell(start, `${session.name} is done`);
+    return partSignals(later);
   }
 
   const cardio: CardioServices = liveCardio(

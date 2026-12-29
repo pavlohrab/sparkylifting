@@ -118,6 +118,7 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
   let swapped = false;
   let injury = false;
   let shut = "";
+  let injuryLine = "";
   const injured = c.injured.map(area);
 
   const areas = own ? [] : [...new Set(c.open.map(area))];
@@ -131,6 +132,7 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
     const a = most.find((x) => injured.includes(x)) ?? most[0]!;
     injury = limiting.some((x) => injured.includes(x));
     const reason = hurts(a, injury);
+    if (injury) injuryLine = CHECK.easier(reason);
     const noun = ses.machine === "timer" ? ses.name.toLowerCase() : (CHECK.noun[col] ?? "");
     if (sw.ok === "easy") {
       run = cut(easyVersion(ses, { walk: true }), 20);
@@ -214,7 +216,7 @@ function limit(ses: Session, n: NextResult | null, c: Judging): Omit<Judged, "ca
   return done(
     swapped ? "swap" : eased || shorter ? "easy" : "go",
     run,
-    shut || (eased || shorter ? CHECK.easyToday : ""),
+    shut || (eased || shorter ? injuryLine || CHECK.easyToday : ""),
     eased,
     injury,
   );

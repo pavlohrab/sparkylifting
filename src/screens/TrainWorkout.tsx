@@ -258,12 +258,14 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   const sets = running?.session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup) ?? [];
   const parts = cards?.filter((card) => card.of > 0) ?? [];
   const isSwim = !!running?.pool;
+  // As Finish says it: under a minute in seconds, then in whole minutes
+  const isShort = !!cardio && cardio.done < 60;
   // An empty workout has no length of its own
   const minutes = cardio?.running.free
-    ? Math.floor(cardio.done / 60) * 60
+    ? Math.round(cardio.done / 60) * 60
     : (cardio?.running.steps.reduce((sum, step) => sum + step.sec, 0) ?? 0);
   const done = cardio
-    ? Math.floor(cardio.done / 60)
+    ? Math.round(isShort ? cardio.done : cardio.done / 60)
     : isSwim
       ? parts.filter((card) => card.ticked > 0).length
       : sets.filter((set) => set.completedAt !== null).length;
@@ -299,7 +301,7 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
       }
     >
       <Text style={[styles.text, { color: colors.ink }]}>
-        {`You ${cardio ? "did" : "ticked"} ${done} of ${all}.${lost}`}
+        {`You ${cardio ? "did" : "ticked"} ${isShort ? counted(done, "second") : done} of ${all}.${lost}`}
       </Text>
     </Sheet>
   );
