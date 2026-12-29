@@ -5,7 +5,6 @@ import type { Body } from "../src/core/body";
 import { routineExercise, type Routine } from "../src/core/routineTypes";
 import { ImportPlan } from "../src/screens/ImportPlan";
 import { Settings } from "../src/screens/Settings";
-import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
 import { mockPlan } from "../src/services/mockPlan";

@@ -1,6 +1,6 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
-import { StyleSheet, Text } from "react-native";
+import { Text } from "react-native";
 import { byId } from "../src/catalog/types";
 import { type Injury, type Mark, momentOf } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
@@ -226,7 +226,7 @@ test("when the body leaves nothing, the muscles say why", async () => {
     })),
   );
   await draw(routineOf(BENCH), { injuries });
-  await muscles("Push");
+  await muscles("Chest");
   expect(screen.getByText(/^No exercise is left for today, because /)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
 });
