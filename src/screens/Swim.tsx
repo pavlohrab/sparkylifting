@@ -8,6 +8,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import type { PoolPart } from "../core/poolTypes";
+import { isPool, noteFor } from "../core/routineTypes";
 import { hasNoParts, type SwimCard } from "../core/swimCards";
 import { metersSwum, mostIntensity, swimNow } from "../core/swimNow";
 import { addLog } from "../log";
@@ -137,6 +138,7 @@ export function Swim() {
     );
   }
   const isEmpty = hasNoParts(plan);
+  const note = isPool(running.day.routine) ? noteFor(running.day.routine) : "";
   /** The meters of the whole training. Water polo can have none. */
   const planned = metersOf(cards ?? [], swimmer?.pace ?? null, (card) =>
     card.closed ? card.ticked : card.of,
@@ -200,6 +202,7 @@ export function Swim() {
                   />
                 )}
               </View>
+              {note !== "" && <Text style={[styles.text, { color: colors.ink2 }]}>{note}</Text>}
               {cards.map((card, i) => {
                 if (plan.removed?.includes(i)) return null;
                 // A part that went into another one has no amounts of its own

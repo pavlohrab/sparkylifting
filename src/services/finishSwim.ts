@@ -12,6 +12,7 @@ import { poolExercise, toPoolSession } from "../core/poolSession";
 import type { PoolPart, PoolPartId } from "../core/poolTypes";
 import { isPool, type Routine } from "../core/routineTypes";
 import { type DonePart, nextPool } from "../core/swim";
+import { isHeld, longestMeters, metersOf, nextSwim, partsSwum, stepped } from "../core/swimNext";
 import { cardsOf, type SwimCard } from "../core/swimCards";
 import { steadyPace, type SwimPlan, type Swimmer, swimTitle } from "../core/swimNow";
 import type { DoneExercise, WorkoutRecord } from "../core/workoutTypes";
@@ -21,7 +22,6 @@ import type { LocalStore } from "./store/storeTypes";
 import type { SwimFinisher } from "./workoutTypes";
 
 const CHANGED = "We changed a part today, so your routine stays as it was.";
-const DAYS_OF_LONGEST = 30;
 
 /** A medley that was swum without a stroke doesn't keep a name that promises a medley. */
 const SAVED_AS: Partial<Record<PoolPartId, string>> = {
@@ -115,17 +115,6 @@ function within(entries: Entries, from: string | null, endedAt: string): Entries
   }));
 }
 
-const metersOf = (exercises: DoneExercise[]) =>
-  exercises.flatMap((e) => e.sets).reduce((sum, set) => sum + (set.meters ?? 0), 0);
-
-/** In the 30 days before this day. */
-async function longestSwim(store: LocalStore, now: Moment): Promise<number> {
-  const first = Date.parse(now.at) - DAYS_OF_LONGEST * 86_400_000;
-  const all = await store.list<WorkoutRecord>("workout");
-  const swims = all.filter((w) => w.sport !== "lift" && Date.parse(w.finishedAt) >= first);
-  return Math.max(0, ...swims.map((w) => metersOf(w.exercises)));
-}
-
 /**
  * The start and the finish, when the person said how long it took. The phone lay in the bag, so the
  * clock can have run on after the swim, or have started late. It never ends later than now. The day
@@ -142,6 +131,53 @@ export function timesOf(
     return { startedAt: new Date(end - took).toISOString(), finishedAt: now };
   }
   return { startedAt, finishedAt: new Date(start + took).toISOString(), savedAt: now };
+}
+
+/**
+ * What comes after a swim that had no routine. A saved routine with a part that an empty swim did
+ * wholly takes its one step, with the reason beside it. Else the reason is for the parts as swum,
+ * and Add parts offers them.
+ */
+async function afterEmpty(
+  store: LocalStore,
+  record: Pick<WorkoutRecord, "exercises" | "feel" | "pain" | "finishedAt" | "eased">,
+  state: Swimmer,
+  hurt: string | null,
+  now: Moment,
+  isEmpty: boolean,
+) {
+  const log = await store.list<WorkoutRecord>("workout");
+  const free = record.exercises.filter((e) => {
+    const [part] = partsSwum([e]);
+    return part && !isHeld(part, state) && !PARTS[part.part].loads.includes("throw");
+  });
+  const done = partsSwum(free);
+  if (isEmpty && !hurt && record.feel !== "hard") {
+    for (const routine of (await store.list<Routine>("routine")).filter(isPool)) {
+      const here = routine.parts.map((part) => atWall(part, state.poolMeters, state.level));
+      const next = stepped(here, done, {
+        feel: record.feel,
+        level: state.level,
+        metersDone: metersOf(record.exercises),
+        longestIn30Days: longestMeters(log, now.at),
+      });
+      const row = next && (await store.row("routine", routine.id));
+      if (!next || !row) continue;
+      const parts = routine.parts.map((part, i) =>
+        JSON.stringify(next.parts[i]) === JSON.stringify(here[i]) ? part : next.parts[i]!,
+      );
+      const note = { text: next.why, after: JSON.stringify(parts) };
+      const value = { ...routine, parts, note };
+      return {
+        why: `${next.why} This is for ${routine.name}.`,
+        parts: { routineId: routine.id, parts: routine.parts, left: parts },
+        next: [{ kind: "routine" as const, id: routine.id, value, ifChange: row.change }],
+      };
+    }
+  }
+  const swum = { ...record, exercises: hurt ? record.exercises : free };
+  const next = nextSwim(swum, log, state.level, hurt ?? undefined);
+  return { why: hurt || next.kind !== "same" ? next.why : null };
 }
 
 export function swimFinisher(
@@ -202,9 +238,17 @@ export function swimFinisher(
     // After a long break the routine stays and nothing is said about it. 19b: the same for a
     // comeback swim.
     if (state.back) return unchanged;
+    const started = r.day.routine;
+    // "other" is a pain whose place nobody said, so a place that is known comes first
+    const place = said.find(({ area }) => area !== "other")?.area ?? water.at(-1)?.area;
+    const hurt = pain ? (place ?? "something else") : null;
+    // Swum without a routine of its own, such as an empty swim
+    if (r.routineId === null && isPool(started)) {
+      const empty = started.parts.length === 0;
+      return { ...unchanged, ...(await afterEmpty(store, record, state, hurt, now, empty)) };
+    }
     const row = r.routineId === null ? null : await store.row("routine", r.routineId);
     const saved = row?.value as Routine | null | undefined;
-    const started = r.day.routine;
     if (!row || !isPool(saved) || !isPool(started)) return unchanged;
     // One that was edited during the swim stays as the person left it
     if (JSON.stringify(saved.parts) !== JSON.stringify(started.parts)) return unchanged;
@@ -225,14 +269,9 @@ export function swimFinisher(
       swumParts(plan, routineCards).map(({ part }) => part),
       {
         feel: a.feel,
-        // "other" is a pain whose place nobody said, so a place that is known comes first
-        hurt: pain
-          ? (said.find(({ area }) => area !== "other")?.area ??
-            water.at(-1)?.area ??
-            "something else")
-          : null,
+        hurt,
         metersDone: metersOf(exercises),
-        longestIn30Days: await longestSwim(store, now),
+        longestIn30Days: longestMeters(await store.list<WorkoutRecord>("workout"), now.at),
         level: state.level,
       },
     );
@@ -240,12 +279,16 @@ export function swimFinisher(
     const parts = saved.parts.map((part, i) =>
       JSON.stringify(next.parts[i]) === JSON.stringify(here[i]) ? part : next.parts[i]!,
     );
-    if (JSON.stringify(parts) === JSON.stringify(saved.parts)) return { ...unchanged, why };
+    // Swum as a routine, what an empty swim added to it needs no reason any more
+    const { note, ...plain } = saved;
+    if (!note && JSON.stringify(parts) === JSON.stringify(saved.parts)) {
+      return { ...unchanged, why };
+    }
     return {
       ...unchanged,
       why,
       parts: { routineId: saved.id, parts: saved.parts, left: parts },
-      next: [{ kind: "routine", id: saved.id, value: { ...saved, parts }, ifChange: row.change }],
+      next: [{ kind: "routine", id: saved.id, value: { ...plain, parts }, ifChange: row.change }],
     };
   };
 }

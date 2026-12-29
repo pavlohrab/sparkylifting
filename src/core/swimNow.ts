@@ -35,6 +35,7 @@ import {
 } from "./poolSubstitute";
 import type { Intensity, PoolPart, PoolPartId } from "./poolTypes";
 import { mostRepeats } from "./swim";
+import type { NextAmounts } from "./swimNext";
 import type { WayBack } from "./longBreak";
 import { breakText, shortened, waits } from "./swimBreak";
 
@@ -84,6 +85,8 @@ export type Swimmer = {
   poolMeters: number;
   /** On the way back after a long break. */
   back?: WayBack | null;
+  /** The next amounts of the parts that were swum before. */
+  next?: NextAmounts;
 };
 
 /**

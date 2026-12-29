@@ -8,6 +8,7 @@ import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
 import { cardsOf, corrected, type SwimCard, ticked } from "../core/swimCards";
 import { type SwimPlan, swimNow, swum } from "../core/swimNow";
 import { swimBack } from "../core/swimBreak";
+import { nextAmounts } from "../core/swimNext";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
@@ -45,7 +46,9 @@ export function swimmerFrom(
     const rows = rowsNow(comeback, [], body);
     const back = swimBack(log, today);
     const known = { body, comeback, rows, level: level ?? SHORTEST, pace, poolMeters };
-    return back ? { ...known, back } : known;
+    const next = nextAmounts(log, known.level);
+    const offered = Object.keys(next).length ? { ...known, next } : known;
+    return back ? { ...offered, back } : offered;
   };
   return {
     swimmer,

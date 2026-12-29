@@ -590,3 +590,44 @@ test("a correction that went with its tick holds nothing back", async () => {
   await app.swims.finish(OK, dayOf(0));
   expect((await stored()).parts[1]).toMatchObject({ repeats: 5, meters: 50 });
 });
+
+/** An empty swim of these parts, every one ticked. */
+async function emptySwim(parts: PoolPart[], days = 0) {
+  expect(await app.swims.startEmpty(dayOf(days))).toEqual({ state: "started" });
+  for (const each of parts) await app.swims.addPart(each);
+  const cards = (await app.swims.running(dayOf(days)))!;
+  for (const [i, card] of cards.entries()) await app.swims.tick(i, card.of, dayOf(days));
+  goTo(days, 30);
+}
+
+test("an empty swim says what comes next, and Add parts offers it", async () => {
+  await emptySwim([part("steady", { repeats: 4, meters: 50 })]);
+  const { why } = await app.swims.finish(OK, dayOf(0));
+  expect(why).toBe("You finished everything, so freestyle gets one more: 5 × 50 m, 70%.");
+  expect((await app.swims.swimmer(dayOf(1))).next!.steady!.part.repeats).toBe(5);
+});
+
+test("an empty swim with a pain adds nothing", async () => {
+  await emptySwim([part("steady", { repeats: 4, meters: 50 })]);
+  const { why } = await app.swims.finish(SHOULDER_HURT, dayOf(0));
+  expect(why).toBe("Your shoulder hurt, so the hard parts are shorter next time.");
+});
+
+test("a saved routine takes its step from an empty swim and says why", async () => {
+  await save(plain);
+  await emptySwim([part("steady", { repeats: 4, meters: 50 })]);
+  const { why } = await app.swims.finish(OK, dayOf(0));
+  expect(why).toBe(
+    "You finished everything, so freestyle gets one more: 5 × 50 m, 70%. This is for Evening.",
+  );
+  const routine = await stored();
+  expect(routine.parts.map((p) => p.repeats)).toEqual([2, 5, 4]);
+  expect(routine).toMatchObject({ note: { after: JSON.stringify(routine.parts) } });
+});
+
+test("an empty swim that did less than the routine leaves it as it was", async () => {
+  await save(plain);
+  await emptySwim([part("steady", { repeats: 3, meters: 50 })]);
+  await app.swims.finish(OK, dayOf(0));
+  expect((await stored()).parts).toEqual(plain.sport === "lift" ? [] : plain.parts);
+});

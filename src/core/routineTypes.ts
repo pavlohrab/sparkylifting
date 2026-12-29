@@ -61,6 +61,8 @@ export type Routine = RoutineBase &
         waits?: PoolPartId;
         /** Of a ready-made one: the study behind it. */
         source?: string;
+        /** Why it got more after an empty swim. It counts while `after` are still its parts. */
+        note?: { text: string; after: string };
       }
   );
 
@@ -76,6 +78,10 @@ export type CardioRoutine = RoutineBase & {
 export type AnyRoutine = Routine | CardioRoutine;
 
 export type PoolRoutine = Extract<Routine, { sport: "swim" | "polo" }>;
+
+/** Why the routine has more than the person wrote, or an empty text. */
+export const noteFor = ({ note, parts }: PoolRoutine): string =>
+  note && note.after === JSON.stringify(parts) ? note.text : "";
 
 export const isPool = (routine: AnyRoutine | null | undefined): routine is PoolRoutine =>
   routine?.sport === "swim" || routine?.sport === "polo";

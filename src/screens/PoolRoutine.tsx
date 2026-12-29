@@ -8,7 +8,7 @@ import { waitText } from "../core/poolReady";
 import { PARTS } from "../core/poolParts";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
-import { isPool, type PoolRoutine as Pool } from "../core/routineTypes";
+import { isPool, noteFor, type PoolRoutine as Pool } from "../core/routineTypes";
 import { steadyPace, swum, type Swimmer, type SwimRow } from "../core/swimNow";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -214,6 +214,7 @@ function Parts(p: {
   const wait = waitText(routine, swimmer.body, swimmer.comeback);
   const changes = parts.length && !wait ? changeText(rows) : "";
   const lowHands = hasLowHands(swimmer);
+  const note = noteFor(routine);
   const formed = (part: PoolPart) => formOf(part, place, poolMeters, level);
 
   const openOnly = (index: number | null) => {
@@ -259,6 +260,7 @@ function Parts(p: {
       )}
       {wait !== "" && <Text style={[styles.text, { color: colors.redInk }]}>{wait}</Text>}
       {changes !== "" && <Text style={[styles.text, { color: colors.ink }]}>{changes}</Text>}
+      {note !== "" && <Text style={[styles.text, { color: colors.ink }]}>{note}</Text>}
       <Choice
         names={PLACE_NAMES}
         chosen={PLACE_NAMES.find((name) => PLACES[name] === place)!}
