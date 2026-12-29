@@ -19,6 +19,8 @@ const STROKE: Partial<Record<PoolPartId, string>> = {
   back: "back",
   backpolo: "back",
   breast: "breast",
+  // Our estimate: the legs alone cost per meter what the stroke costs
+  breastkick: "breast",
   fly: "fly",
   medley: "medley",
   medley2: "medley",

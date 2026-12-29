@@ -18,6 +18,7 @@ export type PoolPartId =
   | "mednobr"
   | "mednoleg"
   | "kick"
+  | "breastkick"
   | "backkick"
   | "wallkick"
   | "pull"

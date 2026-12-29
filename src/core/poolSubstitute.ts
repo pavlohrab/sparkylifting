@@ -78,6 +78,7 @@ const NEAR: Partial<Record<PoolPartId, PoolPartId[]>> = {
   steady: ["backkick"],
   four: ["backkick"],
   kick: ["backkick"],
+  breastkick: ["backkick"],
   turn: ["backkick"],
   stopgo: ["backkick"],
   sprint: ["backkick"],

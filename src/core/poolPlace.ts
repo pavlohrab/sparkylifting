@@ -41,6 +41,7 @@ export const NEEDS: Record<PoolPartId, Need[]> = {
   mednobr: [],
   mednoleg: [],
   kick: ["board"],
+  breastkick: ["board"],
   pull: ["buoy"],
   egg: ["deep"],
   egghands: ["deep"],
@@ -216,6 +217,7 @@ export function publicForm(
 /** What to try first when the pool lacks something for a part. An empty list leaves it out. */
 const WITHOUT: Partial<Record<PoolPartId, PoolPartId[]>> = {
   kick: ["backkick"],
+  breastkick: ["backkick"],
   dribble: ["headup", "backpolo", "roll"],
   pickup: ["egghands", "egg", "scull"],
   fake: ["khands", "egg"],

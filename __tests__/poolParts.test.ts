@@ -13,7 +13,7 @@ const EGGBEATER = words(`egg eggmove eggfwd egghands eggball eggwall lunge jump 
   pickup fake pass easythrow shoot driveshot counter press post oneone kside kcorner khands`);
 
 const SHOULDER = [
-  ...words(`four fast back breast fly kick wallkick pull catchup single scull side egghands eggball eggwall
+  ...words(`four fast back breast breastkick fly kick wallkick pull catchup single scull side egghands eggball eggwall
     scissor jump headup break sprint repeat turn stopgo backpolo roll zigzag dribble pickup kcorner
     khands medley medley2 strokes mednofly medfree mednobr mednoleg`),
   ...THROWS,
@@ -26,10 +26,10 @@ const BACK = [
   ...THROWS,
   ...CONTACT,
 ];
-const NOT_BACK = words("kick backkick wallkick breast backpolo medfree egg pull");
+const NOT_BACK = words("kick breastkick backkick wallkick breast backpolo medfree egg pull");
 const LEGS = [
   ...EGGBEATER,
-  ...words(`breast fly kick backkick wallkick side flykick lunge scissor medfree mednofly mednobr
+  ...words(`breast breastkick fly kick backkick wallkick side flykick lunge scissor medfree mednofly mednobr
     medley medley2 strokes`),
 ];
 const NOT_LEGS = words("pull back mednoleg headup break sprint longpass dribble");
@@ -44,8 +44,8 @@ const CELLS: [InjuryArea, PoolPartId[], PoolPartId[]][] = [
 ];
 
 describe("PARTS", () => {
-  it("has 56 parts, each with a name, a text and a main muscle", () => {
-    expect(ALL).toHaveLength(56);
+  it("has 57 parts, each with a name, a text and a main muscle", () => {
+    expect(ALL).toHaveLength(57);
     for (const id of ALL) {
       expect(PARTS[id].id).toBe(id);
       expect(PARTS[id].usual.part).toBe(id);

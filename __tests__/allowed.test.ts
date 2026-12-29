@@ -50,7 +50,7 @@ const KNEE = [
   "easy backkick egg wallkick",
   "steady",
   "flykick eggmove eggfwd kick",
-  `back breast roll pull catchup single side scull zigzag backpolo kside jump lunge sprint turn
+  `back breast breastkick roll pull catchup single side scull zigzag backpolo kside jump lunge sprint turn
    mednofly medfree mednoleg easythrow pass eggball pickup egghands fly medley medley2 strokes
    mednobr`,
   `four fast headup repeat break stopgo dribble press post counter eggwall fake longpass shoot
@@ -60,7 +60,7 @@ const SHOULDER = [
   "easy backkick egg",
   "steady",
   "flykick eggmove eggfwd",
-  `back breast roll kick pull catchup single side scull zigzag backpolo kside jump lunge sprint turn
+  `back breast breastkick roll kick pull catchup single side scull zigzag backpolo kside jump lunge sprint turn
    mednofly medfree mednoleg`,
   "four fast headup repeat break stopgo dribble",
 ];
@@ -71,7 +71,7 @@ const SHOULDER_DONE = [
    fake longpass shoot driveshot khands scissor kcorner oneone`,
 ];
 const LONG_BREAK = [
-  `easy backkick egg wallkick steady back breast fly kick pull catchup single side scull flykick roll
+  `easy backkick egg wallkick steady back breast breastkick fly kick pull catchup single side scull flykick roll
    zigzag backpolo headup egghands khands eggball pickup eggmove eggfwd kside medley medley2 strokes
    mednofly medfree mednobr mednoleg`,
   "",

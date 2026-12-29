@@ -88,7 +88,7 @@ export const ALLOWED: readonly AllowedRow[] = [
     holds: { repeats: 8, seconds: 20 },
     // prettier-ignore
     parts: [
-      "back", "breast", "roll", "kick", "pull", "catchup", "single", "side", "scull", "zigzag",
+      "back", "breast", "breastkick", "roll", "kick", "pull", "catchup", "single", "side", "scull", "zigzag",
       "backpolo", "kside", "jump", "lunge", "sprint", "turn", "mednofly", "medfree", "mednoleg",
     ],
     legs: [],
@@ -115,7 +115,7 @@ export const ALLOWED: readonly AllowedRow[] = [
 /** Allowed in every stage after a long break without an injury. */
 // prettier-ignore
 const BREAK: PoolPartId[] = [
-  "steady", "back", "breast", "fly", "kick", "pull", "catchup", "single", "side", "scull",
+  "steady", "back", "breast", "breastkick", "fly", "kick", "pull", "catchup", "single", "side", "scull",
   "flykick", "roll", "zigzag", "backpolo", "headup", "egghands", "khands", "eggball", "pickup",
   "eggmove", "eggfwd", "kside", "medley", "medley2", "strokes", "mednofly", "medfree", "mednobr",
   "mednoleg",

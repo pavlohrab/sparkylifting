@@ -33,7 +33,7 @@ const TABLE: {
     meters: 500,
     seconds: 160,
     parts:
-      "back breast roll kick pull catchup single side scull zigzag backpolo kside jump lunge sprint turn mednofly medfree mednoleg",
+      "back breast breastkick roll kick pull catchup single side scull zigzag backpolo kside jump lunge sprint turn mednofly medfree mednoleg",
     legs: "",
     throws: "",
     hands: "easythrow pass eggball pickup egghands fly medley medley2 strokes mednobr",
