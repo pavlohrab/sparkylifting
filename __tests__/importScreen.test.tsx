@@ -203,3 +203,11 @@ test("it says where a plan comes from", async () => {
   await draw();
   expect(screen.getByText(/an AI chat such as ChatGPT or Claude/)).toBeTruthy();
 });
+
+test("a plan with fixed days counts them, and not a number that says otherwise", async () => {
+  await draw();
+  const wrong = JSON.parse(gym);
+  wrong.plan.daysPerWeek = 5;
+  await check(JSON.stringify(wrong));
+  expect(screen.getByText("This replaces your plan. It has 2 days a week, not 1.")).toBeTruthy();
+});

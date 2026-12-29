@@ -148,3 +148,31 @@ test("an own exercise of another phone is named and left out", () => {
   const read = readPlanFile(JSON.stringify(writePlanFile([gym], plan)));
   expect(read.notes.join(" ")).toContain("Zorb pushing");
 });
+
+test("a field of ours that an AI chat fills in wrong is left out, and the plan is read", () => {
+  const gym: Routine = {
+    id: "a",
+    name: "Gym",
+    folder: null,
+    sport: "lift",
+    exercises: [routineExercise(CATALOG[0]!)],
+  };
+  const plan: Plan = {
+    start: "2026-01-05",
+    order: ["a"],
+    daysPerWeek: 3,
+    mode: "in-order",
+    weekday: {},
+  };
+  for (const days of [0, 8, 2.5, "3 days"]) {
+    const file = JSON.parse(JSON.stringify(writePlanFile([gym], plan)));
+    file.plan.daysPerWeek = days;
+    Object.assign(file.presets[0], { sport: "gym", place: "home", folder: 1 });
+    Object.assign(file.presets[0].exercises[0], { program: "5x5", stepKg: "2.5" });
+    file.presets[0].exercises[0].sets[0].step = 1;
+    const read = readPlanFile(JSON.stringify(file));
+    expect(read.problems).toEqual([]);
+    expect(read.plan!.daysPerWeek).toBeUndefined();
+    expect(read.routines).toHaveLength(1);
+  }
+});

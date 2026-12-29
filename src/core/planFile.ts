@@ -31,6 +31,8 @@ const key = z.string().trim().min(1).max(40);
 const name = z.string().trim().min(1).max(200);
 const shortText = z.string().trim().max(200).nullish();
 const longText = z.string().trim().max(2000).nullish();
+/** A field that only our copies have. In another file a wrong one is left out, and the plan is read. */
+const ours = <T extends z.ZodType>(field: T) => field.optional().catch(undefined);
 const whole = (min: number, max: number) => z.number().int().min(min).max(max).nullish();
 
 const setSchema = z.object({
@@ -44,7 +46,7 @@ const setSchema = z.object({
   /** The intensity of a part of the pool, as 5 to 10. */
   rpe: z.number().min(0).max(10).nullish(),
   /** A throw of the throwing ladder. */
-  step: z.literal(true).optional(),
+  step: ours(z.literal(true)),
 });
 
 const presetExerciseSchema = z.object({
@@ -56,13 +58,13 @@ const presetExerciseSchema = z.object({
   incrementType: z.enum(["weight", "reps"]).nullish(),
   incrementValue: z.number().positive().max(100).nullish(),
   /** A weight step that `incrementValue` can't say. */
-  stepKg: z.number().min(0).max(100).optional(),
-  program: z
-    .object({
+  stepKg: ours(z.number().min(0).max(100)),
+  program: ours(
+    z.object({
       kind: z.enum(["t1", "t2", "t3", "w531"]),
       back: z.enum(["fsl", "bbb"]).optional(),
-    })
-    .optional(),
+    }),
+  ),
   sets: z.array(setSchema).max(50),
 });
 
@@ -80,9 +82,9 @@ const fileSchema = z
           /** Of a ready-made swim, so only in our files. */
           waits: shortText,
           /** Ours too, so that a routine comes back as it was. */
-          folder: shortText,
-          sport: z.enum(["swim", "polo"]).optional(),
-          place: z.enum(["alone", "team"]).optional(),
+          folder: ours(shortText),
+          sport: ours(z.enum(["swim", "polo"])),
+          place: ours(z.enum(["alone", "team"])),
           source: longText,
           exercises: z.array(presetExerciseSchema).max(50),
         }),
@@ -93,7 +95,7 @@ const fileSchema = z
         name: z.string().trim().min(1).max(120),
         description: longText,
         scheduleType: z.enum(["weekly", "sequential"]),
-        daysPerWeek: whole(1, 7),
+        daysPerWeek: ours(whole(1, 7)),
         sessions: z
           .array(
             z.object({
@@ -307,7 +309,7 @@ function routinesOf(preset: FilePreset, known: Map<string, Known>, notes: string
     const { waits, source, place, sport } = preset;
     routines.push({
       ...base(),
-      sport: sport ?? (polo ? "polo" : "swim"),
+      sport: polo ? "polo" : (sport ?? "swim"),
       parts,
       ...(place && { place }),
       ...(waits && Object.hasOwn(PARTS, waits) && { waits: waits as PoolPartId }),

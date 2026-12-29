@@ -29,7 +29,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { LEVEL_QUESTION, LevelAnswers } from "../ui/LevelQuestion";
-import { Screen } from "../ui/Screen";
+import { Foot, Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 import { useBody } from "./useBody";
 import { setsText } from "./YourPlan";
@@ -160,7 +160,7 @@ export function ImportPlan() {
           </>
         ) : (
           <>
-            <Words text="For a new plan, paste “Copy the instructions” into an AI chat such as ChatGPT or Claude. Then paste its answer into the box." />
+            <Words text="Write your goal and your days under “About me”. Tap “Copy the instructions”, paste them into an AI chat such as ChatGPT or Claude, and paste its answer into the box." />
             <Field label="Paste the plan" value={text} onChangeText={setText} short />
             {problems.map((problem) => (
               <Words key={problem} text={problem} color="redInk" />
@@ -196,7 +196,7 @@ export function ImportPlan() {
         )}
       </ScrollView>
       {read && (
-        <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
+        <Foot style={styles.foot}>
           {read.plan && yours && (
             <Words text={`This replaces your plan.${newDays(yours.plan, read.plan)}`} />
           )}
@@ -206,7 +206,7 @@ export function ImportPlan() {
             disabled={swims && !level}
             onPress={() => void use()}
           />
-        </View>
+        </Foot>
       )}
     </Screen>
   );
@@ -214,9 +214,15 @@ export function ImportPlan() {
 
 /** " It has 2 days a week, not 3." when the days change, or nothing. */
 function newDays(old: Plan, next: PlanDraft): string {
-  const days = next.daysPerWeek ?? Math.min(next.sessions.length, 7);
-  if (days === old.daysPerWeek) return "";
-  return ` It has ${days} ${days === 1 ? "day" : "days"} a week, not ${old.daysPerWeek}.`;
+  // With fixed days the week is what its days say, and the number may be another one
+  const count = (days: (number | null | undefined)[]) =>
+    new Set(days.filter((d) => d != null)).size;
+  const had = (old.mode === "fixed" && count(Object.values(old.weekday))) || old.daysPerWeek;
+  const days =
+    (next.mode === "fixed" && count(next.sessions.map(({ weekday }) => weekday))) ||
+    (next.daysPerWeek ?? Math.min(next.sessions.length, 7));
+  if (days === had) return "";
+  return ` It has ${days} ${days === 1 ? "day" : "days"} a week, not ${had}.`;
 }
 
 /** "your left shoulder" for what an exercise or part loads, or `null`. */
