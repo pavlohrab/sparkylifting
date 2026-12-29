@@ -5,6 +5,7 @@ import { useReducedMotion } from "react-native-reanimated";
 import { isHelp } from "../core/assisted";
 import { stepped } from "../core/loads";
 import { changeSet, type LiveSet } from "../core/running";
+import { isPair } from "../core/volume";
 import { addLog } from "../log";
 import type { Effort } from "../services/settingsTypes";
 import { useServices } from "../services/types";
@@ -169,7 +170,8 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
     };
 
     const help = isHelp(exercise.key);
-    const what = kg ? (help ? "kg of help" : "Weight") : exercise.timed ? "Seconds" : "Reps";
+    const weight = help ? "kg of help" : isPair(exercise.key) ? "kg each" : "Weight";
+    const what = kg ? weight : exercise.timed ? "Seconds" : "Reps";
     const place = exercise.sets.filter((s) => !s.warmup).indexOf(set) + 1;
     pad = (
       <NumberPad

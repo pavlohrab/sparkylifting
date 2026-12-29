@@ -1,7 +1,7 @@
 import { byId } from "../src/catalog/types";
 import { platesPerSide } from "../src/core/plates";
 import { routineExercise } from "../src/core/routineTypes";
-import { kgLifted, setsPerMuscle, workoutKg } from "../src/core/volume";
+import { isPair, kgLifted, setsPerMuscle, workoutKg } from "../src/core/volume";
 
 const bench = routineExercise(byId("barbell-bench-press")!);
 const set = (kg: number, reps: number, more: { warmup?: boolean; done?: boolean } = {}) => ({
@@ -71,6 +71,17 @@ describe("workoutKg", () => {
       done("my-own-exercise", 2.5),
     ];
     expect(workoutKg(workout)).toBe(725);
+  });
+});
+
+describe("isPair", () => {
+  it("knows two dumbbells from one", () => {
+    expect(isPair("dumbbell-bench-press")).toBe(true);
+    expect(isPair("dumbbell-squat-to-curl")).toBe(true);
+    expect(isPair("dumbbell-goblet-squat")).toBe(false);
+    expect(isPair("dumbbell-sumo-squat")).toBe(false);
+    expect(isPair("barbell-bench-press")).toBe(false);
+    expect(isPair("an own exercise")).toBe(false);
   });
 });
 

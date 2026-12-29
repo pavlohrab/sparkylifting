@@ -4,6 +4,7 @@ import type { LiveExercise, LiveSet } from "../core/running";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import type { LoggedSet } from "../core/targetTypes";
+import { isPair } from "../core/volume";
 import { COLUMNS, type Field, type RowCell, SetRow } from "./SetRow";
 
 /** The field that the number pad types into. */
@@ -33,8 +34,10 @@ export function SetTable({ exercise, nextId, onTick, onSet, typing, orMore }: Pr
   const weighted = exercise.stepKg > 0 || sets.some(({ id, kg }) => kg > 0 || id === cell?.setId);
   const last = exercise.last.filter(({ warmup }) => !warmup);
   const working = sets.filter(({ warmup }) => !warmup);
+  // Of two dumbbells the weight is that of one
+  const kgSaid = isPair(exercise.key) ? "kg each" : "kg";
   return (
-    <Table heads={[...(weighted ? ["kg"] : []), timed ? "Sec" : "Reps"]}>
+    <Table heads={[...(weighted ? [kgSaid] : []), timed ? "Sec" : "Reps"]}>
       {sets.map((set) => {
         const place = working.indexOf(set);
         const amount = timed ? set.seconds : set.reps;
@@ -45,7 +48,7 @@ export function SetTable({ exercise, nextId, onTick, onSet, typing, orMore }: Pr
           field: "kg",
           // A weight of 0 isn't known, so its field is empty
           value: `${set.kg || ""}`,
-          said: set.kg ? `${set.kg} kg` : "Weight not set",
+          said: set.kg ? `${set.kg} ${kgSaid}` : "Weight not set",
           hint: set.kg ? undefined : "kg",
         };
         return (

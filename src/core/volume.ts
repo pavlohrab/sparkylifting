@@ -45,10 +45,10 @@ export function kgLifted(
 
 /** Exercises with one dumbbell, or with one that isn't lifted by each hand. */
 const ONE_DUMBBELL =
-  /goblet|pullover|overhead-triceps|squat-to|plie|sumo|glute-bridge|hip-thrust|waiter|leg-raise|leg-curl/;
+  /goblet|pullover|overhead-triceps|plie|sumo|glute-bridge|hip-thrust|waiter|leg-raise|leg-curl/;
 
 /** Two dumbbells, so the weight of a set counts twice. An own exercise counts once. */
-function isPair(key: string): boolean {
+export function isPair(key: string): boolean {
   const exercise = byId(key);
   return (
     !!exercise &&
