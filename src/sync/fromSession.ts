@@ -119,13 +119,21 @@ export function fromSession(
   const noon = Date.parse(`${day}T12:00:00`);
   const startedAt = new Date(start ?? end ?? noon).toISOString();
 
+  const sport = poolSportOf(exercises.map((e) => e.key)) ?? "lift";
+  // As we send a swim: all of it with the first part. Other numbers are guesses of the server.
+  const [kcal, ...others] = entries.map(
+    (e) => (e as Entry & { calories_burned?: number | null }).calories_burned,
+  );
+  const isOurs = sport !== "lift" && typeof kcal === "number" && others.every((one) => one === 0);
+
   return {
+    ...(isOurs && { kcal }),
     id: s.id,
     date: day,
     startedAt,
     finishedAt: new Date(end ?? noon).toISOString(),
     name: s.name ?? exercises[0]!.name,
-    sport: poolSportOf(exercises.map((e) => e.key)) ?? "lift",
+    sport,
     routineId:
       s.type === "preset" && s.workout_preset_id !== null
         ? routineIdOf(String(s.workout_preset_id))

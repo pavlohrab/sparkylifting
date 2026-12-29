@@ -71,8 +71,9 @@ export function toSession(
         w.from === "hevy" && !before
           ? minutesBetween(Date.parse(w.startedAt), Date.parse(w.finishedAt))
           : minutesBetween(before ? lastDone(before) : Date.parse(w.startedAt), lastDone(e)),
-      // The calories of a swim are of all of it, so the first part carries them
-      ...(w.kcal && !before && { calories_burned: Math.round(w.kcal) }),
+      // The calories of a swim are of all of it, so the first part carries them. The others say 0,
+      // because the server makes a guess of its own where there is no number.
+      ...(w.kcal !== undefined && { calories_burned: before ? 0 : Math.round(w.kcal) }),
       sets: e.sets.map(toSet),
     };
   });
