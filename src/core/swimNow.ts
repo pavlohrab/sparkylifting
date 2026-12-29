@@ -37,6 +37,8 @@ export type SwimPlan = {
   noBall: boolean;
   /** Only the easy parts today. */
   easy: boolean;
+  /** Parts that were taken out of the running swim. They keep their place, so no number moves. */
+  removed?: number[];
   /** From this part on there is no deep corner. */
   noCornerFrom: number | null;
   /** Done as planned for the pool, also without the ball or the corner. */
@@ -231,7 +233,7 @@ function changed(plan: SwimPlan, state: Swimmer, today: Today): SwimRow[] {
     return loads.filter((entry) => entry.hurt || !covers(comeback, entry));
   };
 
-  const used = parts.map(({ part }) => part);
+  const used = parts.flatMap(({ part }, i) => (plan.removed?.includes(i) ? [] : [part]));
   for (const row of Object.values(done)) if (row.now) used.push(row.now.part);
   // One throwing step in a swim is enough
   let ladder = Object.values(done).some(({ now }) => now?.step)
@@ -247,6 +249,10 @@ function changed(plan: SwimPlan, state: Swimmer, today: Today): SwimRow[] {
   const rows = parts.map((part, i): SwimRow => {
     const finished = done[i];
     if (finished) return asSwum(finished);
+    if (plan.removed?.includes(i)) {
+      const gone = { planned: part, now: null, name: describe(part).name, how: "" };
+      return { ...gone, loads: [], lacks: [], why: "", ask: null, joined: null };
+    }
     const corner = noCornerFrom === null || i < noCornerFrom;
     const key = `${i} ${noBall} ${corner} ${!!ladder} ${added.join(" ")}`;
     const known = today.known.get(key) ?? { row: rowOf(part, i), ladder };

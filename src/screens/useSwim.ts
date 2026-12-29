@@ -72,6 +72,7 @@ export function useSwim(): {
 export function partsText(cards: SwimCard[]): string {
   const all = cards.filter((card) => card.of > 0 && (card.ticked > 0 || !card.closed)).length;
   const ticked = cards.filter((card) => card.ticked > 0).length;
+  if (!all && !ticked) return "No parts yet";
   if (ticked) return `${ticked} of ${all} parts`;
   return `${all} planned`;
 }

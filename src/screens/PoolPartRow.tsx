@@ -8,58 +8,14 @@ import { doseText } from "../core/swim";
 import type { SwimRow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
 import { PoolFigure } from "../ui/PoolFigure";
-import { Stepper } from "../ui/Stepper";
 import { Action, Cell, Cells } from "./BuilderEdit";
 import { RowShell } from "./BuilderRow";
+import { PartSteppers } from "./PartSteppers";
 import { formOf, howOf, lengthsText } from "./poolWords";
 import { clock, timeSaid } from "./words";
 
-type Amount = "repeats" | "meters" | "seconds" | "reps" | "restSeconds";
-
-const LABEL: Record<Amount, string> = {
-  repeats: "Repeats",
-  meters: "Distance",
-  seconds: "Time",
-  reps: "Reps",
-  restSeconds: "Rest",
-};
-const MOST: Record<Amount, number> = {
-  repeats: 40,
-  meters: 3000,
-  seconds: 1800,
-  reps: 30,
-  restSeconds: 600,
-};
-/** From here on, the time of a part goes in larger steps. */
-const LONG = 120;
-
 /** A drawing has many lines, so a change in one row draws the others not again. */
 export const Figure = memo(PoolFigure);
-
-/** Each stroke of a medley has its own length, so only the number of rounds can change. */
-const isMedley = ({ part }: PoolPart) => part === "strokes" || part.startsWith("med");
-
-function leastOf(key: Amount, part: PoolPart, poolMeters: number): number {
-  if (key === "repeats") return roundOf(part);
-  if (key === "meters") return Math.min(poolMeters, part.meters ?? poolMeters);
-  if (key === "seconds") return Math.min(10, part.seconds ?? 10);
-  return key === "reps" ? 1 : 0;
-}
-
-/** The four lengths of a medley with a rest after each stay together. */
-const roundOf = (part: PoolPart) => (isMedley(part) && part.meters === 25 ? 4 : 1);
-
-function stepped(value: number, key: Amount, by: -1 | 1, part: PoolPart, poolMeters: number) {
-  if (key === "meters") {
-    // Always to a wall
-    return by > 0
-      ? (Math.floor(value / poolMeters) + 1) * poolMeters
-      : (Math.ceil(value / poolMeters) - 1) * poolMeters;
-  }
-  if (key === "seconds") return value + by * ((by > 0 ? value >= LONG : value > LONG) ? 30 : 5);
-  if (key === "restSeconds") return value + by * 5;
-  return value + by * (key === "repeats" ? roundOf(part) : 1);
-}
 
 export function PoolPartRow(p: {
   part: PoolPart;
@@ -88,46 +44,6 @@ export function PoolPartRow(p: {
   const lengths = lengthsText(part, poolMeters);
   const drawing = { part: part.part, lowHands: p.lowHands, alone: place === "alone" };
 
-  /** The part with another amount, or `null` when that changes nothing. */
-  const withAmount = (old: PoolPart, key: Amount, value: number): PoolPart | null => {
-    const least = leastOf(key, old, poolMeters);
-    const next = { ...old, [key]: Math.min(MOST[key], Math.max(least, value)) };
-    // The form of a public pool can keep an amount as it is
-    return form(next).part[key] === form(old).part[key] ? null : next;
-  };
-  const step = (old: PoolPart, key: Amount, by: -1 | 1) =>
-    withAmount(old, key, stepped(form(old).part[key] ?? 0, key, by, old, poolMeters));
-  const stepper = (key: Amount) => {
-    const value = part[key];
-    if (value === undefined || (key === "meters" && isMedley(part))) return null;
-    // The jumps of a repeat say how long it is
-    if (key === "seconds" && part.reps) return null;
-    const less = step(p.part, key, -1);
-    const more = step(p.part, key, 1);
-    if (!less && !more) return null;
-    const isRest = key === "restSeconds";
-    return (
-      <Cell key={key}>
-        <Stepper
-          label={LABEL[key]}
-          value={isRest ? clock(value) : String(value)}
-          min={leastOf(key, part, poolMeters)}
-          max={MOST[key]}
-          onLess={less && (() => p.onChange((old) => step(old, key, -1) ?? old))}
-          onMore={more && (() => p.onChange((old) => step(old, key, 1) ?? old))}
-          onType={(typed) => {
-            const unit = key === "meters" ? poolMeters : key === "repeats" ? roundOf(part) : 1;
-            const whole = Math.max(unit, Math.round(typed / unit) * unit);
-            p.onChange((old) => withAmount(old, key, unit === 1 ? typed : whole) ?? old);
-          }}
-          {...(isRest && { spoken: timeSaid(value) })}
-          {...(key === "meters" && { unit: "m" })}
-          {...(key === "seconds" && { unit: "s", spoken: timeSaid(value) })}
-        />
-      </Cell>
-    );
-  };
-
   const dose = doseText(part);
   return (
     <RowShell
@@ -148,7 +64,13 @@ export function PoolPartRow(p: {
           <Text style={[styles.how, { color: colors.ink }]}>{howOf(p.today, part, how)}</Text>
           {lengths !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{lengths}</Text>}
           <Cells>
-            {(["repeats", "meters", "seconds", "reps", "restSeconds"] as const).map(stepper)}
+            <PartSteppers
+              part={p.part}
+              place={place}
+              poolMeters={poolMeters}
+              level={level}
+              onChange={p.onChange}
+            />
             <Cell>
               <Action label="Move up" onPress={p.onUp} />
             </Cell>

@@ -1,8 +1,10 @@
 /** One part of the running swim. */
+import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { NEEDS, type Place } from "../core/poolPlace";
 import { doseText } from "../core/swim";
 import type { SwimCard } from "../core/swimCards";
+import type { Repeats } from "../services/swimsTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -22,24 +24,28 @@ export function SwimPartCard(p: {
   /** `keep` does something for it, or `ask` comes first. */
   canKeep: boolean;
   canSayNoCorner: boolean;
-  onTick: (repeats: number) => void;
+  onTick: (repeats: Repeats) => void;
   onKeep: () => void;
   onNoCorner: () => void;
   /** Takes back an earlier "Do it anyway". */
   onTakeBack: (() => void) | undefined;
   /** Takes back the last tap on this card. It stands where that button was. */
   onUndo: (() => void) | undefined;
+  /** What can be changed, for a part with nothing ticked. */
+  change?: ReactNode;
 }) {
   const { colors } = useTheme();
   const { card } = p;
   const { now, of, ticked } = card;
   const full = now && { ...now, repeats: of };
   const lengths = full ? lengthsText(full, p.poolMeters) : "";
-  const count = ticked > 0 || card.closed ? `${ticked} of ${of}` : `${of} planned`;
-  const shown = ticked > 0 || card.closed ? ticked : of;
+  const isAll = of > 0 && ticked >= of;
   const isDeep = !!now && NEEDS[now.part].includes("deep");
   return (
-    <View style={[styles.card, { borderColor: colors.line }]}>
+    <View
+      style={[styles.card, { borderColor: colors.line }]}
+      {...(p.isNext && { testID: "next-part", accessibilityLabel: card.name })}
+    >
       {p.isNext && now && (
         <PoolFigure
           part={now.part}
@@ -57,12 +63,12 @@ export function SwimPartCard(p: {
         {of > 0 && (
           <Press
             role="checkbox"
-            state={{ checked: ticked > 0 }}
+            state={{ checked: isAll }}
             label={`${card.name} done`}
-            onPress={() => p.onTick(ticked > 0 ? 0 : of)}
-            style={{ ...styles.tick, backgroundColor: ticked > 0 ? colors.action : colors.soft }}
+            onPress={() => p.onTick(isAll ? 0 : of)}
+            style={{ ...styles.tick, backgroundColor: isAll ? colors.action : colors.soft }}
           >
-            <Icon name="check" color={ticked > 0 ? colors.onAction : colors.ink} />
+            <Icon name="check" color={isAll ? colors.onAction : colors.ink} />
           </Press>
         )}
       </View>
@@ -79,12 +85,19 @@ export function SwimPartCard(p: {
         >{`Rest ${clock(full.restSeconds)}`}</Text>
       )}
       {lengths !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{lengths}</Text>}
-      {of > 1 && (
+      {of > 0 && (
         <Stepper
-          label="Repeats"
-          value={count}
-          onLess={shown > 0 ? () => p.onTick(shown - 1) : null}
-          onMore={shown < of ? () => p.onTick(shown + 1) : null}
+          label="Done"
+          value={`${ticked} of ${of}`}
+          onLess={ticked > 0 ? () => p.onTick((n) => n - 1) : null}
+          onMore={
+            ticked < of
+              ? // A second quick tap never adds one more than planned
+                () => p.onTick((n) => Math.min(of, n + 1))
+              : card.more
+                ? () => p.onTick((n) => n + 1)
+                : null
+          }
         />
       )}
       {p.onUndo ? (
@@ -98,6 +111,7 @@ export function SwimPartCard(p: {
           )}
         </>
       )}
+      {p.change}
     </View>
   );
 }

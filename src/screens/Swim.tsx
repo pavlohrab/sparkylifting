@@ -10,6 +10,7 @@ import { momentOf } from "../core/body";
 import type { SwimCard } from "../core/swimCards";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
+import type { Repeats } from "../services/swimsTypes";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
@@ -18,11 +19,13 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { Stat } from "../ui/Stat";
 import { useToast } from "../ui/Toast";
+import { AddParts } from "./AddParts";
 import { useTaps } from "./ChangeSheets";
 import { DiscardMenu } from "./DiscardMenu";
 import { hasLowHands } from "./poolWords";
 import { SwimHurts } from "./SwimHurts";
 import { SwimPartCard } from "./SwimPartCard";
+import { SwimPartChange } from "./SwimPartChange";
 import { useRunning } from "./useRunning";
 import { useSwim } from "./useSwim";
 import { Time } from "./Time";
@@ -42,6 +45,7 @@ export function Swim() {
   const { cards, swimmer, failed, again } = useSwim();
   const [asking, setAsking] = useState<number | null>(null);
   const [undo, setUndo] = useState<{ index: number; run: () => Promise<void> } | null>(null);
+  const [adding, setAdding] = useState(false);
   const busy = useRef(false);
   const { isTooSoon, wait } = useTaps();
   useKeepAwake();
@@ -66,7 +70,9 @@ export function Swim() {
       busy.current = false;
     }
   };
-  const tick = (index: number, repeats: number) => {
+  const tick = (index: number, repeats: Repeats) => {
+    // The next card moves under the finger when a part goes
+    if (isTooSoon()) return;
     setUndo(null);
     // Every tap is kept, also while the one before it is saved
     swims.tick(index, repeats, momentOf(new Date()).day).catch((error: unknown) => {
@@ -80,6 +86,15 @@ export function Swim() {
       setUndo({ index, run });
     });
 
+  const remove = (index: number, name: string) => {
+    if (isTooSoon()) return;
+    wait();
+    void change(async () => {
+      const { undo: run } = await swims.removePart(index);
+      show(`${name} removed.`, { undo: () => void change(run) });
+    });
+  };
+
   const plan = running?.pool;
   if (!running || !plan) {
     return (
@@ -88,7 +103,11 @@ export function Swim() {
       </Screen>
     );
   }
-  const next = cards?.findIndex((card) => card.ticked === 0 && card.now && !card.closed);
+  // A part stays the open one until it is all done or a later one is ticked
+  const isOpen = (card: SwimCard) => card.ticked < card.of && !!card.now && !card.closed;
+  const last = cards?.reduce((found, card, i) => (card.ticked > 0 ? i : found), 0) ?? 0;
+  const later = cards?.findIndex((card, i) => i >= last && isOpen(card)) ?? -1;
+  const next = later >= 0 ? later : cards?.findIndex(isOpen);
   const ticked = cards?.filter((card) => card.ticked > 0).length ?? 0;
   const question = asking === null ? null : (cards?.[asking]?.ask ?? null);
   return (
@@ -132,51 +151,97 @@ export function Swim() {
                   value={`${metersOf(cards, (card) => card.ticked)} of ${metersOf(cards, (card) => (card.closed ? card.ticked : card.of))} m`}
                 />
               </View>
-              <Text style={[styles.note, { color: colors.ink2 }]}>
-                Tick a part when you are back at the wall.
-              </Text>
-              {cards.map((card, i) => (
-                <SwimPartCard
-                  key={i}
-                  card={card}
-                  poolMeters={swimmer.poolMeters}
-                  lowHands={hasLowHands(swimmer)}
-                  place={plan.place}
-                  isNext={i === next}
-                  canKeep={
-                    card.ticked === 0 &&
-                    (!!card.ask ||
-                      !!card.eased ||
-                      (card.lacks.length > 0 && !plan.asPlanned.includes(i)))
-                  }
-                  canSayNoCorner={plan.noCornerFrom === null || i < plan.noCornerFrom}
-                  onTick={(repeats) => tick(i, repeats)}
-                  onKeep={() => {
-                    if (!card.ask) return choose(i, "keep");
-                    wait();
-                    setAsking(i);
-                  }}
-                  onTakeBack={
-                    card.ticked === 0 && plan.accepted[i] && !card.ask && card.loads.length > 0
-                      ? () => void change(() => swims.takeBack(i))
-                      : undefined
-                  }
-                  onNoCorner={() => choose(i, "notHere")}
-                  onUndo={
-                    undo?.index === i
-                      ? () => {
-                          setUndo(null);
-                          void change(undo.run);
-                        }
-                      : undefined
-                  }
-                />
-              ))}
+              {cards.length > 0 && (
+                <Text style={[styles.note, { color: colors.ink2 }]}>
+                  Tick a part when you are back at the wall.
+                </Text>
+              )}
+              {cards.map((card, i) => {
+                if (plan.removed?.includes(i)) return null;
+                return (
+                  <SwimPartCard
+                    key={i}
+                    card={card}
+                    poolMeters={swimmer.poolMeters}
+                    lowHands={hasLowHands(swimmer)}
+                    place={plan.place}
+                    isNext={i === next}
+                    canKeep={
+                      card.ticked === 0 &&
+                      (!!card.ask ||
+                        !!card.eased ||
+                        (card.lacks.length > 0 && !plan.asPlanned.includes(i)))
+                    }
+                    canSayNoCorner={plan.noCornerFrom === null || i < plan.noCornerFrom}
+                    onTick={(repeats) => tick(i, repeats)}
+                    onKeep={() => {
+                      if (!card.ask) return choose(i, "keep");
+                      wait();
+                      setAsking(i);
+                    }}
+                    onTakeBack={
+                      card.ticked === 0 && plan.accepted[i] && !card.ask && card.loads.length > 0
+                        ? () => void change(() => swims.takeBack(i))
+                        : undefined
+                    }
+                    onNoCorner={() => choose(i, "notHere")}
+                    onUndo={
+                      undo?.index === i
+                        ? () => {
+                            setUndo(null);
+                            void change(undo.run);
+                          }
+                        : undefined
+                    }
+                    change={
+                      card.ticked === 0 &&
+                      card.joined === null &&
+                      plan.parts[i] && (
+                        <SwimPartChange
+                          part={plan.parts[i]}
+                          place={plan.place}
+                          poolMeters={swimmer.poolMeters}
+                          level={swimmer.level}
+                          onChange={(next) => {
+                            swims.changePart(i, next).catch((error: unknown) => {
+                              addLog(`[Lifting] Could not change the part: ${error}`, "ERROR");
+                              show("The swim couldn’t be changed. Try again.");
+                            });
+                          }}
+                          onRemove={() => remove(i, card.name)}
+                        />
+                      )
+                    }
+                  />
+                );
+              })}
+              <Button
+                kind={cards.length === 0 ? "main" : "soft"}
+                icon="plus"
+                label="Add part"
+                onPress={() => setAdding(true)}
+              />
             </>
           )}
           <SwimHurts />
         </View>
       </ScrollView>
+      {swimmer && (
+        <AddParts
+          sport={running.sport === "polo" ? "polo" : "swim"}
+          parts={plan.parts.filter((_, i) => !plan.removed?.includes(i))}
+          place={plan.place}
+          swimmer={swimmer}
+          open={adding}
+          onClose={() => setAdding(false)}
+          onAdd={(part) => {
+            swims.addPart(part).catch((error: unknown) => {
+              addLog(`[Lifting] Could not add the part: ${error}`, "ERROR");
+              show("The swim couldn’t be changed. Try again.");
+            });
+          }}
+        />
+      )}
       <Sheet
         title={question ?? ""}
         open={question !== null}

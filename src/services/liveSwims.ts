@@ -1,7 +1,9 @@
 import { rowsNow } from "../core/allowed";
 import { momentOf } from "../core/body";
 import { fitToLevel, type SwimLevel } from "../core/poolParts";
+import type { Place } from "../core/poolPlace";
 import { waitText } from "../core/poolReady";
+import type { PoolPart } from "../core/poolTypes";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
 import { cardsOf, type SwimCard, ticked } from "../core/swimCards";
 import { type SwimPlan, swimNow, swum } from "../core/swimNow";
@@ -14,7 +16,7 @@ import { type Draft, liveRoutines } from "./liveRoutines";
 import { liveWorkout } from "./liveWorkout";
 import type { Change, LocalStore } from "./store/storeTypes";
 import type { SwimServices, SwimSettings } from "./swimsTypes";
-import type { Running, WorkoutServices } from "./workoutTypes";
+import type { Running, StartResult, WorkoutServices } from "./workoutTypes";
 
 const START: SwimSettings = {
   on: true,
@@ -62,7 +64,18 @@ export function runningSwim(
   store: LocalStore,
 ): Pick<
   SwimServices,
-  "start" | "running" | "tick" | "notHere" | "keep" | "takeBack" | "finish" | "preview"
+  | "start"
+  | "startEmpty"
+  | "addPart"
+  | "changePart"
+  | "removePart"
+  | "running"
+  | "tick"
+  | "notHere"
+  | "keep"
+  | "takeBack"
+  | "finish"
+  | "preview"
 > {
   const { swimmer } = swimmerFrom(settings, bodies, store);
   const finisher = swimFinisher(store, swimmer, async () => (await settings()).noBallOn);
@@ -92,7 +105,66 @@ export function runningSwim(
       return r?.pool ? work(r, r.pool) : none;
     });
 
+  const begin = (
+    routine: PoolRoutine,
+    routineId: string | null,
+    plan: SwimPlan,
+  ): Promise<StartResult> =>
+    workout.begin({
+      session: {
+        ...{ id: newUuid(), name: routine.name, startedAt: new Date().toISOString() },
+        ...{ exercises: [], rest: null },
+      },
+      routineId,
+      sport: routine.sport,
+      asPlanned: [],
+      day: { routine, items: [], changes: [], targets: {} },
+      states: {},
+      planned: {},
+      hurt: [],
+      pool: plan,
+    });
+  const newPlan = (parts: PoolPart[], place: Place, easy: boolean): SwimPlan => ({
+    ...{ parts, place, noBall: false, easy },
+    ...{ noCornerFrom: null, asPlanned: [], accepted: {}, done: {} },
+  });
+
   return {
+    startEmpty: async () => {
+      await workout.resume();
+      const other = workout.running();
+      if (other) return { state: "running", name: other.session.name };
+      const routine: PoolRoutine = {
+        ...{ id: newUuid(), name: "Pool", folder: null },
+        ...{ sport: "swim", place: "team", parts: [] },
+      };
+      return begin(routine, null, newPlan([], "team", false));
+    },
+    addPart: (part) =>
+      withSwim(undefined, async ({ session }) => {
+        const added = structuredClone(part);
+        await change(session.id, (now) => ({ ...now, parts: [...now.parts, added] }));
+      }),
+    changePart: (index, next) =>
+      withSwim(undefined, async ({ session }, plan) => {
+        if (plan.done[index] || !plan.parts[index]) return;
+        await change(session.id, (now) => {
+          // What was swum before was another part, and a yes was for it
+          const { [index]: _, ...most } = now.most ?? {};
+          const { [index]: __, ...accepted } = now.accepted;
+          const parts = now.parts.map((part, i) => (i === index ? next(part) : part));
+          const unbroken = now.unbroken?.filter((i) => i !== index);
+          return { ...now, parts, most, accepted, ...(unbroken && { unbroken }) };
+        });
+      }),
+    removePart: (index) =>
+      withSwim(nothing, async ({ session }, plan) => {
+        if (plan.done[index] || !plan.parts[index]) return nothing;
+        const removed = (now: SwimPlan) => now.removed?.filter((i) => i !== index) ?? [];
+        await change(session.id, (now) => ({ ...now, removed: [...removed(now), index] }));
+        const undo = () => change(session.id, (now) => ({ ...now, removed: removed(now) }));
+        return { undo: () => inTurn(undo) };
+      }),
     preview: (answers, today) => workout.previewWhy(structuredClone(answers), today, finisher),
     finish: (answers, today) => {
       const a = structuredClone(answers);
@@ -113,26 +185,10 @@ export function runningSwim(
       // The easy parts alone are free for everybody
       const { body, comeback } = await swimmer(today);
       if (!easy && waitText(routine, body, comeback)) return { state: "left-out", items: [] };
-      const plan: SwimPlan = {
-        ...{ parts: routine.parts, place: routine.place ?? "team", noBall: false, easy },
-        ...{ noCornerFrom: null, asPlanned: [], accepted: {}, done: {} },
-      };
+      const plan = newPlan(routine.parts, routine.place ?? "team", easy);
       if (swum(await look(plan, today)).length === 0) return { state: "left-out", items: [] };
       const saved = await store.get("routine", routine.id);
-      return workout.begin({
-        session: {
-          ...{ id: newUuid(), name: routine.name, startedAt: new Date().toISOString() },
-          ...{ exercises: [], rest: null },
-        },
-        routineId: saved ? routine.id : null,
-        sport: routine.sport,
-        asPlanned: [],
-        day: { routine, items: [], changes: [], targets: {} },
-        states: {},
-        planned: {},
-        hurt: [],
-        pool: plan,
-      });
+      return begin(routine, saved ? routine.id : null, plan);
     },
     running: async (today) => {
       const plan = workout.running()?.pool;
@@ -141,7 +197,8 @@ export function runningSwim(
     tick: (index, repeats, today) =>
       withSwim(undefined, async ({ session }, plan) => {
         const cards = await look(plan, today);
-        await change(session.id, (now) => ticked(now, cards, index, repeats));
+        const count = typeof repeats === "number" ? repeats : repeats(cards[index]?.ticked ?? 0);
+        await change(session.id, (now) => ticked(now, cards, index, count));
       }),
     notHere: (index) =>
       withSwim(nothing, async ({ session }, plan) => {
