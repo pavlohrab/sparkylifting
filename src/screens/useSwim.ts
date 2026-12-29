@@ -68,11 +68,14 @@ export function useSwim(): {
   return { cards, swimmer, failed: read === "failed", again: () => setTries(tries + 1) };
 }
 
+/** A part counts as done once all its repeats are. */
+export const allDone = ({ ticked, of }: SwimCard): boolean => ticked > 0 && ticked >= of;
+
 /** "2 of 4 parts" once one is ticked, and "4 parts planned" before. */
 export function partsText(cards: SwimCard[]): string {
   const all = cards.filter((card) => card.of > 0 && (card.ticked > 0 || !card.closed)).length;
   const ticked = cards.filter((card) => card.ticked > 0).length;
   if (!all && !ticked) return "No parts yet";
-  if (ticked) return `${ticked} of ${all} parts`;
+  if (ticked) return `${cards.filter(allDone).length} of ${all} parts`;
   return `${all} planned`;
 }

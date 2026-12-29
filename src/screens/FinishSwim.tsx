@@ -24,7 +24,7 @@ import { FinishQuestions } from "./FinishQuestions";
 import { PLACES } from "./places";
 import { useFinish } from "./useFinish";
 import { useSecondsSince } from "./useRunning";
-import { useSwim } from "./useSwim";
+import { allDone, useSwim } from "./useSwim";
 import { notTicked } from "./words";
 
 /** The places that the prototype has as chips. The others are behind "Something else". */
@@ -75,8 +75,9 @@ export function FinishSwim({ running }: { running: Running }) {
   const { name } = running.session;
   const title = `Finish ${name}`;
   const ticked = cards?.filter((card) => card.ticked > 0) ?? [];
+  const whole = cards?.filter(allDone).length ?? 0;
   const discard = {
-    lost: cards ? partsLost(ticked.length) : "It won’t be saved.",
+    lost: cards ? partsLost(whole, ticked.length > 0) : "It won’t be saved.",
     discard: () => workout.discard(),
     onGone: () => navigation.dispatch(StackActions.popTo("Tabs", { screen: "Train" })),
   };
@@ -118,7 +119,7 @@ export function FinishSwim({ running }: { running: Running }) {
   const { meters, isAbout } = metersSwum(done, body?.pace ?? null);
   const open = cards.filter((card) => card.of > 0 && card.ticked === 0).length;
   const kcal = body && poolKcal(done, body.pace, body.kg);
-  const unit = meters ? "m swum" : ticked.length === 1 ? "part done" : "parts done";
+  const unit = meters ? "m swum" : whole === 1 ? "part done" : "parts done";
   const places = [...new Set([...USUAL, ...water])];
   const names = places.map((area) => ({
     key: area as string,
@@ -130,10 +131,10 @@ export function FinishSwim({ running }: { running: Running }) {
       <ScrollView>
         <View style={styles.page}>
           <DoneCard
-            value={`${isAbout ? "About " : ""}${(meters || ticked.length).toLocaleString("en")}`}
+            value={`${isAbout ? "About " : ""}${(meters || whole).toLocaleString("en")}`}
             unit={unit}
             // The time stands under it, where it can be corrected
-            stats={[{ name: "Parts", value: String(ticked.length) }]}
+            stats={[{ name: "Parts", value: String(whole) }]}
           />
           <Stepper
             label="Time"

@@ -18,7 +18,8 @@ export function setsLost({ exercises }: LiveSession): string {
     : `You ticked ${ticked} sets. They won’t be saved.`;
 }
 
-export function partsLost(ticked: number): string {
+export function partsLost(ticked: number, isSwum = ticked > 0): string {
+  if (ticked === 0 && isSwum) return "What you swam won’t be saved.";
   if (ticked === 0) return "You haven’t ticked any parts.";
   return ticked === 1
     ? "You ticked 1 part. It won’t be saved."

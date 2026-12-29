@@ -29,7 +29,7 @@ import { SwimHurts } from "./SwimHurts";
 import { SwimPartCard } from "./SwimPartCard";
 import { SwimPartChange, SwumAmounts } from "./SwimPartChange";
 import { useRunning } from "./useRunning";
-import { useSwim } from "./useSwim";
+import { allDone, useSwim } from "./useSwim";
 import { Time } from "./Time";
 
 const metersOf = (cards: SwimCard[], pace: number | null, repeats: (card: SwimCard) => number) => {
@@ -166,7 +166,7 @@ export function Swim() {
             />
             <DiscardMenu
               name={running.session.name}
-              lost={partsLost(ticked)}
+              lost={partsLost(cards?.filter(allDone).length ?? 0, ticked > 0)}
               discard={() => workout.discard()}
               onGone={navigation.goBack}
             />
