@@ -1,10 +1,10 @@
 /** This week on Train: its dates, and the workouts of a day with a tap. */
 import { useFocusEffect } from "@react-navigation/native";
-import { useCallback, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { AppState, StyleSheet, Text, View } from "react-native";
 import { CardioSheet } from "../cardio/screens/Detail";
 import { dayBefore, momentOf } from "../core/body";
-import type { WorkoutEntry } from "../core/pastWorkouts";
+import { mondayOf, type WorkoutEntry } from "../core/pastWorkouts";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { useServices } from "../services/types";
@@ -29,13 +29,20 @@ export function Week() {
   const [day, setDay] = useState<{ date: string; entries: WorkoutEntry[] } | null>(null);
   const [open, setOpen] = useState<WorkoutRecord | null>(null);
   const [cardio, setCardio] = useState<string | null>(null);
-  const today = momentOf(new Date()).day;
-  const monday = dayBefore(today, (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7);
+  const [today, setToday] = useState(() => momentOf(new Date()).day);
+  const monday = mondayOf(today);
 
   const load = useCallback(() => {
-    history.past(1, momentOf(new Date()).day).then((past) => setDays(past.days), log);
+    const now = momentOf(new Date()).day;
+    setToday(now);
+    history.past(1, now).then((past) => setDays(past.days), log);
   }, [history]);
   useFocusEffect(load);
+  // The app is often opened again on the next day with Train still in front
+  useEffect(() => {
+    const change = AppState.addEventListener("change", (state) => state === "active" && load());
+    return () => change.remove();
+  }, [load]);
 
   const failed = (error: unknown) => {
     log(error);
@@ -61,6 +68,7 @@ export function Week() {
       {NAMES.map((name, i) => {
         const date = dayBefore(monday, -i);
         const done = days.includes(date);
+        const said = `${dayText(date)}${date === today ? ", today" : ""}`;
         const inside = (
           <>
             <Text style={[styles.name, { color: colors.onNow2 }]} maxFontSizeMultiplier={1.3}>
@@ -85,14 +93,14 @@ export function Week() {
         return done ? (
           <Press
             key={date}
-            label={`Workouts of ${dayText(date)}`}
+            label={`Workouts of ${said}`}
             onPress={() => openDay(date)}
             style={styles.day}
           >
             {inside}
           </Press>
         ) : (
-          <View key={date} style={styles.day}>
+          <View key={date} accessible accessibilityLabel={`${name}, ${said}`} style={styles.day}>
             {inside}
           </View>
         );

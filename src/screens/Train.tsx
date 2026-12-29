@@ -212,7 +212,7 @@ export function Train() {
             Train
           </Text>
           {/* Before the first routine there is no week to look back on */}
-          {(entries === "failed" || entries?.length !== 0) && <Week />}
+          {(entries === "failed" || !!entries?.length) && <Week />}
         </View>
         {entries && (
           <View style={styles.inside}>

@@ -2,16 +2,26 @@
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { isHelp } from "../core/assisted";
 import { momentOf } from "../core/body";
+import { isWeightMissing } from "../core/painCap";
 import { waitText } from "../core/poolReady";
-import { isPool, type PoolRoutine, type Routine, type RoutineExercise } from "../core/routineTypes";
+import {
+  type AnyRoutine,
+  type CardioRoutine,
+  isPool,
+  type PoolRoutine,
+  type Routine,
+  type RoutineExercise,
+} from "../core/routineTypes";
 import { doseText } from "../core/swim";
 import { swimSize } from "../core/swimNow";
-import type { Change, DayItem, TargetView } from "../core/targetTypes";
+import type { Change, TargetView } from "../core/targetTypes";
 import type { Plan } from "../core/week";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
+import { isEmptyName } from "../services/exercisesTypes";
 import { useServices } from "../services/types";
 import type { DayView } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -19,6 +29,8 @@ import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { aboutMinutes } from "./BuilderVolume";
+import { readCardio } from "./cardioEntries";
+import { MACHINES } from "./cardioNames";
 import { ChangedToday } from "./ChangedToday";
 import { KeptButtons } from "./KeptButtons";
 import { needsBall, NoBall } from "./PoolPlans";
@@ -28,8 +40,6 @@ import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { upNext } from "./upNext";
 import { keptKeys, stampOf, type useKept } from "./useKept";
 import { LIGHTER } from "./painWords";
-
-const TODAY_SAYS: Partial<Record<DayItem["kind"], string>> = { out: "Not today", light: "Lighter" };
 
 /** "3 × 8–12", and seconds with "s". */
 export function setsText({ sets, repsMin, repsMax, timed }: RoutineExercise): string {
@@ -41,7 +51,13 @@ type Lift = Extract<Routine, { sport: "lift" }>;
 /** `planned` is today before Do as planned, and `view` with it. */
 type Next = { title: string } & (
   | { routine: Lift; planned: DayView; view: DayView; stamp: string; canKeep: string[] }
-  | { routine: PoolRoutine; size: string; rows: HeroRow[]; art: HeroArt | null; changes: Change[] }
+  | {
+      routine: PoolRoutine | CardioRoutine;
+      size: string;
+      rows: HeroRow[];
+      art: HeroArt | null;
+      changes: Change[];
+    }
 );
 type Read = { line: string; next: Next | null };
 
@@ -65,9 +81,10 @@ export function YourPlan(p: {
   const { kept, keep } = p.asPlanned;
   const { colors } = useTheme();
   const services = useServices();
-  const { plan: plans, routines, swims, workout, body } = services;
+  const { plan: plans, routines, cardioRoutines, cardio, swims, workout, body } = services;
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
   const focused = useIsFocused();
+  const { height } = useWindowDimensions();
   const [read, setRead] = useState<Read | null>(null);
   const today = momentOf(new Date()).day;
   const [again, setAgain] = useState(0);
@@ -78,29 +95,60 @@ export function YourPlan(p: {
     let last = 0;
     const readAll = async (): Promise<Read> => {
       const found = await upNext(services, today);
-      const picked = found ? found.next : await longestAgo();
-      let next: Next | null = null;
-      if (picked) {
-        const { routine, title } = picked;
-        next = isPool(routine)
-          ? { title, routine, ...(await swim(routine)) }
-          : { title, routine, ...(await liftToday(routine)) };
-      }
-      return { line: found ? planLine(found.plan, found.saved) : "", next };
+      const line = found ? planLine(found.plan, found.saved) : "";
+      const next = found?.next
+        ? await readToday(found.next.routine, found.next.title)
+        : await longestAgo();
+      return { line, next };
     };
-    /** Without a plan: the saved routine that was done the longest ago, or never. */
-    const longestAgo = async () => {
-      const [all, done, { on }] = await Promise.all([
+    const readToday = async (routine: Routine, title: string): Promise<Next> =>
+      isPool(routine)
+        ? { title, routine, ...(await swim(routine)) }
+        : { title, routine, ...(await liftToday(routine)) };
+    /**
+     * Without a plan: of the saved routines that can be started today, the one that was done the
+     * longest ago, or never.
+     */
+    const longestAgo = async (): Promise<Next | null> => {
+      const [all, done, { on }, rows, ran] = await Promise.all([
         routines.list(),
         plans.done("2000-01-01"),
         swims.settings(),
+        readCardio(services),
+        cardio.list(),
       ]);
-      const last = (id: string) =>
-        done.reduce((day, w) => (w.routineId === id && w.date > day ? w.date : day), "");
-      const [routine] = all
+      // A cardio workout keeps the name of its routine and not the id
+      const last = ({ id, name, sport }: AnyRoutine) =>
+        (sport === "cardio"
+          ? ran.filter((one) => one.name === name)
+          : done.filter((one) => one.routineId === id)
+        ).reduce((day, { date }) => (date > day ? date : day), "");
+      const lifts = all
         .filter((each) => (isPool(each) ? on && each.parts.length : each.exercises.length))
-        .sort((a, b) => last(a.id).localeCompare(last(b.id)));
-      return routine ? { routine, title: routine.name } : null;
+        .map((routine) => ({
+          routine: routine as AnyRoutine,
+          read: () => readToday(routine, isEmptyName(routine.name) ? "New routine" : routine.name),
+        }));
+      const machines = rows.flatMap((row) =>
+        "shows" in row && row.isSaved && !row.waits
+          ? [{ routine: row.routine as AnyRoutine, read: async () => cardioToday(row) }]
+          : [],
+      );
+      const sorted = [...lifts, ...machines].sort((a, b) =>
+        last(a.routine).localeCompare(last(b.routine)),
+      );
+      let first: Next | null = null;
+      for (const { read } of sorted) {
+        const next = await read();
+        if (canStart(next)) return next;
+        first ??= next;
+      }
+      return first;
+    };
+    const cardioToday = (row: { routine: CardioRoutine; name: string; size: string }): Next => {
+      const { catalogId } = MACHINES[row.routine.machine];
+      const art: HeroArt = { kind: "lift", catalogId, kg: 0 };
+      return { title: row.name, routine: row.routine, size: row.size, rows: [], art, changes: [] };
     };
     const liftToday = async (routine: Lift) => {
       const [planned, now] = await Promise.all([
@@ -146,19 +194,42 @@ export function YourPlan(p: {
         (all) => {
           if (now === last) setRead(all);
         },
-        (error: unknown) => addLog(`[Lifting] Could not read your plan: ${error}`, "ERROR"),
+        (error: unknown) => {
+          addLog(`[Lifting] Could not read your plan: ${error}`, "ERROR");
+          // Gives the held place back, and what stood there before stays
+          if (now === last) setRead((old) => old ?? { line: "", next: null });
+        },
       );
     };
     update();
-    const stops = [routines.onChange(update), plans.onChange(update)];
+    const stops = [routines, cardioRoutines, plans].map((each) => each.onChange(update));
     return () => {
       last = -1;
       stops.forEach((stop) => stop());
     };
-  }, [focused, services, plans, routines, swims, workout, body, today, again, kept]);
+  }, [
+    focused,
+    services,
+    plans,
+    routines,
+    cardioRoutines,
+    cardio,
+    swims,
+    workout,
+    body,
+    today,
+    again,
+    kept,
+  ]);
 
-  // Its place is held, so that nothing below jumps when it comes
-  if (!read) return <View style={[styles.held, { backgroundColor: colors.now }]} />;
+  // How high the card gets isn't known yet, so what is below comes into view only after it
+  if (!read) {
+    return (
+      <View style={{ minHeight: height }}>
+        <View testID="held" style={[styles.held, { backgroundColor: colors.now }]} />
+      </View>
+    );
+  }
   const { line, next } = read;
   const lift = next && "view" in next ? next : null;
   const changes = next && ("view" in next ? next.planned.changes : next.changes);
@@ -172,20 +243,19 @@ export function YourPlan(p: {
       {next && "rows" in next && (
         <Hero
           title={next.title}
-          plain={line === ""}
+          plain={next.title === next.routine.name}
           size={next.size}
           art={next.art}
           rows={next.rows}
           onStart={startFor(next.routine.id)}
-          onPress={() =>
-            navigation.navigate("PoolRoutine", {
-              routineId: next.routine.id,
-              sport: next.routine.sport,
-            })
-          }
+          onPress={() => {
+            const { id: routineId, sport } = next.routine;
+            if (sport === "cardio") navigation.navigate("CardioRoutine", { routineId });
+            else navigation.navigate("PoolRoutine", { routineId, sport });
+          }}
         />
       )}
-      {next && "rows" in next && needsBall(next.routine) && (
+      {next && "rows" in next && isPool(next.routine) && needsBall(next.routine) && (
         <NoBall
           changed={() => {
             setAgain((n) => n + 1);
@@ -196,7 +266,7 @@ export function YourPlan(p: {
       {lift && (
         <Hero
           title={lift.title}
-          plain={line === ""}
+          plain={lift.title === lift.routine.name}
           size={aboutMinutes(lift.routine.exercises)}
           art={liftArt(lift.view)}
           rows={liftRows(lift.routine, lift.view)}
@@ -260,14 +330,32 @@ function liftArt(view: DayView): HeroArt | null {
   return catalogId ? { kind: "lift", catalogId, kg: loadOf(view, items[at]?.key)?.kg ?? 0 } : null;
 }
 
+/** What Start gives, as the workout says it. */
 const liftRows = (routine: Lift, view: DayView): HeroRow[] =>
   routine.exercises.map((exercise, i) => {
-    const item = view.items[i];
-    const set = loadOf(view, item?.key);
-    const text = set?.reps ? `${set.kg} kg × ${set.reps}` : setsText(exercise);
     const { name, catalogId } = exercise;
-    return { name, catalogId, text: TODAY_SAYS[item?.kind ?? "planned"] ?? text };
+    return { name, catalogId, text: todayText(exercise, view, view.items[i]?.key, i) };
   });
+
+function todayText(exercise: RoutineExercise, view: DayView, key: string | undefined, i: number) {
+  if (view.items[i]?.kind === "out") return "Not today";
+  const targets: Record<string, TargetView | undefined> = view.targets;
+  const sets = key === undefined ? [] : (targets[key]?.sets ?? []);
+  const [first] = sets;
+  const amount = first && (first.reps ?? first.seconds);
+  // Without a weight yet, the range says how heavy it can be
+  if (!amount || isWeightMissing(first, exercise)) return setsText(exercise);
+  if (first.kg) {
+    const help = isHelp(exercise.catalogId) ? " help" : "";
+    return `${first.kg} kg${help} × ${amount}${first.reps === null ? " s" : ""}`;
+  }
+  return setsText({ ...exercise, sets: sets.length, repsMin: amount, repsMax: amount });
+}
+
+const canStart = (next: Next): boolean =>
+  "view" in next
+    ? next.view.items.some(({ kind }) => kind !== "out")
+    : next.routine.sport === "cardio" || next.rows.some(({ text }) => text !== "Not today");
 
 const styles = StyleSheet.create({
   held: { minHeight: HERO_HEIGHT - 100, marginHorizontal: -SIZE.gutter },

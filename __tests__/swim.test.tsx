@@ -231,6 +231,7 @@ test("a lift asked for while a swim runs names the swim", async () => {
   await tick("Easy freestyle");
   await press("Back");
   await press("Start an empty workout");
+  await press("Lifting");
   fireEvent.changeText(screen.getByLabelText("Search exercises"), "Barbell Bench Press");
   await moment();
   await press(/^Barbell Bench Press/);
