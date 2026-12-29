@@ -14,6 +14,8 @@ export type RowCell = {
   said: string;
   /** A grey word for an empty field. */
   hint?: string | undefined;
+  /** A guess that nobody lifted yet, so it is pale. */
+  guess?: boolean | undefined;
   /** Small under the number, such as the meters of its lengths. */
   under?: string | undefined;
 };
@@ -114,6 +116,7 @@ export function Cell(p: {
   value: string;
   /** A grey word for an empty field. */
   hint?: string | undefined;
+  guess?: boolean | undefined;
   under?: string | undefined;
   said: string;
   where: string;
@@ -124,7 +127,8 @@ export function Cell(p: {
 }) {
   const { colors, dark } = useTheme();
   const hint = p.open ? undefined : p.hint;
-  const ink = p.open && dark ? colors.bg : hint ? colors.ink2 : colors.ink;
+  const pale = hint || (p.guess && !p.open);
+  const ink = p.open && dark ? colors.bg : pale ? colors.ink2 : colors.ink;
   return (
     <View style={styles.field}>
       <Press

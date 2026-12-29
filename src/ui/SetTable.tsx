@@ -19,6 +19,8 @@ export type Typing = {
 type Props = {
   /** By the number of the working set: do as many reps as you can. */
   orMore?: boolean[] | undefined;
+  /** The ids of the sets whose weight is still a guess. */
+  guessed?: string[] | undefined;
   exercise: LiveExercise;
   /** The first open set of the workout. */
   nextId: string | undefined;
@@ -27,7 +29,8 @@ type Props = {
   typing: Typing;
 };
 
-export function SetTable({ exercise, nextId, onTick, onSet, typing, orMore }: Props) {
+export function SetTable(props: Props) {
+  const { exercise, nextId, onTick, onSet, typing, orMore, guessed } = props;
   const { timed, sets, name } = exercise;
   const { cell } = typing;
   // An erased weight keeps its column while it is typed
@@ -44,11 +47,13 @@ export function SetTable({ exercise, nextId, onTick, onSet, typing, orMore }: Pr
         const unit = `${timed ? "second" : "rep"}${amount === 1 ? "" : "s"}`;
         // What was done is a number of its own
         const more = !set.warmup && !!orMore?.[place] && !set.completedAt && amount !== null;
+        const guess = !!guessed?.includes(set.id);
         const weight: RowCell = {
           field: "kg",
           // A weight of 0 isn't known, so its field is empty
           value: `${set.kg || ""}`,
-          said: set.kg ? `${set.kg} ${kgSaid}` : "Weight not set",
+          said: set.kg ? `${set.kg} ${kgSaid}${guess ? ", a guess" : ""}` : "Weight not set",
+          guess,
           hint: set.kg ? undefined : "kg",
         };
         return (

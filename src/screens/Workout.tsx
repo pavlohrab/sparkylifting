@@ -12,6 +12,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { momentOf } from "../core/body";
 import { seeWhy } from "../core/capped";
+import { guessedIds } from "../core/guess";
 import type { OwnExercise, RoutineExercise } from "../core/routineTypes";
 import {
   addSet,
@@ -259,6 +260,7 @@ export function Workout() {
                   exercise={withName(exercise, own)}
                   planned={asRoutine}
                   orMore={orMore}
+                  guessed={guessedIds(session, exercise.key, day.targets[exercise.key])}
                   reason={reason}
                   // Only the card that has it, so a tick doesn't redraw the rows of the others
                   nextId={exercise.sets.some((set) => set.id === nextId) ? nextId : undefined}
