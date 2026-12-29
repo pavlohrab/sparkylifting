@@ -16,7 +16,7 @@ import { NotOpened } from "../../ui/NotOpened";
 import { useToast } from "../../ui/Toast";
 import * as clock from "../services/clock";
 import { parts } from "../services/free";
-import { sentKcal } from "../services/record";
+import { saidPlaces, sentKcal } from "../services/record";
 import type { Record_, RunView, Said } from "../services/types";
 import { Note, Page, Shape } from "./parts";
 import { PartTime } from "./PartTime";
@@ -27,6 +27,7 @@ const NOTHING_SAID: Said = { feel: null, answer: { chosen: {} } };
 export function FinishCardio(p: {
   onBack: () => void;
   onGone: () => void;
+  onDiscarded: () => void;
   /** `kcal` is 0 when there is none to show. */
   onSaved: (entry: Record_, kcal: number) => void;
 }) {
@@ -122,15 +123,6 @@ export function FinishCardio(p: {
   const back = () => {
     if (!saving.current && !isTooSoon()) p.onBack();
   };
-  /** A named place comes before "Something else", which is "" and may have none. */
-  const places = () => [
-    ...new Set(
-      Object.entries(answer.chosen)
-        .sort(([x], [y]) => y.length - x.length)
-        // A pain without a place is kept as "other", so that Save never waits
-        .map(([, area]) => area ?? "other"),
-    ),
-  ];
   const distance = () => {
     const typed = Number(km.trim().replace(",", "."));
     return typed > 0 ? typed : undefined;
@@ -147,7 +139,7 @@ export function FinishCardio(p: {
     if (saving.current || isTooSoon()) return;
     saving.current = true;
     setState("saving");
-    const [hurt = null, ...more] = places();
+    const [hurt = null, ...more] = saidPlaces({ answer });
     try {
       // The workout holds one place. The others go on the body first
       for (const area of more) await cardio.hurt(area, "worse");
@@ -168,15 +160,11 @@ export function FinishCardio(p: {
       saving.current = false;
     }
   };
-  const discard = async () => {
-    // What was said to hurt here is never lost with the workout
-    for (const area of places()) await cardio.hurt(area, "worse");
-    await cardio.discard();
-  };
+  const discard = () => cardio.discard();
   const close = async () => {
     try {
       await discard();
-      p.onGone();
+      p.onDiscarded();
     } catch (error) {
       addLog(`[Cardio] Could not discard: ${error}`, "ERROR");
       show("The workout couldn’t be discarded. Try again.");
@@ -185,7 +173,7 @@ export function FinishCardio(p: {
   const asked = {
     lost: chest ? "It won’t be saved. The chest pain stays noted." : "It won’t be saved.",
     discard,
-    onGone: p.onGone,
+    onGone: p.onDiscarded,
   };
   return (
     <>

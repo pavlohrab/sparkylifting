@@ -55,6 +55,21 @@ test("what hurt on Finish is marked too", async () => {
   expect(await hurtMarks(t)).toEqual(expect.arrayContaining(["quads", "hamstrings"]));
 });
 
+test("what was said on Finish to hurt stays when the workout is thrown away later", async () => {
+  const t = setup();
+  await t.open().start({ id: "tread-walk-10m" }, DAY);
+  t.wait(3);
+  const chosen = { Shoulder: "shoulder", Knee: "knee", "": null } as const;
+  await t.open().say({ feel: null, answer: { chosen } });
+  await t.open().goOn();
+  await t.open().discard();
+  expect(await t.open().running()).toBeNull();
+  expect(await hurtMarks(t)).toEqual(expect.arrayContaining(["front-delts", "quads"]));
+  expect(new Set(await hurtMarks(t)).size).toBe((await hurtMarks(t)).length);
+  // Something else has no muscle, and closes for a week
+  expect((await t.open().you()).lost).toMatchObject([{ area: "other" }]);
+});
+
 test("a pain without a muscle, of a thrown away workout, closes for a week", async () => {
   const t = setup();
   await t.open().start({ id: "tread-walk-10m" }, DAY);

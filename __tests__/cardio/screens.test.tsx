@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { BackHandler, Linking } from "react-native";
+import { BackHandler, Linking, Text } from "react-native";
 import { Cardio } from "../../src/cardio/screens/Cardio";
 import { CardioRun } from "../../src/cardio/screens/CardioRun";
 import { mockCardio } from "../../src/cardio/services/mock";
@@ -27,7 +27,7 @@ let first: "Cardio" | "CardioRun";
 function Home() {
   const navigation = useNavigation<any>();
   useEffect(() => navigation.navigate(first), [navigation]);
-  return null;
+  return <Text>This is Train</Text>;
 }
 const Done = () => null;
 
@@ -577,12 +577,13 @@ test("Discard under Save keeps what was said to hurt there", async () => {
   expect(screen.queryByRole("button", { name: "Workout menu" })).toBeNull();
   await press("Did something hurt?");
   await press("Knee");
-  const hurt = jest.spyOn(cardio, "hurt");
   await press("Discard workout");
   expect(screen.getByText("It won’t be saved.")).toBeOnTheScreen();
   await press("Discard workout");
   expect(await cardio.running()).toBeNull();
-  expect(hurt).toHaveBeenCalledWith("knee", "worse");
+  expect(await cardio.today("2026-12-28", "row")).toMatchObject({
+    line: "Your knee hurts, so no rowing today.",
+  });
 });
 
 test("Back does not leave Finish while the workout is being saved", async () => {
@@ -623,6 +624,19 @@ test("a workout under a minute can be discarded from its Finish", async () => {
   await press("Discard workout");
   await press("Discard workout");
   expect(await cardio.running()).toBeNull();
+});
+
+test("Discard at Finish leads to Train and not to the screen of Start", async () => {
+  await toRunning();
+  await wait(120_000);
+  await press("Pause");
+  await press("Finish");
+  await wait();
+  await press("Discard workout");
+  await press("Discard workout");
+  expect(await cardio.running()).toBeNull();
+  expect(screen.getByText("This is Train")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
 });
 
 /** The pains on the body and the numbers of the workout, after a tap on the knee. */

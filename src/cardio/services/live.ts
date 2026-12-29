@@ -36,7 +36,17 @@ import { newUuid } from "../../newUuid";
 import * as clock from "./clock";
 import * as free from "./free";
 import { flatNames } from "./flat";
-import { dayNumber, endOf, entryOf, forRules, isFree, kcal, stepsUpTo, youOf } from "./record";
+import {
+  dayNumber,
+  endOf,
+  entryOf,
+  forRules,
+  isFree,
+  kcal,
+  saidPlaces,
+  stepsUpTo,
+  youOf,
+} from "./record";
 import type { CardioChange, CardioStore } from "./store";
 import type {
   Added,
@@ -186,8 +196,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
   /** A pain goes on the body as after a lift. Head and "other" have no muscle to mark. */
-  async function marking(where: string | null, before?: Marked) {
-    if (!where || !isArea(where) || !musclesOf(where).length) {
+  async function marking(where: string | null | string[], before?: Marked) {
+    const areas = [where ?? []].flat().filter(isArea);
+    const muscles = [...new Set(areas.flatMap(musclesOf))];
+    if (!muscles.length) {
       return { changes: [] as CardioChange[], marked: before };
     }
     const at = momentOf(new Date(now()));
@@ -196,7 +208,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     // A mark that can't be read must not stop a new one
     const marks =
       open ?? (await store.list<Mark>("mark")).filter((m) => typeof m.from?.day === "string");
-    const made = withMark(marks, musclesOf(where), "hurt", at, newId);
+    const made = withMark(marks, muscles, "hurt", at, newId);
     const changes: CardioChange[] = markChanges(made).map(({ id, value, ifChange }) => ({
       kind: "mark" as const,
       id,
@@ -204,7 +216,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       ifChange,
     }));
     // A pain that is said again lasts from today, as after a lift
-    for (const muscle of musclesOf(where)) {
+    for (const muscle of muscles) {
       const older = marks.some(
         (m) => m.muscle === muscle && m.kind === "hurt" && m.to === null && m.from.day < at.day,
       );
@@ -771,8 +783,11 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         const r = row.value;
         if (!r) return { changes: [], result: undefined };
         const changes: CardioChange[] = [{ ...RUN, value: null, ifChange: row.change }];
+        // What was said on Finish to hurt is never lost with the workout
+        const places = saidPlaces(r.atFinish);
+        changes.push(...(await marking(places)).changes);
         const mine = await readYou();
-        const you = usedUp(mine.you, r.asked);
+        const you = places.reduce(told, usedUp(mine.you, r.asked));
         if (you !== mine.you) changes.push(youChange(you, mine.change));
         return { changes, result: undefined };
       }),

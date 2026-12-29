@@ -1,7 +1,7 @@
 /** Days, records of an older version, and the numbers that are worked out from a record. */
 import { calories, type CardioEntry, type Me } from "../core";
 import { isRun } from "./free";
-import type { Record_, SavedCardio, You } from "./types";
+import type { Record_, Said, SavedCardio, You } from "./types";
 
 export const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
 
@@ -30,6 +30,18 @@ export const youOf = (stored: Partial<You> | null): You => ({
   doctor: stored?.doctor ?? null,
   lost: Array.isArray(stored?.lost) ? stored.lost : [],
 });
+
+/**
+ * The places that hurt, as said on Finish. A named one comes before "Something else", which is "" and
+ * may have none. It is kept as "other", so that Save never waits.
+ */
+export const saidPlaces = (said: Pick<Said, "answer"> | undefined): string[] => [
+  ...new Set(
+    Object.entries(said?.answer?.chosen ?? {})
+      .sort(([x], [y]) => y.length - x.length)
+      .map(([, area]) => area ?? "other"),
+  ),
+];
 
 const stepsIn = (value: unknown): CardioEntry["steps"] | null =>
   Array.isArray(value) ? value.filter((s) => Number.isFinite(s?.sec)) : null;

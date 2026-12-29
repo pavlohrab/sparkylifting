@@ -1,5 +1,5 @@
 /** The running workout and its Finish. */
-import { useNavigation } from "@react-navigation/native";
+import { StackActions, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRef, useState } from "react";
 import { kcalText } from "../../core/poolCalories";
@@ -16,11 +16,14 @@ export function CardioRun() {
   const [isFinishing, setFinishing] = useState(false);
   const left = useRef(false);
   /** Once: the menu and the clock both see that the workout is gone. */
-  const leave = () => {
+  const once = (go: () => void) => () => {
     if (left.current) return;
     left.current = true;
-    navigation.goBack();
+    go();
   };
+  const leave = once(navigation.goBack);
+  /** As after a lift: not to the screen that it was started from. */
+  const toTrain = once(() => navigation.dispatch(StackActions.popTo("Tabs", { screen: "Train" })));
   const saved = (entry: Record_, kcal: number) => {
     const minutes = Math.round(entry.done / 60);
     navigation.replace("Saved", {
@@ -44,7 +47,12 @@ export function CardioRun() {
   return (
     <Screen top={isFinishing ? "bg" : "now"}>
       {isFinishing ? (
-        <FinishCardio onBack={() => setFinishing(false)} onGone={leave} onSaved={saved} />
+        <FinishCardio
+          onBack={() => setFinishing(false)}
+          onGone={leave}
+          onDiscarded={toTrain}
+          onSaved={saved}
+        />
       ) : (
         // A workout goes on when its screen is left
         <Running
