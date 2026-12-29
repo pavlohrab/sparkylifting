@@ -40,6 +40,7 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 6,
     maxWidth: "100%",
     minHeight: SIZE.touch,

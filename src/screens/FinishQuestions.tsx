@@ -45,17 +45,20 @@ export function FinishQuestions(p: Props) {
       <Text accessibilityRole="header" style={[styles.head, { color: colors.ink }]}>
         How did it feel?
       </Text>
-      <View style={styles.chips}>
+      <View style={styles.feels}>
         {FEELS.map(([feel, label]) => (
-          <Chip
-            key={feel}
-            label={label}
-            on={p.feel === feel}
-            onPress={() => p.onFeel(p.feel === feel ? null : feel)}
-          />
+          <View key={feel} style={styles.feel}>
+            <Chip
+              label={label}
+              on={p.feel === feel}
+              onPress={() => p.onFeel(p.feel === feel ? null : feel)}
+            />
+          </View>
         ))}
       </View>
-      <Button kind="quiet" label="Did something hurt?" onPress={() => setOpen(true)} />
+      <View style={styles.hurt}>
+        <Button kind="quiet" label="Did something hurt?" onPress={() => setOpen(true)} />
+      </View>
       {open && (
         <View style={styles.chips}>
           {all.map(({ key, name }) => (
@@ -101,6 +104,10 @@ export function FinishQuestions(p: Props) {
 const styles = StyleSheet.create({
   head: { fontFamily: FONT.bold, fontSize: SIZE.h2, marginTop: 16 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  feels: { flexDirection: "row", gap: 8 },
+  feel: { flex: 1 },
+  // Its words start where those above do, not the space around them
+  hurt: { alignSelf: "flex-start", marginLeft: -18 },
   where: { gap: 8, marginTop: 8 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   note: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, marginTop: 16 },
