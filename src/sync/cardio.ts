@@ -3,7 +3,7 @@
  * because only a workout has feedback for a pain and takes edits. The whole record goes with it, so
  * that another phone gets it back as cardio. A single entry could carry steps, which we don't know.
  */
-import { endOf, entryOf, kcal } from "../cardio/services/record";
+import { endOf, entryOf, sentKcal } from "../cardio/services/record";
 import type { Record_, You } from "../cardio/services/types";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import type { Link, LocalStore } from "../services/store/storeTypes";
@@ -55,7 +55,7 @@ function toSession(e: Record_, exerciseId: string, kg: number | undefined) {
         sort_order: 0,
         duration_minutes: seconds / 60,
         // Without a number the server takes 7 MET
-        calories_burned: Math.round(kcal(e, kg)),
+        calories_burned: sentKcal(e, kg),
         entry_time: `${two(start.getHours())}:${two(start.getMinutes())}`,
         sets: [
           {

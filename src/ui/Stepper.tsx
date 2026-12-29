@@ -19,7 +19,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { typedNumber } from "../core/typedNumber";
-import { FONT, SIZE, SPRING, useTheme } from "../theme";
+import { type ColorName, FONT, SIZE, SPRING, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { takeTyped, whileTyping } from "./typing";
 
@@ -33,7 +33,11 @@ const FASTER_AFTER = 10;
 
 type StepperProps = {
   label: string;
+  /** The value says what it counts, so the label is only spoken. */
+  bare?: boolean;
   value: string;
+  /** Behind it, where the usual one wouldn't show. */
+  back?: ColorName;
   /** `null` at the end of the range. */
   onLess: (() => void) | null;
   onMore: (() => void) | null;
@@ -61,14 +65,16 @@ export function Stepper(p: StepperProps) {
     : null;
   return (
     <View style={styles.stepper}>
-      <Text
-        accessible={false}
-        importantForAccessibility="no"
-        style={[styles.label, { color: colors.ink2 }]}
-      >
-        {label}
-      </Text>
-      <View style={[styles.bar, { backgroundColor: colors.soft }]}>
+      {!p.bare && (
+        <Text
+          accessible={false}
+          importantForAccessibility="no"
+          style={[styles.label, { color: colors.ink2 }]}
+        >
+          {label}
+        </Text>
+      )}
+      <View style={[styles.bar, { backgroundColor: colors[p.back ?? "soft"] }]}>
         <Step label={`Less ${what}`} icon="minus" onStep={onLess} onClose={close} />
         {typing ? (
           <View style={styles.typing}>

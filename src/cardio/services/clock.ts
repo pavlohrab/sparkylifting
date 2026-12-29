@@ -1,5 +1,5 @@
 /** The running workout as pure functions of saved timestamps. */
-import { adjust, little, logSteps, settings, type CardioEntry } from "../core";
+import { adjust, little, logSteps, type Machine, settings, type CardioEntry } from "../core";
 import { easedFree, freeSteps } from "./free";
 import { place, position, split, total } from "./time";
 import type { Running, RunStep, RunView } from "./types";
@@ -155,4 +155,36 @@ export function record(r: Running, now: number) {
   const steps = all.flatMap((s, i) => (done[i] ? [{ ...s, sec: done[i]! }] : []));
   // An empty workout planned nothing, so what was done is all of it
   return { all: r.free ? steps : all, steps };
+}
+
+/** The machine that the most seconds were on. */
+function most(steps: CardioEntry["steps"]): Machine {
+  const sec = new Map<Machine, number>();
+  for (const s of steps) sec.set(s.machine!, (sec.get(s.machine!) ?? 0) + s.sec);
+  return [...sec].sort((a, b) => b[1] - a[1])[0]![0];
+}
+
+/** What was done, for the record of the workout and for its calories before it is saved. */
+export function measured(r: Running, now: number, km?: number) {
+  const { steps, all } = record(r, now);
+  const done = steps.reduce((a, s) => a + s.sec, 0);
+  // Of an empty workout the machine with the most time
+  const machine = r.free ? most(steps) : r.session.machine;
+  if (machine === "timer") {
+    const each = doneSteps(r, now);
+    const sec = r.steps.reduce((a, s, i) => a + (s.kind === "work" ? each[i]! : 0), 0);
+    const { ex, effort } = r.session;
+    return { kind: "timer" as const, ex, effort, sec, done };
+  }
+  return {
+    id: r.session.id,
+    machine,
+    hill: !!r.session.hill,
+    planned: r.free ? done : r.planned,
+    ...(r.free && { free: true as const }),
+    ...(!!km && km > 0 && { km }),
+    done,
+    steps,
+    all,
+  };
 }
