@@ -17,6 +17,7 @@ import { useToast } from "../../ui/Toast";
 import { stepValues } from "../core";
 import { eased, moves, notched } from "../services/clock";
 import type { RunView, Undo } from "../services/types";
+import { FreeRun, PartButtons } from "./FreeRun";
 import { Note, Page, Shape } from "./parts";
 import { clockText } from "./words";
 
@@ -113,12 +114,12 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
     );
   }
   const { running, step, paused } = run;
-  const { session, steps, me } = running;
-  const values = stepValues(step, session, me);
+  const { session, steps, me, free } = running;
+  const values = free ? [] : stepValues(step, session, me);
   const [main, ...more] = values;
   /** A button that would take no number its way now is not offered. */
   const canNotch = (by: -1 | 1) =>
-    moves(running, notched(running, by, 0))[by < 0 ? "down" : "up"].length > 0;
+    !free && moves(running, notched(running, by, 0))[by < 0 ? "down" : "up"].length > 0;
   const [easierCan, harderCan] = [canNotch(-1), canNotch(1)];
   const now = values.map((v) => v.short || v.big).join(", ");
   /* A number fills the width, words wrap */
@@ -128,7 +129,7 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
     ? "Then you are done"
     : `Next: ${after.effort ? after.name.toLowerCase() : "rest"}`;
   const numbers =
-    session.machine === "bike" && me.knob
+    !free && session.machine === "bike" && me.knob
       ? NUMBERS.bike
       : session.machine === "climb" && !me.showSteps && !me.stairS
         ? NUMBERS.climb
@@ -193,7 +194,21 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
       <View style={[styles.body, { paddingBottom: bottom + 16 }]}>
         {/* It scrolls with large text, so that Pause never leaves the screen */}
         <ScrollView style={styles.grow} contentContainerStyle={styles.numbers}>
-          {paused ? (
+          {free ? (
+            <FreeRun
+              run={run}
+              onSet={(key, value) => {
+                // Not through `tap`: a held button steps fast
+                void cardio
+                  .setNumber(key, value)
+                  .then(() => cardio.running())
+                  .then(keep, (error: unknown) => {
+                    addLog(`[Cardio] Could not set the number: ${error}`, "ERROR");
+                    show("That couldn’t be saved. Try again.");
+                  });
+              }}
+            />
+          ) : paused ? (
             <>
               <Text style={[styles.next, ink]}>Paused</Text>
               {session.machine !== "timer" && (
@@ -225,7 +240,20 @@ export function Running(p: { onLeave: () => void; onFinish: () => void; onGone: 
             </>
           )}
         </ScrollView>
-        <Shape steps={steps} at={run.position} />
+        {free ? (
+          <PartButtons
+            run={run}
+            onNext={() => void tap(() => cardio.nextPart())}
+            onAdd={(machine, minutes) =>
+              void tap(async () => {
+                const added = await cardio.addPart(machine, minutes);
+                if (added.state === "closed") show(added.line);
+              })
+            }
+          />
+        ) : (
+          <Shape steps={steps} at={run.position} />
+        )}
         {paused ? (
           <>
             <Button kind="main" label="Go on" onPress={() => void tap(() => cardio.goOn())} />

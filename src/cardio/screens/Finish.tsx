@@ -11,10 +11,14 @@ import { useServices } from "../../services/types";
 import { FONT, SIZE, useTheme } from "../../theme";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
+import { SheetInput } from "../../ui/SheetInput";
 import { NotOpened } from "../../ui/NotOpened";
 import { useToast } from "../../ui/Toast";
+import * as clock from "../services/clock";
+import { parts } from "../services/free";
 import type { Record_, RunView, Said } from "../services/types";
 import { Note, Page, Shape } from "./parts";
+import { clockText, machineName } from "./words";
 
 const NOTHING_SAID: Said = { feel: null, answer: { chosen: {} } };
 
@@ -82,7 +86,7 @@ export function FinishCardio(p: {
     );
   }
   const { running, done } = run;
-  const { feel, answer } = atFinish ?? running.atFinish ?? NOTHING_SAID;
+  const { feel, answer, km = "" } = atFinish ?? running.atFinish ?? NOTHING_SAID;
   const say = (next: Said) => {
     setAtFinish(next);
     cardio.say(next).catch((error: unknown) => {
@@ -107,6 +111,9 @@ export function FinishCardio(p: {
   const back = () => {
     if (!saving.current && !isTooSoon()) p.onBack();
   };
+  /* the time of each part of an empty workout */
+  const times = running.free ? parts(clock.record(running, 0).steps) : [];
+  const hasDistance = times.some((t) => ["tread", "run", "row"].includes(t.machine));
   const save = async () => {
     if (saving.current || isTooSoon()) return;
     saving.current = true;
@@ -123,7 +130,11 @@ export function FinishCardio(p: {
     try {
       // The workout holds one place. The others go on the body first
       for (const area of more) await cardio.hurt(area, "worse");
-      const result = await cardio.finish(running.uid, { feel, hurt });
+      const distance = Number(km.trim().replace(",", "."));
+      const result = await cardio.finish(running.uid, {
+        ...{ feel, hurt },
+        ...(distance > 0 && { km: distance }),
+      });
       if (result.state === "saved") {
         setState("saved");
         return p.onSaved(result.entry);
@@ -174,7 +185,24 @@ export function FinishCardio(p: {
           <Text style={[styles.big, { color: colors.ink }]}>{minutes}</Text>
           <Text style={[styles.unit, { color: colors.ink2 }]}>{unit}</Text>
         </View>
-        <Shape steps={steps} at={run.position} />
+        {running.free ? (
+          times.map((part, i) => (
+            <View key={i} accessible style={styles.part}>
+              <Text style={[styles.unit, { color: colors.ink }]}>{machineName(part.machine)}</Text>
+              <Text style={[styles.unit, { color: colors.ink2 }]}>{clockText(part.sec)}</Text>
+            </View>
+          ))
+        ) : (
+          <Shape steps={steps} at={run.position} />
+        )}
+        {!short && hasDistance && (
+          <SheetInput
+            label="Distance, km (optional)"
+            value={km}
+            onChangeText={(next) => say({ feel, answer, km: next })}
+            inputMode="decimal"
+          />
+        )}
         {chest && (
           <Note>
             No more training today. If the pain doesn’t go away or comes back, call 112. No cardio
@@ -187,11 +215,11 @@ export function FinishCardio(p: {
           <FinishQuestions
             water
             feel={feel}
-            onFeel={(next) => say({ feel: next, answer })}
+            onFeel={(next) => say({ feel: next, answer, km })}
             names={names}
             said={said}
             answer={answer}
-            onAnswer={(next) => say({ feel, answer: next })}
+            onAnswer={(next) => say({ feel, answer: next, km })}
           />
         )}
       </Page>
@@ -202,5 +230,6 @@ export function FinishCardio(p: {
 
 const styles = StyleSheet.create({
   big: { textAlign: "center", fontFamily: FONT.bold, fontSize: SIZE.h2 * 2 },
+  part: { flexDirection: "row", justifyContent: "space-between" },
   unit: { textAlign: "center", fontFamily: FONT.medium, fontSize: SIZE.text },
 });

@@ -100,6 +100,8 @@ type Saved = {
 export type SavedCardio = CardioEntry &
   Saved & {
     hill: boolean;
+    /** An empty workout. No plan and no suggestion reads it. */
+    free?: true;
     /** The whole workout, so that the minutes can be changed. */
     all: CardioEntry["steps"];
     /** The level before this workout moved it, and what it moved it to. */
@@ -111,12 +113,21 @@ export type Record_ = SavedCardio | SavedTimer;
 /** A step of the running workout. `same`: the rest of a part that was changed in the middle. */
 export type RunStep = Step & {
   same?: boolean;
+  /** Of an empty workout: the machine of this part and the numbers that the person set. */
+  machine?: Machine;
+  set?: Numbers;
+  /** Without a length. It runs until "Next part" or "Finish". */
+  open?: boolean;
   /** As it was before Easier or Harder. */
   base?: Step;
 };
 
+export type Numbers = { speed?: number; inc?: number; level?: number };
+
 export type Running = {
   uid: string;
+  /** An empty workout: no plan, the parts come as they are added. */
+  free?: true;
   /** The workout that was asked for, which "Do as planned" belongs to. */
   asked?: string;
   startedAt: string;
@@ -145,7 +156,12 @@ export type Running = {
   atFinish?: Said;
 };
 
-export type Said = { feel: Feel | null; answer: SaidAtFinish["answer"] };
+export type Said = {
+  feel: Feel | null;
+  answer: SaidAtFinish["answer"];
+  /** The distance as it was typed, in km. */
+  km?: string;
+};
 
 export type RunView = {
   running: Running;
@@ -156,6 +172,8 @@ export type RunView = {
   part: number;
   parts: number;
   left: number;
+  /** Seconds of the part that is on. */
+  spent: number;
   done: number;
 };
 
@@ -184,6 +202,7 @@ export type Offer =
 export type StartWhat = { name?: string } & (
   | { machine: Machine }
   | { id: string }
+  | { empty: Machine }
   | { timer: { pattern: TimerPattern; options?: TimerOptions } }
 );
 
@@ -235,6 +254,15 @@ export interface CardioServices {
   pause(): Promise<void>;
   goOn(): Promise<void>;
   skip(): Promise<void>;
+  /** Of an empty workout: a part behind the last one. Null minutes: until "Next part". */
+  addPart(
+    machine: Machine,
+    minutes: number | null,
+  ): Promise<{ state: "added" } | { state: "closed"; line: string } | { state: "none" }>;
+  /** Of an empty workout: ends the part that is on and starts the next one. */
+  nextPart(): Promise<void>;
+  /** Of an empty workout: a number of the machine of the part that is on. */
+  setNumber(key: keyof Numbers, value: number): Promise<void>;
   /** -1 is easier, 1 is harder. */
   change(by: -1 | 1): Promise<void>;
   /** Marked on the body at once. "stop": not even an easy version, so only finishing is left. */
@@ -247,7 +275,10 @@ export interface CardioServices {
   chestPain(): Promise<void>;
   /** Keeps what was answered on Finish with the running workout. */
   say(said: Said): Promise<void>;
-  finish(uid: string, said?: { feel?: Feel | null; hurt?: string | null }): Promise<Finished>;
+  finish(
+    uid: string,
+    said?: { feel?: Feel | null; hurt?: string | null; km?: number },
+  ): Promise<Finished>;
   discard(): Promise<void>;
 
   /** Newest first. */

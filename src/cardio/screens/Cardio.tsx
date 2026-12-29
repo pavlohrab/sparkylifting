@@ -9,9 +9,11 @@ import { StartSheets, useStart } from "../../screens/TrainWorkout";
 import { Screen } from "../../ui/Screen";
 import type { Machine } from "../core";
 import { AllWorkouts, MachinePage, Machines } from "./Machines";
+import { EmptyStart } from "./EmptyStart";
 import { ProgramPage, Programs } from "./Programs";
 
 type View =
+  | { at: "empty" }
   | { at: "machines" }
   | { at: "machine"; machine: Machine; id?: string }
   | { at: "all"; machine: Machine }
@@ -20,12 +22,17 @@ type View =
 
 export function Cardio() {
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
-  const machine = useRoute<RouteProp<LiftingStackParamList, "Cardio">>().params?.machine;
+  const params = useRoute<RouteProp<LiftingStackParamList, "Cardio">>().params;
+  const machine = params?.machine;
   const starting = useStart();
   const { isTooSoon, wait } = useTaps();
   // With a machine it opens there, and Back goes where the person came from
   const [views, setViews] = useState<View[]>([
-    machine && machine !== "timer" ? { at: "machine", machine } : { at: "machines" },
+    params?.empty
+      ? { at: "empty" }
+      : machine && machine !== "timer"
+        ? { at: "machine", machine }
+        : { at: "machines" },
   ]);
   const view = views.at(-1)!;
 
@@ -54,6 +61,17 @@ export function Cardio() {
 
   return (
     <Screen>
+      {view.at === "empty" && (
+        <EmptyStart
+          machine={machine && machine !== "timer" ? machine : null}
+          onBack={back}
+          onStart={(chosen) => {
+            if (isTooSoon()) return;
+            wait();
+            void starting.startCardio({ empty: chosen }, "Cardio", true);
+          }}
+        />
+      )}
       {view.at === "machines" && (
         <Machines onBack={back} onMachine={(machine) => open({ at: "machine", machine })} />
       )}

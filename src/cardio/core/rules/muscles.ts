@@ -120,10 +120,11 @@ export function muscles(e: MuscleSource, lookup?: ExerciseLookup): MuscleMinutes
   const out: MuscleMinutes = {};
   for (const s of stepsOf(e)) {
     const inc = s.inc || 0;
+    const machine = s.machine ?? e.machine;
     const kind =
-      e.machine === "row" || e.machine === "ellip" || e.machine === "climb"
-        ? e.machine
-        : e.machine === "bike"
+      machine === "row" || machine === "ellip" || machine === "climb"
+        ? machine
+        : machine === "bike"
           ? s.stand
             ? "stand"
             : "bike"
