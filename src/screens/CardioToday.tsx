@@ -13,6 +13,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Press } from "../ui/Press";
 import { Still } from "./BuilderRow";
 import { MACHINES } from "./cardioNames";
+import { Pic } from "./Pic";
 import { LARGE_TEXT } from "./TrainRow";
 import type { useStart } from "./TrainWorkout";
 
@@ -64,7 +65,9 @@ export function CardioToday(p: {
         scale={0.98}
         style={isLarge ? { ...styles.open, ...styles.alone } : styles.open}
       >
-        <Still catalogId={MACHINES[machine].catalogId} name={session.name} />
+        <Pic>
+          <Still catalogId={MACHINES[machine].catalogId} name={session.name} />
+        </Pic>
         <View style={[styles.grow, isLarge && styles.wide]}>
           <Text style={[styles.name, { color: colors.ink }]}>{session.name}</Text>
           <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>

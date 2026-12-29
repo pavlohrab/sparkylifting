@@ -73,7 +73,7 @@ export function PastWorkouts() {
       <Heading text="Workouts" />
       <View>
         {read.entries.map((entry) => (
-          <Row key={entry.sessionId} entry={entry} onPress={show} />
+          <PastRow key={entry.sessionId} entry={entry} onPress={show} />
         ))}
       </View>
       {!read.entries.length && (
@@ -92,7 +92,7 @@ export function PastWorkouts() {
       {day && (
         <Sheet title={dayText(day.date)} open onClose={() => setDay(null)}>
           {day.entries.map((entry) => (
-            <Row key={entry.sessionId} entry={entry} onPress={show} />
+            <PastRow key={entry.sessionId} entry={entry} onPress={show} />
           ))}
         </Sheet>
       )}
@@ -104,7 +104,13 @@ export function PastWorkouts() {
   );
 }
 
-function Row({ entry, onPress }: { entry: WorkoutEntry; onPress: (entry: WorkoutEntry) => void }) {
+export function PastRow({
+  entry,
+  onPress,
+}: {
+  entry: WorkoutEntry;
+  onPress: (entry: WorkoutEntry) => void;
+}) {
   const { colors } = useTheme();
   const said = `${dayText(entry.date)}, ${factsOf(entry)}`;
   return (

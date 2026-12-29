@@ -345,8 +345,22 @@ describe("Train", () => {
     ];
     await start({ routines: [...saved, lifting("l", "Legs", "Gym")] });
     const about = "2 exercises, about 15 min";
-    expect(words()).toEqual(
-      ["Train", "Routines", "New routine"].concat(
+    // The week, then the first card with the routine that was done the longest ago
+    const week = words().slice(1, 15);
+    expect(week.filter((_, i) => i % 2 === 0)).toEqual([
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun",
+    ]);
+    const card = ["Arms", "about 15 min", "Barbell Bench Press", "3 × 8–12"];
+    card.push("Barbell Curl", "3 × 8–12", "Start");
+    expect(words().slice(15)).toEqual(
+      card.concat(
+        ["Routines", "New routine"],
         ["Gym", "Legs", about, "Start", "Push", about, "Start"],
         ["Home", "Floor", about, "Start"],
         ["Arms", about, "Start"],
@@ -367,7 +381,7 @@ describe("Train", () => {
   test("a routine with unsaved changes says so, and opens with them", async () => {
     const changed = { ...lifting("p", "Push"), exercises: lifting("p", "").exercises.slice(1) };
     await start({ routines: [lifting("p", "Push")], drafts: [changed] });
-    expect(screen.getAllByRole("button", { name: /^Push/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Push, / })).toHaveLength(1);
     await go("Push, Not saved yet.");
     builderIsOpen("Edit routine");
     expect(names()).toEqual(["Barbell Curl"]);
@@ -496,7 +510,7 @@ describe.each([USUAL, BIG])("the buttons on a screen of $width with text $fontSc
   test("are at least 48 high", async () => {
     window(size);
     await start({ routines: [lifting("p", "Push")] });
-    expect(heights().map(([label]) => label)).toHaveLength(6);
+    expect(heights().map(([label]) => label)).toHaveLength(8);
     expect(tooSmall(/./)).toEqual([]);
     await go("More for Push");
     expect(tooSmall(/Change|Delete/)).toEqual([]);

@@ -37,7 +37,7 @@ const AREAS: Record<TodayArea, string> = {
   push: "Push",
   pull: "Pull",
 };
-const SPORTS = { Lift: null, Swim: "swim", "Water polo": "polo", Cardio: null } as const;
+const SPORTS = ["Lift", "Pool", "Cardio"] as const;
 const MINUTES = [30, 45, 60];
 const SHORT_MINUTES = [15, 20];
 const MOST_SETS = 5;
@@ -73,11 +73,6 @@ export function TodayStarts(p: {
   return (
     <View style={styles.starts}>
       <Button kind="soft" label="Something else today" onPress={() => p.setOpen(true)} />
-      <Button
-        kind="soft"
-        label="Start an empty workout"
-        onPress={() => navigation.navigate("ChooseExercise", { returnTo: "Tabs", one: true })}
-      />
       <TodaySheet
         open={p.open}
         onClose={() => p.setOpen(false)}
@@ -115,14 +110,11 @@ function TodaySheet(p: {
   const [minutes, setMinutes] = useState(45);
   const [only, setOnly] = useState(true);
   const swimming = useSwimming(p.open);
-  const [tab, setTab] = useState<keyof typeof SPORTS>("Lift");
-  const sport = p.open && swimming ? SPORTS[tab] : null;
+  const [tab, setTab] = useState<(typeof SPORTS)[number]>("Lift");
   const isCardio = CARDIO && tab === "Cardio";
-  const tabs = (Object.keys(SPORTS) as (keyof typeof SPORTS)[]).filter((name) =>
-    name === "Cardio" ? CARDIO : name === "Lift" || swimming,
-  );
+  const tabs = SPORTS.filter((name) => (name === "Cardio" ? CARDIO : name === "Lift" || swimming));
   const pool = usePoolToday(
-    sport,
+    p.open && swimming && tab === "Pool",
     (routine) => {
       p.onClose();
       void p.start(routine);
