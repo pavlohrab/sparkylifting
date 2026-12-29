@@ -28,6 +28,7 @@ export function StartPlus(p: {
   swimming: boolean;
   start: ReturnType<typeof useStart>["start"];
   startPool: () => Promise<void>;
+  whenFree: ReturnType<typeof useStart>["whenFree"];
 }) {
   const { colors } = useTheme();
   const navigation = useNavigation<Navigation>();
@@ -65,9 +66,12 @@ export function StartPlus(p: {
   };
   const startEmpty = () => {
     close();
-    if (sport === "Pool") void p.startPool();
-    else if (sport === "Cardio") navigation.navigate("Cardio", { empty: true });
-    else navigation.navigate("ChooseExercise", { returnTo: "Tabs", one: true });
+    // Asked before anything is chosen
+    void p.whenFree(sport, () => {
+      if (sport === "Pool") void p.startPool();
+      else if (sport === "Cardio") navigation.navigate("Cardio", { empty: true });
+      else navigation.navigate("ChooseExercise", { returnTo: "Tabs", one: true });
+    });
   };
   const newRoutine = () => {
     if (sport === "Cardio") return setMachines(true);

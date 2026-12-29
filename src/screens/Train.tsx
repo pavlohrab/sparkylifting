@@ -284,6 +284,7 @@ export function Train() {
         swimming={swimming}
         start={start}
         startPool={starting.startPool}
+        whenFree={starting.whenFree}
       />
       <StartSheets starting={starting} onOther={() => navigation.navigate("Ready")} />
       <ShortSheet routine={short} onClose={() => setShort(null)} start={start} />
