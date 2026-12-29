@@ -171,7 +171,7 @@ export const WALK_PART = {
 } as const;
 export const WALK_PLAN: Title = [
   "Eight weeks of walking",
-  "Three walks a week, from 20 to 45 minutes",
+  "For starting to walk, with steady parts and hills",
 ];
 export const walkLine = (week: number) => `Week ${week} of the walking plan`;
 
@@ -194,8 +194,8 @@ export const ELLIP: Record<string, Title> = {
   sevens: ["Steady sevens", "Two times seven minutes steady"],
 };
 export const ELLIP_PLAN: Record<string, Title> = {
-  "ellip-1": ["From zero to 30 minutes", "3 workouts a week, 8 weeks"],
-  "ellip-2": ["From 30 to 45 minutes", "One harder workout a week for eight weeks"],
+  "ellip-1": ["From zero to 30 minutes", "For beginners"],
+  "ellip-2": ["From 30 to 45 minutes", "For more stamina, with some harder workouts"],
 };
 
 export const ROW: Record<string, Title> = {
@@ -221,10 +221,10 @@ export const ROW: Record<string, Title> = {
   "30": ["Thirty for distance", "Instead of the 5 km test"],
 };
 export const ROW_PLAN: Record<string, Title> = {
-  "row-learn": ["Learn to row", "6 weeks, for beginners"],
-  "row-fit": ["Row for fitness", "Eight weeks, up to 37 minutes"],
-  "row-2k": ["Toward 2 km", "Eight weeks to a 2 km test"],
-  "row-5k": ["Toward 5 km", "Eight weeks to a 5 km test"],
+  "row-learn": ["Learn to row", "For beginners, with the stroke step by step"],
+  "row-fit": ["Row for fitness", "For more stamina on the rower"],
+  "row-2k": ["Toward 2 km", "For a faster 2 km, with a test at the end"],
+  "row-5k": ["Toward 5 km", "For a faster 5 km, with a test at the end"],
 };
 
 export const RUN: Record<string, Title> = {
@@ -247,9 +247,12 @@ export const RUN_WORDS = {
   easyRun: "Easy run",
 };
 export const RUN_PLAN: Record<string, Title> = {
-  run: ["Run 30 minutes, 12 weeks", "Three times a week, from one-minute runs to 30 minutes"],
-  runs: ["Run 30 minutes, 20 weeks", "The slower way, with a walk as the third day"],
-  "run-ext": ["From 30 minutes to 5 km", "One longer run a week until it reaches 5 km"],
+  run: ["Run 30 minutes, 12 weeks", "For beginners, with walks between the runs at first"],
+  runs: [
+    "Run 30 minutes, 20 weeks",
+    "For beginners who want to take it slower, with days of walking",
+  ],
+  "run-ext": ["From 30 minutes to 5 km", "For running farther after the first 30 minutes"],
   "run-5k": ["5 km, 8 weeks", "For somebody who already runs 30 minutes"],
 };
 export const FIVE_K = {
@@ -278,8 +281,8 @@ export const BIKE: Record<string, Title> = {
   fourfours: ["Four by four", "Four times four minutes hard"],
 };
 export const BIKE_PLAN: Record<string, Title> = {
-  "bike-1": ["From zero to 30 minutes", "Three rides a week, 8 weeks"],
-  "bike-2": ["Fitter beside lifting", "Two rides a week, 8 weeks"],
+  "bike-1": ["From zero to 30 minutes", "For beginners"],
+  "bike-2": ["Fitter beside lifting", "For more stamina when you also lift"],
 };
 
 export const CLIMB: Record<string, Title> = {
@@ -289,7 +292,10 @@ export const CLIMB: Record<string, Title> = {
   steady: ["Steady stairs", "One steady speed for 14 minutes"],
   six: ["Six fast minutes", "Six times one minute fast and one easy"],
 };
-export const CLIMB_PLAN: Title = ["16 minutes of stairs", "Three times a week, 8 weeks"];
+export const CLIMB_PLAN: Title = [
+  "16 minutes of stairs",
+  "For beginners, with rests between the climbs at first",
+];
 
 /** The one-minute ladder and the free workouts. */
 export const LADDER_NAMES = [

@@ -20,7 +20,8 @@ export type Entry = About &
     /** `waits`: `size` says why it can't be started yet. */
     | { routine: PoolRoutine; size: string; drawing: Drawing | null; waits?: boolean }
     /** `shows`: the workout that Start begins today. */
-    | { routine: CardioRoutine; size: string; shows: string; waits?: boolean }
+    /** `why`: the reason why it is another one than last time. */
+    | { routine: CardioRoutine; size: string; shows: string; waits?: boolean; why?: string }
   );
 
 /** A routine on Train. */

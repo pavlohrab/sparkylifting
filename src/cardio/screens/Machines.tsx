@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
-import { MACHINE_LIST } from "../../screens/cardioNames";
+import { CardioList } from "../../screens/CardioList";
+import { ReadyRow } from "../../screens/ReadyRow";
 import { useServices } from "../../services/types";
 import { View } from "react-native";
 import { BackBar } from "../../ui/BackBar";
@@ -25,7 +26,9 @@ import { FREE } from "../core/rules/free";
 import { forRules } from "../services/record";
 import type { Session } from "../core/types";
 import type { CardioServices, Offer, PlanView, StartWhat } from "../services/types";
-import { Note, Page, Row, Shape } from "./parts";
+import { Note, Page, Row, Shape, SmallShape } from "./parts";
+import { planShape } from "./planWords";
+import { PlanRows } from "./Programs";
 import { usePlanChange } from "./usePlanChange";
 import { machineName, today } from "./words";
 
@@ -35,9 +38,7 @@ export function Machines(p: { onBack: () => void; onMachine: (machine: Machine) 
       <BackBar title="Cardio" onBack={p.onBack} />
       <Page>
         <View>
-          {MACHINE_LIST.map((machine) => (
-            <Row key={machine} label={machineName(machine)} onPress={() => p.onMachine(machine)} />
-          ))}
+          <CardioList onChoose={p.onMachine} />
         </View>
       </Page>
     </>
@@ -54,8 +55,8 @@ type Shown = {
   lit: Length | undefined;
   /** The plan of this machine, when it is finished. */
   done: PlanView | null;
-  /** "From zero to 30 minutes, week 1", on the suggested ride of a plan. */
-  ride: string;
+  /** The plan that is followed on this machine. */
+  mine: PlanView | null;
 };
 
 export function MachinePage(p: {
@@ -66,7 +67,7 @@ export function MachinePage(p: {
   onStart: (what: StartWhat, name: string) => void;
   /** Without a workout the routine follows the suggested one. */
   onSave: (workout: string | undefined) => void;
-  onPrograms: () => void;
+  onPlan: (id: string) => void;
   onAll: () => void;
 }) {
   const { cardio } = useServices();
@@ -84,9 +85,8 @@ export function MachinePage(p: {
     ]);
     const mine = plan && programById(plan.id).machine === machine ? plan : null;
     const done = mine?.over ? mine : null;
-    const ride =
-      mine && !mine.over && !p.id ? `${programById(mine.id).name}, week ${mine.week}` : "";
-    if (p.id) return { offer, id: p.id, lengths: [], lit: undefined, done, ride };
+    const yours = mine && !mine.over && !p.id ? mine : null;
+    if (p.id) return { offer, id: p.id, lengths: [], lit: undefined, done, mine: yours };
     const id =
       offer.state === "offer"
         ? offer.session.id
@@ -111,7 +111,7 @@ export function MachinePage(p: {
     const lit =
       lengths.find(({ length }) => easyId(machine, log, length) === id) ??
       lengths.find(({ min }) => offer.state === "offer" && offer.min === min);
-    return { offer, id, lengths, lit: lit?.length, done, ride };
+    return { offer, id, lengths, lit: lit?.length, done, mine: yours };
   }, [cardio, machine, p.id]);
   const [isUnread, setUnread] = useState(false);
   const read = useCallback(
@@ -217,8 +217,21 @@ export function MachinePage(p: {
           <>
             <Shape steps={session.steps} />
             <Note>{`${what(session)}, ${min} min`}</Note>
-            {!!shown?.ride && <Note>{shown.ride}</Note>}
+            {machine === "run" && !p.id && !shown?.mine && !done && (
+              <Note>{`Follows the plan “${programById("run").name}” until you choose one.`}</Note>
+            )}
           </>
+        )}
+        {shown?.mine && (
+          <ReadyRow
+            name={shown.mine.name}
+            label={`Your plan, ${shown.mine.name}, week ${shown.mine.week} of ${shown.mine.weeks}`}
+            line={`Your plan, week ${shown.mine.week} of ${shown.mine.weeks}`}
+            picture={
+              <SmallShape steps={planShape(programById(shown.mine.id))} at={shown.mine.week - 1} />
+            }
+            onPress={() => p.onPlan(shown.mine!.id)}
+          />
         )}
         {!!shown?.lengths.length && (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -234,8 +247,8 @@ export function MachinePage(p: {
         )}
         {shown && !p.id && (
           <View>
-            <Row label="Ready-made plans" onPress={p.onPrograms} />
             <Row label="All workouts" onPress={p.onAll} />
+            <PlanRows machine={machine} onPlan={p.onPlan} />
           </View>
         )}
       </Page>
@@ -289,10 +302,12 @@ export function AllWorkouts(p: {
       <Page>
         <View>
           {ids.map((id) => (
-            <Row
+            <ReadyRow
               key={id}
-              label={sessionById(id).name}
-              right={`${Math.round(sessionById(id).min)} min`}
+              name={sessionById(id).name}
+              {...(sessionById(id).line && { line: sessionById(id).line! })}
+              more={`${Math.round(sessionById(id).min)} min`}
+              picture={<SmallShape steps={sessionById(id).steps} />}
               onPress={() => p.onWorkout(id)}
             />
           ))}

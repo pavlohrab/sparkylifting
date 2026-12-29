@@ -668,7 +668,14 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       return value ? clock.view(value, now()) : null;
     },
     pause: () => changeRunning((r) => clock.paused(r, now())),
-    goOn: () => changeRunning((r) => clock.goingOn(r, now())),
+    goOn: () =>
+      changeRunning((r) => {
+        const on = clock.goingOn(r, now());
+        if (on === r || !r.atFinish) return on;
+        // A time that was corrected at Finish is wrong once the clock goes on
+        const { minutes: _, ...atFinish } = r.atFinish;
+        return { ...on, atFinish };
+      }),
     skip: () => changeRunning((r) => (r.over ? r : clock.skipped(r, now()))),
     addPart: (machine, minutes) => putPart(free.freeStep(machine, minutes, newId())),
     removePart: (id) =>
@@ -737,7 +744,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
             return { changes: [], result: { state: "saved", entry: entryOf(saved.value) } };
           const r = running.value;
           if (!r || r.uid !== uid) return { changes: [], result: { state: "none" } };
-          const what = clock.measured(r, now(), said.km);
+          const what = clock.measured(r, now(), said.km, said.minutes);
           const { done } = what;
           const mine = await readYou();
           let you = told(mine.you, said.hurt);
@@ -760,6 +767,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           const hurt = r.hurt === "chest-pain" ? r.hurt : later;
           // Before `finishedAt`, so that the pain that is said here doesn't count as a later one
           const pain = await marking(said.hurt ?? null, r.marked);
+          const ended = endedEarlier(r, now());
           const common = {
             uid,
             date,
@@ -772,8 +780,12 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
             eased: r.eased,
             finishedAt: new Date(now()).toISOString(),
             marked: pain.marked,
-            ...endedEarlier(r, now()),
+            ...ended,
           };
+          // Done before it was written down, so it began earlier and doesn't end later than now
+          const began = Date.parse(ended.endedAt ?? common.finishedAt) - done * 1000;
+          if (said.minutes && began < Date.parse(r.startedAt))
+            common.startedAt = new Date(began).toISOString();
           const changes: CardioChange[] = [{ ...RUN, value: null, ifChange: running.change }];
           let entry: Record_;
           if (what.kind === "timer") entry = { ...common, ...what };

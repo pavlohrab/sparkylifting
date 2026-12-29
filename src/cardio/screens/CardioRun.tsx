@@ -6,10 +6,22 @@ import { kcalText } from "../../core/poolCalories";
 import { longDay } from "../../core/saved";
 import type { LiftingStackParamList } from "../../navigation";
 import { Screen } from "../../ui/Screen";
-import type { Record_ } from "../services/types";
+import type { Part } from "../services/free";
+import type { Record_, SavedCardio } from "../services/types";
 import { FinishCardio } from "./Finish";
 import { Running } from "./Running";
-import { machineName } from "./words";
+import { clockText, machineName } from "./words";
+
+/** The machines in their order with the time on each. A changed speed is no new one. */
+function onMachines(steps: SavedCardio["steps"]): Part[] {
+  const out: Part[] = [];
+  for (const { machine, sec } of steps) {
+    const last = out.at(-1);
+    if (last && last.machine === machine) last.sec += sec;
+    else if (machine) out.push({ machine, sec });
+  }
+  return out;
+}
 
 export function CardioRun() {
   const navigation = useNavigation<NativeStackNavigationProp<LiftingStackParamList>>();
@@ -26,6 +38,7 @@ export function CardioRun() {
   const toTrain = once(() => navigation.dispatch(StackActions.popTo("Tabs", { screen: "Train" })));
   const saved = (entry: Record_, kcal: number) => {
     const minutes = Math.round(entry.done / 60);
+    const several = entry.kind !== "timer" && entry.free ? onMachines(entry.steps) : [];
     navigation.replace("Saved", {
       summary: {
         sessionId: entry.uid,
@@ -36,8 +49,16 @@ export function CardioRun() {
         facts: [
           ...(entry.kind === "timer"
             ? []
-            : [{ label: "Machine", value: machineName(entry.machine) }]),
+            : several.length > 1
+              ? [{ label: "With", value: `${several.length} parts` }]
+              : [{ label: "Machine", value: machineName(entry.machine) }]),
           ...(kcal > 0 ? [{ label: "Calories", value: kcalText(kcal) }] : []),
+          ...(several.length > 1
+            ? several.map((part) => ({
+                label: machineName(part.machine),
+                value: clockText(part.sec),
+              }))
+            : []),
         ],
         parts: [],
         next: "",

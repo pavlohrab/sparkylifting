@@ -7,17 +7,16 @@ import type { LiftingStackParamList } from "../../navigation";
 import { useTaps } from "../../screens/ChangeSheets";
 import { StartSheets, useStart } from "../../screens/TrainWorkout";
 import { Screen } from "../../ui/Screen";
-import type { Machine } from "../core";
+import { type Machine, programById } from "../core";
 import { AllWorkouts, MachinePage, Machines } from "./Machines";
 import { EmptyStart } from "./EmptyStart";
-import { ProgramPage, Programs } from "./Programs";
+import { ProgramPage } from "./Programs";
 
 type View =
   | { at: "empty" }
   | { at: "machines" }
   | { at: "machine"; machine: Machine; id?: string }
   | { at: "all"; machine: Machine }
-  | { at: "programs"; machine: Machine }
   | { at: "program"; machine: Machine; id: string };
 
 export function Cardio() {
@@ -30,9 +29,11 @@ export function Cardio() {
   const [views, setViews] = useState<View[]>([
     params?.empty
       ? { at: "empty" }
-      : machine && machine !== "timer"
-        ? { at: "machine", machine }
-        : { at: "machines" },
+      : params?.plan
+        ? { at: "program", machine: programById(params.plan).machine, id: params.plan }
+        : machine && machine !== "timer"
+          ? { at: "machine", machine }
+          : { at: "machines" },
   ]);
   const view = views.at(-1)!;
   // The yes to discard holds only until another screen comes over this one
@@ -97,7 +98,7 @@ export function Cardio() {
               ...(workout && { workout }),
             })
           }
-          onPrograms={() => open({ at: "programs", machine: view.machine })}
+          onPlan={(id) => open({ at: "program", machine: view.machine, id })}
           onAll={() => open({ at: "all", machine: view.machine })}
         />
       )}
@@ -108,19 +109,12 @@ export function Cardio() {
           onWorkout={(id) => open({ at: "machine", machine: view.machine, id })}
         />
       )}
-      {view.at === "programs" && (
-        <Programs
-          machine={view.machine}
-          onBack={back}
-          onProgram={(id) => open({ at: "program", machine: view.machine, id })}
-        />
-      )}
       {view.at === "program" && (
         <ProgramPage
           key={view.id}
           id={view.id}
           onBack={back}
-          onUsed={() => go([...views.slice(0, -3), { at: "machine", machine: view.machine }])}
+          onUsed={() => go([...views.slice(0, -2), { at: "machine", machine: view.machine }])}
         />
       )}
       <StartSheets starting={starting} onOther={() => navigation.navigate("Ready")} />

@@ -22,8 +22,7 @@ import { Svg } from "react-native-svg";
 import { Bands } from "../ui/Bands";
 import { BARBELL, BarSteel, Plate } from "../ui/Gear";
 import { Button } from "../ui/Button";
-import { Icon, type IconName } from "../ui/Icon";
-import { Press } from "../ui/Press";
+import { Icon } from "../ui/Icon";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { ToastSlot, useToast } from "../ui/Toast";
@@ -35,6 +34,7 @@ import { useTaps } from "./ChangeSheets";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { TodayCard } from "./TodayCard";
 import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
+import { Action } from "./MenuAction";
 import { ShortSheet } from "./ShortSheet";
 import { PLUS_ROOM, PLUS_TOP, StartPlus } from "./StartPlus";
 import { StartSheets, useStart } from "./TrainWorkout";
@@ -365,17 +365,6 @@ function Folder({ name }: { name: string }) {
   );
 }
 
-function Action(p: { icon: IconName; label: string; danger?: boolean; onPress: () => void }) {
-  const { colors } = useTheme();
-  const color = p.danger ? colors.redInk : colors.ink;
-  return (
-    <Press label={p.label} onPress={p.onPress} style={styles.action}>
-      <Icon name={p.icon} color={color} />
-      <Text style={[styles.name, styles.grow, { color }]}>{p.label}</Text>
-    </Press>
-  );
-}
-
 const styles = StyleSheet.create({
   head: { paddingVertical: 12, paddingHorizontal: SIZE.gutter, overflow: "hidden" },
   bands: { position: "absolute", top: 0, right: 0 },
@@ -392,5 +381,4 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   name: { fontFamily: FONT.bold, fontSize: 18 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
-  action: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
 });
