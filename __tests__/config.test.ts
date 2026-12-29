@@ -105,7 +105,7 @@ test("Android knows the app as one that shares workouts with Health Connect", ()
 test("the notification has a picture of its own", () => {
   expect(exp.plugins).toContainEqual([
     "expo-notifications",
-    { icon: "./assets/icon/monochrome.png" },
+    { icon: "./assets/icon/notification.png" },
   ]);
 });
 

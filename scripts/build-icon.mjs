@@ -1,10 +1,10 @@
 /**
- * Draws the icon and the splash screen into assets/icon/, five PNG files of 1024 × 1024.
- * The barbell is that of `src/ui/WelcomeArt.tsx`, in one color and without the numbers.
+ * Draws the icon and the splash screen into assets/icon/, six PNG files of 1024 × 1024, and the
+ * icon of the website. The five bands of `src/ui/Bands.tsx` wind round a weight plate.
  * It needs rsvg-convert. Run `node scripts/build-icon.mjs`, and commit the files.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,42 +13,39 @@ const SIZE = 1024;
 const INK = "#12344d";
 const SKY = "#a9d8ef";
 
-// The right half, in the units of WelcomeArt, from the middle of the bar. Against the welcome
-// screen, the plate of 1.25 kg is left out and the sleeve ends soon after the second plate,
-// so that a small icon still shows two plates with a gap between them.
-const HALF = 84;
-const SHAPES = [
-  { x: 0, width: HALF, height: 12, rx: 0 }, // bar, thicker than on the welcome screen to show in a small icon
-  { x: 32, width: HALF - 32, height: 14, rx: 2 }, // sleeve
-  { x: 31, width: 5, height: 18, rx: 2 }, // collar, against the first plate
-  { x: 36, width: 17, height: 102.6, rx: 4 }, // 25 kg
-  { x: 58, width: 16, height: 87.4, rx: 4 }, // 15 kg
-];
+// From the outside to the inside. The blue is darker than in Bands, so that it shows on the sky.
+const BANDS = ["#2f7fb4", "#0b7a4b", "#93bf2f", "#fbd13d", "#f39a2e"];
+const PITCH = 28;
+const OUTER = 176;
+const HOLE = 30;
+const TILT = -32;
+// The middle of the plate, from the middle of the picture. The bands leave at the top right.
+const MIDDLE = { x: -20, y: 26 };
 
-// `width` is the barbell's share of the picture. Android cuts the foreground into its own shape,
-// and 54% leaves clear room to the edge of the circle that all shapes show.
+// `scale` is the size of one unit. Of the foreground, Android shows only about the middle two
+// thirds, so it is that much smaller. `line` is how thick a band is: in one color, the gaps
+// between them tell them apart. `end` is where the bands stop, else they run out of the picture.
 const FILES = {
-  icon: { color: INK, width: 0.62, background: SKY },
-  foreground: { color: INK, width: 0.54 },
-  monochrome: { color: "#ffffff", width: 0.54 },
-  splash: { color: INK, width: 0.8 },
-  "splash-dark": { color: "#eef6fa", width: 0.8 },
+  icon: { background: SKY, hole: INK, scale: 2, line: PITCH },
+  foreground: { hole: INK, scale: 1.333, line: PITCH },
+  monochrome: { color: "#ffffff", scale: 1.333, line: 19 },
+  notification: { color: "#ffffff", scale: 2.2, line: 18, end: 176 },
+  splash: { hole: INK, scale: 1.65, line: PITCH, end: 176 },
+  "splash-dark": { hole: "#eef6fa", scale: 1.65, line: PITCH, end: 176 },
 };
 
-function svg({ color, width, background }) {
-  const scale = (width * SIZE) / (2 * HALF);
-  const rects = SHAPES.flatMap((s) =>
-    [s.x, -s.x - s.width].map(
-      (x) =>
-        `<rect x="${x}" y="${-s.height / 2}" width="${s.width}" height="${s.height}" rx="${s.rx}"/>`,
-    ),
-  );
+function svg({ color, background, hole = color, scale, line, end = 900 }) {
+  const bands = BANDS.map((own, i) => {
+    const r = OUTER - i * PITCH;
+    return `<path d="M${end} ${-r}H0A${r} ${r} 0 1 0 ${r} 0" stroke="${color ?? own}"/>`;
+  });
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}">`,
     background ? `<rect width="${SIZE}" height="${SIZE}" fill="${background}"/>` : "",
-    `<g fill="${color}" transform="translate(${SIZE / 2} ${SIZE / 2}) scale(${scale})">`,
-    ...rects,
-    "</g></svg>",
+    `<g transform="translate(${SIZE / 2} ${SIZE / 2}) scale(${scale}) translate(${MIDDLE.x} ${MIDDLE.y}) rotate(${TILT})">`,
+    `<g fill="none" stroke-width="${line}">`,
+    ...bands,
+    `</g><circle r="${HOLE}" fill="${hole}"/></g></svg>`,
   ].join("\n");
 }
 
@@ -66,6 +63,7 @@ try {
     }
     if (run.status !== 0) throw new Error(`rsvg-convert failed on ${name}.svg`);
   }
+  copyFileSync(path.join(out, "icon.png"), path.join(out, "..", "..", "site", "icon.png"));
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

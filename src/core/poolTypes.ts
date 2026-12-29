@@ -59,8 +59,13 @@ export type PoolPartId =
   | "kcorner"
   | "khands";
 
+/** How hard it is, in percent of the hardest that you can. */
+export type Intensity = 50 | 60 | 70 | 80 | 90 | 100;
+
 export type PoolPart = {
   part: PoolPartId;
+  /** Without one, the usual one of the part counts. */
+  intensity?: Intensity;
   repeats: number;
   meters?: number;
   seconds?: number;
