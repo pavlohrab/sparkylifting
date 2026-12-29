@@ -165,6 +165,8 @@ export type Offer =
   | { state: "never" }
   | {
       state: "offer";
+      /** The workout that was asked for, also when another one stands in its place. */
+      asked?: string;
       session: Session;
       min: number;
       /** "Easy today", why a machine is closed, or "". */

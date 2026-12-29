@@ -323,6 +323,15 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     return shut ? { ...shown, can: false } : shown;
   }
 
+  /**
+   * A picked workout that was only made easier on its machine keeps its name. Another one, also on
+   * the same machine, has its own.
+   */
+  function ownName(c: { kind: string; ses: Session; eased?: boolean }, id: string) {
+    const own = c.kind !== "swap" && c.eased ? sessionById(id) : undefined;
+    return own?.machine === c.ses.machine ? own.name : undefined;
+  }
+
   /** The machine to offer: the plan's, else the one used last. */
   const usual = (you: You, log: Record_[]): Machine | undefined =>
     you.plan
@@ -469,8 +478,11 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       const n = upcoming(a, m);
       const c = judged(a, picked ?? pick(a, m, n), n);
       if (c.kind === "closed") return { state: "closed", line: c.line };
-      const { ses, min, line, why, eased, can, injury } = c;
-      return { state: "offer", session: ses, min, line, why, eased, can, injury };
+      const { id: asked, min, line, why, eased, can, injury } = c;
+      // The name that it will run with
+      const name = picked && ownName(c, picked);
+      const session = name ? { ...c.ses, name } : c.ses;
+      return { state: "offer", asked, session, min, line, why, eased, can, injury };
     },
 
     start: async (what, today) => {
@@ -507,9 +519,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           return { changes: [], result: { state: "running", name: row.value.session.name } };
         const uid = newId();
         // On another machine the workout is another one, and its own name says which
-        // A picked one that was only made easier on its machine keeps its name too
-        const own = "id" in what && c.eased ? sessionById(what.id) : undefined;
-        const kept = own?.machine === c.ses.machine ? own.name : undefined;
+        const kept = "id" in what ? ownName(c, what.id) : undefined;
         const named = c.kind === "swap" ? undefined : (what.name ?? kept);
         const plain: Running = {
           uid,

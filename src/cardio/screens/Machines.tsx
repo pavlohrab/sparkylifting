@@ -45,8 +45,6 @@ type Shown = {
   offer: Offer;
   /** The workout on the page, or null when a pain leaves nothing. */
   id: string | null;
-  /** Why a picked workout will be easier, or "". */
-  why: string;
   /** The chosen length, where the workout is a plain easy one. */
   len: Length | null;
   /** The plan of this machine, when it is finished. */
@@ -70,13 +68,13 @@ export function MachinePage(p: {
   const { isTooSoon, wait } = useTaps();
   const plans = usePlanChange();
   const load = useCallback(async (): Promise<Shown> => {
-    const [offer, plan] = await Promise.all([cardio.today(today(), machine), cardio.plan(today())]);
+    // A picked workout is shown as it starts today
+    const [offer, plan] = await Promise.all([
+      cardio.today(today(), machine, p.id),
+      cardio.plan(today()),
+    ]);
     const done = plan?.over && programById(plan.id).machine === machine ? plan : null;
-    if (p.id) {
-      const picked = await cardio.today(today(), machine, p.id);
-      const why = picked.state === "offer" ? (picked.why ?? "") : "";
-      return { offer, id: p.id, why, len: null, done };
-    }
+    if (p.id) return { offer, id: p.id, len: null, done };
     const id =
       offer.state === "offer"
         ? offer.session.id
@@ -85,7 +83,7 @@ export function MachinePage(p: {
           : (await cardio.suggest(today(), machine)).first;
     const log = await cardio.list();
     const len = LENGTHS.find((n) => id && easyId(machine, log, n) === id) ?? null;
-    return { offer, id, why: "", len, done };
+    return { offer, id, len, done };
   }, [cardio, machine, p.id]);
   const [isUnread, setUnread] = useState(false);
   const read = useCallback(
@@ -110,11 +108,12 @@ export function MachinePage(p: {
 
   const offer = shown?.offer;
   const session =
-    !p.id && offer?.state === "offer" ? offer.session : shown?.id ? sessionById(shown.id) : null;
-  const line = !p.id && offer?.state === "offer" ? offer.line : (shown?.why ?? "");
-  const can = !p.id && offer?.state === "offer" && offer.can;
+    offer?.state === "offer" ? offer.session : !p.id && shown?.id ? sessionById(shown.id) : null;
+  // A picked one says why it is easier, where the suggested one says that it is
+  const line = offer?.state === "offer" ? (p.id && offer.why) || offer.line : "";
+  const can = offer?.state === "offer" && offer.can;
   const min = session ? Math.round(session.steps.reduce((a, s) => a + s.sec, 0) / 60) : 0;
-  const injury = !p.id && offer?.state === "offer" && offer.injury;
+  const injury = offer?.state === "offer" && offer.injury;
   const done = p.id ? null : shown?.done;
   /** A button that goes or changes under the finger takes no second tap. */
   const tap = (work: () => void) => {
@@ -127,7 +126,10 @@ export function MachinePage(p: {
       addLog(`[Cardio] Could not change the machine: ${error}`, "ERROR");
       show("That couldn’t be changed. Try again.");
     });
-  const asPlanned = () => change(cardio.doAsPlanned(session!.id, today()));
+  const asPlanned = () =>
+    change(cardio.doAsPlanned((offer?.state === "offer" && offer.asked) || session!.id, today()));
+  // Where another workout stands in place of the picked one, its own name says which
+  const isOwn = !!p.id && session?.name === SESSIONS[p.id]!.name;
   return (
     <>
       <BackBar title={p.id ? SESSIONS[p.id]!.name : machineName(machine)} onBack={p.onBack} />
@@ -178,7 +180,7 @@ export function MachinePage(p: {
         {session && (
           <>
             <Shape steps={session.steps} />
-            <Note>{`${p.id ? machineName(machine) : session.name}, ${min} min`}</Note>
+            <Note>{`${isOwn ? machineName(machine) : session.name}, ${min} min`}</Note>
           </>
         )}
         {shown?.len && (

@@ -1,4 +1,5 @@
 /** A workout that somebody picks and that gets easier for tired legs says so and keeps its name. */
+import { type Machine, sessionById } from "../../../src/cardio/core";
 import { liveCardio } from "../../../src/cardio/services/live";
 import { cardioStore } from "../../../src/cardio/services/store";
 import type { DayFacts } from "../../../src/cardio/services/types";
@@ -45,4 +46,31 @@ test("another workout in its place has its own name", async () => {
   await cardio.start({ id: "run-brisk" }, DAY);
   const { running } = (await cardio.running())!;
   expect(running.session.name).not.toBe("Brisk run");
+});
+
+test.each<[DayFacts, string]>([
+  [{ legsPrev: true }, "tread-hill10"],
+  [{ sore: true }, "tread-waves"],
+  [{ hurt: ["knee"] }, "tread-steady20"],
+  [{ hurt: ["shoulder"] }, "run-first"],
+  [{ injured: ["knee"] }, "row-r3"],
+  [{}, "tread-waves"],
+])("the page of a picked workout shows what starts: %j %s", async (facts, id) => {
+  const cardio = open(facts);
+  const machine = sessionById(id).machine as Machine;
+  const offer = await cardio.today(DAY, machine, id);
+  if (offer.state !== "offer") throw new Error(offer.state);
+  await cardio.start({ id }, DAY);
+  const { running } = (await cardio.running())!;
+  expect(offer.session.name).toBe(running.session.name);
+  expect(offer.min).toBe(Math.round(running.planned / 60));
+});
+
+test("Do as planned also brings back a workout that another one replaced", async () => {
+  const cardio = open({ hurt: ["knee"] });
+  const offer = await cardio.today(DAY, "row");
+  if (offer.state !== "offer") throw new Error(offer.state);
+  await cardio.doAsPlanned(offer.asked!, DAY);
+  const after = await cardio.today(DAY, "row");
+  expect(after).toMatchObject({ state: "offer", line: "", can: false });
 });

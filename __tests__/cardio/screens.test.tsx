@@ -10,6 +10,7 @@ import { useNavigation } from "@react-navigation/native";
 import { useEffect } from "react";
 import { Saved } from "../../src/screens/Saved";
 import { drawScreen } from "../helpers/drawScreen";
+import { momentOf } from "../../src/core/body";
 
 jest.mock("../../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
@@ -738,4 +739,19 @@ test("a picked workout that will be easier says why above Start", async () => {
   await press("All workouts");
   await press("Gentle waves, 20 min");
   expect(screen.getByText(why)).toBeOnTheScreen();
+});
+
+test("a picked workout that another one replaces shows that one, and can be done as planned", async () => {
+  await cardio.start({ machine: "tread" }, momentOf(new Date()).day);
+  await cardio.hurt("knee", "worse");
+  await cardio.discard();
+  const picked = sessionById("row-r3");
+  await draw();
+  await press("Rower");
+  await press("All workouts");
+  await press(`${picked.name}, ${Math.round(picked.min)} min`);
+  expect(screen.getByText("Your knee hurts, so no rowing today.")).toBeOnTheScreen();
+  expect(screen.queryByText(`Rower, ${Math.round(picked.min)} min`)).toBeNull();
+  await press("Do as planned");
+  expect(screen.getByText(`Rower, ${Math.round(picked.min)} min`)).toBeOnTheScreen();
 });
