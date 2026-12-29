@@ -116,6 +116,8 @@ test("About names what comes from others, with authors, licenses and our changes
       "Not set",
       "Save a copy",
       "Bring a copy back",
+      "Import",
+      "Import a plan",
       "Import from Hevy",
       "About",
       NAME,

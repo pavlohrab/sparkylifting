@@ -1,4 +1,4 @@
-/** The pool in Something else today. */
+/** The pool in the ready-made routines. */
 import { Fragment, useEffect, useState } from "react";
 import type { PoolRoutine } from "../core/routineTypes";
 import { swum } from "../core/swimNow";
@@ -27,13 +27,12 @@ export function useSwimming(open: boolean): boolean {
 }
 
 /**
- * The list of the pool and the button under it, `null` while another tab is open. `onDay` tells that
- * today’s swim has changed.
+ * The list of the pool and the buttons under it, `null` while another tab is open.
  */
 export function usePoolToday(
   isOpen: boolean,
   onStart: (routine: PoolRoutine) => void,
-  onDay: () => void,
+  onSave: (routine: PoolRoutine) => void,
 ) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [again, setAgain] = useState(0);
@@ -61,14 +60,7 @@ export function usePoolToday(
                     plan === open &&
                     !plan.wait && (
                       <>
-                        {needsBall(plan.routine) && (
-                          <NoBall
-                            changed={() => {
-                              reread();
-                              onDay();
-                            }}
-                          />
-                        )}
+                        {needsBall(plan.routine) && <NoBall changed={reread} />}
                         <PlanParts plan={plan} />
                       </>
                     )
@@ -81,12 +73,15 @@ export function usePoolToday(
       </LevelGate>
     ),
     footer: open?.asked && (
-      <Button
-        kind="main"
-        label={`Start ${open.ready.name}`}
-        disabled={!!open.wait || !swum(open.rows).length}
-        onPress={() => onStart(open.routine)}
-      />
+      <>
+        <Button kind="soft" label="Save as routine" onPress={() => onSave(open.routine)} />
+        <Button
+          kind="main"
+          label="Start"
+          disabled={!!open.wait || !swum(open.rows).length}
+          onPress={() => onStart(open.routine)}
+        />
+      </>
     ),
   };
 }

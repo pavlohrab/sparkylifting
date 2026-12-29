@@ -3,6 +3,7 @@ import type { SessionMachine } from "./cardio/core";
 import type { Muscle } from "./catalog/types";
 import type { SavedSummary } from "./core/saved";
 import type { Machine } from "./cardio/core/types";
+import type { Sport } from "./services/settingsTypes";
 import type { PoolRoutine, Routine, RoutineExercise } from "./core/routineTypes";
 
 export type LiftingStackParamList = {
@@ -28,13 +29,15 @@ export type LiftingStackParamList = {
   /** `one`: a tap chooses, for a swap. `has`: catalog and own ids that are in the routine. */
   ChooseExercise: { returnTo: "Builder" | "Workout" | "Tabs"; one?: boolean; has?: string[] };
   License: { title: string; text: string };
-  /** `id`: one ready plan. `readyOnly`: without your plan. */
-  Plans: { id?: string; readyOnly?: boolean } | undefined;
+  /** `id`: one ready plan. */
+  Plans: { id?: string } | undefined;
+  /** The ready-made routines. Without `tab` they open on the last one. */
+  Ready: { tab?: Sport } | undefined;
   ImportPlan: undefined;
   ImportHevy: undefined;
   YourBody: undefined;
   /** The page of one machine of cardio. */
-  CardioRoutine: { routineId?: string; machine?: Machine };
+  CardioRoutine: { routineId?: string; machine?: Machine; workout?: string };
   /** `empty`: no plan, the clock counts up. */
   Cardio: { machine?: SessionMachine; empty?: true } | undefined;
   /** The running cardio workout. */

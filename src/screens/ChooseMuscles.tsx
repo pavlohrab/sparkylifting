@@ -1,41 +1,25 @@
-/** The sheets that lead to a new routine: the ways to start, and the questions of two of them. */
-import { Fragment, type ReactNode, useMemo, useState } from "react";
+/** Choose muscles and time: a workout for today, or a routine. */
+import { useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { MUSCLE_NAME } from "../catalog/labels";
-import type { Machine } from "../cardio/core";
-import { CARDIO } from "../cardio/switch";
 import { byId, type Muscle } from "../catalog/types";
-import { type Body } from "../core/body";
+import { type Body, NO_BODY } from "../core/body";
 import { buildRoutine, fewest, type Kit } from "../core/build";
+import { leftOut, outBecause } from "../core/dayPlan";
 import { noneBecause } from "../core/liftRules";
-import {
-  type PoolRoutine,
-  type Routine,
-  type RoutineExercise,
-  routineExercise,
-} from "../core/routineTypes";
+import { type Routine, type RoutineExercise, routineExercise } from "../core/routineTypes";
 import { newUuid } from "../newUuid";
 import { FONT, SIZE, useTheme } from "../theme";
 import { type BodyLevels, BodyMap } from "../ui/BodyMap";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
-import { Icon, type IconName } from "../ui/Icon";
-import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { Tabs } from "../ui/Tabs";
 import { WATCHED } from "./Builder";
-import { Still } from "./BuilderRow";
-import { CardioList } from "./CardioList";
-import { MACHINES } from "./cardioNames";
-import { LevelGate } from "./LevelGate";
-import { Figure } from "./PoolPartRow";
-import { Pic } from "./Pic";
-import { Group, PoolPlanList, usePoolPlans } from "./PoolPlans";
-import { SPORT_NAME } from "./poolWords";
 import { useBody } from "./useBody";
 
-/** Without a routine it starts with an empty one. `note` says which muscles got no exercise. */
-type OnStart = (start?: Routine, note?: string) => void;
+/** `note` says which muscles got no exercise. */
+type OnMade = (routine: Routine, note: string) => void;
 type Minutes = 30 | 45 | 60;
 
 const MINUTES = { "30 min": 30, "45 min": 45, "60 min": 60 } as const;
@@ -62,6 +46,18 @@ const BODY_HEIGHT = 0.21;
 const BODY_SHAPE = 535 / 462;
 /** From this text size on, "Dumbbells" is wider than a third of a small screen. */
 const LARGE_TEXT = 1.15;
+
+/** A tap marks these on the body. */
+const AREAS: [name: string, muscles: Muscle[]][] = [
+  [
+    "Whole body",
+    ["chest", "lats", "upper-back", "quads", "hamstrings", "glutes", "side-delts", "abs"],
+  ],
+  ["Upper body", ["chest", "lats", "upper-back", "front-delts", "side-delts", "biceps", "triceps"]],
+  ["Lower body", ["quads", "hamstrings", "glutes", "calves"]],
+  ["Push", ["chest", "front-delts", "side-delts", "triceps"]],
+  ["Pull", ["lats", "upper-back", "rear-delts", "biceps"]],
+];
 
 const keysOf = <Name extends string>(options: Record<Name, unknown>) =>
   Object.keys(options) as Name[];
@@ -139,156 +135,29 @@ function fewestOf(muscles: Muscle[], kit: Kit, body: Body) {
   };
 }
 
-export function NewRoutine(p: {
+/** What of these is left out today, and the sentence that says why. */
+function without(muscles: Muscle[], minutes: Minutes | null, kit: Kit, body: Body) {
+  const made = build(muscles, minutes, kit, body);
+  const all = build(muscles, minutes, kit, NO_BODY).exercises;
+  const dropped = all.find((each) => leftOut(each, body));
+  const why = dropped && outBecause(dropped, body);
+  if (!why) return "";
+  return made.exercises.length
+    ? `We left some out, because ${why}.`
+    : `No exercise is left for today, because ${why}. Choose another part of the body.`;
+}
+
+export function ChooseMuscles(p: {
   open: boolean;
   onClose: () => void;
-  onStart: OnStart;
-  onPlans: () => void;
-  onImport: () => void;
-  onImportHevy: () => void;
-  /** Left out while swimming is off. */
-  onPool?: ((sport: PoolRoutine["sport"], start?: PoolRoutine) => void) | undefined;
-  onCardio: (machine: Machine) => void;
+  onStart: OnMade;
+  onSave: OnMade;
 }) {
-  const [step, setStep] = useState<"ways" | "muscles" | "cardio" | "pool">("ways");
-  const close = () => {
-    setStep("ways");
-    p.onClose();
-  };
-  const back = () => setStep("ways");
-  const start: OnStart = (routine, note) => {
-    close();
-    p.onStart(routine, note);
-  };
-  return (
-    <>
-      <Sheet title="New routine" open={p.open && step === "ways"} onClose={close}>
-        <View testID="ways">
-          <Way
-            icon="folder"
-            title="Use a ready-made plan"
-            onPress={() => {
-              close();
-              p.onPlans();
-            }}
-          />
-          <Way
-            icon="person-standing"
-            title="Choose muscles and time"
-            onPress={() => setStep("muscles")}
-          />
-          {p.onPool && (
-            <Way
-              picture={<Figure part="steady" moving={false} />}
-              title="Pool"
-              onPress={() => setStep("pool")}
-            />
-          )}
-          {CARDIO && (
-            <Way
-              picture={<Still catalogId={MACHINES.tread.catalogId} name="Cardio" />}
-              title="Cardio"
-              onPress={() => setStep("cardio")}
-            />
-          )}
-          <Way
-            icon="copy"
-            title="Import a plan"
-            onPress={() => {
-              close();
-              p.onImport();
-            }}
-          />
-          <Way
-            icon="copy"
-            title="Import from Hevy"
-            onPress={() => {
-              close();
-              p.onImportHevy();
-            }}
-          />
-          <Way icon="plus" title="Start with an empty routine" onPress={() => start()} />
-        </View>
-      </Sheet>
-      <Muscles open={p.open && step === "muscles"} onClose={close} onBack={back} onStart={start} />
-      <Sheet title="Cardio" open={p.open && step === "cardio"} onClose={close} onBack={back}>
-        <CardioList
-          onChoose={(machine) => {
-            close();
-            p.onCardio(machine);
-          }}
-        />
-      </Sheet>
-      {p.onPool && (
-        <Sheet title="Pool" open={p.open && step === "pool"} onClose={close} onBack={back}>
-          <LevelGate>
-            <ReadyList
-              onStart={(sport, routine) => {
-                close();
-                p.onPool?.(sport, routine);
-              }}
-            />
-          </LevelGate>
-        </Sheet>
-      )}
-    </>
-  );
-}
-
-function Way(p: {
-  icon?: IconName;
-  /** In place of the icon. */
-  picture?: ReactNode;
-  title: string;
-  onPress: () => void;
-}) {
-  const { colors } = useTheme();
-  return (
-    <Press label={p.title} onPress={p.onPress} style={{ ...styles.way, borderColor: colors.line }}>
-      <Pic>{p.icon ? <Icon name={p.icon} /> : p.picture}</Pic>
-      <View style={styles.grow}>
-        <Text style={[styles.name, { color: colors.ink }]}>{p.title}</Text>
-      </View>
-    </Press>
-  );
-}
-
-/** Every ready-made one with what is left of it today, and an empty one. */
-function ReadyList(p: { onStart: (sport: PoolRoutine["sport"], start?: PoolRoutine) => void }) {
-  const swim = usePoolPlans("swim");
-  const polo = usePoolPlans("polo");
-  if (!swim || !polo) return null;
-  return (
-    <View>
-      {(["swim", "polo"] as const).map((sport) => (
-        <Fragment key={sport}>
-          <Group name={SPORT_NAME[sport]} />
-          <PoolPlanList
-            sport={sport}
-            plans={sport === "swim" ? swim : polo}
-            icon={() => "chevron-right"}
-            onPress={({ routine }) => p.onStart(sport, routine)}
-          />
-          {/* One each until a part can bring water polo into any pool routine */}
-          <Way
-            icon="plus"
-            title={`Start an empty ${SPORT_NAME[sport].toLowerCase()} routine`}
-            onPress={() => p.onStart(sport)}
-          />
-        </Fragment>
-      ))}
-    </View>
-  );
-}
-
-type QuestionProps = { open: boolean; onClose: () => void; onBack: () => void; onStart: OnStart };
-
-function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
   const { colors } = useTheme();
   const [muscles, setMuscles] = useState<Muscle[]>([]);
   const [time, setTime] = useState<keyof typeof TIMES>("45 min");
   const [kit, setKit] = useState<keyof typeof KITS>("Gym");
-  const body = useBody(open);
+  const body = useBody(p.open);
   const { height } = useWindowDimensions();
   /** Why there is no routine. */
   const [problem, setProblem] = useState("");
@@ -296,40 +165,71 @@ function Muscles({ open, onClose, onBack, onStart }: QuestionProps) {
     () => Object.fromEntries(muscles.map((muscle) => [muscle, "main"])) as BodyLevels,
     [muscles],
   );
-  const toggle = (muscle: Muscle) => {
+  const left = useMemo(
+    () => (body && muscles.length ? without(muscles, TIMES[time], KITS[kit], body) : ""),
+    [body, muscles, time, kit],
+  );
+  const choose = (next: (old: Muscle[]) => Muscle[]) => {
     setProblem("");
-    setMuscles((old) =>
+    setMuscles(next);
+  };
+  const toggle = (muscle: Muscle) =>
+    choose((old) =>
       old.includes(muscle) ? old.filter((each) => each !== muscle) : [...old, muscle],
     );
-  };
-  const make = () => {
+  const make = (then: OnMade) => {
     if (!body) return;
     const { exercises, trained, note } = build(muscles, TIMES[time], KITS[kit], body);
     if (!exercises.length) {
-      setProblem(note);
-      AccessibilityInfo.announceForAccessibility(note);
+      const why = left || note;
+      setProblem(why);
+      AccessibilityInfo.announceForAccessibility(why);
       return;
     }
-    onStart(made(nameFor(trained), exercises), note);
+    p.onClose();
+    const area = AREAS.find(([, each]) => isArea(each));
+    then(made(area?.[0] ?? nameFor(trained), exercises), note);
   };
+  const isArea = (area: Muscle[]) =>
+    area.length === muscles.length && area.every((muscle) => muscles.includes(muscle));
+  const said = problem || left;
+  /** The body leaves nothing of these. */
+  const isShut = left.startsWith("No exercise");
   return (
     <Sheet
       title="Choose muscles and time"
-      open={open}
-      onClose={onClose}
-      onBack={onBack}
+      open={p.open}
+      onClose={p.onClose}
       footer={
         <>
-          {problem !== "" && <Text style={[styles.text, { color: colors.redInk }]}>{problem}</Text>}
+          {said !== "" && (
+            <Text style={[styles.text, { color: problem ? colors.redInk : colors.ink2 }]}>
+              {said}
+            </Text>
+          )}
+          {!muscles.length && (
+            <Text style={[styles.text, { color: colors.ink2 }]}>Choose a muscle first.</Text>
+          )}
+          <Button
+            kind="soft"
+            label="Save as routine"
+            disabled={!muscles.length || !body || isShut}
+            onPress={() => make(p.onSave)}
+          />
           <Button
             kind="main"
-            label={muscles.length ? "Make the routine" : "Choose a muscle first"}
-            disabled={!muscles.length || !body}
-            onPress={make}
+            label="Start"
+            disabled={!muscles.length || !body || isShut}
+            onPress={() => make(p.onStart)}
           />
         </>
       }
     >
+      <View style={styles.chips}>
+        {AREAS.map(([name, area]) => (
+          <Chip key={name} label={name} on={isArea(area)} onPress={() => choose(() => area)} />
+        ))}
+      </View>
       <View
         testID="figures"
         style={[styles.figures, { maxWidth: Math.round(height * BODY_HEIGHT * BODY_SHAPE) }]}
@@ -401,17 +301,7 @@ export function Choice<Name extends string>(p: {
 }
 
 const styles = StyleSheet.create({
-  grow: { flex: 1 },
   figures: { width: "100%", alignSelf: "center" },
-  way: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 72,
-    paddingVertical: 9,
-    borderBottomWidth: 1,
-  },
-  name: { fontFamily: FONT.semibold, fontSize: SIZE.h3 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 8 },

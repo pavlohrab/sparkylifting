@@ -12,6 +12,8 @@ import { mockStore } from "../src/services/store/mockStore";
 import { Button } from "../src/ui/Button";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
+import { plus } from "./helpers/plus";
+import { Ready } from "../src/screens/Ready";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
 let mockOn = true;
@@ -46,7 +48,7 @@ async function draw() {
   const services = { body, workout, cardio };
   return {
     ...services,
-    draw: () => drawScreen(Tabs, { Cardio: Machine, CardioRoutine: Machine }, services),
+    draw: () => drawScreen(Tabs, { Ready, Cardio: Machine, CardioRoutine: Machine }, services),
   };
 }
 const press = async (name: string | RegExp) =>
@@ -55,8 +57,7 @@ const press = async (name: string | RegExp) =>
 test("New routine has Cardio next to the swims, and a machine leads on to its routine", async () => {
   const t = await draw();
   await t.draw();
-  await press("New routine");
-  await press("Cardio");
+  await plus("Cardio", "New empty routine");
   await press("Rower");
   expect(await screen.findByText("page of row")).toBeTruthy();
   expect(await t.cardio.running()).toBeNull();
@@ -66,8 +67,9 @@ test("with cardio off New routine has no Cardio", async () => {
   mockOn = false;
   const t = await draw();
   await t.draw();
-  await press("New routine");
-  await screen.findByRole("button", { name: "Import a plan" });
+  await press("Start or add");
+  await screen.findByRole("button", { name: "New empty routine" });
+  expect(screen.queryByRole("tab", { name: "Cardio" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Cardio" })).toBeNull();
 });
 
