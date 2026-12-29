@@ -63,12 +63,14 @@ export function PastWorkouts() {
   return (
     <>
       {read.entries.length > 0 && <WorkoutNumbers numbers={read.numbers} />}
+      <Heading text="Last 8 weeks" />
       <Calendar
         days={read.days}
         onDay={(date) =>
           void history.onDay(date).then((entries) => setDay({ date, entries }), failed)
         }
       />
+      <Heading text="Workouts" />
       <View>
         {read.entries.map((entry) => (
           <Row key={entry.sessionId} entry={entry} onPress={show} />
@@ -127,6 +129,15 @@ function Row({ entry, onPress }: { entry: WorkoutEntry; onPress: (entry: Workout
   );
 }
 
+function Heading({ text }: { text: string }) {
+  const { colors } = useTheme();
+  return (
+    <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+      {text}
+    </Text>
+  );
+}
+
 /** Eight weeks from Monday on. A day with a workout can be tapped. */
 function Calendar({ days, onDay }: { days: string[]; onDay: (date: string) => void }) {
   const { colors } = useTheme();
@@ -146,14 +157,27 @@ function Calendar({ days, onDay }: { days: string[]; onDay: (date: string) => vo
             key={date}
             label={`Workouts of ${dayText(date)}`}
             onPress={() => onDay(date)}
+            hitSlop={{ top: 4, bottom: 4 }}
             style={styles.cell}
           >
-            <View style={[styles.dot, { backgroundColor: colors.red }]} />
+            <View
+              style={[
+                styles.dot,
+                { backgroundColor: colors.green },
+                date === today && [styles.today, { borderColor: colors.ink }],
+              ]}
+            >
+              <View style={[styles.hole, { backgroundColor: colors.bg }]} />
+            </View>
           </Press>
         ) : (
           <View key={date} style={styles.cell}>
             <View
-              style={[styles.dot, { backgroundColor: date > today ? undefined : colors.soft2 }]}
+              style={[
+                styles.dot,
+                { backgroundColor: date > today ? undefined : colors.soft },
+                date === today && [styles.today, { borderColor: colors.ink }],
+              ]}
             />
           </View>
         ),
@@ -180,10 +204,20 @@ const styles = StyleSheet.create({
   calendar: { flexDirection: "row", flexWrap: "wrap", marginBottom: 12 },
   cell: {
     width: `${100 / 7}%`,
-    minHeight: SIZE.touch,
+    minHeight: 36,
     alignItems: "center",
     justifyContent: "center",
     textAlign: "center",
+    textAlignVertical: "center",
   },
-  dot: { width: 18, height: 18, borderRadius: 9 },
+  dot: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  today: { borderWidth: 2.5 },
+  hole: { width: 8, height: 8, borderRadius: 4 },
+  heading: { marginTop: 24, marginBottom: 8, fontFamily: FONT.bold, fontSize: SIZE.h2 },
 });
