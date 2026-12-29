@@ -616,7 +616,9 @@ describe("throws after a shoulder or an arm has healed", () => {
     expect(late(3, "pass")).toBe(
       "Throws come back in five steps. Next: 3 × 8 light throws, 3 to 4 m.",
     );
-    expect(late(5, "press")).toBe("Throws come back in five steps. Next: 4 × 10 light throws, 5 m.");
+    expect(late(5, "press")).toBe(
+      "Throws come back in five steps. Next: 4 × 10 light throws, 5 m.",
+    );
     expect(late(7, "shoot")).toBe("Throws come back in five steps. Next: 5 × 10 throws, 8 m.");
     expect(late(9, "shoot")).toBe(
       "Throws come back in five steps. Next: 4 × 8 harder throws, 8 to 10 m.",
