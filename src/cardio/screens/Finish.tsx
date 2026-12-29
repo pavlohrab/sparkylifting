@@ -187,7 +187,7 @@ export function FinishCardio(p: {
     return (
       <>
         {bar}
-        <NothingToSave head="Not a minute yet" text="A workout under one minute isn’t saved.">
+        <NothingToSave head="Under one minute" text="A workout under one minute isn’t saved.">
           {chestNote}
           {canBack ? (
             <Button kind="soft" label={`Back to ${name}`} onPress={back} />
