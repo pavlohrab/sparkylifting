@@ -60,9 +60,6 @@ export function PoolPartRow(p: {
     >
       {open && (
         <View style={styles.open}>
-          <Figure {...drawing} moving large />
-          <Text style={[styles.how, { color: colors.ink }]}>{howOf(p.today, part, how)}</Text>
-          {lengths !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{lengths}</Text>}
           <Cells>
             <PartSteppers
               part={p.part}
@@ -81,6 +78,9 @@ export function PoolPartRow(p: {
               <Action label="Remove" onPress={p.onRemove} danger />
             </Cell>
           </Cells>
+          <Figure {...drawing} moving large />
+          <Text style={[styles.how, { color: colors.ink }]}>{howOf(p.today, part, how)}</Text>
+          {lengths !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{lengths}</Text>}
         </View>
       )}
     </RowShell>

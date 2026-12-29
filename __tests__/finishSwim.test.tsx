@@ -213,3 +213,13 @@ test("Saved of a swim shows the muscles it worked", async () => {
   await press("Save workout");
   expect(screen.getByRole("image").props.accessibilityLabel).toMatch(/shoulders|back|chest/i);
 });
+
+test("a place said in the water reads as said at Finish and is no button", async () => {
+  await draw();
+  await press("It hurts");
+  await press("Shoulder");
+  await press("Finish");
+  await press("Did something hurt?");
+  expect(screen.queryByRole("button", { name: "Shoulder" })).toBeNull();
+  expect(has("Shoulder, already said")).toBe(true);
+});

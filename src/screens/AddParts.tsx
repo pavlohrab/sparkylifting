@@ -186,6 +186,11 @@ function Choice(p: {
         >
           <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
           <Text style={[styles.sub, { color: colors.ink2 }]}>{about}</Text>
+          {count > 0 && (
+            <Text style={[styles.sub, { color: colors.ink }]}>
+              {count > 1 ? `Added ${count} times` : "Added"}
+            </Text>
+          )}
           {note !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{note}</Text>}
         </Press>
         <Press
@@ -194,7 +199,7 @@ function Choice(p: {
           style={{ ...styles.add, backgroundColor: colors.soft }}
         >
           <Text style={[styles.addText, { color: colors.ink }]}>
-            {count ? `Added${count > 1 ? ` ${count}×` : ""}` : "Add"}
+            {count ? "Add again" : "Add"}
           </Text>
         </Press>
       </View>

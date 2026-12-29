@@ -61,14 +61,21 @@ export function FinishQuestions(p: Props) {
       </View>
       {open && (
         <View style={styles.chips}>
-          {all.map(({ key, name }) => (
-            <Chip
-              key={key}
-              label={name}
-              on={said.includes(key) || answer.chosen[key] !== undefined}
-              onPress={() => !said.includes(key) && p.onAnswer(tap(key))}
-            />
-          ))}
+          {all.map(({ key, name }) =>
+            // What was said in the workout stands, so it is no button
+            said.includes(key) ? (
+              <View key={key} style={[styles.said, { backgroundColor: colors.soft }]}>
+                <Text style={[styles.text, { color: colors.ink }]}>{`${name}, already said`}</Text>
+              </View>
+            ) : (
+              <Chip
+                key={key}
+                label={name}
+                on={answer.chosen[key] !== undefined}
+                onPress={() => p.onAnswer(tap(key))}
+              />
+            ),
+          )}
         </View>
       )}
       {open &&
@@ -109,6 +116,7 @@ const styles = StyleSheet.create({
   // Its words start where those above do, not the space around them
   hurt: { alignSelf: "flex-start", marginLeft: -18 },
   where: { gap: 8, marginTop: 8 },
+  said: { justifyContent: "center", minHeight: SIZE.touch, paddingHorizontal: 4 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   note: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, marginTop: 16 },
   strong: { fontFamily: FONT.bold, fontSize: SIZE.text },

@@ -435,3 +435,25 @@ test("after Move down the list scrolls along, so the button stays under the fing
   expect(scroll.mock.calls).toEqual([[{ y: 74, animated: false }]]);
   scroll.mockRestore();
 });
+
+test("the button of a part that was added says that a tap adds it again", async () => {
+  await start();
+  await make("Swimming");
+  await go("Add parts");
+  await go("Add Backstroke");
+  const add = within(screen.getByTestId("add-back"));
+  expect(add.getByText("Add again")).toBeTruthy();
+  expect(add.getByText("Added")).toBeTruthy();
+  await go("Add Backstroke");
+  expect(add.getByText("Added 2 times")).toBeTruthy();
+});
+
+test("an open part has its amounts before the large drawing and its text", async () => {
+  await start([pool("Legs", [PARTS.steady.usual])]);
+  await go(/^Legs, /);
+  fireEvent.press(row("Freestyle"));
+  await moment();
+  const tree = JSON.stringify(screen.toJSON());
+  expect(tree.indexOf("Repeats")).toBeGreaterThan(-1);
+  expect(tree.indexOf("Repeats")).toBeLessThan(tree.indexOf(PARTS.steady.how));
+});
