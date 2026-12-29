@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { type InjuryArea, momentOf } from "../core/body";
 import { kcalText, poolKcal } from "../core/poolCalories";
 import type { SwimCard } from "../core/swimCards";
+import { metersSwum } from "../core/swimNow";
 import type { FinishAnswers } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { saidAtFinish } from "../services/finishRecord";
@@ -109,15 +110,14 @@ export function FinishSwim({ running }: { running: Running }) {
     );
   }
 
-  const meters = ticked.reduce((sum, card) => sum + card.ticked * (card.now?.meters ?? 0), 0);
+  // As it was swum and is saved, also when the rest of a part is lighter today
+  const done = cards.flatMap((card, i) => {
+    const part = running.pool?.done[i]?.now ?? card.now;
+    return part && card.ticked > 0 ? [{ ...part, repeats: card.ticked, done: card.ticked }] : [];
+  });
+  const { meters, isAbout } = metersSwum(done, body?.pace ?? null);
   const open = cards.filter((card) => card.of > 0 && card.ticked === 0).length;
-  const kcal =
-    body &&
-    poolKcal(
-      ticked.flatMap((card) => (card.now ? [{ ...card.now, done: card.ticked }] : [])),
-      body.pace,
-      body.kg,
-    );
+  const kcal = body && poolKcal(done, body.pace, body.kg);
   const unit = meters ? "m swum" : ticked.length === 1 ? "part done" : "parts done";
   const places = [...new Set([...USUAL, ...water])];
   const names = places.map((area) => ({
@@ -131,6 +131,7 @@ export function FinishSwim({ running }: { running: Running }) {
         <View style={styles.page}>
           <View accessible style={styles.big}>
             <Text style={[styles.number, { color: colors.ink }]}>
+              {isAbout && "About "}
               {(meters || ticked.length).toLocaleString("en")}
             </Text>
             <Text style={[styles.centered, { color: colors.ink2 }]}>{unit}</Text>

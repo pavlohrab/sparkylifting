@@ -6,7 +6,7 @@ import type { PoolRoutine } from "../src/core/routineTypes";
 import type { Plan } from "../src/core/week";
 import { fromPoolSession, toPoolSession } from "../src/core/poolSession";
 import type { PoolPartId } from "../src/core/poolTypes";
-import { doseText } from "../src/core/swim";
+import { doseText, nextPool } from "../src/core/swim";
 
 const part = { part: "steady" as const, repeats: 2, meters: 100, restSeconds: 20 };
 
@@ -62,4 +62,24 @@ test("old data has the usual intensity, and a changed one stays in a saved copy"
   const file = writePlanFile([routine], { order: ["r"], days: {} } as unknown as Plan);
   const read = readPlanFile(JSON.stringify(file));
   expect(read.routines[0]).toMatchObject({ parts: [{ part: "steady", intensity: 90 }] });
+});
+
+test("a time from a minute on reads as on a clock", () => {
+  const hard = { part: "four" as const, repeats: 4, restSeconds: 60 };
+  expect(doseText({ ...hard, seconds: 205 })).toBe("4 × 3:25, 90%");
+  expect(doseText({ ...hard, seconds: 240 })).toBe("4 × 4 min, 90%");
+  expect(doseText({ ...hard, seconds: 45 })).toBe("4 × 45 s, 90%");
+});
+
+test("after a pain an easy part that was made harder gets shorter too", () => {
+  const result = {
+    feel: null,
+    hurt: "Knee",
+    metersDone: 0,
+    longestIn30Days: 0,
+    level: 400,
+  } as const;
+  const easy = { ...part, part: "easy" as const, repeats: 4 };
+  expect(nextPool([easy], [], result).parts[0]!.repeats).toBe(4);
+  expect(nextPool([{ ...easy, intensity: 90 }], [], result).parts[0]!.repeats).toBe(2);
 });

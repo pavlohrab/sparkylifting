@@ -234,7 +234,7 @@ test("a part never shows two different numbers", async () => {
   await go(/^Numbers, /);
   expect(names()).toEqual(["One length of each stroke", "Hard swimming"]);
   expect(screen.getByText(/^4 × 25 m/)).toBeTruthy();
-  expect(screen.getByText(/^3 × 155 s/)).toBeTruthy();
+  expect(screen.getByText(/^3 × 2:35/)).toBeTruthy();
 });
 
 test("with an injured shoulder the eggbeater never says hands up", async () => {

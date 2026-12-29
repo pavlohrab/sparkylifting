@@ -49,6 +49,14 @@ const sameSet = (mine: SentSet, there: ThereSet) =>
       sameNumber(mine.duration, there.duration) &&
       sameNumber(mine.distance, there.distance);
 
+/** Also of a set that is checked off, whose time stays when its amounts are corrected. */
+const sameWork = (mine: SentSet, there: ThereSet) =>
+  sameSet(mine, there) &&
+  sameNumber(mine.reps, there.reps) &&
+  sameNumber(mine.duration, there.duration) &&
+  sameNumber(mine.distance, there.distance) &&
+  sameNumber(mine.rpe, there.rpe);
+
 /** What a set has on the server and never on the phone. */
 function extrasOf(set: ThereSet) {
   const { notes, side, is_pr } = set as ThereSet & Pick<SentSet, "notes" | "side" | "is_pr">;
@@ -105,6 +113,13 @@ export function withTheirs(
     w.exercises.some((e) => e.sets.some((s) => s.completedAt));
   const cameIn = (set: ThereSet) => allCameIn || !checked || !!set.completed_at;
 
+  // Our calories go with a change of the sets. Else a number that was written on the web stays.
+  const isChanged = mine.some((exercise) => {
+    const stored = there.exercises.find((e) => e.id === exercise.id)?.sets.filter(cameIn);
+    const sets = exercise.sets ?? [];
+    return stored?.length !== sets.length || !sets.every((set, i) => sameWork(set, stored[i]!));
+  });
+
   const exercises = mine.map((exercise): SentExercise => {
     const stored = there.exercises.find((e) => e.id === exercise.id);
     if (!stored) return exercise;
@@ -117,7 +132,10 @@ export function withTheirs(
       exercise_id: isSameKey ? stored.exercise_id : exercise.exercise_id,
       // The phone has no times for a set that was never checked off.
       duration_minutes: stored.duration_minutes,
-      ...(typeof calories_burned === "number" ? { calories_burned } : {}),
+      ...(typeof calories_burned === "number" &&
+      !(isChanged && exercise.calories_burned !== undefined)
+        ? { calories_burned }
+        : {}),
       // A workout of this app has none unless one was written on the web
       ...(allCameIn && notes == null ? {} : { notes: notes ?? null }),
       sets: setsWith(exercise.sets ?? [], stored.sets, cameIn),

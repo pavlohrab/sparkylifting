@@ -147,7 +147,8 @@ export function swimFinisher(
       pain,
       exercises,
       ...eased,
-      ...(kcal && { kcal }),
+      // 0 says that there is nothing to count, so that the server makes no guess of its own
+      kcal: kcal ?? 0,
     } as const;
 
     const unchanged = { ...base, record, next: [], parts: null, why: null };

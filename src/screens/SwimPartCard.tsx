@@ -16,6 +16,8 @@ import { clock } from "./words";
 
 export function SwimPartCard(p: {
   card: SwimCard;
+  /** Its place when another part has the same name, so that a screen reader tells them apart. */
+  part: number | null;
   poolMeters: number;
   place: Place;
   /** The one to swim next has its drawing. */
@@ -29,6 +31,10 @@ export function SwimPartCard(p: {
   onNoCorner: () => void;
   /** Takes back an earlier "Do it anyway". */
   onTakeBack: (() => void) | undefined;
+  /** What `onTakeBack` does. */
+  takeBackLabel: string;
+  /** Where the card is in the list. */
+  onPlace: (y: number) => void;
   /** Takes back the last tap on this card. It stands where that button was. */
   onUndo: (() => void) | undefined;
   /** What can be changed, for a part with nothing ticked. */
@@ -38,23 +44,16 @@ export function SwimPartCard(p: {
   const { card } = p;
   const { now, of, ticked } = card;
   const full = now && { ...now, repeats: of };
+  const spoken = p.part && full ? `Part ${p.part}, ${card.name}, ${doseText(full)},` : card.name;
   const lengths = full ? lengthsText(full, p.poolMeters) : "";
   const isAll = of > 0 && ticked >= of;
   const isDeep = !!now && NEEDS[now.part].includes("deep");
   return (
     <View
       style={[styles.card, { borderColor: colors.line }]}
+      onLayout={(e) => p.onPlace(e.nativeEvent.layout.y)}
       {...(p.isNext && { testID: "next-part", accessibilityLabel: card.name })}
     >
-      {p.isNext && now && (
-        <PoolFigure
-          part={now.part}
-          moving
-          large
-          lowHands={p.lowHands}
-          alone={p.place === "alone"}
-        />
-      )}
       <View style={styles.row}>
         <View style={styles.words}>
           <Text style={[styles.name, { color: colors.ink }]}>{card.name}</Text>
@@ -64,7 +63,7 @@ export function SwimPartCard(p: {
           <Press
             role="checkbox"
             state={{ checked: isAll }}
-            label={`${card.name} done`}
+            label={`${spoken} done`}
             onPress={() => p.onTick(isAll ? 0 : of)}
             style={{ ...styles.tick, backgroundColor: isAll ? colors.action : colors.soft }}
           >
@@ -100,12 +99,22 @@ export function SwimPartCard(p: {
           }
         />
       )}
+      {/* Below what is tapped, so that a tick moves nothing under the finger */}
+      {p.isNext && now && (
+        <PoolFigure
+          part={now.part}
+          moving
+          large
+          lowHands={p.lowHands}
+          alone={p.place === "alone"}
+        />
+      )}
       {p.onUndo ? (
         <Button kind="soft" label="Undo" onPress={p.onUndo} />
       ) : (
         <>
           {p.canKeep && <Button kind="soft" label="Do as planned" onPress={p.onKeep} />}
-          {p.onTakeBack && <Button kind="soft" label="Not today" onPress={p.onTakeBack} />}
+          {p.onTakeBack && <Button kind="soft" label={p.takeBackLabel} onPress={p.onTakeBack} />}
           {p.canSayNoCorner && isDeep && ticked === 0 && !card.closed && (
             <Button kind="soft" label="Not possible here" onPress={p.onNoCorner} />
           )}

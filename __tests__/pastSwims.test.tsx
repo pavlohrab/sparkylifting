@@ -239,3 +239,10 @@ test("a deleted swim takes back its dot and finish, and Undo brings all of it ba
   expect(chart("Meters each week")).toBeTruthy();
   expect(await marks()).not.toEqual([]);
 });
+
+test("a swim opened in Workouts shows the calories that Saved showed", async () => {
+  await draw(true, mockStore(rows({ ...evening, kcal: 180 })));
+  await press("Workouts");
+  await press(/^Evening, /);
+  expect(screen.getByText("About 180 kcal")).toBeTruthy();
+});

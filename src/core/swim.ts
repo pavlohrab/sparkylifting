@@ -48,7 +48,11 @@ function amount({ part, meters, seconds, reps }: PoolPart): string {
     };
     return `${reps} ${word[part] ?? "jumps"}`;
   }
-  if (seconds) return seconds % 60 ? `${seconds} s` : `${seconds / 60} min`;
+  if (seconds) {
+    const [minutes, left] = [Math.floor(seconds / 60), seconds % 60];
+    if (!left) return `${minutes} min`;
+    return minutes ? `${minutes}:${String(left).padStart(2, "0")}` : `${seconds} s`;
+  }
   return `${meters} m`;
 }
 
@@ -115,7 +119,8 @@ export function nextPool(parts: PoolPart[], done: DonePart[], result: SwimResult
   if (result.hurt) {
     const where = result.hurt.toLowerCase();
     const shorter = parts.map((part) =>
-      PARTS[part.part].fixed
+      // An easy part that the person made harder gets shorter too
+      PARTS[part.part].fixed && intensityOf(part) <= intensityOf(PARTS[part.part].usual)
         ? { ...part }
         : { ...part, repeats: Math.min(part.repeats, Math.max(2, Math.floor(part.repeats * 0.7))) },
     );
