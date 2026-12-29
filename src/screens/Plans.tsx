@@ -287,7 +287,7 @@ function WeekSets({ plan, routines }: { plan: Plan; routines: Routine[] }) {
   const week = plannedWeek(plan, routines);
   const missing = missingMuscles(plan, routines, [...watched], MIN_SETS);
   const levels = Object.fromEntries(
-    watched.map((muscle) => [muscle, missing.includes(muscle) ? "low" : "ok"]),
+    watched.map((muscle) => [muscle, missing.includes(muscle) ? "little" : "some"]),
   ) as BodyLevels;
   const names = missing.map((muscle) => MUSCLE_NAME[muscle].toLowerCase());
   return (

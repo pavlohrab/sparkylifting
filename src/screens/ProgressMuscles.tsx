@@ -30,9 +30,9 @@ const CHOICES: [Shown, string][] = [
 const NAMES = ["Nothing", "A little", "Some", "A lot"] as const;
 const PAINTS = [undefined, "little", "some", "lot"] as const;
 
-function ofGoal(sets: number, goal: number): "main" | "ok" | "low" {
-  if (sets >= goal) return "main";
-  return sets >= ENOUGH ? "ok" : "low";
+function ofGoal(sets: number, goal: number): "lot" | "some" | "little" {
+  if (sets >= goal) return "lot";
+  return sets >= ENOUGH ? "some" : "little";
 }
 
 /** `pace` is the steady one in the pool, and `null` when Progress is about lifting alone. */
@@ -140,7 +140,7 @@ export function ProgressMuscles({
           ) : (
             <>
               <Text style={sub}>0</Text>
-              {[colors.body, colors.bodyLow, colors.red, colors.redInk].map((color) => (
+              {scale.map((color) => (
                 <View key={color} style={[styles.key, { backgroundColor: color }]} />
               ))}
               <Text style={sub}>{goal}+ sets</Text>
