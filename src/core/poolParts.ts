@@ -7,7 +7,7 @@ import type { InjuryArea } from "./body";
 import type { Intensity, PoolPart, PoolPartId, Sport } from "./poolTypes";
 
 /**
- * `stroke` is easy or steady freestyle, which only a shoulder or an arm that hurts can't take.
+ * `stroke` is freestyle as `easy` or `steady`, which only a shoulder or an arm that hurts can't take.
  * `arms` is every other part with arm strokes. `front` is an arm that stays out in front, `hands` work for the
  * grip, `back` a stroke that bends the back, `trunk` a back that twists, carries or holds hard,
  * and `jump` one strong push with the legs.
@@ -63,8 +63,8 @@ type Written = Omit<PartInfo, "id" | "pace" | "ball" | "partner" | "fixed"> &
 
 const WRITTEN: Record<PoolPartId, Written> = {
   easy: {
-    name: "Easy freestyle",
-    how: "Swim relaxed. You could keep talking.",
+    name: "Freestyle",
+    how: "Swim relaxed with long strokes.",
     group: "Swimming",
     sport: "swim",
     trains: "stamina",
@@ -86,7 +86,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     fixed: true,
   },
   steady: {
-    name: "Steady freestyle",
+    name: "Freestyle",
     how: "Swim every repeat at your steady pace.",
     group: "Swimming",
     sport: "swim",
@@ -131,7 +131,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     pace: -3,
   },
   fast: {
-    name: "Fast freestyle",
+    name: "Freestyle",
     how: "Swim fast and stay clean. Rest until you are ready for the next one.",
     group: "Swimming",
     sport: "swim",
@@ -1007,3 +1007,6 @@ const USUAL_INTENSITY: Partial<Record<PoolPartId, Intensity>> = {
 
 export const intensityOf = (part: PoolPart): Intensity =>
   part.intensity ?? USUAL_INTENSITY[part.part] ?? 70;
+
+/** Old parts that differ from `steady` only in effort. They aren't offered to choose. */
+export const SAME_AS_STEADY: PoolPartId[] = ["easy", "fast"];

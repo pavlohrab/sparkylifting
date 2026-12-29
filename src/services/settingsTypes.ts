@@ -11,4 +11,6 @@ export interface SettingsServices {
   setStarted(): Promise<void>;
   training(): Promise<Training>;
   setTraining(change: Partial<Training>): Promise<void>;
+  /** The last body weight that SparkyFitness gave, or null. */
+  weightKg(): Promise<number | null>;
 }

@@ -60,6 +60,15 @@ export async function syncOnce(
   await part("history", async () => {
     ({ more } = await pullWorkouts(store, server, account, today));
   });
+  // For the calories of a swim on the phone. Only the number is missing without it
+  try {
+    const kg = await server.weight(today);
+    if (kg && kg !== (await store.get<number>("setting", "body-weight"))) {
+      await store.write([{ kind: "setting", id: "body-weight", value: kg }]);
+    }
+  } catch {
+    addLog("[Lifting] Could not read the body weight", "ERROR");
+  }
   if (failed) throw failed;
   return { more };
 }

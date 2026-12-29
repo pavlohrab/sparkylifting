@@ -6,7 +6,7 @@ import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
 
 type Stored = {
   key: string;
-  sets: Partial<Pick<DoneSet, "meters" | "seconds" | "reps" | "restSeconds">>[];
+  sets: Partial<Pick<DoneSet, "meters" | "seconds" | "reps" | "restSeconds" | "rpe">>[];
 };
 
 /** The done parts of one exercise. Sets that differ are parts of their own. */
@@ -14,8 +14,8 @@ export const partsOf = ({ key, sets }: Stored): DonePart[] =>
   fromPoolSession([
     {
       exercise: { sourceId: key },
-      sets: sets.map(({ meters = null, seconds = null, reps = null, restSeconds }) => ({
-        ...{ meters, seconds, reps, restSeconds: restSeconds ?? 0 },
+      sets: sets.map(({ meters = null, seconds = null, reps = null, restSeconds, rpe }) => ({
+        ...{ meters, seconds, reps, restSeconds: restSeconds ?? 0, rpe: rpe ?? null },
       })),
     },
   ]);

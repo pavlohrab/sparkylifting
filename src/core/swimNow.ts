@@ -13,7 +13,7 @@ import {
   THROW_STEPS,
 } from "./allowed";
 import { type Body, type InjuryArea, partOf } from "./body";
-import { EGG_HANDS_LOW, PARTS, partText, type SwimLevel } from "./poolParts";
+import { EGG_HANDS_LOW, intensityOf, PARTS, partText, type SwimLevel } from "./poolParts";
 import { insteadOf, lacking, type Need, NEEDS, type Place, publicForm } from "./poolPlace";
 import {
   type Affected,
@@ -23,7 +23,7 @@ import {
   secondsOf,
   UNKNOWN_PACE,
 } from "./poolSubstitute";
-import type { PoolPart, PoolPartId } from "./poolTypes";
+import type { Intensity, PoolPart, PoolPartId } from "./poolTypes";
 import { mostRepeats } from "./swim";
 import type { WayBack } from "./longBreak";
 import { breakText, shortened, waits } from "./swimBreak";
@@ -190,7 +190,32 @@ export function swimNow(plan: SwimPlan, state: Swimmer): SwimRow[] {
     seen.set(key, rows);
     return rows;
   };
-  return afterBreak(shown({ noBall: plan.noBall, noCornerFrom: plan.noCornerFrom }), plan, state);
+  const rows = shown({ noBall: plan.noBall, noCornerFrom: plan.noCornerFrom });
+  return held(afterBreak(rows, plan, state), plan, state);
+}
+
+/**
+ * Where the stage, a long break or a pain closes the fast freestyle, or takes something off this
+ * part, it is done at 50%. A part that came in place of another one is never harder than that one.
+ */
+function held(rows: SwimRow[], plan: SwimPlan, state: Swimmer): SwimRow[] {
+  const all = affected(state.body, state.comeback);
+  const limits = limitsOf(state.rows);
+  const { fast } = PARTS;
+  const soft =
+    plan.easy || limits.late({ ...fast.usual }) !== "" || waits("fast", state.back);
+  return rows.map((row, i) => {
+    const { now, planned } = row;
+    if (!now || plan.done[i]) return row;
+    const loaded = [planned.part, now.part, "fast" as const].some((part) =>
+      loadedBy(part, all).some(({ hurt }) => hurt),
+    );
+    const most = Math.min(
+      soft || loaded || limits.soften(now).calm || loadedBy(planned.part, all).length ? 50 : 100,
+      now.part === planned.part ? 100 : intensityOf(planned),
+    ) as Intensity;
+    return intensityOf(now) <= most ? row : { ...row, now: { ...now, intensity: most } };
+  });
 }
 
 /**
@@ -593,6 +618,7 @@ function join(rows: SwimRow[], done: SwimPlan["done"]): SwimRow[] {
 function together(a: PoolPart, b: PoolPart): PoolPart {
   const both = { ...a, restSeconds: Math.max(a.restSeconds, b.restSeconds) };
   both.repeats = a.repeats + b.repeats;
+  if (intensityOf(b) < intensityOf(a)) both.intensity = intensityOf(b);
   for (const unit of ["reps", "seconds", "meters"] as const) {
     const [one, other] = [a[unit], b[unit]];
     if (!one || !other || one === other) continue;

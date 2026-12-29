@@ -71,6 +71,8 @@ export function toSession(
         w.from === "hevy" && !before
           ? minutesBetween(Date.parse(w.startedAt), Date.parse(w.finishedAt))
           : minutesBetween(before ? lastDone(before) : Date.parse(w.startedAt), lastDone(e)),
+      // The calories of a swim are of all of it, so the first part carries them
+      ...(w.kcal && !before && { calories_burned: Math.round(w.kcal) }),
       sets: e.sets.map(toSet),
     };
   });

@@ -4,7 +4,8 @@
  * rule for the weight after a pain is only for lifts, so no part has a pain or asked sets.
  */
 import type { Moment } from "../core/body";
-import { PARTS } from "../core/poolParts";
+import { intensityOf, PARTS } from "../core/poolParts";
+import { poolKcal } from "../core/poolCalories";
 import { publicForm } from "../core/poolPlace";
 import { poolExercise, toPoolSession } from "../core/poolSession";
 import type { PoolPart, PoolPartId } from "../core/poolTypes";
@@ -83,7 +84,7 @@ function doneExercises(
       ...(throws && { step: (part.step ?? null) as NonNullable<DoneExercise["step"]> | null }),
       sets: sets.map((set) => ({
         ...{ ...set, kg: 0, warmup: false },
-        ...{ setType: null, rir: null, rpe: null },
+        ...{ setType: null, rir: null, rpe: intensityOf(part) / 10 },
       })),
     };
   });
@@ -132,7 +133,10 @@ export function swimFinisher(
         : swimTitle(cards, r.session.name, state).title;
     // Shorter than the routine on the way back, so the way goes on from it
     const eased = state.back && isChanged(plan, cards, state) ? { eased: true as const } : {};
-    const record = { ...base.record, name, pain, exercises, ...eased };
+    const kg = await store.get<number>("setting", "body-weight");
+    const done = swum.map(({ part }) => part);
+    const kcal = poolKcal(done, state.pace, kg);
+    const record = { ...base.record, name, pain, exercises, ...eased, ...(kcal && { kcal }) };
 
     const unchanged = { ...base, record, next: [], parts: null, why: null };
     // After a long break the routine stays and nothing is said about it. 19b: the same for a

@@ -7,6 +7,7 @@ export function mockSettings(
   let training: Training = { suggest: true, effort: "words", dark: null, ...start.training };
   return {
     started: async () => started,
+    weightKg: async () => null,
     setStarted: async () => {
       started = true;
     },

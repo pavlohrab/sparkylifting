@@ -3,7 +3,7 @@
  * ported from our prototype. A comeback swim never goes through `nextPool`, because its stage says
  * what it is.
  */
-import { PARTS, partText, type SwimLevel } from "./poolParts";
+import { intensityOf, PARTS, partText, type SwimLevel } from "./poolParts";
 import type { PoolPart, PoolPartId } from "./poolTypes";
 import type { Feel } from "./workoutTypes";
 
@@ -54,7 +54,7 @@ function amount({ part, meters, seconds, reps }: PoolPart): string {
 
 /** How much of a part there is, such as `4 × 25 m`. */
 export const doseText = (part: PoolPart) =>
-  (part.repeats > 1 ? `${part.repeats} × ` : "") + amount(part);
+  (part.repeats > 1 ? `${part.repeats} × ` : "") + `${amount(part)}, ${intensityOf(part)}%`;
 
 const name = (part: PoolPart) => partText(part).name.toLowerCase();
 
