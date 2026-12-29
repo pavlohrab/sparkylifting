@@ -182,6 +182,8 @@ export type CardioEntry = Said & {
   arms?: boolean;
   km?: number;
   gripping?: boolean;
+  /** Of an empty workout, or of one machine in it. */
+  free?: true;
 };
 
 /** What the one timer did. Only work counts in `sec`. */

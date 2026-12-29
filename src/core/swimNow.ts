@@ -33,9 +33,10 @@ import {
   secondsOf,
   UNKNOWN_PACE,
 } from "./poolSubstitute";
-import type { Intensity, PoolPart, PoolPartId } from "./poolTypes";
+import type { Intensity, NextAmounts, PoolPart, PoolPartId } from "./poolTypes";
 import { mostRepeats } from "./swim";
 import type { WayBack } from "./longBreak";
+import type { PartRows } from "./rowTypes";
 import { breakText, shortened, waits } from "./swimBreak";
 
 /** The swim as it is written, and what this day changes. The numbers are places in `parts`. */
@@ -72,6 +73,10 @@ export type SwimPlan = {
    * ticked. `swimNow` doesn't read it.
    */
   corrected?: Record<number, PoolPart>;
+  /** The rows of the parts that were changed row by row. `swimNow` doesn't read it. */
+  sets?: Record<number, PartRows>;
+  /** For all sets of a part together, in seconds, where the person said it. */
+  times?: Record<number, number>;
 };
 
 /** `rows` come from `rowsNow`. `pace` is the steady pace, in seconds per 100 m. */
@@ -84,6 +89,8 @@ export type Swimmer = {
   poolMeters: number;
   /** On the way back after a long break. */
   back?: WayBack | null;
+  /** The next amounts of the parts that were swum before. */
+  next?: NextAmounts;
 };
 
 /**

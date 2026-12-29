@@ -2,6 +2,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { momentOf } from "../core/body";
+import type { PoolPart, PoolPartId } from "../core/poolTypes";
 import type { SwimCard } from "../core/swimCards";
 import type { Swimmer } from "../core/swimNow";
 import { addLog } from "../log";
@@ -17,11 +18,13 @@ export function useSwim(): {
   /** From the same moment as the cards. */
   swimmer: Swimmer | null;
   failed: boolean;
+  /** The done rows of each part, from the last workout that had it. */
+  last: Partial<Record<PoolPartId, PoolPart[]>>;
   again: () => void;
 } {
   const { swims, workout } = useServices();
   const focused = useIsFocused();
-  type Read = { cards: SwimCard[]; swimmer: Swimmer };
+  type Read = { cards: SwimCard[]; swimmer: Swimmer; last: ReturnType<typeof useSwim>["last"] };
   const [read, setRead] = useState<Read | "failed" | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -35,7 +38,9 @@ export function useSwim(): {
       // With a lift, or nothing, running, the body isn't read
       const readNow = async () => {
         const cards = await swims.running(today);
-        return cards && { cards, swimmer: await swims.swimmer(today) };
+        return (
+          cards && { cards, swimmer: await swims.swimmer(today), last: await swims.lastRows() }
+        );
       };
       readNow().then(
         (next) => {
@@ -64,8 +69,10 @@ export function useSwim(): {
       setRead(null);
     };
   }, [focused, swims, workout, tries]);
-  const { cards, swimmer } = (read !== "failed" && read) || { cards: null, swimmer: null };
-  return { cards, swimmer, failed: read === "failed", again: () => setTries(tries + 1) };
+  const { cards, swimmer, last } = (read !== "failed" && read) || {
+    ...{ cards: null, swimmer: null, last: {} },
+  };
+  return { cards, swimmer, last, failed: read === "failed", again: () => setTries(tries + 1) };
 }
 
 /** A part counts as done once all its repeats are. */

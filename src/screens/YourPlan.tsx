@@ -9,10 +9,12 @@ import { isHelp } from "../core/assisted";
 import { momentOf } from "../core/body";
 import { isWeightMissing } from "../core/painCap";
 import { waitText } from "../core/poolReady";
+import { groups } from "../core/poolRows";
 import {
   type AnyRoutine,
   type CardioRoutine,
   isPool,
+  noteFor,
   type PoolRoutine,
   type Routine,
   type RoutineExercise,
@@ -242,9 +244,18 @@ export function YourPlan(p: {
       const wait = waitText(routine, body, comeback);
       if (wait) return { size: wait, rows: [], art, changes: [] };
       // A part that is swum together with an earlier one has no line of its own
-      const rows = shown
-        .filter(({ now, joined }) => now || joined === null)
-        .map(({ name, now }) => ({ name, text: now ? doseText(now) : "Not today" }));
+      const rows = shown.flatMap(({ name, now, joined }, i) => {
+        if (!now) return joined === null ? [{ name, text: "Not today" }] : [];
+        const own = routine.rows?.[i]?.rows;
+        // Sets that differ are said as they are, unless today is lighter
+        const isSame = JSON.stringify(now) === JSON.stringify(routine.parts[i]);
+        const sets = own?.map((row, at) => {
+          const part = { ...now, ...row, repeats: 1 };
+          return { at, done: false, own: [], part };
+        });
+        const text = sets && isSame ? groups(sets).map(doseText).join("; ") : doseText(now);
+        return [{ name, text }];
+      });
       const changes = shown.flatMap((row, i): Change[] => {
         if (!row.why) return [];
         const kind = !row.now && row.joined === null ? "out" : "light";
@@ -339,6 +350,9 @@ export function YourPlan(p: {
             else navigation.navigate("PoolRoutine", { routineId, sport });
           }}
         />
+      )}
+      {!isRunning && next && isPool(next.routine) && noteFor(next.routine) !== "" && (
+        <Text style={[styles.sub, { color: colors.ink2 }]}>{noteFor(next.routine)}</Text>
       )}
       {!isRunning && next && "rows" in next && isPool(next.routine) && needsBall(next.routine) && (
         <NoBall changed={changed} />

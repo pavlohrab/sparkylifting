@@ -10,6 +10,7 @@ import type { Place } from "./poolPlace";
 import { affected, loadedBy } from "./poolSubstitute";
 import type { PoolPartId } from "./poolTypes";
 import type { PoolRoutine } from "./routineTypes";
+import { withSpeedRest } from "./swimSpeed";
 import { placesOf, type Swimmer } from "./swimNow";
 
 export type PoolPlan = {
@@ -25,13 +26,15 @@ export type PoolPlan = {
   parts: PoolPartId[];
   /** The study behind it. */
   source: string | null;
+  /** Without one it is endurance. */
+  goal?: string;
 };
 
 export const READY = plans as PoolPlan[];
 
 /** As a routine that isn't saved yet, with every part as long as the level allows. */
 export const readyRoutine = (
-  { name, sport, place, parts, waits, source }: PoolPlan,
+  { name, sport, place, parts, waits, source, goal }: PoolPlan,
   level: SwimLevel,
   id: string,
   folder: string,
@@ -43,7 +46,11 @@ export const readyRoutine = (
   place,
   ...(waits && { waits }),
   ...(source && { source }),
-  parts: parts.map((part) => fitToLevel(PARTS[part].usual, level)),
+  ...(goal === "speed" && { goal }),
+  parts: parts.map((part) => {
+    const fitted = fitToLevel(PARTS[part].usual, level);
+    return goal === "speed" ? withSpeedRest(fitted, level) : fitted;
+  }),
 });
 
 /**

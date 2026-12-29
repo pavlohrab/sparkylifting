@@ -15,6 +15,7 @@ import {
   type Worked,
 } from "../core/saved";
 import { addLog } from "../log";
+import type { WorkoutRecord } from "../core/workoutTypes";
 import { cardioMuscles } from "../services/cardioTired";
 import type { LiftingStackParamList } from "../navigation";
 import { sharePicture } from "../services/sharePicture";
@@ -26,6 +27,7 @@ import { Press } from "../ui/Press";
 import { Foot, Screen } from "../ui/Screen";
 import { useToast } from "../ui/Toast";
 import { PICTURE, SavedPicture } from "./SavedPicture";
+import { SwimLines } from "./SwimSheetParts";
 import { upNext } from "./upNext";
 
 const failed = (what: string, error: unknown) =>
@@ -45,6 +47,7 @@ export function Saved({
   const [sessionId] = useState(() => given?.sessionId ?? workout.saved()?.sessionId);
   const [summary, setSummary] = useState<SavedSummary | "failed" | null>(given ?? null);
   const [next, setNext] = useState("");
+  const [swim, setSwim] = useState<WorkoutRecord | null>(null);
   const [muscles, setMuscles] = useState<Worked>({});
   const [tries, setTries] = useState(0);
   const picture = useRef<Svg>(null);
@@ -72,6 +75,7 @@ export function Saved({
       (record) => {
         const show = (pace: number | null) =>
           setSummary(record ? summaryOf(record, "", pace) : "failed");
+        if (record && record.sport !== "lift") setSwim(record);
         // The pace makes the meters of what was swum by time
         if (!record || record.sport === "lift") show(null);
         else
@@ -159,6 +163,11 @@ export function Saved({
               <SavedPicture summary={{ ...summary, next }} muscles={muscles} svg={picture} />
             </>
           )
+        )}
+        {swim && summary && (
+          <View>
+            <SwimLines workout={swim} />
+          </View>
         )}
         {next !== "" && <Text style={[styles.next, { color: colors.ink }]}>{next}</Text>}
       </ScrollView>

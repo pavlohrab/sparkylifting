@@ -59,7 +59,9 @@ export function newestFirst(a: WorkoutRecord, b: WorkoutRecord): number {
 
 /**
  * The sets of the last times, the newest first. With a `routineId` only those of that routine, or
- * all when it has none or when its last one is 21 days older than the last one anywhere. A day that
+ * all when it has none or when its last one is 21 days older than the last one anywhere. With
+ * `free` those of empty and imported workouts count with the routine's: give the workouts of
+ * `withFreeWork`. A day that
  * `whyKept` has a reason for is left out, because the next full target would start from it. It
  * counts only when there is no other, and a day that was made lighter only as the very last choice.
  */
@@ -77,6 +79,7 @@ export function pastSetsBoth(
   routineId: string | null,
   /** As if nothing had hurt in a workout from elsewhere, so what would be asked without that. */
   asIfAway = false,
+  free = false,
 ): [ofRoutine: ExerciseRecentSessionSet[][], anywhere: ExerciseRecentSessionSet[][]] {
   const history = liftDays(all, key);
   const withSets = sessionsOf(all, key)
@@ -95,7 +98,12 @@ export function pastSetsBoth(
     withSets,
   ];
   const past = options.find((option) => option.length > 0) ?? [];
-  const ofRoutine = past.filter((session) => routineId !== null && session.routineId === routineId);
+  const isOwn = (session: (typeof past)[number]) =>
+    routineId !== null && session.routineId === routineId;
+  // Without a past of its own the routine takes all of them anyway
+  const ofRoutine = past.some(isOwn)
+    ? past.filter((session) => isOwn(session) || (free && session.routineId === null))
+    : [];
   const [last, lastOfRoutine] = [past[0], ofRoutine[0]];
   const isRecent =
     !!last && !!lastOfRoutine && daysBetween(lastOfRoutine.date, last.date) < LONG_BREAK_DAYS;

@@ -590,3 +590,102 @@ test("a correction that went with its tick holds nothing back", async () => {
   await app.swims.finish(OK, dayOf(0));
   expect((await stored()).parts[1]).toMatchObject({ repeats: 5, meters: 50 });
 });
+
+/** An empty swim of these parts, every one ticked. */
+async function emptySwim(parts: PoolPart[], days = 0) {
+  expect(await app.swims.startEmpty(dayOf(days))).toEqual({ state: "started" });
+  for (const each of parts) await app.swims.addPart(each);
+  const cards = (await app.swims.running(dayOf(days)))!;
+  for (const [i, card] of cards.entries()) await app.swims.tick(i, card.of, dayOf(days));
+  goTo(days, 30);
+}
+
+test("an empty swim says what comes next, and Add parts offers it", async () => {
+  await emptySwim([part("steady", { repeats: 4, meters: 50 })]);
+  const { why } = await app.swims.finish(OK, dayOf(0));
+  expect(why).toBe("You finished everything, so freestyle gets one more: 5 × 50 m, 70%.");
+  expect((await app.swims.swimmer(dayOf(1))).next!.steady!.part.repeats).toBe(5);
+});
+
+test("an empty swim with a pain adds nothing", async () => {
+  await emptySwim([part("steady", { repeats: 4, meters: 50 })]);
+  const { why } = await app.swims.finish(SHOULDER_HURT, dayOf(0));
+  expect(why).toBe("Your shoulder hurt, so the hard parts are shorter next time.");
+});
+
+test("a saved routine takes its step from an empty swim and says why", async () => {
+  await save(plain);
+  await emptySwim([part("steady", { repeats: 4, meters: 50 })]);
+  const { why } = await app.swims.finish(OK, dayOf(0));
+  expect(why).toBe(
+    "You finished everything, so freestyle gets one more: 5 × 50 m, 70%. This is for Evening.",
+  );
+  const routine = await stored();
+  expect(routine.parts.map((p) => p.repeats)).toEqual([2, 5, 4]);
+  expect(routine).toMatchObject({ note: { after: JSON.stringify(routine.parts) } });
+});
+
+test("an empty swim that did less than the routine leaves it as it was", async () => {
+  await save(plain);
+  await emptySwim([part("steady", { repeats: 3, meters: 50 })]);
+  await app.swims.finish(OK, dayOf(0));
+  expect((await stored()).parts).toEqual(plain.sport === "lift" ? [] : plain.parts);
+});
+
+const sprints: Routine = {
+  ...{ id: "s1", name: "Sprints", folder: null, sport: "swim", place: "team", goal: "speed" },
+  parts: [part("fast", { repeats: 4, meters: 25, intensity: 100, restSeconds: 60 })],
+};
+
+test("the time of the last one is saved, and becomes the target of a speed part", async () => {
+  await save(sprints);
+  await app.swims.start(sprints, dayOf(0), false);
+  await app.swims.tick(0, 4, dayOf(0));
+  await app.swims.setTime(0, 27);
+  goTo(0, 30);
+  const { why } = await app.swims.finish(OK, dayOf(0));
+  expect(why).toBe("Your last one took 27 seconds. Aim for that or less next time.");
+  const [record] = await log();
+  expect(record!.exercises[0]).toMatchObject({ last: 27 });
+  expect(record!.exercises[0]).not.toHaveProperty("seconds");
+  expect((await stored()).parts[0]).toMatchObject({ repeats: 4, target: { seconds: 27 } });
+});
+
+test("a speed part of a routine gets no step while the shoulder is injured", async () => {
+  await save(sprints);
+  await app.body.mark(["front-delts"], "hurt", { day: dayOf(0), at: at(0).toISOString() });
+  await emptySwim([part("fast", { repeats: 6, meters: 25, intensity: 100 })]);
+  await app.swims.finish(OK, dayOf(0));
+  expect((await stored()).parts).toEqual((sprints as { parts: PoolPart[] }).parts);
+});
+
+test("two empty swims on one day give a routine one step", async () => {
+  await save(plain);
+  for (const repeats of [8, 9]) {
+    await emptySwim([part("steady", { repeats, meters: 50 })]);
+    await app.swims.finish(OK, dayOf(0));
+  }
+  expect((await stored()).parts[1]!.repeats).toBe(5);
+  await emptySwim([part("steady", { repeats: 8, meters: 50 })], 2);
+  await app.swims.finish(OK, dayOf(2));
+  expect((await stored()).parts[1]!.repeats).toBe(6);
+});
+
+test("a routine that was swum today takes no step from an empty swim", async () => {
+  await swim(plain);
+  await app.swims.finish(OK, dayOf(0));
+  const { parts } = await stored();
+  await emptySwim([part("steady", { repeats: 8, meters: 50 })]);
+  await app.swims.finish(OK, dayOf(0));
+  expect((await stored()).parts).toEqual(parts);
+});
+
+test("of two routines the one most like the empty swim takes the step", async () => {
+  const short = { ...swimOf([part("steady", { repeats: 2, meters: 50 })], "Short"), id: "a0" };
+  await store.write([{ kind: "routine", id: "a0", value: short }]);
+  await save(plain);
+  await emptySwim([part("steady", { repeats: 4, meters: 50 })]);
+  await app.swims.finish(OK, dayOf(0));
+  expect((await stored()).parts[1]!.repeats).toBe(5);
+  expect(await store.get("routine", "a0")).toEqual(short);
+});

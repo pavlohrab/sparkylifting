@@ -137,6 +137,16 @@ export function merge(
     return added ? { ...t!, sets: [], pain: placedPain(t!, []) } : null;
   };
 
+  /** The time of all sets of a part, or of its last one. One that is gone on the web stays here. */
+  const withTimeOf = (e: DoneExercise): DoneExercise => {
+    if (!mine.has(e.entryId)) return e;
+    const changed = (["seconds", "last"] as const).flatMap((key) => {
+      const [p, t, b] = [mine, there, before].map((side) => side.get(e.entryId)?.[key]);
+      return t && t !== b && p === b ? [[key, t]] : [];
+    });
+    return changed.length ? { ...e, ...Object.fromEntries(changed) } : e;
+  };
+
   const phoneIds = w.exercises.map((e) => e.entryId);
   const webIds = theirs.exercises.map((e) => e.entryId);
   const known = new Set(base.exercises.map((e) => e.entryId));
@@ -147,7 +157,7 @@ export function merge(
 
   const exercises = order.flatMap((id) => {
     const e = exerciseOf(id);
-    return e && (e.sets.length || e.pain || isOpen(e)) ? [e] : [];
+    return e && (e.sets.length || e.pain || isOpen(e)) ? [withTimeOf(e)] : [];
   });
   return {
     ...w,

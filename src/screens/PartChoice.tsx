@@ -4,7 +4,6 @@ import { MUSCLE_NAME } from "../catalog/labels";
 import { intensityOf, type PartInfo, type SwimLevel } from "../core/poolParts";
 import type { Place } from "../core/poolPlace";
 import type { PoolPart } from "../core/poolTypes";
-import { doseText } from "../core/swim";
 import { FONT, SIZE, useTheme } from "../theme";
 import { IntensityRow } from "../ui/IntensityRow";
 import { Icon } from "../ui/Icon";
@@ -12,13 +11,15 @@ import { Press } from "../ui/Press";
 import { Cells } from "./BuilderEdit";
 import { PartSteppers } from "./PartSteppers";
 import { Figure } from "./PoolPartRow";
-import type { formOf } from "./poolWords";
+import { type formOf, partSaid } from "./poolWords";
 
 /** `part`: what the button adds. `form`: as the pool has it. */
 export type Offer = {
   part: PoolPart;
   form: ReturnType<typeof formOf>;
   note: string;
+  /** Why these amounts, when the part was swum before. */
+  why: string;
   how: string;
 };
 
@@ -38,11 +39,11 @@ export function PartChoice(p: {
 }) {
   const { colors } = useTheme();
   const { info, added, open, lowHands } = p;
-  const { part, form, note, how } = p.offer;
+  const { part, form, note, why, how } = p.offer;
   const { name } = form;
   const muscles = info.main.map((muscle) => MUSCLE_NAME[muscle]).join(", ");
   // Closed, an added part shows what was added and not the usual amounts
-  const about = added && !open ? muscles : `${doseText(form.part)}. ${muscles}`;
+  const about = added && !open ? muscles : `${partSaid(form.part, p.poolMeters)}. ${muscles}`;
   return (
     <View
       testID={`add-${info.id}`}
@@ -50,7 +51,7 @@ export function PartChoice(p: {
       style={[styles.row, { borderColor: colors.line }]}
     >
       <Press
-        label={[name, about, added, note].filter(Boolean).join(", ")}
+        label={[name, about, why, added, note].filter(Boolean).join(", ")}
         state={{ expanded: open }}
         onPress={p.onToggle}
         scale={0.98}
@@ -61,6 +62,7 @@ export function PartChoice(p: {
           <Icon name={open ? "chevron-up" : "chevron-down"} />
         </View>
         <Text style={[styles.sub, { color: colors.ink2 }]}>{about}</Text>
+        {why !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{why}</Text>}
         {added !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{added}</Text>}
         {note !== "" && <Text style={[styles.sub, { color: colors.ink }]}>{note}</Text>}
       </Press>

@@ -1,4 +1,6 @@
 import { limitsOf } from "./allowed";
+import { canAddRow, rowsFor, tickedRows } from "./poolRows";
+import type { ShownRow } from "./rowTypes";
 import { affected, loadedBy } from "./poolSubstitute";
 import { intensityOf } from "./poolParts";
 import type { Intensity, PoolPart } from "./poolTypes";
@@ -19,6 +21,13 @@ export type SwimCard = SwimRow & {
    * than this.
    */
   atMost?: PoolPart;
+  /** Nothing holds it back today, so its rows can be made longer or harder. */
+  free: boolean;
+  rows: ShownRow[];
+  /** A set can be added to them. */
+  canAddRow?: boolean;
+  /** For all its sets together, in seconds. */
+  time?: number;
 };
 
 type Done = SwimPlan["done"];
@@ -47,6 +56,18 @@ const isClosed = (part: PoolPart, { rows, body, comeback }: Swimmer): boolean =>
  * An unticked card that today's body closes stays as it was swum, so it can be ticked again.
  */
 export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
+  return countsOf(plan, state).map((card, i) => {
+    const time = plan.times?.[i];
+    const rows = rowsFor(plan, state, card, i);
+    const all = { ...card, rows, canAddRow: canAddRow(plan, state, card, i, rows) };
+    if (!plan.sets?.[i] || !rows.length) return { ...all, ...(time && { time }) };
+    // Once its rows were changed, they say how many there are
+    const { more: _, ...own } = all;
+    return { ...own, of: rows.length, ...(time && { time }) };
+  });
+}
+
+function countsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
   const done: Done = { ...plan.done };
   /** How far a card that isn't finished can be ticked. */
   const of = new Map<number, number>();
@@ -94,7 +115,10 @@ export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
   }
   return swimNow({ ...plan, done }, state).map((row, i) => {
     const card = plan.done[i] ?? (swum.has(i) ? { ...done[i]!, repeats: 0 } : undefined);
-    if (!card) return { ...row, ticked: 0, of: row.now?.repeats ?? 0 };
+    const rows: ShownRow[] = [];
+    if (!card) {
+      return { ...row, ticked: 0, of: row.now?.repeats ?? 0, free: canAdd(row, state), rows };
+    }
     const ticked = card.repeats;
     // While some are open, the text is the one of today, because the body can have changed
     const shown = open.get(i) ?? row;
@@ -108,7 +132,7 @@ export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
     const past = closed.has(i) && { closed: true };
     const more = !past && ticked > 0 && !of.has(i) && isFree && { more: true as const };
     const all = { ...shown, ...none, ...past, ...more, ...held };
-    return { ...all, now, ticked, of: of.get(i) ?? ticked };
+    return { ...all, now, ticked, of: of.get(i) ?? ticked, free: isFree, rows };
   });
 }
 
@@ -133,7 +157,8 @@ export const hasNoParts = ({ parts, removed }: SwimPlan): boolean =>
 
 /** The row without what only the screen needs. */
 const rowOf = (card: SwimCard): SwimRow => {
-  const { ticked: _, of: __, closed: ___, more: ____, atMost: _____, ...row } = card;
+  const { ticked: _, of: __, closed: ___, more: ____, atMost: _____, ...rest } = card;
+  const { free: ______, rows: _______, time: ________, canAddRow: _________, ...row } = rest;
   return row;
 };
 
@@ -185,7 +210,14 @@ export function ticked(
   const card = cards[index];
   if (!card) return plan;
   const { done } = plan;
-  const count = Math.max(0, Math.min(Math.floor(repeats), card.of + (card.more ? 1 : 0)));
+  // Rows that were added count, where nothing holds the part back
+  const all = card.free ? Math.max(card.of, plan.sets?.[index]?.rows.length ?? 0) : card.of;
+  const count = Math.max(0, Math.min(Math.floor(repeats), all + (card.more ? 1 : 0)));
+  const stored = plan.sets?.[index];
+  if (stored) {
+    const sets = { ...plan.sets, [index]: tickedRows(card, stored, count) };
+    plan = { ...plan, sets };
+  }
   // Without the tick it is the planned part again
   const { [index]: first, ...others } = plan.corrected ?? {};
   if (count === 0) {

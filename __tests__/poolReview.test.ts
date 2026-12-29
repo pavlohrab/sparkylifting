@@ -1,5 +1,5 @@
 /** Whole pool trainings with the real services: water polo, a hurt shoulder and a 50 m pool. */
-import { changeableParts, changedSwim, swimParts } from "../src/core/pastSwims";
+import { savedParts, changedSwim, swimParts } from "../src/core/pastSwims";
 import { rowsNow, type StageNow } from "../src/core/allowed";
 import { NO_BODY } from "../src/core/body";
 import { doseText } from "../src/core/swim";
@@ -23,6 +23,7 @@ import { merge, snapshotOf } from "../src/sync/mergeWorkout";
 import { lengthsText } from "../src/screens/poolWords";
 import { summaryOf } from "../src/core/saved";
 import { createRawTestDb } from "./helpers/testDb";
+import { withSets } from "./helpers/savedRows";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
@@ -94,9 +95,9 @@ describe("water polo", () => {
       ["pool:dribble:polo", 0],
     ]);
     // The forgotten one is filled in afterwards, in one write that is the same when it is repeated
-    const parts = changeableParts(record.exercises);
+    const parts = savedParts(record.exercises);
     const next = parts.map((part) =>
-      part.part === "dribble" ? { ...part, repeats: 2, done: 2, intensity: 80 as const } : part,
+      part.rows[0]!.part.part === "dribble" ? withSets(part, 2, { intensity: 80 }) : part,
     );
     await app.history.changeSwim(record.id, next);
     const after = (await app.history.workout(record.id))!;
@@ -302,9 +303,9 @@ test("a part taken to 0 and filled in again is what it was", () => {
     ...{ routineId: null, feel: null, pain: false, kcal: 100 },
     exercises: [part("pool:steady"), part("pool:back")],
   };
-  const [first, second] = changeableParts(w.exercises);
-  const without = changedSwim(w, [first!, { ...second!, repeats: 0, done: 0 }]);
-  const parts = changeableParts(without.exercises);
-  const again = changedSwim(without, [parts[0]!, { ...parts[1]!, repeats: 2, done: 2 }]);
+  const [first, second] = savedParts(w.exercises);
+  const without = changedSwim(w, [first!, withSets(second!, 0)]);
+  const parts = savedParts(without.exercises);
+  const again = changedSwim(without, [parts[0]!, withSets(parts[1]!, 2)]);
   expect(swimParts(again.exercises)).toEqual(swimParts(w.exercises));
 });

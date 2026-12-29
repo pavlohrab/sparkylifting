@@ -85,6 +85,7 @@ const fileSchema = z
           folder: ours(shortText),
           sport: ours(z.enum(["swim", "polo"])),
           place: ours(z.enum(["alone", "team"])),
+          goal: ours(z.enum(["endurance", "speed"])),
           source: longText,
           exercises: z.array(presetExerciseSchema).max(50),
         }),
@@ -306,7 +307,7 @@ function routinesOf(preset: FilePreset, known: Map<string, Known>, notes: string
   if (exercises.length) routines.push({ ...base(), sport: "lift", exercises });
   if (parts.length) {
     const polo = parts.some(({ part }) => PARTS[part].sport === "polo");
-    const { waits, source, place, sport } = preset;
+    const { waits, source, place, sport, goal } = preset;
     routines.push({
       ...base(),
       sport: polo ? "polo" : (sport ?? "swim"),
@@ -314,6 +315,7 @@ function routinesOf(preset: FilePreset, known: Map<string, Known>, notes: string
       ...(place && { place }),
       ...(waits && Object.hasOwn(PARTS, waits) && { waits: waits as PoolPartId }),
       ...(source && { source }),
+      ...(goal === "speed" && { goal }),
     });
   }
   return routines;
@@ -469,6 +471,7 @@ export function writePlanFile(routines: Routine[], plan: Plan): WorkoutProgramFi
       ...(routine.sport !== "lift" && {
         sport: routine.sport,
         place: routine.place,
+        goal: routine.goal,
         waits: routine.waits,
         source: routine.source,
       }),

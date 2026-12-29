@@ -58,6 +58,8 @@ type SheetProps = {
   tall?: boolean;
   /** To bring a part of the content into view. */
   scroll?: RefObject<ComponentRef<typeof ScrollView> | null>;
+  /** Of what is left for the content. */
+  onScrollLayout?: (e: LayoutChangeEvent) => void;
 };
 /** One opening of a sheet, until it has slid out. `here` is false behind another screen. */
 type Opening = { id: number; open: boolean; here: boolean; sheet: SheetProps };
@@ -351,6 +353,7 @@ function Layer({
         </GestureDetector>
         <ScrollView
           {...(sheet.scroll && { ref: sheet.scroll })}
+          {...(sheet.onScrollLayout && { onLayout: sheet.onScrollLayout })}
           keyboardShouldPersistTaps="handled"
           style={[styles.scroll, sheet.tall && styles.grow, { marginBottom: gap }]}
         >

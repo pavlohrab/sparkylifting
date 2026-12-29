@@ -25,7 +25,7 @@ test("half, three quarters and the target, each after a good workout", () => {
   expect(at([], 101)).toMatchObject({ row: 5, kind: "back", cut: true });
   expect(at([], 101).min).toBe(Math.round(full / 2));
   const one = at(bike([101]), 103);
-  expect(one.why).toBe("It is your first time since your knee hurt, so it is lighter today.");
+  expect(one.why).toBe("Still lighter than before it hurt.");
   expect(one.min).toBeLessThan(full);
   expect(at(bike([101, 103]), 105).row).not.toBe(5);
 });

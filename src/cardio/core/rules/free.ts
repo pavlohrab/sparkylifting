@@ -86,6 +86,16 @@ export function free(machine: Machine, log: readonly Entry[], t0 = 10, skip = 0)
         st.notch = 0;
         st.hard = 0;
       }
+      /* an empty workout only ever gives a longer step, and none when it was too hard */
+      if (e.free) {
+        const k = idx(machine, e.done / 60);
+        if (k > step && e.feel !== "hard" && !e.eased) {
+          to(k);
+          st.ok = 0;
+        }
+        st.seen = [...st.seen, e];
+        continue;
+      }
       st.count++;
       st.held = false;
       if (!e.eased && !e.hurt) {
@@ -197,11 +207,24 @@ export function easyLen(
   const own = all
     .filter(isCardio)
     .filter((e) => e.machine === machine && e.day <= today && (e.hurt || !e.eased));
-  const newest = [...own].reverse().find((e) => !e.hurt);
-  if (!newest) return 10;
-  const of = (e: { planned: number }) =>
-    LENGTHS.reduce((a, b) => (Math.abs(b * 60 - e.planned) < Math.abs(a * 60 - e.planned) ? b : a));
-  const len = of(newest);
+  /* an empty workout is never rounded up to more than was done */
+  const of = (e: { planned: number; free?: true }) =>
+    e.free
+      ? (LENGTHS.findLast((n) => n * 60 <= e.planned) ?? 10)
+      : LENGTHS.reduce((a, b) =>
+          Math.abs(b * 60 - e.planned) < Math.abs(a * 60 - e.planned) ? b : a,
+        );
+  /* an empty workout only makes it longer, and not when it was too hard or eased. The first one after
+     a break starts anew, and that one is eased */
+  let len: Length = 10;
+  for (const e of all.filter(isCardio)) {
+    if (e.machine !== machine || e.day > today || e.hurt || (e.eased && !e.free)) continue;
+    const isBack = !!e.free && level(gap(machine, all.slice(0, all.indexOf(e)), e.day).days) >= 2;
+    const counts = e.feel !== "hard" && !e.eased;
+    if (!e.free) len = of(e);
+    else if (isBack) len = counts || of(e) < len ? of(e) : len;
+    else if (counts && of(e) > len) len = of(e);
+  }
   if (hold || level(gap(machine, all, today).days)) return len;
   const two = own.slice(-2);
   const good =

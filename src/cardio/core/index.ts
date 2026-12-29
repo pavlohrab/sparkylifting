@@ -15,6 +15,7 @@ export {
   LENGTHS,
   length,
   locked,
+  nextLength,
   planIds,
   planOpen,
   suggest,

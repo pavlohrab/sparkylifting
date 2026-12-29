@@ -7,6 +7,9 @@ import type { LoggedSet, TargetSet } from "./targetTypes";
 
 export type Explanation = { kind: "start" | "rep" | "up" | "same" | "harder"; text: string };
 
+/** `kept`: it was too hard to go up. */
+export type OneStep = "up" | "down" | "kept";
+
 type Input = {
   last: LoggedSet[];
   next: TargetSet[];
@@ -17,6 +20,8 @@ type Input = {
   /** How many of those the person removed. */
   removed?: number;
   hold: Hold | null;
+  /** A workout outside the routine had fewer sets, so only one step of it counts. */
+  oneStep?: OneStep | null;
   /** The weight is help. */
   assisted: boolean;
   tooHard: boolean;
@@ -78,6 +83,15 @@ export function explain(input: Input): Explanation {
       ? `${first.kg} kg${ofHelp} × ${amount(first)}`
       : `${amount(first)} ${unit}`;
 
+  if (input.oneStep) {
+    const { oneStep } = input;
+    return after(
+      oneStep === "up" ? "up" : "same",
+      oneStep === "kept"
+        ? "It felt too hard, so the routine stays the same."
+        : `That was ${done.length} of ${planned} sets, so the routine goes ${oneStep} only one step.`,
+    );
+  }
   // Only two too hard days in a row make it lighter
   if (tooHard && !isHeavier && hasOneKg && (isLighter || isShorter)) {
     const isOneTime = next.every((set) => amount(set) === amount(first));
