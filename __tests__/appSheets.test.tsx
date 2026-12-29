@@ -213,12 +213,13 @@ test("the workout notification puts the sheet of Train away until Back", async (
   expect(down()).toBeCloseTo(0);
 });
 
-test("a toast is above the bar of the tabs", async () => {
+test("a toast on Train is above the plus over the bar of the tabs", async () => {
   pressBack();
   await wait(300);
   fireEvent.press(screen.getByText("Save plan"));
   await wait(50);
-  expect(toastAt()).toBeCloseTo(bar() + 12);
+  // The plus is 60 high and 16 above the bar
+  expect(toastAt()).toBeCloseTo(bar() + 60 + 16 + 12);
 });
 
 test("a toast on a screen without tabs is at the bottom of the screen", async () => {
