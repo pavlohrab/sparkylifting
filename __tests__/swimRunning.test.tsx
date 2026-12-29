@@ -138,7 +138,7 @@ test("an empty pool training is named Pool, and its parts are added, changed and
   await press("More rest");
   expect(workout.running()!.pool!.parts[0]).toMatchObject({ repeats: 5, restSeconds: 25 });
   await press("Remove");
-  expect(has("Steady freestyle removed")).toBe(true);
+  expect(has("Steady freestyle removed.")).toBe(true);
   expect(has("0 of 5")).toBe(false);
   await press("Undo");
   expect(has("0 of 5")).toBe(true);
@@ -177,4 +177,45 @@ test("a part added to a routine stays out of the routine", async () => {
   await finish();
   const [after] = await store.list<PoolRoutine>("routine");
   expect(after!.parts.map((each) => each.part)).toEqual(routine.parts.map((each) => each.part));
+});
+
+test("quick taps on plus and minus all count, and never add a repeat by accident", async () => {
+  await started([part("steady", { repeats: 3, meters: 50 })]);
+  await draw();
+  const tap = async (...names: string[]) => {
+    const buttons = names.map((name) => screen.getByRole("button", { name }));
+    for (const button of buttons) fireEvent.press(button);
+    await moment();
+  };
+  await tap("More done", "More done");
+  expect(doneRepeats()).toBe(2);
+  await tap("More done", "Less done");
+  expect(doneRepeats()).toBe(2);
+  await tap("More done", "More done");
+  expect(doneRepeats()).toBe(3);
+});
+
+test("a part that was ticked by mistake and then removed is gone", async () => {
+  await swims.startEmpty(today());
+  await swims.addPart(part("egg"));
+  await swims.addPart(part("steady", { repeats: 2, meters: 50 }));
+  await swims.tick(0, 2, today());
+  await swims.tick(0, 0, today());
+  await swims.removePart(0);
+  await swims.tick(1, 2, today());
+  await finish();
+  expect((await saved()).exercises).toHaveLength(1);
+  expect(await saved()).toMatchObject({ sport: "swim" });
+});
+
+test("a pain makes the routine lighter, also after a part was removed", async () => {
+  await started([
+    part("steady", { repeats: 4, meters: 50 }),
+    part("back", { repeats: 4, meters: 50 }),
+  ]);
+  await swims.removePart(1);
+  await swims.tick(0, 4, today());
+  await swims.finish({ feel: "ok", hurt: [{ key: null, area: "knee" }], repeat: [] }, today());
+  const [after] = await store.list<PoolRoutine>("routine");
+  expect(after!.parts.map(({ repeats }) => repeats)).toEqual([2, 2]);
 });

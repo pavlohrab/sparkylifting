@@ -153,7 +153,8 @@ export function runningSwim(
           const { [index]: _, ...most } = now.most ?? {};
           const { [index]: __, ...accepted } = now.accepted;
           const parts = now.parts.map((part, i) => (i === index ? next(part) : part));
-          return { ...now, parts, most, accepted };
+          const unbroken = now.unbroken?.filter((i) => i !== index);
+          return { ...now, parts, most, accepted, ...(unbroken && { unbroken }) };
         });
       }),
     removePart: (index) =>
@@ -196,7 +197,8 @@ export function runningSwim(
     tick: (index, repeats, today) =>
       withSwim(undefined, async ({ session }, plan) => {
         const cards = await look(plan, today);
-        await change(session.id, (now) => ticked(now, cards, index, repeats));
+        const count = typeof repeats === "number" ? repeats : repeats(cards[index]?.ticked ?? 0);
+        await change(session.id, (now) => ticked(now, cards, index, count));
       }),
     notHere: (index) =>
       withSwim(nothing, async ({ session }, plan) => {

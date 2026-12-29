@@ -22,6 +22,8 @@ export type SwimSettings = {
   atTeamOn: string | null;
 };
 
+export type Repeats = number | ((ticked: number) => number);
+
 export interface SwimServices {
   settings(): Promise<SwimSettings>;
   set(s: Partial<SwimSettings>): Promise<void>;
@@ -53,10 +55,11 @@ export interface SwimServices {
   running(today: string): Promise<SwimCard[] | null>;
   /**
    * The repeats of this card that are done, and 0 takes the tick out. Never more than its `of`,
-   * and one more than that where the card says `more`.
+   * and one more than that where the card says `more`. A function gets the repeats that are done
+   * by then, so that no quick tap is lost.
    * A part that went into this card is finished with it.
    */
-  tick(index: number, repeats: number, today: string): Promise<void>;
+  tick(index: number, repeats: Repeats, today: string): Promise<void>;
   /** Not possible here: no deep corner from this part on. */
   notHere(index: number): Promise<{ undo(): Promise<void> }>;
   /**

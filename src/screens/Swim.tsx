@@ -10,6 +10,7 @@ import { momentOf } from "../core/body";
 import type { SwimCard } from "../core/swimCards";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
+import type { Repeats } from "../services/swimsTypes";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
@@ -45,8 +46,6 @@ export function Swim() {
   const [asking, setAsking] = useState<number | null>(null);
   const [undo, setUndo] = useState<{ index: number; run: () => Promise<void> } | null>(null);
   const [adding, setAdding] = useState(false);
-  /** The part that was removed last, so it can come back where it was. */
-  const [gone, setGone] = useState<{ index: number; run: () => Promise<void> } | null>(null);
   const busy = useRef(false);
   const { isTooSoon, wait } = useTaps();
   useKeepAwake();
@@ -71,7 +70,9 @@ export function Swim() {
       busy.current = false;
     }
   };
-  const tick = (index: number, repeats: number) => {
+  const tick = (index: number, repeats: Repeats) => {
+    // The next card moves under the finger when a part goes
+    if (isTooSoon()) return;
     setUndo(null);
     // Every tap is kept, also while the one before it is saved
     swims.tick(index, repeats, momentOf(new Date()).day).catch((error: unknown) => {
@@ -85,11 +86,14 @@ export function Swim() {
       setUndo({ index, run });
     });
 
-  const remove = (index: number) =>
+  const remove = (index: number, name: string) => {
+    if (isTooSoon()) return;
+    wait();
     void change(async () => {
       const { undo: run } = await swims.removePart(index);
-      setGone({ index, run });
+      show(`${name} removed.`, { undo: () => void change(run) });
     });
+  };
 
   const plan = running?.pool;
   if (!running || !plan) {
@@ -153,24 +157,7 @@ export function Swim() {
                 </Text>
               )}
               {cards.map((card, i) => {
-                if (plan.removed?.includes(i)) {
-                  if (gone?.index !== i) return null;
-                  return (
-                    <View key={i} style={styles.gone}>
-                      <Text
-                        style={[styles.text, { color: colors.ink2 }]}
-                      >{`${card.name} removed`}</Text>
-                      <Button
-                        kind="soft"
-                        label="Undo"
-                        onPress={() => {
-                          setGone(null);
-                          void change(gone.run);
-                        }}
-                      />
-                    </View>
-                  );
-                }
+                if (plan.removed?.includes(i)) return null;
                 return (
                   <SwimPartCard
                     key={i}
@@ -221,7 +208,7 @@ export function Swim() {
                               show("The swim couldn’t be changed. Try again.");
                             });
                           }}
-                          onRemove={() => remove(i)}
+                          onRemove={() => remove(i, card.name)}
                         />
                       )
                     }
@@ -230,6 +217,7 @@ export function Swim() {
               })}
               <Button
                 kind={cards.length === 0 ? "main" : "soft"}
+                icon="plus"
                 label="Add part"
                 onPress={() => setAdding(true)}
               />
@@ -290,7 +278,6 @@ const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
   stats: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
   right: { flexDirection: "row", alignItems: "center", gap: 4 },
-  gone: { paddingVertical: 12, gap: 6 },
   note: { fontFamily: FONT.medium, fontSize: SIZE.small },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
 });

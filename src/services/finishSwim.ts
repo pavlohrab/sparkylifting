@@ -150,9 +150,9 @@ export function swimFinisher(
     if (JSON.stringify(saved.parts) !== JSON.stringify(started.parts)) return unchanged;
     // What was changed or removed by hand is for today only. An added part is too.
     const own = plan.parts.slice(0, saved.parts.length);
-    if (plan.removed?.length || JSON.stringify(own) !== JSON.stringify(saved.parts)) {
-      return unchanged;
-    }
+    const byHand = !!plan.removed?.length || JSON.stringify(own) !== JSON.stringify(saved.parts);
+    // A pain makes the routine lighter all the same
+    if (byHand && !pain) return unchanged;
     const routineCards = cards.slice(0, saved.parts.length);
     if (!pain && isChanged(plan, routineCards, state)) return { ...unchanged, why: CHANGED };
 

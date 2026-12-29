@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { NEEDS, type Place } from "../core/poolPlace";
 import { doseText } from "../core/swim";
 import type { SwimCard } from "../core/swimCards";
+import type { Repeats } from "../services/swimsTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -23,7 +24,7 @@ export function SwimPartCard(p: {
   /** `keep` does something for it, or `ask` comes first. */
   canKeep: boolean;
   canSayNoCorner: boolean;
-  onTick: (repeats: number) => void;
+  onTick: (repeats: Repeats) => void;
   onKeep: () => void;
   onNoCorner: () => void;
   /** Takes back an earlier "Do it anyway". */
@@ -88,8 +89,15 @@ export function SwimPartCard(p: {
         <Stepper
           label="Done"
           value={`${ticked} of ${of}`}
-          onLess={ticked > 0 ? () => p.onTick(ticked - 1) : null}
-          onMore={ticked < of || card.more ? () => p.onTick(ticked + 1) : null}
+          onLess={ticked > 0 ? () => p.onTick((n) => n - 1) : null}
+          onMore={
+            ticked < of
+              ? // A second quick tap never adds one more than planned
+                () => p.onTick((n) => Math.min(of, n + 1))
+              : card.more
+                ? () => p.onTick((n) => n + 1)
+                : null
+          }
         />
       )}
       {p.onUndo ? (

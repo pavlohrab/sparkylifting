@@ -49,7 +49,10 @@ export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
   /** Unticked, and shown as it was swum. */
   const swum = new Set<number>();
   const closed = new Set<number>();
-  const keys = Object.keys({ ...plan.done, ...plan.most }).map(Number);
+  // A part that was ticked, unticked and then removed is gone
+  const keys = Object.keys({ ...plan.done, ...plan.most })
+    .map(Number)
+    .filter((i) => plan.done[i] || !plan.removed?.includes(i));
   for (const i of keys) {
     const best = plan.most?.[i]?.[i];
     const card = plan.done[i] ?? (best && { ...best, repeats: 0 });
