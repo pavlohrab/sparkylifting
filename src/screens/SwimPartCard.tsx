@@ -87,11 +87,13 @@ export function SwimPartCard(p: {
             scale={0.98}
             style={{ ...styles.words, ...styles.toggle, ...(isLarge && styles.under100) }}
           >
-            <View style={styles.words}>{words}</View>
+            <View style={[styles.words, !isOpen && styles.line]}>{words}</View>
             <Icon name={p.amounts ? "chevron-up" : "chevron-down"} />
           </Press>
         ) : (
-          <View style={[styles.words, isLarge && styles.under100]}>{words}</View>
+          <View style={[styles.words, !isOpen && styles.line, isLarge && styles.under100]}>
+            {words}
+          </View>
         )}
         {of > 0 && (
           <Press
@@ -157,6 +159,8 @@ const styles = StyleSheet.create({
   card: { paddingVertical: 12, gap: 6, borderBottomWidth: 1 },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
   words: { flex: 1, minHeight: 48, justifyContent: "center" },
+  // A part that isn't open is one line, which wraps where there is no room
+  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10 },
   wraps: { flexWrap: "wrap", justifyContent: "flex-end" },
   under100: { flex: 0, width: "100%" },
   toggle: { flexDirection: "row", alignItems: "center", gap: 8 },
