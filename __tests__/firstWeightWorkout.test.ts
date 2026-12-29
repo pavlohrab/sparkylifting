@@ -366,3 +366,13 @@ describe("guessFor", () => {
     expect(cutFirst.targets[NEW]!.sets[0]!.kg).toBe(GUESS.kg);
   });
 });
+
+it("starts the workout without a guess when the guess fails", async () => {
+  const guess = jest.requireActual("../src/core/firstWeight");
+  const spy = jest.spyOn(guess, "firstWeight").mockImplementation(() => {
+    throw new Error("broken");
+  });
+  const lifting = await started(lift(NEW));
+  spy.mockRestore();
+  expect(kgs(lifting)).toEqual([0, 0, 0]);
+});

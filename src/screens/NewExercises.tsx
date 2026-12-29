@@ -3,7 +3,7 @@ import { type NavigationProp, useNavigation } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text } from "react-native";
 import { momentOf } from "../core/body";
-import { isPair } from "../core/volume";
+import { isSaidEach } from "../core/volume";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
 import { NEW_REPS, type NewExercise, newExercises } from "../services/firstWeights";
@@ -37,7 +37,7 @@ export function NewExercises({ muscle, done, onOpen }: Props) {
         New exercises
       </Text>
       {list.map(({ key, name, kg }) => {
-        const set = `${kg} kg${isPair(key) ? " each" : ""} × ${NEW_REPS}`;
+        const set = `${kg} kg${isSaidEach(key) ? " each" : ""} × ${NEW_REPS}`;
         return (
           <Press
             key={key}

@@ -10,6 +10,7 @@ import { lighterKg } from "../core/loads";
 import { rowOf } from "../core/muscleStrength";
 import { liftDays } from "../core/painCap";
 import { routineExercise, type RoutineExercise } from "../core/routineTypes";
+import { addLog } from "../log";
 import type { DayView, FirstFrom } from "./workoutTypes";
 
 /** The sentence of `explain` for a first time, which the line of the guess takes the place of. */
@@ -57,6 +58,16 @@ export function newExercises(muscle: string, from: FirstFrom, done: string[] = [
   return found.slice(0, NEW_MOST).map(({ one }) => one);
 }
 
+/** The workout has to start all the same, so a guess that fails is no guess. */
+function triedGuess(e: RoutineExercise, from: FirstFrom): Guess | null {
+  try {
+    return guessFor(e, from);
+  } catch (error) {
+    addLog(`[Lifting] Could not guess a first weight: ${error}`, "ERROR");
+    return null;
+  }
+}
+
 export async function withFirstWeights(day: DayView, from: FirstFrom): Promise<DayView> {
   const { routine } = day;
   if (routine.sport !== "lift") return day;
@@ -68,7 +79,7 @@ export async function withFirstWeights(day: DayView, from: FirstFrom): Promise<D
     const item = items.find((one) => one.key === key);
     // A weight that is there already stays
     if (!target || item?.kind === "out" || target.sets.some(({ kg }) => kg > 0)) continue;
-    const guess = guessFor(e, from);
+    const guess = triedGuess(e, from);
     if (!guess) continue;
     // The first time back, the sentence about the pain stands alone
     const isBack = stateToday(e, from.body, from.today) === "back";

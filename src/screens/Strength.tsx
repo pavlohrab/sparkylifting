@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
 import type { Best, Lifted, MuscleRow } from "../core/muscleStrength";
+import { isSaidEach } from "../core/volume";
 import { addLog } from "../log";
 import type { Strength as Read } from "../services/historyTypes";
 import { useServices } from "../services/types";
@@ -18,16 +19,16 @@ import { NewExercises } from "./NewExercises";
 /** Less up or down than this says nothing. */
 const SAME = 5;
 
-function setText(help: boolean, { kg, reps, seconds, missing }: Best): string {
+function setText({ key, help }: Lifted, { kg, reps, seconds, missing }: Best): string {
   const amount = reps ? `${reps}` : `${seconds} s`;
   if (help && !missing) return `${kg ? `${kg} kg help` : "No help"} × ${amount}`;
-  if (kg && !missing) return `${kg} kg × ${amount}`;
+  if (kg && !missing) return `${kg} kg${isSaidEach(key) ? " each" : ""} × ${amount}`;
   return reps ? `${reps} ${reps === 1 ? "rep" : "reps"}` : amount;
 }
 
 /** Where it started and where it is, said once when that is the same. */
-function setsOf({ help, first, now }: Lifted): string[] {
-  const texts = [first, now].flatMap((set) => (set ? [setText(help, set)] : []));
+function setsOf(lifted: Lifted): string[] {
+  const texts = [lifted.first, lifted.now].flatMap((set) => (set ? [setText(lifted, set)] : []));
   return texts[0] === texts[1] ? [texts[0]!] : texts;
 }
 
@@ -96,7 +97,7 @@ function Muscle({ row, onPress }: { row: MuscleRow; onPress: () => void }) {
   const { colors } = useTheme();
   const { muscle, main } = row;
   const change = changeText(row.percent);
-  const set = setText(main.help, main.now);
+  const set = setText(main, main.now);
   return (
     <Press
       label={[muscle, change, main.name, set].filter(Boolean).join(", ")}

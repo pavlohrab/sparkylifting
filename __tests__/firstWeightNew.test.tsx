@@ -113,19 +113,19 @@ it("lists the same move first, then the others, each by rank", async () => {
 
 const Page = () => <Text>The page of the exercise</Text>;
 
-async function sheet(...all: WorkoutRecord[]) {
+async function sheet(muscle: string, ...all: WorkoutRecord[]) {
   const { workout, history } = servicesOf(...all);
   drawScreen(Progress, { Exercise: Page }, { history, workout });
   await moment();
   fireEvent.press(screen.getByRole("tab", { name: "Strength" }));
   await moment();
-  fireEvent.press(screen.getByRole("button", { name: /^Chest/ }));
+  fireEvent.press(screen.getByRole("button", { name: new RegExp(`^${muscle}`) }));
   await moment();
   return workout;
 }
 
 it("shows them under the exercises of a muscle, and a tap opens the page", async () => {
-  const workout = await sheet(BENCH);
+  const workout = await sheet("Chest", BENCH);
   const list = newExercises("Chest", await workout.firstFrom(TODAY));
   expect(screen.getByRole("header", { name: "New exercises" })).toBeTruthy();
   for (const { key, name, kg } of list) {
@@ -141,7 +141,13 @@ it("shows them under the exercises of a muscle, and a tap opens the page", async
 
 it("has no head when there is nothing to show", async () => {
   // A pain on the only day leaves nothing to guess from
-  await sheet({ ...BENCH, pain: true });
+  await sheet("Chest", { ...BENCH, pain: true });
   expect(screen.getByLabelText(/^Barbell Bench Press, /)).toBeTruthy();
   expect(screen.queryByText("New exercises")).toBeNull();
+});
+
+it("says each for the lunges too, as the workout does", async () => {
+  await sheet("Quads", at(3, done("barbell-reverse-lunge", 60)));
+  const lunges = screen.getAllByRole("button", { name: /^Dumbbell.*Lunge, / });
+  for (const { props } of lunges) expect(props.accessibilityLabel).toMatch(/ kg each × 8$/);
 });

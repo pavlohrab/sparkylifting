@@ -51,7 +51,7 @@ it("has a row for each muscle with the change and the newest set", async () => {
   expect(screen.getByText("Your strength")).toBeTruthy();
   expect(screen.getByText("Last 3 months")).toBeTruthy();
   expect(
-    screen.getByRole("button", { name: "Chest, +14%, Dumbbell Bench Press, 16 kg × 10" }),
+    screen.getByRole("button", { name: "Chest, +14%, Dumbbell Bench Press, 16 kg each × 10" }),
   ).toBeTruthy();
   expect(screen.getByRole("button", { name: "Back, Assisted Pull-Up, No help × 8" })).toBeTruthy();
 });
@@ -60,8 +60,10 @@ it("opens the exercises of a muscle with where they started", async () => {
   await open(...WEEKLY);
   fireEvent.press(screen.getByRole("button", { name: /^Chest/ }));
   await moment();
-  expect(screen.getByText("14 kg × 10 → 16 kg × 10")).toBeTruthy();
-  expect(screen.getByLabelText("Dumbbell Bench Press, 14 kg × 10 to 16 kg × 10")).toBeTruthy();
+  expect(screen.getByText("14 kg each × 10 → 16 kg each × 10")).toBeTruthy();
+  expect(
+    screen.getByLabelText("Dumbbell Bench Press, 14 kg each × 10 to 16 kg each × 10"),
+  ).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: "Close" }));
 });
 
@@ -88,7 +90,7 @@ it("says one set once when nothing changed", async () => {
   await open(...Array.from({ length: 4 }, (_, i) => at(7 * i, bench(16))));
   fireEvent.press(screen.getByRole("button", { name: /^Chest/ }));
   await moment();
-  expect(screen.getByLabelText("Dumbbell Bench Press, 16 kg × 10")).toBeTruthy();
+  expect(screen.getByLabelText("Dumbbell Bench Press, 16 kg each × 10")).toBeTruthy();
   expect(screen.queryByText(/→/)).toBeNull();
 });
 

@@ -14,7 +14,7 @@ import type { DoneSet, WorkoutRecord } from "./workoutTypes";
  * `share` is the best single as part of the barbell bench press (100). `two`: the person holds two
  * dumbbells, and the share is for one of them.
  */
-export type Share = { move: string; tool: "free" | "machine"; share: number; two?: boolean };
+type Share = { move: string; tool: "free" | "machine"; share: number; two?: boolean };
 export type Shares = Readonly<Record<string, Share>>;
 /** `from` is the key of the exercise that the guess comes from. */
 export type Guess = { kg: number; from: string; name: string };
