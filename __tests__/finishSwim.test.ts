@@ -661,8 +661,8 @@ test("a speed part of a routine gets no step while the shoulder is injured", asy
 
 test("two empty swims on one day give a routine one step", async () => {
   await save(plain);
-  for (const _ of [1, 2]) {
-    await emptySwim([part("steady", { repeats: 8, meters: 50 })]);
+  for (const repeats of [8, 9]) {
+    await emptySwim([part("steady", { repeats, meters: 50 })]);
     await app.swims.finish(OK, dayOf(0));
   }
   expect((await stored()).parts[1]!.repeats).toBe(5);
