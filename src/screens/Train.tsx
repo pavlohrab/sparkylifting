@@ -261,7 +261,11 @@ export function Train() {
             />
             <TodayCard key={`card-${tries}`} onTaken={wait} />
             {!running && !cardioRun && (
-              <CardioToday start={starting.startCardio} listed={listed(entries)} />
+              <CardioToday
+                key={`cardio-${day}`}
+                start={starting.startCardio}
+                listed={listed(entries)}
+              />
             )}
             <WeekReviewRow key={`review-${tries}`} today={momentOf(new Date()).day} />
             {entries === "failed" ? (

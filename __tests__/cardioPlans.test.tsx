@@ -1,6 +1,7 @@
 /** A plan of cardio: chosen knowing what it is, seen where it is used, and stopped from there. */
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { AppState } from "react-native";
 import { PROGRAMS, sessionById } from "../src/cardio/core";
 import type { CardioRoutine } from "../src/core/routineTypes";
 import { Cardio } from "../src/cardio/screens/Cardio";
@@ -246,4 +247,21 @@ test("a plan that isn't open says which one comes before it", async () => {
   expect(
     await screen.findByRole("button", { name: /^Row for fitness, .*After Learn to row$/ }),
   ).toBeTruthy();
+});
+
+test("the app that is opened again on the next day has the cardio of that day", async () => {
+  const active: ((state: "active") => void)[] = [];
+  const listen = jest.spyOn(AppState, "addEventListener").mockImplementation((type, listener) => {
+    if (type === "change") active.push(listener as (state: "active") => void);
+    return { remove: () => {} } as never;
+  });
+  const cardio = await draw("walk");
+  expect(await screen.findByText("Eight weeks of walking, week 1")).toBeTruthy();
+  const today = jest.spyOn(cardio, "today");
+  const day = new Date(Date.now() + 86_400_000);
+  jest.useFakeTimers({ now: day, doNotFake: ["setTimeout", "setInterval", "setImmediate"] });
+  await act(async () => active.forEach((tell) => tell("active")));
+  jest.useRealTimers();
+  await waitFor(() => expect(today).toHaveBeenCalled());
+  listen.mockRestore();
 });
