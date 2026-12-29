@@ -387,8 +387,9 @@ test("Your plan shows the next workout when it is a pool routine, and opens it",
   await start();
   await makePlanned();
   const card = screen.getByRole("button", {
-    name: /^Long swim is next, .*Freestyle 6 × 100 m/,
+    name: /^Long swim is next, /,
   });
+  expect(screen.getByRole("button", { name: /^Exercises: .*Freestyle 6 × 100 m/ })).toBeTruthy();
   fireEvent.press(card);
   await moment();
   expect(screen.getByRole("header", { name: "Edit pool routine" })).toBeTruthy();

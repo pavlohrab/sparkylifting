@@ -38,7 +38,9 @@ import { Hero, HERO_HEIGHT, type HeroRow } from "./Hero";
 import type { HeroArt } from "./HeroArt";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { upNext } from "./upNext";
+import { useCardioRun } from "./useCardioRun";
 import { keptKeys, stampOf, type useKept } from "./useKept";
+import { useRunning } from "./useRunning";
 import { LIGHTER } from "./painWords";
 
 /** "3 × 8–12", and seconds with "s". */
@@ -89,6 +91,10 @@ export function YourPlan(p: {
   const today = momentOf(new Date()).day;
   const [again, setAgain] = useState(0);
   const [listing, setListing] = useState(false);
+  // While a workout runs, no card says what is next
+  const running = useRunning();
+  const cardioRun = useCardioRun(false);
+  const isRunning = !!running || !!cardioRun;
 
   useEffect(() => {
     if (!focused) return;
@@ -238,9 +244,12 @@ export function YourPlan(p: {
   // Weights that only stay the same aren't lighter, and the note at the exercise says it
   const isLighter = (lift ? lift.view.changes : changes)?.some(({ kind }) => kind !== "hold");
   const listLabel = isLighter ? "Lighter today" : changes?.some(isKept) ? "As planned today" : null;
+  const lighter = listLabel && (
+    <Button kind="quiet" label={listLabel} onPress={() => setListing(true)} />
+  );
   return (
-    <View style={next ? styles.all : undefined}>
-      {next && "rows" in next && (
+    <View style={next && !isRunning ? styles.all : undefined}>
+      {!isRunning && next && "rows" in next && (
         <Hero
           title={next.title}
           plain={next.title === next.routine.name}
@@ -248,6 +257,7 @@ export function YourPlan(p: {
           art={next.art}
           rows={next.rows}
           onStart={startFor(next.routine.id)}
+          under={lighter}
           onPress={() => {
             const { id: routineId, sport } = next.routine;
             if (sport === "cardio") navigation.navigate("CardioRoutine", { routineId });
@@ -255,7 +265,7 @@ export function YourPlan(p: {
           }}
         />
       )}
-      {next && "rows" in next && isPool(next.routine) && needsBall(next.routine) && (
+      {!isRunning && next && "rows" in next && isPool(next.routine) && needsBall(next.routine) && (
         <NoBall
           changed={() => {
             setAgain((n) => n + 1);
@@ -263,7 +273,7 @@ export function YourPlan(p: {
           }}
         />
       )}
-      {lift && (
+      {!isRunning && lift && (
         <Hero
           title={lift.title}
           plain={lift.title === lift.routine.name}
@@ -271,10 +281,10 @@ export function YourPlan(p: {
           art={liftArt(lift.view)}
           rows={liftRows(lift.routine, lift.view)}
           onStart={startFor(lift.routine.id)}
+          under={lighter}
           onPress={() => navigation.navigate("Builder", { routineId: lift.routine.id })}
         />
       )}
-      {listLabel && <Button kind="quiet" label={listLabel} onPress={() => setListing(true)} />}
       <ChangedToday
         open={listing && !!changes?.length}
         onClose={() => setListing(false)}
