@@ -1,8 +1,9 @@
 /** One past workout: what was done, and how to correct or delete it. */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { changeableParts } from "../core/pastSwims";
 import { NothingLeft } from "../core/nothingLeft";
+import { entriesOf } from "../core/pastWorkouts";
 import { kcalText } from "../core/poolCalories";
 import type { WorkoutRecord } from "../core/workoutTypes";
 import { addLog } from "../log";
@@ -12,7 +13,7 @@ import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { ChangeSets, changesOf, type Edits } from "./ChangeSets";
-import { dayText, setText } from "./pastWords";
+import { dayText, factsOf, setText } from "./pastWords";
 import { ChangeSwim, swimChanges, SwimDone } from "./SwimSheetParts";
 
 type View_ = "show" | "delete" | "change";
@@ -39,6 +40,18 @@ export function WorkoutSheet({
   const changes = view === "change" && lift ? changesOf(workout, edits) : null;
   const parts = view === "change" && !lift ? swimChanges(workout, edits) : null;
   const canSave = lift ? !!changes?.length : Array.isArray(parts);
+  // The meters of a part swum by time are worked out from the pace. `undefined` until it is read
+  const [pace, setPace] = useState<number | null>();
+  useEffect(() => {
+    if (lift) return;
+    services.swims.settings().then(
+      (settings) => setPace(settings.pace),
+      (error: unknown) => {
+        addLog(`[Lifting] Could not read the pace: ${String(error)}`, "ERROR");
+        setPace(null);
+      },
+    );
+  }, [lift, services]);
 
   async function run(act: () => Promise<{ undo(): Promise<void> }>, said: string, failed: string) {
     if (busy.current) return;
@@ -144,6 +157,12 @@ export function WorkoutSheet({
           <Text style={[styles.text, { color: colors.ink2 }]}>
             {view === "delete" ? `${name}, ${dayText(date)}` : dayText(date)}
           </Text>
+          {/* As its row in the list has them */}
+          {view === "show" && !lift && pace !== undefined && (
+            <Text style={[styles.text, { color: colors.ink2 }]}>
+              {factsOf(entriesOf([workout], 0, 1, [], pace)[0]!)}
+            </Text>
+          )}
           {view === "show" && !!workout.kcal && (
             <Text style={[styles.text, { color: colors.ink2 }]}>{kcalText(workout.kcal)}</Text>
           )}

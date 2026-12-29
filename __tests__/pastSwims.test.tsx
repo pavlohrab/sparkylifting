@@ -307,6 +307,14 @@ test("a swim opened in Workouts shows the calories that Saved showed", async () 
   expect(screen.getByText("About 180 kcal")).toBeTruthy();
 });
 
+test("an opened swim has the time and the meters of its row, also a corrected time", async () => {
+  const short = { ...evening, finishedAt: `${TODAY}T10:08:00.000Z` };
+  await draw(true, mockStore(rows(short)));
+  await press("Workouts");
+  await press(/^Evening, /);
+  expect(screen.getByText(/^8 min, (about )?\d+ m$/)).toBeTruthy();
+});
+
 test("two parts with one name are numbered in Change parts", async () => {
   const two = record("Two", [
     part("pool:easy", PARTS.easy.name, sets(1, 200)),
