@@ -32,6 +32,7 @@ import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { aboutMinutes } from "./BuilderVolume";
+import { cardioAgain } from "./cardioAgain";
 import { readCardio } from "./cardioEntries";
 import { MACHINES } from "./cardioNames";
 import { ChangedToday } from "./ChangedToday";
@@ -39,7 +40,7 @@ import { KeptButtons } from "./KeptButtons";
 import { needsBall, NoBall } from "./PoolPlans";
 import { Hero, HERO_HEIGHT, type HeroRow } from "./Hero";
 import type { HeroArt } from "./HeroArt";
-import { type Last, lastWorkout } from "./lastWorkout";
+import { type Last, lastWorkouts } from "./lastWorkout";
 import { WorkoutSheet } from "./WorkoutSheet";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { upNext } from "./upNext";
@@ -93,8 +94,10 @@ export function YourPlan(p: {
   asPlanned: ReturnType<typeof useKept>;
   startFor: (routine: AnyRoutine) => (() => void) | undefined;
   startCardio: (what: StartWhat, name: string) => void;
+  /** Whether there is a workout to offer, each time it is read. */
+  onOffer: (has: boolean) => void;
 }) {
-  const { onDay, startFor, startCardio } = p;
+  const { onDay, startFor, startCardio, onOffer } = p;
   const { kept, keep } = p.asPlanned;
   const { colors } = useTheme();
   const services = useServices();
@@ -120,79 +123,91 @@ export function YourPlan(p: {
       const line = found ? planLine(found.plan, found.saved) : "";
       const next = found?.next
         ? await readToday(found.next.routine, found.next.title)
-        : ((await doAgain()) ?? (await firstRoutine()));
+        : ((await longestAgo()) ?? (await doAgain()));
       return { line, next };
     };
     const readToday = async (routine: Routine, title: string): Promise<Next> =>
       isPool(routine)
         ? { title, routine, ...(await swim(routine)) }
         : { title, routine, ...(await liftToday(routine)) };
+    /** The first that can be started today. When none can, the first one says why. */
+    const firstToStart = async (reads: (() => Promise<Next | null>)[]): Promise<Next | null> => {
+      let first: Next | null = null;
+      for (const read of reads) {
+        const next = await read();
+        if (next && canStart(next)) return next;
+        first ??= next;
+      }
+      return first;
+    };
+    /** Without a routine: the newest workout that can be started again. */
     const doAgain = async (): Promise<Next | null> => {
-      const last = await lastWorkout(services, today);
-      if (!last) return null;
-      if (last.sport === "cardio") return cardioAgain(last);
+      const { on } = await swims.settings();
+      const found = await lastWorkouts(services, today);
+      return firstToStart(
+        found
+          .filter((last) => last.sport === "cardio" || on || !isPool(last.routine))
+          .map((last) => () => readAgain(last)),
+      );
+    };
+    const readAgain = async (last: Last): Promise<Next | null> => {
+      if (last.sport === "cardio") return readCardioAgain(last);
       const { workout: done, routine, when } = last;
-      if (isPool(routine) && !(await swims.settings()).on) return null;
       const name = isEmptyName(routine.name) ? "New routine" : routine.name;
       const next = await readToday(routine, name);
       return { ...next, again: { when, done: { workout: done } } };
     };
-    const cardioAgain = async (last: Extract<Last, { sport: "cardio" }>): Promise<Next> => {
-      const { record, when } = last;
+    const readCardioAgain = async ({ record, when }: Extract<Last, { sport: "cardio" }>) => {
+      const found = await cardioAgain(services, record, today);
+      if (!found) return null;
+      const { title, machine, line, what } = found;
       const { uid: id, name } = record;
-      const machine = record.kind === "timer" ? "timer" : record.machine;
-      const free = record.kind !== "timer" && !!record.free;
-      const session = record.kind === "timer" || free ? null : record.id;
-      const offer =
-        session && record.kind !== "timer"
-          ? await cardio.today(today, record.machine, session)
-          : null;
-      const closed = offer?.state === "closed" ? offer.line : "";
-      const { catalogId } = MACHINES[machine];
-      // The timer has no screen to start it from
-      const what: StartWhat | null =
-        machine === "timer" || closed
-          ? null
-          : session
-            ? { id: session, name }
-            : { empty: machine, name };
-      return {
-        ...{ title: name, size: closed || when, rows: [], changes: [] },
-        routine: {
-          ...{ id, name, folder: null, sport: "cardio", workout: session },
-          machine: machine as CardioRoutine["machine"],
-        },
-        art: { kind: "lift", catalogId, kg: 0 },
+      const about = { id, name, folder: null, workout: null };
+      const next: Next = {
+        ...{ title, size: line || when, rows: [], changes: [] },
+        routine: { ...about, sport: "cardio", machine: machine as CardioRoutine["machine"] },
+        art: { kind: "lift", catalogId: MACHINES[machine].catalogId, kg: 0 },
         again: {
-          when: closed || when,
+          when: line || when,
           done: { cardio: id },
-          cardio: what ? { what, name } : undefined,
+          cardio: what ? { what, name: title } : undefined,
         },
       };
+      return next;
     };
-    /** Without a plan and before the first workout: the first saved routine that can be started. */
-    const firstRoutine = async (): Promise<Next | null> => {
-      const [all, { on }, rows] = await Promise.all([
+    /**
+     * Without a plan: of the saved routines that can be started today, the one that was done the
+     * longest ago, or never.
+     */
+    const longestAgo = async (): Promise<Next | null> => {
+      const [all, done, { on }, rows, ran] = await Promise.all([
         routines.list(),
+        plans.done("2000-01-01"),
         swims.settings(),
         readCardio(services),
+        cardio.list(),
       ]);
+      // A cardio workout keeps the name of its routine and not the id
+      const last = ({ id, name, sport }: AnyRoutine) =>
+        (sport === "cardio"
+          ? ran.filter((one) => one.name === name)
+          : done.filter((one) => one.routineId === id)
+        ).reduce((day, { date }) => (date > day ? date : day), "");
       const lifts = all
         .filter((each) => (isPool(each) ? on && each.parts.length : each.exercises.length))
-        .map((routine) => () => {
-          const title = isEmptyName(routine.name) ? "New routine" : routine.name;
-          return readToday(routine, title);
-        });
+        .map((routine) => ({
+          routine: routine as AnyRoutine,
+          read: () => readToday(routine, isEmptyName(routine.name) ? "New routine" : routine.name),
+        }));
       const machines = rows.flatMap((row) =>
-        "shows" in row && row.isSaved && !row.waits ? [async () => cardioToday(row)] : [],
+        "shows" in row && row.isSaved && !row.waits
+          ? [{ routine: row.routine as AnyRoutine, read: async () => cardioToday(row) }]
+          : [],
       );
-      let first: Next | null = null;
-      for (const read of [...lifts, ...machines]) {
-        const next = await read();
-        if (canStart(next)) return next;
-        first ??= next;
-      }
-      return first;
+      const sorted = [...lifts, ...machines].sort((a, b) =>
+        last(a.routine).localeCompare(last(b.routine)),
+      );
+      return firstToStart(sorted.map(({ read }) => read));
     };
     const cardioToday = (row: { routine: CardioRoutine; name: string; size: string }): Next => {
       const { catalogId } = MACHINES[row.routine.machine];
@@ -271,6 +286,10 @@ export function YourPlan(p: {
     p.day,
     kept,
   ]);
+
+  useEffect(() => {
+    if (read) onOffer(!!read.next);
+  }, [read, onOffer]);
 
   // How high the card gets isn't known yet, so what is below comes into view only after it
   if (!read) {
@@ -426,7 +445,9 @@ function todayText(exercise: RoutineExercise, view: DayView, key: string | undef
 const canStart = (next: Next): boolean =>
   "view" in next
     ? next.view.items.some(({ kind }) => kind !== "out")
-    : next.routine.sport === "cardio" || next.rows.some(({ text }) => text !== "Not today");
+    : next.routine.sport === "cardio"
+      ? !next.again || !!next.again.cardio
+      : next.rows.some(({ text }) => text !== "Not today");
 
 const styles = StyleSheet.create({
   held: { minHeight: HERO_HEIGHT - 100, marginHorizontal: -SIZE.gutter },

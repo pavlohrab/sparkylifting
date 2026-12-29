@@ -1,7 +1,8 @@
 /** Without a plan, Train keeps its week and offers the last workout again. */
-import { fireEvent, screen } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { AppState, Text } from "react-native";
 import { byId } from "../src/catalog/types";
+import { SESSIONS } from "../src/cardio/core";
 import { PARTS } from "../src/core/poolParts";
 import { type CardioRoutine, type Routine, routineExercise } from "../src/core/routineTypes";
 import type { WorkoutRecord } from "../src/core/workoutTypes";
@@ -252,4 +253,131 @@ test("a pool training that was just logged comes again with what was swum", asyn
   expect(workout.running()?.pool?.parts).toMatchObject([
     { part: "breastkick", repeats: 2, meters: 50 },
   ]);
+});
+
+const cards = () => [
+  ...screen.queryAllByRole("button", { name: "Do it again" }),
+  ...screen.queryAllByTestId("invite"),
+];
+const record = (date: string, more: object) => ({ ...cardioDone(date, "Walk"), ...more }) as never;
+
+test("with a routine and no plan the card is the routine, also after an empty pool training", async () => {
+  at(2026, 12, 29, 15);
+  await draw({ routines: [lift("Push", BENCH)], workouts: [pool("2026-12-29")] });
+  expect(screen.getByRole("button", { name: /^Open Push, / })).toBeTruthy();
+  expect(again()).toBeNull();
+  expect(dates()).toBeTruthy();
+});
+
+test("a workout that can't be started today gives its place to the one before it", async () => {
+  at(2026, 12, 29, 15);
+  const { workout } = await draw({
+    workouts: [did("2026-12-20", BENCH, 40, 8)],
+    walks: [record("2026-12-29", { kind: "timer", id: "timer", name: "Intervals" })],
+  });
+  expect(screen.getByRole("button", { name: "Push, 20 Dec" })).toBeTruthy();
+  expect(cards()).toHaveLength(1);
+  await press("Do it again");
+  expect(workout.running()?.session.name).toBe("Push");
+});
+
+test("with nothing to do again the invitation is the big one", async () => {
+  at(2026, 12, 29, 15);
+  await draw({ walks: [record("2026-12-29", { kind: "timer", id: "timer", name: "Intervals" })] });
+  expect(dates()).toBeTruthy();
+  expect(again()).toBeNull();
+  expect(cards()).toHaveLength(1);
+});
+
+test("a walk of a watch starts its machine", async () => {
+  at(2026, 12, 29, 15);
+  const { services } = await draw({ walks: [record("2026-12-29", { id: "watch", watch: true })] });
+  expect(screen.getByRole("button", { name: "Walk, Today" })).toBeTruthy();
+  await press("Do it again");
+  expect((await services.cardio.running())?.running.session.machine).toBe("tread");
+});
+
+test("deleting the only workout brings the invitation, and Undo the card", async () => {
+  at(2026, 12, 29, 15);
+  await draw({ workouts: [pool("2026-12-29")] });
+  await press("Workouts of 29 Dec, today");
+  await press("Delete workout");
+  await press("Delete workout");
+  expect(dates()).toBeNull();
+  expect(again()).toBeNull();
+  expect(cards()).toHaveLength(1);
+  await press("Undo");
+  expect(dates()).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Pool, Today" })).toBeTruthy();
+  expect(cards()).toHaveLength(1);
+});
+
+test("on the next day the card says Yesterday", async () => {
+  at(2026, 12, 29, 23);
+  const listen = jest.spyOn(AppState, "addEventListener");
+  listen.mockClear();
+  await draw({ workouts: [pool("2026-12-29")] });
+  expect(screen.getByRole("button", { name: "Pool, Today" })).toBeTruthy();
+  jest.setSystemTime(new Date(2026, 11, 30, 8));
+  await act(async () => {
+    for (const [, tell] of listen.mock.calls) (tell as (state: string) => void)("active");
+  });
+  await moment();
+  await moment();
+  expect(screen.getByRole("button", { name: "Pool, Yesterday" })).toBeTruthy();
+});
+
+test("sets that differ come again as they were swum, and an empty lift is passed over", async () => {
+  at(2026, 12, 29, 15);
+  const swum = pool("2026-12-28");
+  const [first, second] = swum.exercises[0]!.sets;
+  swum.exercises[0]!.sets = [first!, { ...second!, meters: 50, rpe: 9 }];
+  const empty = did("2026-12-29", BENCH, 40, 8, { routineId: null, exercises: [] });
+  const { workout } = await draw({ workouts: [swum, empty] });
+  await press("Do it again");
+  expect(workout.running()?.pool?.parts).toEqual([
+    { part: "breast", repeats: 1, meters: 100, intensity: 70, restSeconds: 20 },
+    { part: "breast", repeats: 1, meters: 50, intensity: 90, restSeconds: 20 },
+  ]);
+});
+
+test("cardio that today moves to another machine says what starts", async () => {
+  at(2026, 12, 29, 15);
+  const offer = {
+    ...{ state: "offer", asked: "x", line: "The bike, because your ankle is injured." },
+    session: { ...SESSIONS["tread-walk-10m"]!, id: "x", machine: "bike", name: "Easy bike" },
+    ...{ min: 10, eased: true, can: false },
+  };
+  await draw({
+    walks: [cardioDone("2026-12-29", "Walk")],
+    more: (store) => {
+      const body = liveBody(store, mockExercises());
+      const cardio = liveAppCardio(store, { body, workout: mockWorkout(store, body) });
+      return {
+        cardio: {
+          ...cardio,
+          today: async (_, __, id) => (id ? offer : { state: "done" }) as never,
+        },
+      };
+    },
+  });
+  expect(
+    screen.getByRole("button", { name: "Easy bike, The bike, because your ankle is injured." }),
+  ).toBeTruthy();
+});
+
+test("a day that closes cardio offers the lift before it", async () => {
+  at(2026, 12, 29, 15);
+  await draw({
+    workouts: [did("2026-12-20", BENCH, 40, 8)],
+    walks: [cardioDone("2026-12-29", "Walk")],
+    more: (store) => {
+      const body = liveBody(store, mockExercises());
+      const cardio = liveAppCardio(store, { body, workout: mockWorkout(store, body) });
+      return {
+        cardio: { ...cardio, today: async () => ({ state: "closed" as const, line: "Not today" }) },
+      };
+    },
+  });
+  expect(screen.getByRole("button", { name: "Push, 20 Dec" })).toBeTruthy();
 });

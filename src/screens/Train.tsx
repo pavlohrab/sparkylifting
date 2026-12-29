@@ -1,7 +1,14 @@
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
+import {
+  AppState,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { momentOf } from "../core/body";
 import { waitText } from "../core/poolReady";
 import { type AnyRoutine, isPool, type Routine } from "../core/routineTypes";
@@ -105,6 +112,8 @@ export function Train() {
   const [entries, setEntries] = useState<Entry[] | "failed" | null>(null);
   const [swimming, setSwimming] = useState(false);
   const [worked, setWorked] = useState(false);
+  /** Whether the big card has a workout to offer. `null` until it is read. */
+  const [offers, setOffers] = useState<boolean | null>(null);
   const [tries, setTries] = useState(0);
   /** Counts the changes of what holds for today. */
   const [day, setDay] = useState(0);
@@ -155,6 +164,18 @@ export function Train() {
       stops.forEach((stop) => stop());
     };
   }, [focused, services, routines, cardioRoutines, plans, tries, day]);
+
+  // The app is often opened again on the next day with Train still in front
+  const shownDay = useRef(momentOf(new Date()).day);
+  useEffect(() => {
+    const change = AppState.addEventListener("change", (state) => {
+      const now = momentOf(new Date()).day;
+      if (state !== "active" || now === shownDay.current) return;
+      shownDay.current = now;
+      setDay((n) => n + 1);
+    });
+    return () => change.remove();
+  }, []);
 
   const open = ({ routine }: Entry) =>
     routine.sport === "cardio"
@@ -233,6 +254,7 @@ export function Train() {
                 const entry = entries.find((each) => each.routine.id === routine.id);
                 return starter(entry ?? { routine, isSaved: true });
               }}
+              onOffer={setOffers}
               startCardio={(what, name) => {
                 if (!isTooSoon()) void starting.startCardio(what, name);
               }}
@@ -274,9 +296,9 @@ export function Train() {
               </>
             ) : (
               <View style={styles.few}>
-                {/* The card of the last workout is the big one then */}
-                {!worked && (
-                  <View style={[styles.invite, { backgroundColor: colors.now }]}>
+                {/* With the card of the last workout above, this isn't the big one */}
+                {offers === false && (
+                  <View testID="invite" style={[styles.invite, { backgroundColor: colors.now }]}>
                     <Svg width="100%" height="100%" viewBox="-20 0 200 120">
                       <BarSteel />
                       {BARBELL.flat().map((plate, i) => (
@@ -287,7 +309,7 @@ export function Train() {
                 )}
                 <Text style={[styles.text, { color: colors.ink }]}>You have no routines yet.</Text>
                 <Button
-                  kind="main"
+                  kind={offers ? "soft" : "main"}
                   label="Ready-made routines"
                   onPress={() => navigation.navigate("Ready")}
                 />

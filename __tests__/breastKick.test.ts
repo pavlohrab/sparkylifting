@@ -1,11 +1,14 @@
 /** Kick like in breaststroke, holding a board. */
-import { ALLOWED } from "../src/core/allowed";
+import { ALLOWED, rowsNow } from "../src/core/allowed";
+import { dayBefore, NO_BODY } from "../src/core/body";
 import { poolKcal } from "../src/core/poolCalories";
 import { intensityOf, loadsArea, PARTS } from "../src/core/poolParts";
 import { insteadOf, lacking, publicForm } from "../src/core/poolPlace";
 import { poolPartOf } from "../src/core/poolSession";
+import { swimNow } from "../src/core/swimNow";
 import { howOf, MOVES } from "../src/ui/pool/how";
 
+const LEGS: string[] = ["knee", "hip", "ankle"];
 const usual = () => ({ ...PARTS.breastkick.usual });
 
 test("it is a part of its own, with a board", () => {
@@ -31,6 +34,52 @@ test("the legs open in the stage of breaststroke, and the board in the stage of 
   const rows = (id: "breast" | "breastkick") =>
     ALLOWED.findIndex((row) => row.parts.includes(id) || row.legs.includes(id));
   expect(rows("breastkick")).toBe(rows("breast"));
+});
+
+test.each(["knee", "hip", "ankle", "shoulder", "arm", "back"] as const)(
+  "with an injury of the %s it is never open where the legs of breaststroke are closed",
+  (area) => {
+    const injury = { id: "i", area, side: "left" as const, cleared: null };
+    for (let ago = 0; ago < 200; ago += 5) {
+      const from = {
+        day: dayBefore("2026-12-29", ago),
+        at: `${dayBefore("2026-12-29", ago)}T08:00:00.000Z`,
+      };
+      const body = { ...NO_BODY, injuries: [{ ...injury, from, to: null }] };
+      const isOpen = (part: "breast" | "breastkick") => {
+        const plan = {
+          parts: [{ ...PARTS[part].usual }],
+          place: "team" as const,
+          noBall: false,
+          easy: false,
+        };
+        const more = { noCornerFrom: null, asPlanned: [], accepted: {}, done: {} };
+        const state = { body, comeback: null, rows: rowsNow(null, [], body), level: 400 as const };
+        const [row] = swimNow({ ...plan, ...more }, { ...state, pace: 120, poolMeters: 25 });
+        return row!.now?.part === part;
+      };
+      if (LEGS.includes(area)) expect(isOpen("breastkick")).toBe(isOpen("breast"));
+      else if (area !== "back") expect(isOpen("breastkick")).toBe(false);
+    }
+  },
+);
+
+test("a groin that hurts closes it, as it closes breaststroke", () => {
+  const from = { day: "2026-12-29", at: "2026-12-29T08:00:00.000Z" };
+  const marks = [{ id: "m", muscle: "adductors" as const, kind: "hurt" as const, from, to: null }];
+  const body = { ...NO_BODY, marks };
+  for (const part of ["breast", "breastkick"] as const) {
+    const plan = {
+      parts: [{ ...PARTS[part].usual }],
+      place: "team" as const,
+      noBall: false,
+      easy: false,
+    };
+    const more = { noCornerFrom: null, asPlanned: [], accepted: {}, done: {} };
+    const state = { body, comeback: null, rows: rowsNow(null, [], body), level: 400 as const };
+    const [row] = swimNow({ ...plan, ...more }, { ...state, pace: 120, poolMeters: 25 });
+    expect(row!.now?.part).not.toBe(part);
+  }
 });
 
 test("a hurt shoulder gets the kick on the back, and so does a pool without boards", () => {
