@@ -27,6 +27,7 @@ export type Training = Pick<
   WorkoutRecord,
   "date" | "startedAt" | "finishedAt" | "name" | "sport" | "feel" | "pain"
 > & {
+  savedAt?: string;
   exercises: TrainedExercise[];
   /** Nobody was asked about a pain, as in a file of Hevy or on a watch. */
   unasked?: true;
@@ -45,7 +46,9 @@ export function trainingOf(workout: WorkoutRecord): Training {
     ),
   }));
   const training = { date, startedAt, finishedAt, name, sport, feel, pain, exercises };
-  return workout.from === "hevy" ? { ...training, unasked: true } : training;
+  const { savedAt } = workout;
+  const known = savedAt ? { ...training, savedAt } : training;
+  return workout.from === "hevy" ? { ...known, unasked: true } : known;
 }
 
 const workingSets = ({ sets }: TrainedExercise) => sets.filter(({ warmup }) => !warmup).length;
@@ -88,7 +91,7 @@ export function trainedIn(
     trainedMuscles,
     workouts: workouts.map((workout) => ({
       startedAt: workout.startedAt,
-      finishedAt: workout.finishedAt,
+      finishedAt: workout.savedAt ?? workout.finishedAt,
       day: workout.date,
       sport: workout.sport,
       good: wentWell(workout),

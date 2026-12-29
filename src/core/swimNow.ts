@@ -67,6 +67,11 @@ export type SwimPlan = {
    * parts that joined it. What was swum can be ticked again. `swimNow` doesn't read it.
    */
   most?: Record<number, Record<number, SwimRow & { repeats: number }>>;
+  /**
+   * The ticked parts whose amounts the person corrected to what was swum, each as it was when it was
+   * ticked. `swimNow` doesn't read it.
+   */
+  corrected?: Record<number, PoolPart>;
 };
 
 /** `rows` come from `rowsNow`. `pace` is the steady pace, in seconds per 100 m. */

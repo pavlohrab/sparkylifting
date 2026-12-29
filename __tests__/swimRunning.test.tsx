@@ -110,7 +110,7 @@ test("Repeats after the tick is what was swum, and every quick tap counts", asyn
   await moment();
   expect(doneRepeats()).toBe(2);
   expect(has("2 of 4 done")).toBe(true);
-  expect(screen.getByRole("checkbox")).toBeChecked();
+  expect(screen.getByRole("checkbox")).toBePartiallyChecked();
   for (let i = 0; i < 3; i++) await press("More repeats");
   expect(doneRepeats()).toBe(5);
 });
@@ -121,6 +121,37 @@ test("an old swim with 1 of 2 ticked opens unchanged", async () => {
   await draw();
   expect(doneRepeats()).toBe(1);
   expect(has("1 of 2 done")).toBe(true);
+  // One tap does the rest, and the next one takes all out
+  await tickBox();
+  expect(doneRepeats()).toBe(2);
+  await tickBox();
+  expect(doneRepeats()).toBe(0);
+});
+
+test("who swam 75 m in place of 100 m says so on the ticked part", async () => {
+  await started([part("steady", { repeats: 4, meters: 100 })]);
+  await draw();
+  await tickBox();
+  await openPart(/^Freestyle, /);
+  expect(has("What you did")).toBe(true);
+  await press("Less distance");
+  await press("Intensity 60%");
+  await press("More rest");
+  expect(has("4 × 75 m, 60%")).toBe(true);
+  expect(has("300 of 300 m")).toBe(true);
+  expect(screen.getByRole("checkbox")).toBeChecked();
+  await press("More distance");
+  expect(has("4 × 100 m, 60%")).toBe(true);
+});
+
+test("with an injury a ticked part offers no amount above what was ticked", async () => {
+  await body.addInjury({ area: "shoulder", side: "left", cleared: null, from: now() });
+  await started([part("easy", { repeats: 2, meters: 50 })]);
+  await draw();
+  await tickBox();
+  await openPart(/, 2 × 50 m/);
+  expect(screen.getByRole("button", { name: "More distance" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Intensity 100%" })).toBeNull();
 });
 
 test.each([
@@ -317,4 +348,30 @@ test("a tap on a part opens its amounts, and the button adds exactly those", asy
   expect(screen.queryByRole("button", { name: /^Add 5/ })).toBeNull();
   expect(has("Added")).toBe(true);
   expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
+});
+
+test("two quick taps on Add add one part", async () => {
+  await swims.startEmpty(today());
+  await draw();
+  await press("Add part");
+  await press(/^Breaststroke, /);
+  await press("Intensity 60%");
+  const add = screen.getByRole("button", { name: "Add 4 × 50 m" });
+  act(() => {
+    fireEvent.press(add);
+    fireEvent.press(add);
+  });
+  await moment();
+  expect(workout.running()!.pool!.parts).toHaveLength(1);
+  expect(workout.running()!.pool!.parts[0]).toMatchObject({ part: "breast", intensity: 60 });
+});
+
+test("a part with 1 of 2 done is over, and the one after it is the next", async () => {
+  await started([
+    part("steady", { repeats: 2, meters: 50 }),
+    part("back", { repeats: 2, meters: 50 }),
+  ]);
+  await swims.tick(0, 1, today());
+  await draw();
+  expect(screen.getByTestId("next-part")).toHaveProp("accessibilityLabel", "Backstroke");
 });

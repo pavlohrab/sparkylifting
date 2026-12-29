@@ -1,5 +1,5 @@
 /** The parts that a pool routine can get, and what each one trains. */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { MUSCLE_NAME } from "../catalog/labels";
 import { limitsOf } from "../core/allowed";
@@ -22,6 +22,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { IntensityRow } from "../ui/IntensityRow";
 import { Chip } from "../ui/Chip";
+import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { Cells } from "./BuilderEdit";
@@ -82,7 +83,7 @@ export function AddParts(
       title="Add parts"
       open={open}
       onClose={onClose}
-      footer={<Button kind="main" label="Done" onPress={onClose} />}
+      footer={<Button kind="soft" label="Done" onPress={onClose} />}
     >
       {swimmer && <Choices {...others} swimmer={swimmer} />}
     </Sheet>
@@ -185,6 +186,8 @@ function Choice(p: {
   /** `null` while the amounts are the usual ones. */
   const [chosen, setChosen] = useState<PoolPart | null>(null);
   const { part, form, note, how } = chosen ? p.offers.at(chosen) : p.offers.usual;
+  /** The second of two quick taps on Add adds nothing. */
+  const added = useRef(false);
   const change = (next: (old: PoolPart) => PoolPart) =>
     setChosen((old) => next(old ?? p.offers.usual.part));
   const { name } = form;
@@ -195,11 +198,17 @@ function Choice(p: {
       <Press
         label={[name, about, note].filter(Boolean).join(", ")}
         state={{ expanded: open }}
-        onPress={p.onToggle}
+        onPress={() => {
+          added.current = false;
+          p.onToggle();
+        }}
         scale={0.98}
         style={styles.toggle}
       >
-        <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
+        <View style={styles.head}>
+          <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
+          <Icon name={open ? "chevron-up" : "chevron-down"} />
+        </View>
         <Text style={[styles.sub, { color: colors.ink2 }]}>{about}</Text>
         {count > 0 && (
           <Text style={[styles.sub, { color: colors.ink }]}>
@@ -224,9 +233,11 @@ function Choice(p: {
             onChange={(intensity) => change((old) => ({ ...old, intensity }))}
           />
           <Button
-            kind="soft"
+            kind="main"
             label={`Add ${amountsText(form.part)}`}
             onPress={() => {
+              if (added.current) return;
+              added.current = true;
               p.onAdd(part);
               setChosen(null);
               p.onToggle();
@@ -246,7 +257,8 @@ const styles = StyleSheet.create({
   group: { marginTop: 18, fontFamily: FONT.semibold, fontSize: SIZE.small },
   row: { borderBottomWidth: 1 },
   toggle: { minHeight: 72, justifyContent: "center", paddingVertical: 9 },
-  name: { fontFamily: FONT.semibold, fontSize: SIZE.h3 },
+  head: { flexDirection: "row", alignItems: "center", gap: 8 },
+  name: { flex: 1, fontFamily: FONT.semibold, fontSize: SIZE.h3 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   open: { gap: 8, paddingBottom: 14 },
   how: { fontFamily: FONT.medium, fontSize: SIZE.text },

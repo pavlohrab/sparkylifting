@@ -14,22 +14,48 @@ import { Cell, Cells } from "./BuilderEdit";
 import { PartSteppers } from "./PartSteppers";
 import { formOf } from "./poolWords";
 
-/** A ticked part: how many repeats were swum. It says so in the record and changes no plan. */
-export function SwumRepeats({ card, onTick }: { card: SwimCard; onTick: (n: Repeats) => void }) {
-  const { ticked, of, more } = card;
+/** A ticked part: what was swum. It says so in the record and changes no routine. */
+export function SwumAmounts(p: {
+  card: SwimCard;
+  now: PoolPart;
+  place: Place;
+  poolMeters: number;
+  level: SwimLevel;
+  onTick: (n: Repeats) => void;
+  onChange: (next: (part: PoolPart) => PoolPart) => void;
+}) {
+  const { colors } = useTheme();
+  const { card, onTick } = p;
+  const { ticked, of, more, atMost } = card;
   return (
-    <Cells>
-      <Cell>
-        <Stepper
-          label="Repeats"
-          back="bg"
-          value={String(ticked)}
-          onLess={ticked > 1 ? () => onTick((n) => Math.max(1, n - 1)) : null}
-          // The service holds it at what today allows
-          onMore={ticked < of || more ? () => onTick((n) => n + 1) : null}
+    <View style={styles.wrap}>
+      <Text style={[styles.label, { color: colors.ink2 }]}>What you did</Text>
+      <Cells>
+        <Cell>
+          <Stepper
+            label="Repeats"
+            back="bg"
+            value={String(ticked)}
+            onLess={ticked > 1 ? () => onTick((n) => Math.max(1, n - 1)) : null}
+            // The service holds it at what today allows
+            onMore={ticked < of || more ? () => onTick((n) => n + 1) : null}
+          />
+        </Cell>
+        <PartSteppers
+          part={p.now}
+          place={p.place}
+          poolMeters={p.poolMeters}
+          level={p.level}
+          ticked={{ atMost }}
+          onChange={p.onChange}
         />
-      </Cell>
-    </Cells>
+      </Cells>
+      <IntensityRow
+        value={intensityOf(p.now)}
+        {...(atMost && { most: intensityOf(atMost) })}
+        onChange={(intensity) => p.onChange((part) => ({ ...part, intensity }))}
+      />
+    </View>
   );
 }
 

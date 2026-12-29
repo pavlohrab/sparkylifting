@@ -49,6 +49,8 @@ export function SwimPartCard(p: {
   const lengths = full ? lengthsText(full, p.poolMeters) : "";
   const rest = full && full.restSeconds > 0 ? `Rest ${clock(full.restSeconds)}` : "";
   const isDone = ticked > 0;
+  /** With some of it done, the tick does the rest. */
+  const isAll = isDone && ticked >= of;
   const isDeep = !!now && NEEDS[now.part].includes("deep");
   const words = (
     <>
@@ -78,9 +80,10 @@ export function SwimPartCard(p: {
             state={{ expanded: !!p.amounts }}
             onPress={p.onToggle}
             scale={0.98}
-            style={styles.words}
+            style={{ ...styles.words, ...styles.toggle }}
           >
-            {words}
+            <View style={styles.words}>{words}</View>
+            <Icon name={p.amounts ? "chevron-up" : "chevron-down"} />
           </Press>
         ) : (
           <View style={styles.words}>{words}</View>
@@ -88,12 +91,12 @@ export function SwimPartCard(p: {
         {of > 0 && (
           <Press
             role="checkbox"
-            state={{ checked: isDone }}
+            state={{ checked: isAll || (isDone && "mixed") }}
             label={`${spoken} done`}
-            onPress={() => p.onTick(isDone ? 0 : of)}
-            style={{ ...styles.tick, backgroundColor: isDone ? colors.action : colors.soft2 }}
+            onPress={() => p.onTick(isAll ? 0 : of)}
+            style={{ ...styles.tick, backgroundColor: isAll ? colors.action : colors.soft2 }}
           >
-            <Icon name="check" color={isDone ? colors.onAction : colors.ink} />
+            <Icon name="check" color={isAll ? colors.onAction : colors.ink} />
           </Press>
         )}
       </View>
@@ -142,6 +145,7 @@ const styles = StyleSheet.create({
   card: { paddingVertical: 12, gap: 6, borderBottomWidth: 1 },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
   words: { flex: 1, minHeight: 48, justifyContent: "center" },
+  toggle: { flexDirection: "row", alignItems: "center", gap: 8 },
   name: { fontFamily: FONT.bold, fontSize: 18 },
   dose: { fontFamily: FONT.semibold, fontSize: SIZE.text, fontVariant: ["tabular-nums"] },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },

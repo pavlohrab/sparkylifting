@@ -28,7 +28,7 @@ const TRIES = 3;
 /** The row of the snapshot, for the write of the finish. `writes` are those of the holds. */
 export async function snapshotRow(
   store: LocalStore,
-  { id, finishedAt }: WorkoutRecord,
+  { id, finishedAt, savedAt = finishedAt }: WorkoutRecord,
   writes: Change[],
   { opened, closed }: { opened: Mark[]; closed: Mark[] },
   parts: FinishSnapshot["parts"] = null,
@@ -40,7 +40,8 @@ export async function snapshotRow(
     holds[write.id] = isRepeat(old) ? old : null;
   }
   const value: FinishSnapshot = {
-    ...{ sessionId: id, finishedAt, holds },
+    // When the marks were set, also when the workout ended earlier
+    ...{ sessionId: id, finishedAt: savedAt, holds },
     marks: { opened: opened.map((m) => m.id), closed: closed.map((m) => m.id) },
     choice: await store.get<TodayChoice>(CHOICE.kind, CHOICE.id),
     parts,
@@ -70,7 +71,7 @@ export async function marksBack(
       (w) =>
         isWorkout(w) &&
         w.id !== sessionId &&
-        Date.parse(w.finishedAt) > Date.parse(finishedAt) &&
+        Date.parse(w.savedAt ?? w.finishedAt) > Date.parse(finishedAt) &&
         hadPain(w),
     );
   const stillHurts = new Set<Muscle>(

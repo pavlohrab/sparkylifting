@@ -67,7 +67,10 @@ export type Body = {
   trained: Record<string, string>;
   /** The same for each main muscle. */
   trainedMuscles: Partial<Record<Muscle, string>>;
-  /** The finished workouts, swims too, the oldest first. `good`: complete, without pain and not too hard. */
+  /**
+   * The finished workouts, swims too, the oldest first. `finishedAt`: when it was saved. `good`:
+   * complete, without pain and not too hard.
+   */
   workouts: {
     startedAt: string;
     finishedAt: string;

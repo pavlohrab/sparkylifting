@@ -1,11 +1,11 @@
 import { rowsNow } from "../core/allowed";
 import { momentOf } from "../core/body";
 import { fitToLevel, type SwimLevel } from "../core/poolParts";
-import type { Place } from "../core/poolPlace";
+import { inPlace, type Place } from "../core/poolPlace";
 import { waitText } from "../core/poolReady";
 import type { PoolPart } from "../core/poolTypes";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
-import { cardsOf, type SwimCard, ticked } from "../core/swimCards";
+import { cardsOf, corrected, type SwimCard, ticked } from "../core/swimCards";
 import { type SwimPlan, swimNow, swum } from "../core/swimNow";
 import { swimBack } from "../core/swimBreak";
 import type { WorkoutRecord } from "../core/workoutTypes";
@@ -68,6 +68,7 @@ export function runningSwim(
   | "startEmpty"
   | "addPart"
   | "changePart"
+  | "correctPart"
   | "removePart"
   | "running"
   | "tick"
@@ -156,6 +157,13 @@ export function runningSwim(
           const unbroken = now.unbroken?.filter((i) => i !== index);
           return { ...now, parts, most, accepted, ...(unbroken && { unbroken }) };
         });
+      }),
+    correctPart: (index, next, today) =>
+      withSwim(undefined, async ({ session }, plan) => {
+        const { poolMeters, level } = await swimmer(today);
+        const cards = await look(plan, today);
+        const form = (part: PoolPart) => inPlace(part, plan.place, poolMeters, level);
+        await change(session.id, (now) => corrected(now, cards, index, next, form));
       }),
     removePart: (index) =>
       withSwim(nothing, async ({ session }, plan) => {

@@ -1,4 +1,5 @@
 import { byId } from "../src/catalog/types";
+import { lastOver } from "../src/core/bodyState";
 import { PARTS } from "../src/core/poolParts";
 import type { PoolPart, PoolPartId } from "../src/core/poolTypes";
 import { routineExercise, type Routine } from "../src/core/routineTypes";
@@ -488,4 +489,86 @@ test("a yes from before the pain no longer keeps the part, and Undo gives it bac
   expect(await flyOf()).not.toBe("fly");
   await undo();
   expect(await flyOf()).toBe("fly");
+});
+
+describe("the time that was said at Finish", () => {
+  const minutes = (record: WorkoutRecord) =>
+    (Date.parse(record.finishedAt) - Date.parse(record.startedAt)) / 60_000;
+
+  test("longer than the clock, it ends now and the start moves back", async () => {
+    await swim(plain);
+    await app.swims.finish({ ...OK, minutes: 50 }, dayOf(0));
+    const [record] = await log();
+    expect(record!.finishedAt).toBe(at(0, 30).toISOString());
+    expect(record!.startedAt).toBe(at(0, -20).toISOString());
+    expect(record!.savedAt).toBeUndefined();
+    const [last] = record!.exercises.at(-1)!.sets.slice(-1);
+    expect(last!.completedAt).toBe(record!.finishedAt);
+  });
+
+  test("shorter, it keeps the start", async () => {
+    await swim(plain);
+    await app.swims.finish({ ...OK, minutes: 20 }, dayOf(0));
+    const [record] = await log();
+    expect(record!.startedAt).toBe(at(0).toISOString());
+    expect(minutes(record!)).toBe(20);
+  });
+
+  test.each([
+    ["a start that moves to the evening before", "2026-12-28T00:10:00", 20, 60],
+    ["a finish after midnight", "2026-12-28T23:50:00", 40, 30],
+    ["Finish on the next morning", "2026-12-28T20:00:00", 700, 45],
+  ])("the day stays the one of Start: %s", async (_, start, passed, said) => {
+    jest.setSystemTime(new Date(start));
+    await save(plain);
+    await app.swims.start(plain, "2026-12-28", false);
+    await app.swims.tick(0, 2, "2026-12-28");
+    jest.setSystemTime(Date.parse(start) + passed * 60_000);
+    await app.swims.finish({ ...OK, minutes: said }, "2026-12-29");
+    const [record] = await log();
+    expect(record!.date).toBe("2026-12-28");
+    expect(minutes(record!)).toBe(said);
+    expect(Date.parse(record!.finishedAt)).toBeLessThanOrEqual(Date.now());
+  });
+
+  test("a pain that was said after that time still counts once it is healed", async () => {
+    await swim(plain);
+    await app.swims.finish({ ...SHOULDER_HURT, minutes: 20 }, dayOf(0));
+    const marks = await openMarks();
+    goTo(0, 60);
+    const muscles = marks.map(({ muscle }) => muscle);
+    await app.body.unmark(muscles, { day: dayOf(0), at: at(0, 60).toISOString() });
+    expect(await openMarks()).toHaveLength(0);
+    expect(lastOver(await app.body.read(dayOf(0)), null, () => true)).not.toBeNull();
+  });
+
+  test("delete takes its pain back too", async () => {
+    await swim(plain);
+    const { sessionId } = await app.swims.finish({ ...SHOULDER_HURT, minutes: 20 }, dayOf(0));
+    expect((await openMarks()).length).toBeGreaterThan(0);
+    await app.workout.remove(sessionId);
+    expect(await openMarks()).toHaveLength(0);
+  });
+});
+
+test("a part that was corrected is saved so, and the routine stays as it was", async () => {
+  await swim(plain);
+  const shorter = (old: PoolPart): PoolPart => ({ ...old, meters: 25, intensity: 80 });
+  await app.swims.correctPart(1, shorter, dayOf(0));
+  const { why } = await app.swims.finish(OK, dayOf(0));
+  const [record] = await log();
+  expect(record!.exercises[1]!.sets.map(({ meters, rpe }) => [meters, rpe])).toEqual(
+    Array(4).fill([25, 8]),
+  );
+  expect(why ?? null).toBeNull();
+  expect((await stored()).parts).toEqual((plain as { parts: PoolPart[] }).parts);
+});
+
+test("a correction that went with its tick holds nothing back", async () => {
+  await swim(plain);
+  await app.swims.correctPart(1, (old) => ({ ...old, meters: 25 }), dayOf(0));
+  await app.swims.tick(1, 0, dayOf(0));
+  await app.swims.tick(1, 4, dayOf(0));
+  await app.swims.finish(OK, dayOf(0));
+  expect((await stored()).parts[1]).toMatchObject({ repeats: 5, meters: 50 });
 });

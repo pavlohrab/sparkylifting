@@ -103,6 +103,24 @@ async function longestSwim(store: LocalStore, now: Moment): Promise<number> {
   return Math.max(0, ...swims.map((w) => metersOf(w.exercises)));
 }
 
+/**
+ * The start and the finish, when the person said how long it took. The phone lay in the bag, so the
+ * clock can have run on after the swim, or have started late. It never ends later than now. The day
+ * of the record stays the day of Start.
+ */
+export function timesOf(
+  startedAt: string,
+  now: string,
+  minutes: number | undefined,
+): Pick<WorkoutRecord, "startedAt" | "finishedAt" | "savedAt"> {
+  if (!minutes) return { startedAt, finishedAt: now };
+  const [start, end, took] = [Date.parse(startedAt), Date.parse(now), minutes * 60_000];
+  if (start + took >= end) {
+    return { startedAt: new Date(end - took).toISOString(), finishedAt: now };
+  }
+  return { startedAt, finishedAt: new Date(start + took).toISOString(), savedAt: now };
+}
+
 export function swimFinisher(
   store: LocalStore,
   swimmer: (today: string) => Promise<Swimmer>,
@@ -119,10 +137,8 @@ export function swimFinisher(
       [planned, part].some((each) => PARTS[each.part].sport === "polo"),
     );
     const sport = isPolo ? "polo" : "swim";
-    // The phone lay in the bag, so the person can say how long it took. The start stays.
-    const endedAt = a.minutes
-      ? new Date(Date.parse(r.session.startedAt) + a.minutes * 60_000).toISOString()
-      : now.at;
+    const times = timesOf(r.session.startedAt, now.at, a.minutes);
+    const endedAt = times.finishedAt;
     const exercises = doneExercises(swum, sport, endedAt, steadyPace(state.pace));
 
     const said = Array.isArray(a.hurt) ? a.hurt : [];
@@ -148,7 +164,7 @@ export function swimFinisher(
     const kcal = poolKcal(done, state.pace, kg);
     const record = {
       ...base.record,
-      finishedAt: endedAt,
+      ...times,
       name,
       sport,
       pain,
@@ -170,7 +186,9 @@ export function swimFinisher(
     if (JSON.stringify(saved.parts) !== JSON.stringify(started.parts)) return unchanged;
     // What was changed or removed by hand is for today only. An added part is too.
     const own = plan.parts.slice(0, saved.parts.length);
-    const byHand = !!plan.removed?.length || JSON.stringify(own) !== JSON.stringify(saved.parts);
+    const isCorrected = saved.parts.some((_, i) => plan.corrected?.[i]);
+    const byHand =
+      isCorrected || !!plan.removed?.length || JSON.stringify(own) !== JSON.stringify(saved.parts);
     // A pain makes the routine lighter all the same
     if (byHand && !pain) return unchanged;
     const routineCards = cards.slice(0, saved.parts.length);
