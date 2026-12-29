@@ -115,10 +115,18 @@ const PROGRAMS = Object.fromEntries(
  */
 const OURS = /^(tread-walk-(22|24|26|28|33|36|39|42|45)|bike-easy-\d+|climb-easy-18)m$/;
 
+/** The mock goes on counting from the plan before, the app counts the weeks of this plan. */
+const mockName = (id: string, name: string) =>
+  id.startsWith("run-ext-") ? name.replace(/\d+/, (week) => `${+week + 12}`) : name;
+
 const api = {
   CD: {
     sessions: without(
-      Object.fromEntries(Object.entries(SESSIONS).filter(([id]) => !OURS.test(id))),
+      Object.fromEntries(
+        Object.entries(SESSIONS)
+          .filter(([id]) => !OURS.test(id))
+          .map(([id, one]) => [id, { ...one, name: mockName(id, one.name) }]),
+      ),
       (id) => id.replace(/-w\d+-[abc]$/, ""),
     ),
     programs: without(PROGRAMS, (id) => id),

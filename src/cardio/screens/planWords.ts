@@ -7,14 +7,14 @@ const span = (counts: number[]) => {
 };
 const minutesOf = (id: string) => Math.round(sessionById(id).min);
 
-/** "8 weeks, 3 workouts a week, 20 to 45 min". */
-export function planFacts({ weeks }: Program): string {
+/** "8 weeks, 3 workouts a week, 20 to 45 min". On a row "3 a week", which fits one line. */
+export function planFacts({ weeks }: Program, isRow = false): string {
   const minutes = weeks.flatMap(({ s }) => s.map(minutesOf));
   const each = span(weeks.map(({ s }) => s.length));
   const [least, most] = [Math.min(...minutes), Math.max(...minutes)];
   const long =
     most < 180 ? `${span(minutes)} min` : `${least} min to ${Math.round(most / 60)} hours`;
-  return `${weeks.length} weeks, ${each} workouts a week, ${long}`;
+  return `${weeks.length} weeks, ${each}${isRow ? "" : " workouts"} a week, ${long}`;
 }
 
 /** A bar for each week, as high as its minutes, for the drawing of a workout. */

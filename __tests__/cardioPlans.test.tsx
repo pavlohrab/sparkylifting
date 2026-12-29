@@ -67,7 +67,7 @@ test("the page of a machine has its plans, each with what it is for and how long
     expect(await screen.findByText(one.name)).toBeTruthy();
     expect(screen.getAllByText(one.line).length).toBeGreaterThan(0);
   }
-  expect(screen.getAllByText(/^\d+ weeks, 3 workouts a week, /).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/^\d+ weeks, 3 a week, /).length).toBeGreaterThan(0);
 });
 
 test("before the tap a plan says how much it is, what happens and which plan goes", async () => {
@@ -170,7 +170,7 @@ test("under the big card the reason stands too", async () => {
 });
 
 test("running without a plan of your own says which one it follows, until you choose", async () => {
-  const says = `Follows the plan “${PROGRAMS["run"]!.name}” until you choose one.`;
+  const says = `You have no plan, so this is from “${PROGRAMS["run"]!.name}”.`;
   const cardio = await draw();
   await plus("Cardio", "Ready-made routines");
   await tap("Run");
@@ -206,4 +206,44 @@ test("a plan that ended after 30 days asks for no doctor", async () => {
   await tap("Run");
   expect(await screen.findByText(/^You didn’t run for 30 days/)).toBeTruthy();
   expect(screen.queryByText("A doctor said yes")).toBeNull();
+});
+
+test("a stopped plan of running doesn't come back on Train", async () => {
+  const cardio = await draw("run", async (app) => {
+    // The machine that was used last is the one that Train offers
+    const started = await app.start({ empty: "run" }, "2026-01-01");
+    if (started.state !== "started") throw new Error(started.state);
+    await app.finish(started.uid, { feel: "ok", hurt: null, minutes: 30 });
+  });
+  const offer = () => cardio.today("2099-01-01");
+  expect((await offer()).state).toBe("offer");
+  await cardio.stopPlan();
+  expect((await offer()).state).toBe("never");
+  // On its own page there is still a workout
+  expect((await cardio.today("2099-01-01", "run")).state).toBe("offer");
+});
+
+test("a plan counts its own weeks in the names of its workouts", () => {
+  for (const id of ["run", "run-ext"])
+    PROGRAMS[id]!.weeks.forEach(({ s }, i) => {
+      for (const one of s) expect(sessionById(one).name).toMatch(new RegExp(`^Week ${i + 1}, `));
+    });
+});
+
+test("a machine without an open workout has no way to an empty list", async () => {
+  await draw();
+  await plus("Cardio", "Ready-made routines");
+  await tap("Stair climber");
+  expect(await screen.findByText("Ready-made plans")).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start" })).toBeTruthy());
+  expect(screen.queryByRole("button", { name: "All workouts" })).toBeNull();
+});
+
+test("a plan that isn't open says which one comes before it", async () => {
+  await draw();
+  await plus("Cardio", "Ready-made routines");
+  await tap("Rower");
+  expect(
+    await screen.findByRole("button", { name: /^Row for fitness, .*After Learn to row$/ }),
+  ).toBeTruthy();
 });

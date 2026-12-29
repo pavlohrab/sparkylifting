@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import type { Offer, PlanView } from "../cardio/services/types";
 import { usePlanChange } from "../cardio/screens/usePlanChange";
+import { programById } from "../cardio/core";
 import { CARDIO } from "../cardio/switch";
 import { momentOf } from "../core/body";
 import { addLog } from "../log";
@@ -70,7 +71,11 @@ export function CardioToday(p: {
   const reason = offer.line || offer.why;
   const { machine } = session;
   const ofPlan =
-    plan && (offer.asked ?? session.id) === plan.next ? `${plan.name}, week ${plan.week}` : "";
+    plan && (offer.asked ?? session.id) === plan.next
+      ? `${plan.name}, week ${plan.week}`
+      : !plan && machine === "run"
+        ? `From “${programById("run").name}”`
+        : "";
   const text = `${MACHINES[machine].name}, ${min} min`;
   return (
     <View style={[styles.row, isLarge && styles.wraps, { borderColor: colors.line }]}>

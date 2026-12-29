@@ -1,9 +1,10 @@
 /** An empty workout: choose the machine and start. */
 import { useState } from "react";
+import { View } from "react-native";
+import { CardioList } from "../../screens/CardioList";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
 import type { Machine } from "../core";
-import { MachineChips } from "./MachineChips";
 import { Page } from "./parts";
 
 export function EmptyStart(p: {
@@ -25,7 +26,9 @@ export function EmptyStart(p: {
           />
         }
       >
-        <MachineChips chosen={machine} onChoose={setMachine} />
+        <View>
+          <CardioList chosen={machine} onChoose={setMachine} />
+        </View>
       </Page>
     </>
   );

@@ -54,12 +54,12 @@ function lineOf(code: string): string {
   return runs + (g ? RUN_WORDS.walks(RUN_WORDS.duration(g)) : RUN_WORDS.noWalk);
 }
 /** The three runs of each week of a plan from zero. "w20" is 20 minutes of walking only. */
-function track(prefix: string, codes: string[], slow: boolean, offset = 0) {
+function track(prefix: string, codes: string[], slow: boolean) {
   codes.forEach((week, i) =>
     week.split(" ").forEach((c, j) => {
       const n = i + 1;
       const id = `${prefix}-${n}${"abc"[j]}`;
-      const label = RUN_WORDS.week(n + offset, at(["A", "B", "C"], j));
+      const label = RUN_WORDS.week(n, at(["A", "B", "C"], j));
       if (c[0] === "w")
         add(id, "run", [RUN_WORDS.briskWalk, label + RUN_WORDS.walkingOnly], "beginner", [
           walk(Number(c.slice(1)), slow ? 4.5 : 5, 2, STEP.briskWalk, "work"),
@@ -105,11 +105,11 @@ export const RUNS_CODES = [
   "20 25 w30",
   "20 30 w30",
 ];
-/* weeks 13 to 17 of the main way, 21 to 25 of the slower one */
+/* what comes after both ways. It counts its own weeks, as its page does */
 export const EXT_CODES = ["20 33 25", "20 36 25", "20 39 25", "20 42 25", "20 45 25"];
 track("run", RUN_CODES, false);
 track("runs", RUNS_CODES, true);
-track("run-ext", EXT_CODES, false, 12);
+track("run-ext", EXT_CODES, false);
 
 /* ---- 5 km plan (topic 5) ---- */
 const r5 = (min: number, effort: number, name: string, kind: StepKind, speed: Speed = ER) =>

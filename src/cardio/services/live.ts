@@ -656,6 +656,9 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
       if (!machine && a.log.some((e) => e.date === today && counts(e))) return { state: "done" };
       const m = machine ?? usual(a.you, a.log);
       if (!m) return { state: "never" };
+      // A run without a plan is one of the first plan. Who stopped a plan doesn't get it back on Train
+      const hasStopped = a.you.opened.some((id) => PROGRAMS[id]?.machine === "run");
+      if (!machine && m === "run" && !a.you.plan && hasStopped) return { state: "never" };
       const n = upcoming(a, m);
       const c = judged(a, picked ?? pick(a, m, n), n);
       if (c.kind === "closed") return { state: "closed", line: c.line };

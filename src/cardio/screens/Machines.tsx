@@ -59,6 +59,8 @@ type Shown = {
   own: number | null;
   /** The plan that is followed on this machine. */
   mine: PlanView | null;
+  /** Whether All workouts has one. The stairs have none at the start. */
+  hasWorkouts: boolean;
 };
 
 export function MachinePage(p: {
@@ -88,7 +90,17 @@ export function MachinePage(p: {
     const mine = plan && programById(plan.id).machine === machine ? plan : null;
     const done = mine?.over ? mine : null;
     const yours = mine && !mine.over && !p.id ? mine : null;
-    if (p.id) return { offer, id: p.id, lengths: [], lit: undefined, own: null, done, mine: yours };
+    if (p.id)
+      return {
+        offer,
+        id: p.id,
+        lengths: [],
+        lit: undefined,
+        own: null,
+        done,
+        mine: yours,
+        hasWorkouts: false,
+      };
     const suggested = await cardio.suggest(today(), machine);
     const id =
       offer.state === "offer"
@@ -96,6 +108,7 @@ export function MachinePage(p: {
         : offer.state === "closed"
           ? null
           : suggested.first;
+    const hasWorkouts = (await openWorkouts(cardio, machine)).length > 0;
     const log = forRules(await cardio.list());
     // The suggested length stands between them, so that there is a way back to it after a tap
     const own = suggested.length;
@@ -116,7 +129,7 @@ export function MachinePage(p: {
     const lit =
       lengths.find(({ length }) => easyId(machine, log, length) === id) ??
       lengths.find(({ min }) => offer.state === "offer" && offer.min === min);
-    return { offer, id, lengths, lit: lit?.length, own, done, mine: yours };
+    return { offer, id, lengths, lit: lit?.length, own, done, mine: yours, hasWorkouts };
   }, [cardio, machine, p.id]);
   const [isUnread, setUnread] = useState(false);
   const read = useCallback(
@@ -225,7 +238,7 @@ export function MachinePage(p: {
             <Shape steps={session.steps} />
             <Note>{`${what(session)}, ${min} min`}</Note>
             {machine === "run" && !p.id && !shown?.mine && !done && (
-              <Note>{`Follows the plan “${programById("run").name}” until you choose one.`}</Note>
+              <Note>{`You have no plan, so this is from “${programById("run").name}”.`}</Note>
             )}
           </>
         )}
@@ -258,7 +271,7 @@ export function MachinePage(p: {
         )}
         {shown && !p.id && (
           <View>
-            <Row label="All workouts" onPress={p.onAll} />
+            {shown.hasWorkouts && <Row label="All workouts" onPress={p.onAll} />}
             <PlanRows machine={machine} onPlan={p.onPlan} />
           </View>
         )}

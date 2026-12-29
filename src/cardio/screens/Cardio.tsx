@@ -114,7 +114,17 @@ export function Cardio() {
           key={view.id}
           id={view.id}
           onBack={back}
-          onUsed={() => go([...views.slice(0, -2), { at: "machine", machine: view.machine }])}
+          onUsed={() =>
+            go([
+              // Also over the page of a plan that led to this one
+              ...views.slice(
+                0,
+                views.findIndex(({ at }) => at === "machine" || at === "program"),
+              ),
+              { at: "machine", machine: view.machine },
+            ])
+          }
+          onLead={(id) => open({ at: "program", machine: view.machine, id })}
         />
       )}
       <StartSheets starting={starting} onOther={() => navigation.navigate("Ready")} />

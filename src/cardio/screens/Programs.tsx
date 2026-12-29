@@ -18,7 +18,7 @@ import {
   programById,
   sessionById,
 } from "../core";
-import { WHY } from "../core/words";
+import { NEEDS, WHY } from "../core/words";
 import { dayNumber, forRules } from "../services/record";
 import type { PlanView, Record_, You } from "../services/types";
 import { Heading, Note, Page, Shape, SmallShape } from "./parts";
@@ -56,7 +56,7 @@ export function PlanRows(p: { machine: Machine; onPlan: (id: string) => void }) 
                   program.id === mine?.id
                     ? "Done"
                     : (doors[program.id]?.ok ?? planOpen(program.id, opening))
-                      ? planFacts(program)
+                      ? planFacts(program, true)
                       : `Not open yet. ${doors[program.id]?.line ?? needsOf(program)}`,
               })),
           );
@@ -91,26 +91,23 @@ const openingOf = (you: You, log: Record_[]) => ({
   opened: you.opened,
   plan: you.plan,
 });
-const needsOf = (program: Program) =>
-  program.needs?.text ??
-  sessionById(program.weeks[0]!.s[0]!).needs?.text ??
-  "After six easy workouts";
+const needsOf = (program: Program) => {
+  const text = program.needs?.text ?? sessionById(program.weeks[0]!.s[0]!).needs?.text;
+  // The week of another plan says nothing on the row of this one
+  return text === NEEDS.week3 ? NEEDS.learnToRow : (text ?? "After six easy workouts");
+};
 
 type PageProps = {
   id: string;
   onBack: () => void;
   /** On to the workout of the plan, where Start is. */
   onUsed: () => void;
+  /** To the plan that leads to one that isn't open yet. */
+  onLead: (id: string) => void;
 };
 
-/** The page of a plan. One that isn't open yet shows the plan that leads to it in its place. */
+/** The page of a plan. One that isn't open yet leads to the plan before it. */
 export function ProgramPage(p: PageProps) {
-  const [id, setId] = useState(p.id);
-  const onBack = id === p.id ? p.onBack : () => setId(p.id);
-  return <PlanPage key={id} {...p} id={id} onBack={onBack} onLead={setId} />;
-}
-
-function PlanPage(p: PageProps & { onLead: (id: string) => void }) {
   const { cardio } = useServices();
   const { colors } = useTheme();
   const { isTooSoon, wait } = useTaps();
