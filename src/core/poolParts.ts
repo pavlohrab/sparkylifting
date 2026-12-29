@@ -4,7 +4,7 @@
  */
 import type { Muscle } from "../catalog/types";
 import type { InjuryArea } from "./body";
-import type { PoolPart, PoolPartId, Sport } from "./poolTypes";
+import type { Intensity, PoolPart, PoolPartId, Sport } from "./poolTypes";
 
 /**
  * `stroke` is easy or steady freestyle, which only a shoulder or an arm that hurts can't take.
@@ -976,3 +976,34 @@ export function poolMinutes(
   }
   return minutes;
 }
+
+/** The usual intensity of a part that isn't 70%. */
+const USUAL_INTENSITY: Partial<Record<PoolPartId, Intensity>> = {
+  easy: 50,
+  catchup: 50,
+  single: 50,
+  scull: 50,
+  side: 50,
+  easythrow: 50,
+  kick: 60,
+  backkick: 60,
+  wallkick: 60,
+  pull: 60,
+  roll: 60,
+  pickup: 60,
+  four: 90,
+  jump: 90,
+  lunge: 90,
+  scissor: 90,
+  eggwall: 90,
+  break: 90,
+  counter: 90,
+  kcorner: 90,
+  oneone: 90,
+  fast: 100,
+  sprint: 100,
+  repeat: 100,
+};
+
+export const intensityOf = (part: PoolPart): Intensity =>
+  part.intensity ?? USUAL_INTENSITY[part.part] ?? 70;
