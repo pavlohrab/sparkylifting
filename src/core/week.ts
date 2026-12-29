@@ -142,6 +142,27 @@ export function fromNext(plan: Plan, next: string): string[] {
   return at < 0 ? turns : [...turns.slice(at), ...turns.slice(0, at)];
 }
 
+/**
+ * The routines in the order in which Train shows them: those of the plan from the next one on, and
+ * the others by the one that was done the longest ago, or never.
+ */
+export function byTurn<R extends { id: string }>(
+  routines: R[],
+  plan: Plan | null,
+  history: Workout[],
+  today: string,
+  choice: TodayChoice | null,
+): R[] {
+  const next = plan && nextRoutine(plan, history, today, choice, routines);
+  const planned = (next ? [next.routineId, ...fromNext(plan, next.routineId)] : []).flatMap(
+    (id) => routines.find((routine) => routine.id === id) ?? [],
+  );
+  const last = ({ id }: R) =>
+    history.reduce((day, w) => (w.routineId === id && w.date > day ? w.date : day), "");
+  const others = [...routines].sort((a, b) => last(a).localeCompare(last(b)));
+  return [...new Set([...planned, ...others])];
+}
+
 /** The plan as it is after the routine is deleted. */
 export function withoutRoutine(plan: Plan, routineId: string): Plan {
   return {
