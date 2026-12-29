@@ -2,9 +2,11 @@ import type { Muscle } from "../catalog/types";
 import { isHelp } from "../core/assisted";
 import { capped, mayGoUpTired, wasHeld } from "../core/capped";
 import { momentOf, musclesOf } from "../core/body";
-import type { InjuryArea, Mark } from "../core/body";
+import type { Body, InjuryArea, Mark } from "../core/body";
 import { dayPlan, stateToday } from "../core/dayPlan";
 import { explain } from "../core/explain";
+import type { OneStep } from "../core/explain";
+import { withFreeWork, withoutHardFree } from "../core/freeWork";
 import {
   heldAgain,
   isWarmupOrDropSetType,
@@ -72,8 +74,12 @@ import type {
   SwimFinisher,
 } from "./workoutTypes";
 
-/** What the next target starts from, and what waits in place of it. */
-type Start = { base: BaseTarget; hold: Hold | null };
+/**
+ * What the next target starts from, and what waits in place of it. `seen`: the days that it was made
+ * from, where `withFreeWork` left some sets out. `oneStep`: those were fewer sets than the routine
+ * has, so only one step of it counts.
+ */
+type Start = { base: BaseTarget; hold: Hold | null; seen?: LiftDay[]; oneStep?: OneStep | null };
 
 const keyOf = ({ catalogId, ownId }: RoutineExercise): string => catalogId ?? ownId ?? "";
 
@@ -566,7 +572,10 @@ export function liveWorkout(
           // A program sets its own weights, so nothing is held for it
           const start = e.program
             ? { base: await programs.target(routine.id, e, all), hold: null }
-            : startOf(e, all, routine.id, today, isOver ? null : held, isOver);
+            : startOf(e, all, routine.id, today, held, isOver, {
+                body: bodyNow,
+                snapshots,
+              });
           full[keyOf(e)] = fullTarget(start.base, start.hold);
           return start;
         }),
@@ -1125,10 +1134,17 @@ function startOf(
   today: string,
   repeat: Hold | null,
   isOver: boolean,
+  { body, snapshots }: { body: Body; snapshots: unknown[] },
 ): Start {
   const key = keyOf(e);
-  const [past, anywhere] = pastSetsBoth(all, key, routineId);
-  const history = liftDays(all, key);
+  const held = stateToday(e, body, today) !== null;
+  const free = withFreeWork(all, e, routineId, today, held);
+  const used = free?.workouts ?? all;
+  // Light work elsewhere doesn't end a repeat either
+  const ended = isOver && (!free || isRepeatOver(used, snapshots, key));
+  // After a repeat the routine starts from the lighter of its own and the other, as before
+  const [past, anywhere] = pastSetsBoth(used, key, routineId, false, !!free && !ended);
+  const history = liftDays(used, key);
   const wait = waiting(history);
   // While it waits, only what was known on the first of those days counts. Later the answers to the
   // days before it are too old, and a weight that was too hard would come back. A day that only
@@ -1136,19 +1152,32 @@ function startOf(
   const wasHeldTired = (at: string) => wasHeld(history, e, at);
   const waits = wait?.days.filter(({ at, hard }) => !(hard && wasHeldTired(at)));
   const waitsAt = new Set(waits?.map(({ at }) => at));
-  const known = all.filter(({ startedAt }) => !waitsAt.has(startedAt));
+  const known = used.filter(({ startedAt }) => !waitsAt.has(startedAt));
   // A weight that was too hard still is after a break, so the answers don't get too old
   const lastDay = liftDays(known, key).at(-1)?.date ?? today;
   const answers = signal(known, key, lastDay, wasHeldTired);
 
-  const baseOf = (from: typeof past) =>
-    e.timed ? timedTarget(e, lastSets(from), answers) : baseTarget(e, from, answers);
+  const baseOf = (from: typeof past) => {
+    const made = e.timed ? timedTarget(e, lastSets(from), answers) : baseTarget(e, from, answers);
+    const fit = free?.fit(made.sets, made.last);
+    return fit ? { ...made, sets: fit.sets, oneStep: fit.step } : { ...made, oneStep: null };
+  };
   // The routine's own history can be older than the workout that ended the repeat
-  const base = isOver ? lighterBase(e, baseOf(past), baseOf(anywhere)) : baseOf(past);
-  if (repeat) {
+  // One elsewhere that felt too hard never raises a routine that has a past of its own
+  const hasOwn = all.some((w) => w.routineId === routineId && liftDays([w], key).length > 0);
+  const without = !free && hasOwn ? withoutHardFree(all, key) : null;
+  const calmer = without && baseOf(pastSets(without, key, routineId));
+  const [ofOwn, other] = [baseOf(past), ended ? baseOf(anywhere) : calmer];
+  const lighter = other && lighterBase(e, ofOwn, other) === other ? other : ofOwn;
+  // Never more reps or seconds than before either, which a pain can have made fewer
+  const base =
+    calmer && lighter === calmer
+      ? { ...calmer, sets: noMoreThan(calmer.sets, ofOwn.sets) }
+      : lighter;
+  if (repeat && !ended) {
     // Exactly the sets that were chosen, unless the routine has another number of them by now
     const sets = repeat.planned === e.sets ? repeat.sets : sameSets(repeat.sets, e.sets);
-    return { base, hold: { ...repeat, sets } };
+    return { base, seen: history, hold: { ...repeat, sets } };
   }
   const again = heldAgain(history, e);
   if (again) {
@@ -1165,11 +1194,11 @@ function startOf(
         return { ...set, kg: easier(e, set.kg, kg) };
       });
     }
-    return { base, hold: { ...again, sets } };
+    return { base, seen: history, hold: { ...again, sets } };
   }
-  if (!wait) return { base, hold: null };
+  if (!wait) return { base, seen: history, hold: null, oneStep: base.oneStep };
   const sets = wait.sets ? sameSets(wait.sets, e.sets) : noMoreThanHurt(base.sets, wait.days);
-  return { base, hold: { sets, reason: wait.reason } };
+  return { base, seen: history, hold: { sets, reason: wait.reason } };
 }
 
 /**
@@ -1179,6 +1208,11 @@ function startOf(
 function noMoreThanHurt(sets: TargetSet[], days: LiftDay[]): TargetSet[] {
   const full = days.find((day) => day.pain !== null && day.full?.length)?.full;
   if (!full) return sets;
+  return noMoreThan(sets, full);
+}
+
+/** The reps and seconds of `sets`, and at most those of `full`. The weights stay. */
+function noMoreThan(sets: TargetSet[], full: TargetSet[]): TargetSet[] {
   const least = (a: number | null, b: number | null) =>
     a === null || b === null ? a : Math.min(a, b);
   return sets.map((set, index) => {
@@ -1210,7 +1244,7 @@ export function targetOf(
   const isNew = item.kind === "hold" && base.last.length === 0 && !hold;
   const target = nextTarget(base, hold, isPlanned || isNew ? null : item);
   const hasWhy = target.from === "day" || target.from === "program";
-  const own = hasWhy ? target.why : whyOf(e, target, from, history, today);
+  const own = hasWhy ? target.why : whyOf(e, target, from, from.seen ?? history, today);
   const why = isNew && !isPlanned ? [item.why, own].filter(Boolean).join(" ") : own;
   const view = capped({ ...target, why }, e, history, item, today, asPlanned);
   return newHere(view, item, e, history, today);
@@ -1219,7 +1253,7 @@ export function targetOf(
 function whyOf(
   e: RoutineExercise,
   { sets }: TargetView,
-  { base, hold: waits }: Start,
+  { base, hold: waits, oneStep = null }: Start,
   history: LiftDay[],
   today: string,
 ): string {
@@ -1232,13 +1266,16 @@ function whyOf(
   const hold = isFree || isNothing ? null : waits;
   // While the target waits, the last time isn't the one that it comes from
   const done = waits && last ? last.sets : base.last.map((set) => ({ ...set, warmup: false }));
+  // Fewer sets than the routine in a workout from elsewhere are no reason for a harder version
+  const isFew = !waits && last?.asked === null && done.length < e.sets;
   return explain({
     removed: waits && last && !isNothing ? (last.removed ?? 0) : 0,
     ...{ last: done, next: sets, range: [e.repsMin, e.repsMax], hold },
     // Only a target that waits can miss sets. Without it, the routine may just have more of them now
-    planned: waits && last && !isNothing ? last.planned : done.length,
+    planned: waits && last && !isNothing ? last.planned : isFew ? e.sets : done.length,
     had: waits && last && !isNothing ? last.had : undefined,
     assisted: isHelp(e.catalogId) && e.stepKg > 0,
+    oneStep,
     tooHard: !hold && !!last && wasTooHard(last),
     weighted: e.stepKg > 0,
   }).text;
