@@ -270,7 +270,10 @@ export function runningSwim(
       // The easy parts alone are free for everybody
       const { body, comeback } = await swimmer(today);
       if (!easy && waitText(routine, body, comeback)) return { state: "left-out", items: [] };
-      const plan = newPlan(routine.parts, routine.place ?? "team", easy);
+      const plan: SwimPlan = {
+        ...newPlan(routine.parts, routine.place ?? "team", easy),
+        ...(routine.rows && { sets: routine.rows }),
+      };
       if (swum(await look(plan, today)).length === 0) return { state: "left-out", items: [] };
       const saved = await store.get("routine", routine.id);
       return begin(routine, saved ? routine.id : null, plan);
