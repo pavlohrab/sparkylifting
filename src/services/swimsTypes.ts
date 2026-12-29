@@ -40,6 +40,8 @@ export interface SwimServices {
    * parts. `left-out`, with no items, when no part is left. Throws for a lift.
    */
   start(r: Routine, today: string, easy: boolean): Promise<StartResult>;
+  /** A pool training with no part yet. */
+  startEmpty(today: string): Promise<StartResult>;
   /** The rows as they are today, one for each part of the plan. `null` when no swim runs. */
   running(today: string): Promise<SwimCard[] | null>;
   /**

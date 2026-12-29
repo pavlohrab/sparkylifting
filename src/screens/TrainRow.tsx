@@ -6,6 +6,7 @@ import { Press } from "../ui/Press";
 import { aboutMinutes } from "./Builder";
 import { counted, Still } from "./BuilderRow";
 import { MACHINES } from "./cardioNames";
+import { Pic } from "./Pic";
 import { Figure } from "./PoolPartRow";
 import type { Drawing } from "./poolWords";
 
@@ -44,7 +45,9 @@ export function RoutineRow(p: {
         scale={0.98}
         style={isLarge ? { ...styles.open, ...styles.alone } : styles.open}
       >
-        <Picture entry={p.entry} />
+        <Pic>
+          <Picture entry={p.entry} />
+        </Pic>
         <View style={[styles.grow, isLarge && styles.wide]}>
           <Text style={[styles.name, { color: colors.ink }]}>{name}</Text>
           <Text style={[styles.sub, { color: waits && !hasDraft ? colors.redInk : colors.ink2 }]}>
@@ -52,6 +55,8 @@ export function RoutineRow(p: {
           </Text>
         </View>
       </Press>
+      {/* Its place stays while another workout runs, so the rows don’t jump */}
+      {!p.onStart && p.entry.isSaved && <View style={styles.gap} />}
       {p.onStart && (
         <Press
           label={`Start ${name}`}
@@ -108,6 +113,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  gap: { width: 72 },
   grow: { flex: 1 },
   wraps: { flexWrap: "wrap", justifyContent: "flex-end", paddingBottom: 9 },
   alone: { flex: 0, width: "100%", flexWrap: "wrap" },

@@ -85,6 +85,7 @@ const saved = () => store.get<Routine>("routine", "r1");
 /** The first exercise of an empty workout, from the full list. */
 async function chooseFirst(name: string) {
   await press("Start an empty workout");
+  await press("Lifting");
   fireEvent.changeText(screen.getByLabelText("Search exercises"), name);
   await moment();
   await press(new RegExp(`^${name}`));

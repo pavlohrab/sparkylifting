@@ -7,7 +7,8 @@ import { momentOf } from "../core/body";
 import { waitText } from "../core/poolReady";
 import { isPool, type PoolRoutine, type Routine, type RoutineExercise } from "../core/routineTypes";
 import { doseText } from "../core/swim";
-import type { Change, DayItem } from "../core/targetTypes";
+import { swimSize } from "../core/swimNow";
+import type { Change, DayItem, TargetView } from "../core/targetTypes";
 import type { Plan } from "../core/week";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
@@ -21,7 +22,9 @@ import { aboutMinutes } from "./BuilderVolume";
 import { ChangedToday } from "./ChangedToday";
 import { KeptButtons } from "./KeptButtons";
 import { needsBall, NoBall } from "./PoolPlans";
-import { placeOf, planOf, sizeText } from "./poolWords";
+import { Hero, HERO_HEIGHT, type HeroRow } from "./Hero";
+import type { HeroArt } from "./HeroArt";
+import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { upNext } from "./upNext";
 import { keptKeys, stampOf, type useKept } from "./useKept";
 import { LIGHTER } from "./painWords";
@@ -34,12 +37,11 @@ export function setsText({ sets, repsMin, repsMax, timed }: RoutineExercise): st
   return `${sets} × ${reps}${timed ? " s" : ""}`;
 }
 
-type Row = { name: string; text: string };
 type Lift = Extract<Routine, { sport: "lift" }>;
 /** `planned` is today before Do as planned, and `view` with it. */
 type Next = { title: string } & (
   | { routine: Lift; planned: DayView; view: DayView; stamp: string; canKeep: string[] }
-  | { routine: PoolRoutine; size: string; rows: Row[]; changes: Change[] }
+  | { routine: PoolRoutine; size: string; rows: HeroRow[]; art: HeroArt | null; changes: Change[] }
 );
 type Read = { line: string; next: Next | null };
 
@@ -76,16 +78,29 @@ export function YourPlan(p: {
     let last = 0;
     const readAll = async (): Promise<Read> => {
       const found = await upNext(services, today);
-      if (!found) return { line: "", next: null };
-      const { plan, saved } = found;
+      const picked = found ? found.next : await longestAgo();
       let next: Next | null = null;
-      if (found.next) {
-        const { routine, title } = found.next;
+      if (picked) {
+        const { routine, title } = picked;
         next = isPool(routine)
           ? { title, routine, ...(await swim(routine)) }
           : { title, routine, ...(await liftToday(routine)) };
       }
-      return { line: planLine(plan, saved), next };
+      return { line: found ? planLine(found.plan, found.saved) : "", next };
+    };
+    /** Without a plan: the saved routine that was done the longest ago, or never. */
+    const longestAgo = async () => {
+      const [all, done, { on }] = await Promise.all([
+        routines.list(),
+        plans.done("2000-01-01"),
+        swims.settings(),
+      ]);
+      const last = (id: string) =>
+        done.reduce((day, w) => (w.routineId === id && w.date > day ? w.date : day), "");
+      const [routine] = all
+        .filter((each) => (isPool(each) ? on && each.parts.length : each.exercises.length))
+        .sort((a, b) => last(a.id).localeCompare(last(b.id)));
+      return routine ? { routine, title: routine.name } : null;
     };
     const liftToday = async (routine: Lift) => {
       const [planned, now] = await Promise.all([
@@ -104,12 +119,16 @@ export function YourPlan(p: {
       return { planned, view, stamp, canKeep };
     };
     const swim = async (routine: PoolRoutine) => {
-      const [{ pace, body, comeback }, shown] = await Promise.all([
+      const [swimmer, shown] = await Promise.all([
         swims.swimmer(today),
         swims.show(planOf(routine.parts, placeOf(routine)), today),
       ]);
+      const { pace, body, comeback } = swimmer;
+      const drawing = drawingOf(shown, swimmer, placeOf(routine));
+      const { meters } = swimSize(shown, pace);
+      const art: HeroArt | null = drawing && { kind: "pool", drawing, meters };
       const wait = waitText(routine, body, comeback);
-      if (wait) return { size: wait, rows: [], changes: [] };
+      if (wait) return { size: wait, rows: [], art, changes: [] };
       // A part that is swum together with an earlier one has no line of its own
       const rows = shown
         .filter(({ now, joined }) => now || joined === null)
@@ -119,7 +138,7 @@ export function YourPlan(p: {
         const kind = !row.now && row.joined === null ? "out" : "light";
         return [{ key: String(i), name: row.name, kind, why: row.why }];
       });
-      return { size: sizeText(shown, pace), rows, changes };
+      return { size: sizeText(shown, pace), rows, art, changes };
     };
     const update = () => {
       const now = ++last;
@@ -138,8 +157,8 @@ export function YourPlan(p: {
     };
   }, [focused, services, plans, routines, swims, workout, body, today, again, kept]);
 
-  // Without a plan, the way to the ready-made ones is in New routine
-  if (!read?.line) return null;
+  // Its place is held, so that nothing below jumps when it comes
+  if (!read) return <View style={[styles.held, { backgroundColor: colors.now }]} />;
   const { line, next } = read;
   const lift = next && "view" in next ? next : null;
   const changes = next && ("view" in next ? next.planned.changes : next.changes);
@@ -149,11 +168,13 @@ export function YourPlan(p: {
   const isLighter = (lift ? lift.view.changes : changes)?.some(({ kind }) => kind !== "hold");
   const listLabel = isLighter ? "Lighter today" : changes?.some(isKept) ? "As planned today" : null;
   return (
-    <View style={styles.all}>
+    <View style={next ? styles.all : undefined}>
       {next && "rows" in next && (
-        <NextWorkout
+        <Hero
           title={next.title}
+          plain={line === ""}
           size={next.size}
+          art={next.art}
           rows={next.rows}
           onStart={startFor(next.routine.id)}
           onPress={() =>
@@ -173,15 +194,17 @@ export function YourPlan(p: {
         />
       )}
       {lift && (
-        <NextWorkout
+        <Hero
           title={lift.title}
+          plain={line === ""}
           size={aboutMinutes(lift.routine.exercises)}
-          rows={liftRows(lift.routine, lift.view.items)}
+          art={liftArt(lift.view)}
+          rows={liftRows(lift.routine, lift.view)}
           onStart={startFor(lift.routine.id)}
           onPress={() => navigation.navigate("Builder", { routineId: lift.routine.id })}
         />
       )}
-      {listLabel && <Button kind="soft" label={listLabel} onPress={() => setListing(true)} />}
+      {listLabel && <Button kind="quiet" label={listLabel} onPress={() => setListing(true)} />}
       <ChangedToday
         open={listing && !!changes?.length}
         onClose={() => setListing(false)}
@@ -204,76 +227,60 @@ export function YourPlan(p: {
             ),
         })}
       />
-      <Press
-        label={`Your plan, ${line}`}
-        onPress={() => navigation.navigate("Plans")}
-        style={{ ...styles.row, borderColor: colors.line }}
-      >
-        <View style={styles.grow}>
-          <Text style={[styles.name, { color: colors.ink }]}>Your plan</Text>
-          <Text style={[styles.sub, { color: colors.ink2 }]}>{line}</Text>
-        </View>
-        <Icon name="chevron-right" />
-      </Press>
+      {line !== "" && (
+        <Press
+          label={`Your plan, ${line}`}
+          onPress={() => navigation.navigate("Plans")}
+          style={{ ...styles.row, borderColor: colors.line }}
+        >
+          <View style={styles.grow}>
+            <Text style={[styles.name, { color: colors.ink }]}>Your plan</Text>
+            <Text style={[styles.sub, { color: colors.ink2 }]}>{line}</Text>
+          </View>
+          <Icon name="chevron-right" />
+        </Press>
+      )}
     </View>
   );
 }
 
-const liftRows = (routine: Lift, items: DayItem[]): Row[] =>
+/** Of a set today: its weight and reps, or `null` without a weight. */
+const loadOf = (view: DayView, key: string | undefined) => {
+  const targets: Record<string, TargetView | undefined> = view.targets;
+  const set = key === undefined ? undefined : targets[key]?.sets[0];
+  return set?.kg ? set : null;
+};
+
+/** The bar or other thing of the first exercise that is done today. */
+function liftArt(view: DayView): HeroArt | null {
+  const { routine, items } = view;
+  if (routine.sport !== "lift") return null;
+  const at = routine.exercises.findIndex((_, i) => items[i]?.kind !== "out");
+  const catalogId = routine.exercises[at]?.catalogId;
+  return catalogId ? { kind: "lift", catalogId, kg: loadOf(view, items[at]?.key)?.kg ?? 0 } : null;
+}
+
+const liftRows = (routine: Lift, view: DayView): HeroRow[] =>
   routine.exercises.map((exercise, i) => {
-    const kind = items[i]?.kind ?? "planned";
-    return { name: exercise.name, text: TODAY_SAYS[kind] ?? setsText(exercise) };
+    const item = view.items[i];
+    const set = loadOf(view, item?.key);
+    const text = set?.reps ? `${set.kg} kg × ${set.reps}` : setsText(exercise);
+    const { name, catalogId } = exercise;
+    return { name, catalogId, text: TODAY_SAYS[item?.kind ?? "planned"] ?? text };
   });
 
-function NextWorkout(p: {
-  title: string;
-  size: string;
-  rows: Row[];
-  onPress: () => void;
-  onStart: (() => void) | undefined;
-}) {
-  const { colors } = useTheme();
-  const { title, size, rows } = p;
-  return (
-    <View style={[styles.card, { backgroundColor: colors.soft }]}>
-      <Press
-        label={[title, size, ...rows.map(({ name, text }) => `${name} ${text}`)].join(", ")}
-        onPress={p.onPress}
-        scale={0.98}
-        style={styles.about}
-      >
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-          {title}
-        </Text>
-        <Text style={[styles.sub, { color: colors.ink2 }]}>{size}</Text>
-        {rows.map(({ name, text }, i) => (
-          <View key={i} style={styles.exercise}>
-            <Text style={[styles.text, styles.grow, { color: colors.ink }]}>{name}</Text>
-            <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>
-          </View>
-        ))}
-      </Press>
-      {p.onStart && <Button kind="main" label="Start" onPress={p.onStart} />}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  all: { gap: 8, marginBottom: 20 },
+  held: { minHeight: HERO_HEIGHT - 100, marginHorizontal: -SIZE.gutter },
+  all: { gap: 8, marginBottom: 8 },
   grow: { flex: 1 },
-  card: { padding: 16, gap: 12, borderRadius: SIZE.buttonRadius },
-  about: { gap: 4 },
-  title: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
-  exercise: { flexDirection: "row", gap: 12 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    minHeight: 64,
-    paddingVertical: 9,
+    minHeight: 56,
+    paddingVertical: 8,
     borderBottomWidth: 1,
   },
-  name: { fontFamily: FONT.bold, fontSize: 18 },
-  text: { fontFamily: FONT.medium, fontSize: SIZE.text },
+  name: { fontFamily: FONT.semibold, fontSize: SIZE.text },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
 });

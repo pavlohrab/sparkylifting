@@ -130,6 +130,16 @@ export function PoolPlanList(p: {
   );
 }
 
+/** Over the ready-made ones of swimming and of water polo, which are one Pool. */
+export function Group({ name }: { name: string }) {
+  const { colors } = useTheme();
+  return (
+    <Text accessibilityRole="header" style={[styles.group, { color: colors.ink }]}>
+      {name}
+    </Text>
+  );
+}
+
 /** What is swum today, part by part. */
 export function PlanParts({ plan }: { plan: PlanRow }) {
   const { colors } = useTheme();
@@ -210,6 +220,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   heading: { marginTop: 18, fontFamily: FONT.semibold, fontSize: SIZE.h3 },
+  group: { marginTop: 18, fontFamily: FONT.bold, fontSize: SIZE.h2 },
   name: { fontFamily: FONT.semibold, fontSize: SIZE.h3 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   button: { flexDirection: "row", paddingVertical: 8 },

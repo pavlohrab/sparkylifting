@@ -1,5 +1,5 @@
 /** The sheets that lead to a new routine: the ways to start, and the questions of two of them. */
-import { type ReactNode, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { MUSCLE_NAME } from "../catalog/labels";
 import type { Machine } from "../cardio/core";
@@ -29,7 +29,8 @@ import { CardioList } from "./CardioList";
 import { MACHINES } from "./cardioNames";
 import { LevelGate } from "./LevelGate";
 import { Figure } from "./PoolPartRow";
-import { PoolPlanList, usePoolPlans } from "./PoolPlans";
+import { Pic } from "./Pic";
+import { Group, PoolPlanList, usePoolPlans } from "./PoolPlans";
 import { SPORT_NAME } from "./poolWords";
 import { useBody } from "./useBody";
 
@@ -149,7 +150,7 @@ export function NewRoutine(p: {
   onPool?: ((sport: PoolRoutine["sport"], start?: PoolRoutine) => void) | undefined;
   onCardio: (machine: Machine) => void;
 }) {
-  const [step, setStep] = useState<"ways" | "muscles" | "cardio" | PoolRoutine["sport"]>("ways");
+  const [step, setStep] = useState<"ways" | "muscles" | "cardio" | "pool">("ways");
   const close = () => {
     setStep("ways");
     p.onClose();
@@ -176,15 +177,13 @@ export function NewRoutine(p: {
             title="Choose muscles and time"
             onPress={() => setStep("muscles")}
           />
-          {p.onPool &&
-            (["swim", "polo"] as const).map((sport) => (
-              <Way
-                key={sport}
-                picture={<Figure part={sport === "swim" ? "steady" : "egg"} moving={false} />}
-                title={SPORT_NAME[sport]}
-                onPress={() => setStep(sport)}
-              />
-            ))}
+          {p.onPool && (
+            <Way
+              picture={<Figure part="steady" moving={false} />}
+              title="Pool"
+              onPress={() => setStep("pool")}
+            />
+          )}
           {CARDIO && (
             <Way
               picture={<Still catalogId={MACHINES.tread.catalogId} name="Cardio" />}
@@ -220,26 +219,18 @@ export function NewRoutine(p: {
           }}
         />
       </Sheet>
-      {p.onPool &&
-        (["swim", "polo"] as const).map((sport) => (
-          <Sheet
-            key={sport}
-            title={SPORT_NAME[sport]}
-            open={p.open && step === sport}
-            onClose={close}
-            onBack={back}
-          >
-            <LevelGate>
-              <ReadyList
-                sport={sport}
-                onStart={(routine) => {
-                  close();
-                  p.onPool?.(sport, routine);
-                }}
-              />
-            </LevelGate>
-          </Sheet>
-        ))}
+      {p.onPool && (
+        <Sheet title="Pool" open={p.open && step === "pool"} onClose={close} onBack={back}>
+          <LevelGate>
+            <ReadyList
+              onStart={(sport, routine) => {
+                close();
+                p.onPool?.(sport, routine);
+              }}
+            />
+          </LevelGate>
+        </Sheet>
+      )}
     </>
   );
 }
@@ -254,7 +245,7 @@ function Way(p: {
   const { colors } = useTheme();
   return (
     <Press label={p.title} onPress={p.onPress} style={{ ...styles.way, borderColor: colors.line }}>
-      {p.icon ? <Icon name={p.icon} /> : p.picture}
+      <Pic>{p.icon ? <Icon name={p.icon} /> : p.picture}</Pic>
       <View style={styles.grow}>
         <Text style={[styles.name, { color: colors.ink }]}>{p.title}</Text>
       </View>
@@ -263,18 +254,29 @@ function Way(p: {
 }
 
 /** Every ready-made one with what is left of it today, and an empty one. */
-function ReadyList(p: { sport: PoolRoutine["sport"]; onStart: (start?: PoolRoutine) => void }) {
-  const plans = usePoolPlans(p.sport);
-  if (!plans) return null;
+function ReadyList(p: { onStart: (sport: PoolRoutine["sport"], start?: PoolRoutine) => void }) {
+  const swim = usePoolPlans("swim");
+  const polo = usePoolPlans("polo");
+  if (!swim || !polo) return null;
   return (
     <View>
-      <PoolPlanList
-        sport={p.sport}
-        plans={plans}
-        icon={() => "chevron-right"}
-        onPress={({ routine }) => p.onStart(routine)}
-      />
-      <Way icon="plus" title="Start with an empty routine" onPress={() => p.onStart()} />
+      {(["swim", "polo"] as const).map((sport) => (
+        <Fragment key={sport}>
+          <Group name={SPORT_NAME[sport]} />
+          <PoolPlanList
+            sport={sport}
+            plans={sport === "swim" ? swim : polo}
+            icon={() => "chevron-right"}
+            onPress={({ routine }) => p.onStart(sport, routine)}
+          />
+          {/* One each until a part can bring water polo into any pool routine */}
+          <Way
+            icon="plus"
+            title={`Start an empty ${SPORT_NAME[sport].toLowerCase()} routine`}
+            onPress={() => p.onStart(sport)}
+          />
+        </Fragment>
+      ))}
     </View>
   );
 }

@@ -11,14 +11,18 @@ import { isEmptyName } from "../services/exercisesTypes";
 import type { RoutineServices } from "../services/routinesTypes";
 import { type LiftingServices, useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
+import { Svg } from "react-native-svg";
 import { Bands } from "../ui/Bands";
+import { BARBELL, BarSteel, Plate } from "../ui/Gear";
 import { Button } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
+import { Week } from "./Week";
 import { counted } from "./BuilderRow";
+import { EmptyStart } from "./EmptyStart";
 import { CardioToday } from "./CardioToday";
 import { readCardio } from "./cardioEntries";
 import { useTaps } from "./ChangeSheets";
@@ -207,6 +211,8 @@ export function Train() {
           <Text accessibilityRole="header" style={[styles.title, { color: colors.onNow }]}>
             Train
           </Text>
+          {/* Before the first routine there is no week to look back on */}
+          {(entries === "failed" || entries?.length !== 0) && <Week />}
         </View>
         {entries && (
           <View style={styles.inside}>
@@ -262,6 +268,14 @@ export function Train() {
               </>
             ) : (
               <View style={styles.few}>
+                <View style={[styles.invite, { backgroundColor: colors.now }]}>
+                  <Svg width="100%" height="100%" viewBox="-20 0 200 120">
+                    <BarSteel />
+                    {BARBELL.flat().map((plate, i) => (
+                      <Plate key={i} {...plate} />
+                    ))}
+                  </Svg>
+                </View>
                 <Text style={[styles.text, { color: colors.ink }]}>You have no routines yet.</Text>
                 <Button
                   kind="main"
@@ -282,6 +296,7 @@ export function Train() {
               start={start}
               onDay={() => setTries((n) => n + 1)}
             />
+            <EmptyStart swimming={swimming} />
           </View>
         )}
       </ScrollView>
@@ -357,10 +372,12 @@ const styles = StyleSheet.create({
   head: { paddingVertical: 12, paddingHorizontal: SIZE.gutter, overflow: "hidden" },
   bands: { position: "absolute", top: 0, right: 0 },
   title: { fontFamily: FONT.bold, fontSize: SIZE.title, letterSpacing: -1 },
-  inside: { paddingTop: 16, paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
+  inside: { paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
+  invite: { marginHorizontal: -SIZE.gutter, aspectRatio: 200 / 100 },
   few: { gap: 16 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   top: {
+    marginTop: 24,
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",

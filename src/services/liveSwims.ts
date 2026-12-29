@@ -62,7 +62,15 @@ export function runningSwim(
   store: LocalStore,
 ): Pick<
   SwimServices,
-  "start" | "running" | "tick" | "notHere" | "keep" | "takeBack" | "finish" | "preview"
+  | "start"
+  | "startEmpty"
+  | "running"
+  | "tick"
+  | "notHere"
+  | "keep"
+  | "takeBack"
+  | "finish"
+  | "preview"
 > {
   const { swimmer } = swimmerFrom(settings, bodies, store);
   const finisher = swimFinisher(store, swimmer, async () => (await settings()).noBallOn);
@@ -101,6 +109,33 @@ export function runningSwim(
         const r = workout.running();
         if (r && !r.pool) throw new Error("The running workout is not a swim");
         return workout.finish(a, today, finisher);
+      });
+    },
+    // Until the join: r2-running owns the real one
+    startEmpty: async () => {
+      await workout.resume();
+      const other = workout.running();
+      if (other) return { state: "running", name: other.session.name };
+      const routine: PoolRoutine = {
+        ...{ id: newUuid(), name: "Pool", folder: null, sport: "swim" },
+        ...{ place: "alone", parts: [] },
+      };
+      return workout.begin({
+        session: {
+          ...{ id: newUuid(), name: routine.name, startedAt: new Date().toISOString() },
+          ...{ exercises: [], rest: null },
+        },
+        routineId: null,
+        sport: "swim",
+        asPlanned: [],
+        day: { routine, items: [], changes: [], targets: {} },
+        states: {},
+        planned: {},
+        hurt: [],
+        pool: {
+          ...{ parts: [], place: "alone", noBall: false, easy: false },
+          ...{ noCornerFrom: null, asPlanned: [], accepted: {}, done: {} },
+        },
       });
     },
     start: async (given, today, easy) => {

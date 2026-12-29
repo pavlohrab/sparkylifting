@@ -62,8 +62,8 @@ const go = async (name: string | RegExp) => {
 };
 const make = async (sport: "Swimming" | "Water polo") => {
   await go("New routine");
-  await go(sport);
-  await go("Start with an empty routine");
+  await go("Pool");
+  await go(`Start an empty ${sport.toLowerCase()} routine`);
 };
 const names = () => screen.queryAllByTestId("name").map(({ props }) => props.children);
 const row = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, .*\\d`) });
@@ -100,16 +100,16 @@ test("with swimming off, Train shows nothing of the pool", async () => {
   await start([pool("Long swim", [PARTS.steady.usual])], { on: false });
   expect(screen.queryByText("Long swim")).toBeNull();
   await go("New routine");
-  expect(screen.queryByRole("button", { name: "Swimming" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Pool" })).toBeNull();
 });
 
 test("the level is asked before the first routine", async () => {
   await start([], { level: null });
   await go("New routine");
-  await go("Swimming");
+  await go("Pool");
   expect(screen.queryByRole("button", { name: /^All strokes/ })).toBeNull();
   await go("100 m");
-  await go("Start with an empty routine");
+  await go("Start an empty swimming routine");
   await go("Add parts");
   await go("Add Steady freestyle");
   await go("Done");
@@ -245,7 +245,8 @@ test("with an injured shoulder the eggbeater never says hands up", async () => {
 test("with an injured shoulder Train draws what you do today", async () => {
   await start([pool("Strokes", [PARTS.fly.usual])], { body: INJURED });
   const drawn = screen.UNSAFE_getAllByType(PoolFigure).map(({ props }) => props.part);
-  expect(drawn).toHaveLength(1);
+  // The first card and the row of the routine draw the same part
+  expect(new Set(drawn).size).toBe(1);
   expect(drawn).not.toContain("fly");
 });
 
@@ -272,11 +273,11 @@ const labelOf = (name: string) =>
 test("a ready-made swim shows what is left today, and opens with all its parts", async () => {
   await start();
   await go("New routine");
-  await go("Swimming");
+  await go("Pool");
   const full = labelOf("All strokes");
   await start([], { body: INJURED });
   await go("New routine");
-  await go("Swimming");
+  await go("Pool");
   const label = labelOf("All strokes");
   expect(label).not.toBe(full);
   await go(/^All strokes, /);
@@ -298,7 +299,7 @@ test("a ready-made swim shows what is left today, and opens with all its parts",
 test("a ready-made water polo routine for a public pool is saved for a public pool", async () => {
   await start([], { level: 100 });
   await go("New routine");
-  await go("Water polo");
+  await go("Pool");
   await go(/^Water polo fitness, /);
   await go("Save");
   const ids = ["easy", "sprint", "turn", "break", "easy"] as const;
@@ -335,7 +336,7 @@ const drawingIn = (name: string) =>
 test("a ready-made routine is drawn with a part that is swum today, as the pool has it", async () => {
   await start([], { body: INJURED });
   await go("New routine");
-  await go("Water polo");
+  await go("Pool");
   // Its first part is the press with a partner, and the shoulder gets the eggbeater instead
   expect(drawingIn("With a partner")).toMatchObject({ part: "egg", lowHands: true, alone: false });
   expect(drawingIn("Speed and power")).toMatchObject({ part: "egg", alone: true });
