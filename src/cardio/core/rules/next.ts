@@ -243,8 +243,14 @@ export function next(
     .sort((a, b) => a.day - b.day)
     .pop();
   if (back) {
-    const after = hurts.includes(back) ? WHY.afterPain : WHY.healed(back.area);
-    const since = all.filter((e) => e.day > back.day);
+    /* an empty workout is no step of the way back: nobody saw how light it was */
+    const since = all.filter((e) => e.day > back.day && !(isCardio(e) && e.free));
+    const isFirst = !all.some((e) => e.day > back.day && isCardio(e) && onMachine(e, machine));
+    const after = !isFirst
+      ? WHY.stillAfter
+      : hurts.includes(back)
+        ? WHY.afterPain
+        : WHY.healed(back.area);
     if (machine === "run") {
       const ran = since.some((e) => hasRun(e) && good(e));
       const walked =
@@ -272,9 +278,20 @@ export function next(
         say(5, "back", WHY.weekLower(after));
       }
     } else {
+      const empties = all.some((e) => isCardio(e) && e.free);
+      /* nor does it make the way back longer */
+      const base =
+        p || !empties
+          ? before
+          : free(
+              machine,
+              all.filter((e) => !(isCardio(e) && e.free)),
+              t.t,
+              t.skip,
+            ).t;
       const n = since.filter((e) => isCardio(e) && e.machine === machine && good(e)).length;
       if (n < 2) {
-        const part = Math.round(before * (n ? 0.75 : 0.5));
+        const part = Math.round(base * (n ? 0.75 : 0.5));
         /* what healed never makes it longer than it is without */
         const low = hurts.includes(back) ? part : Math.min(part, done().min ?? part);
         /* with a break as well, the lower of the two counts once */
