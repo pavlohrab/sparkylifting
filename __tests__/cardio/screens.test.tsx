@@ -180,6 +180,8 @@ test("under a minute there is nothing to save", async () => {
   await toRunning();
   await press("Pause");
   await press("Finish");
+  // The same head, text and way back as after a lift and a swim
+  expect(screen.getByText("Not a minute yet")).toBeOnTheScreen();
   expect(screen.getByText("A workout under one minute isn’t saved.")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Save workout" })).toBeNull();
   // Back belongs to the text, as after a lift, and only Discard stands at the bottom

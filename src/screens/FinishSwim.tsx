@@ -20,6 +20,7 @@ import { Stepper } from "../ui/Stepper";
 import { partsLost } from "./DiscardMenu";
 import { FinishFoot } from "./FinishFoot";
 import { hurtOf } from "./finishHurt";
+import { NothingToSave } from "./NothingToSave";
 import { FinishQuestions } from "./FinishQuestions";
 import { PLACES } from "./places";
 import { useFinish } from "./useFinish";
@@ -85,7 +86,15 @@ export function FinishSwim({ running }: { running: Running }) {
     return (
       <Screen>
         <BackBar title={title} onBack={navigation.goBack} />
-        <View style={[styles.page, styles.grow]}>
+        <NothingToSave
+          {...(cards && {
+            head: "No parts are ticked yet",
+            text:
+              running.pool && hasNoParts(running.pool)
+                ? "Go back and add a part."
+                : "Go back and tick the parts you did.",
+          })}
+        >
           {failed && (
             <>
               <Text style={[styles.text, { color: colors.redInk }]}>
@@ -94,18 +103,8 @@ export function FinishSwim({ running }: { running: Running }) {
               <Button kind="soft" label="Try again" onPress={again} />
             </>
           )}
-          {cards && (
-            <>
-              <Text style={[styles.head, { color: colors.ink }]}>No parts are ticked yet</Text>
-              <Text style={[styles.text, { color: colors.ink2 }]}>
-                {running.pool && hasNoParts(running.pool)
-                  ? "Go back and add a part."
-                  : "Go back and tick the parts you did."}
-              </Text>
-              <Button kind="soft" label={`Back to ${name}`} onPress={navigation.goBack} />
-            </>
-          )}
-        </View>
+          {cards && <Button kind="soft" label={`Back to ${name}`} onPress={navigation.goBack} />}
+        </NothingToSave>
         <FinishFoot discard={discard} />
       </Screen>
     );
@@ -181,7 +180,6 @@ export function FinishSwim({ running }: { running: Running }) {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
-  grow: { flex: 1 },
   head: { fontFamily: FONT.bold, fontSize: SIZE.h2, marginTop: 16 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
 });

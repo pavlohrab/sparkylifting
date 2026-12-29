@@ -18,6 +18,7 @@ import { hurtOf, OTHER } from "./finishHurt";
 import { FinishFoot } from "./FinishFoot";
 import { canRepeat, doneSets, FinishNext } from "./FinishNext";
 import { FinishTop } from "./FinishTop";
+import { NothingToSave } from "./NothingToSave";
 import { FinishQuestions } from "./FinishQuestions";
 import { FinishSwim } from "./FinishSwim";
 import { useBody } from "./useBody";
@@ -96,15 +97,16 @@ export function Finish() {
     return (
       <Screen>
         <BackBar title={`Finish ${session.name}`} onBack={navigation.goBack} />
-        <View style={[styles.page, styles.grow]}>
-          <Text style={[styles.head, { color: colors.ink }]}>No sets are ticked yet</Text>
-          <Text style={[styles.text, { color: colors.ink2 }]}>
-            {session.exercises.length
+        <NothingToSave
+          head="No sets are ticked yet"
+          text={
+            session.exercises.length
               ? "Go back and tick the sets you did."
-              : "Go back and add an exercise."}
-          </Text>
+              : "Go back and add an exercise."
+          }
+        >
           <Button kind="soft" label={`Back to ${session.name}`} onPress={navigation.goBack} />
-        </View>
+        </NothingToSave>
         <FinishFoot discard={discard} />
       </Screen>
     );
@@ -157,7 +159,5 @@ export function Finish() {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
-  grow: { flex: 1 },
   head: { fontFamily: FONT.bold, fontSize: SIZE.h2, marginTop: 16 },
-  text: { fontFamily: FONT.medium, fontSize: SIZE.text },
 });

@@ -6,6 +6,7 @@ import { addLog } from "../../log";
 import { useTaps } from "../../screens/ChangeSheets";
 import { FinishFoot } from "../../screens/FinishFoot";
 import { FinishQuestions } from "../../screens/FinishQuestions";
+import { NothingToSave } from "../../screens/NothingToSave";
 import { PLACES } from "../../screens/places";
 import { useServices } from "../../services/types";
 import { BackBar } from "../../ui/BackBar";
@@ -118,8 +119,8 @@ export function FinishCardio(p: {
   const chest = running.hurt === "chest-pain";
   // An empty workout that ran out still takes another part
   const canBack = !run.over || (!!running.free && !running.over);
-  const minutes = short ? Math.round(done) : Math.round(done / 60);
-  const unit = `${short ? "second" : "minute"}${minutes === 1 ? "" : "s"}`;
+  const minutes = Math.round(done / 60);
+  const unit = `minute${minutes === 1 ? "" : "s"}`;
   const back = () => {
     if (!saving.current && !isTooSoon()) p.onBack();
   };
@@ -175,17 +176,34 @@ export function FinishCardio(p: {
     discard,
     onGone: p.onDiscarded,
   };
+  const bar = <BackBar title={`Finish ${name}`} onBack={canBack ? back : p.onGone} />;
+  const chestNote = chest && (
+    <Note>
+      No more training today. If the pain doesn’t go away or comes back, call 112. No cardio until a
+      doctor says yes.
+    </Note>
+  );
+  if (short) {
+    return (
+      <>
+        {bar}
+        <NothingToSave head="Not a minute yet" text="A workout under one minute isn’t saved.">
+          {chestNote}
+          {canBack ? (
+            <Button kind="soft" label={`Back to ${name}`} onPress={back} />
+          ) : (
+            // Over: there is nothing to lose, and one way out
+            <Button kind="soft" label="Close" onPress={() => void close()} />
+          )}
+        </NothingToSave>
+        {canBack && <FinishFoot discard={asked} />}
+      </>
+    );
+  }
   return (
     <>
-      <BackBar title={`Finish ${name}`} onBack={canBack ? back : p.onGone} />
-      <Page
-        foot={
-          !short || canBack ? undefined : (
-            // Under a minute and over: there is nothing to lose, and one way out
-            <Button kind="main" label="Close" onPress={() => void close()} />
-          )
-        }
-      >
+      {bar}
+      <Page>
         <View style={{ gap: 8 }}>
           <DoneCard
             value={String(minutes)}
@@ -201,7 +219,7 @@ export function FinishCardio(p: {
         ) : (
           <Shape steps={steps} at={run.position} />
         )}
-        {!short && hasDistance && (
+        {hasDistance && (
           <SheetInput
             label="Distance, km (optional)"
             value={km}
@@ -209,16 +227,9 @@ export function FinishCardio(p: {
             inputMode="decimal"
           />
         )}
-        {chest && (
-          <Note>
-            No more training today. If the pain doesn’t go away or comes back, call 112. No cardio
-            until a doctor says yes.
-          </Note>
-        )}
-        {short && <Note>A workout under one minute isn’t saved.</Note>}
-        {short && canBack && <Button kind="soft" label={`Back to ${name}`} onPress={back} />}
+        {chestNote}
         {/* After chest pain nothing is asked */}
-        {!short && !chest && (
+        {!chest && (
           <FinishQuestions
             water
             feel={feel}
@@ -230,8 +241,7 @@ export function FinishCardio(p: {
           />
         )}
       </Page>
-      {!short && <FinishFoot state={state} onSave={() => void save()} discard={asked} />}
-      {short && canBack && <FinishFoot discard={asked} />}
+      <FinishFoot state={state} onSave={() => void save()} discard={asked} />
     </>
   );
 }
