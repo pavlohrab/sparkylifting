@@ -107,9 +107,15 @@ export function liveAppCardio(
     return [step.name, ...values].filter(Boolean).join(", ");
   }
 
-  /** Plans a signal for each later part and for the end. None while paused or over. */
+  let newest = 0;
+  /** Plans a signal for each later part and for the end. None while paused or stopped. */
   async function signals() {
+    const call = ++newest;
     const view = await cardio.running();
+    // An older one would bring back what a newer one took away
+    if (call !== newest) return;
+    // The clock ran out: the signal of the end comes now or still sounds. Save and Discard take it away
+    if (view?.over && !view.running.over) return;
     if (!view || view.paused || view.over) return partSignals([]);
     const { session, steps } = view.running;
     const later: PartSignal[] = [];
@@ -128,15 +134,16 @@ export function liveAppCardio(
     return partSignals(later);
   }
 
+  const plan = () =>
+    void signals().catch((error) => addLog(`[Cardio] No signals: ${error}`, "WARNING"));
+
   const cardio: CardioServices = liveCardio(
     {
       ...own,
       write: async (changes) => {
         const isWritten = await own.write(changes);
         if (isWritten) listeners.forEach((f) => f());
-        if (isWritten && changes.some((change) => change.kind === "cardio-running")) {
-          void signals().catch((error) => addLog(`[Cardio] No signals: ${error}`, "WARNING"));
-        }
+        if (isWritten && changes.some((change) => change.kind === "cardio-running")) plan();
         return isWritten;
       },
     },
@@ -153,8 +160,16 @@ export function liveAppCardio(
       },
     },
   );
+  let hasLooked = false;
   return {
     ...cardio,
+    running: async () => {
+      const view = await cardio.running();
+      // A phone that stopped the app may have dropped the signals
+      if (view && !hasLooked) plan();
+      hasLooked = true;
+      return view;
+    },
     onChange: (f) => {
       listeners.add(f);
       return () => void listeners.delete(f);

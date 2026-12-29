@@ -21,6 +21,7 @@ import {
   sessionById,
 } from "../core";
 import { WHY } from "../core/words";
+import { forRules } from "../services/record";
 import type { CardioServices, Offer, PlanView, StartWhat } from "../services/types";
 import { Note, Page, Row, Shape } from "./parts";
 import { usePlanChange } from "./usePlanChange";
@@ -46,7 +47,7 @@ type Shown = {
   /** The workout on the page, or null when a pain leaves nothing. */
   id: string | null;
   /** The lengths that start as they say today, where the workout is a plain easy one. */
-  lengths: Length[];
+  lengths: { length: Length; min: number }[];
   /** The one of them that starts now. */
   lit: Length | undefined;
   /** The plan of this machine, when it is finished. */
@@ -85,7 +86,7 @@ export function MachinePage(p: {
         : offer.state === "closed"
           ? null
           : (await cardio.suggest(today(), machine)).first;
-    const log = await cardio.list();
+    const log = forRules(await cardio.list());
     const ids = LENGTHS.map((n) => easyId(machine, log, n));
     // Where the body allows only less, a longer one isn't offered
     const fits = await Promise.all(
@@ -95,11 +96,14 @@ export function MachinePage(p: {
         return got.state === "offer" && got.min >= sessionById(each).min;
       }),
     );
-    const lengths = LENGTHS.filter((_, i) => fits[i]);
+    // The very first one on the stairs has 9 minutes, so a chip says what its workout has
+    const lengths = LENGTHS.flatMap((length, i) =>
+      fits[i] ? [{ length, min: Math.round(sessionById(ids[i]!).min) }] : [],
+    );
     const lit =
-      lengths.find((n) => easyId(machine, log, n) === id) ??
-      lengths.find((n) => offer.state === "offer" && offer.min === n);
-    return { offer, id, lengths, lit, done };
+      lengths.find(({ length }) => easyId(machine, log, length) === id) ??
+      lengths.find(({ min }) => offer.state === "offer" && offer.min === min);
+    return { offer, id, lengths, lit: lit?.length, done };
   }, [cardio, machine, p.id]);
   const [isUnread, setUnread] = useState(false);
   const read = useCallback(
@@ -202,12 +206,12 @@ export function MachinePage(p: {
         )}
         {!!shown?.lengths.length && (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {shown.lengths.map((n) => (
+            {shown.lengths.map(({ length, min }) => (
               <Chip
-                key={n}
-                label={`${n} min`}
-                on={shown.lit === n}
-                onPress={() => change(cardio.setLength(machine, n))}
+                key={length}
+                label={`${min} min`}
+                on={shown.lit === length}
+                onPress={() => change(cardio.setLength(machine, length))}
               />
             ))}
           </View>
@@ -272,7 +276,7 @@ export function AllWorkouts(p: {
             <Row
               key={id}
               label={sessionById(id).name}
-              right={`${sessionById(id).min} min`}
+              right={`${Math.round(sessionById(id).min)} min`}
               onPress={() => p.onWorkout(id)}
             />
           ))}

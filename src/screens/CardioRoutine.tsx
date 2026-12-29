@@ -89,7 +89,7 @@ function Editor({ navigation, opened }: Props & { opened: Opened<Kept> }) {
           {ids.map((id) => (
             <Chip
               key={id}
-              label={`${sessionById(id).name}, ${sessionById(id).min} min`}
+              label={`${sessionById(id).name}, ${Math.round(sessionById(id).min)} min`}
               on={workout === id}
               onPress={() => choose(id)}
             />

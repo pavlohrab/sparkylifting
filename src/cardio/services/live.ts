@@ -36,7 +36,7 @@ import { newUuid } from "../../newUuid";
 import * as clock from "./clock";
 import * as free from "./free";
 import { flatNames } from "./flat";
-import { dayNumber, endOf, entryOf, kcal, stepsUpTo, youOf } from "./record";
+import { dayNumber, endOf, entryOf, forRules, isFree, kcal, stepsUpTo, youOf } from "./record";
 import type { CardioChange, CardioStore } from "./store";
 import type {
   Added,
@@ -65,20 +65,6 @@ const MACHINES: readonly string[] = ["tread", "ellip", "row", "bike", "climb", "
 
 /** A pain is never lost, also when the write fails once. */
 const again = <T>(work: () => Promise<T>) => work().catch(() => work());
-
-const isFree = (e: Record_): e is SavedCardio => e.kind !== "timer" && !!e.free;
-
-/**
- * The log that plans and suggestions read. An empty workout is no step of them, and of one only a
- * pain stays, as an entry that did no work.
- */
-const forRules = (log: Record_[]): Record_[] =>
-  log.flatMap((e): Record_[] => {
-    if (!isFree(e)) return [e];
-    const { uid, date, day, startedAt, name, hurt, better, id } = e;
-    const about = { uid, date, day, startedAt, name, hurt, better, id };
-    return hurt ? [{ ...about, kind: "timer", sec: 0, done: 0 }] : [];
-  });
 
 /** "Do as planned" was for the workout that is over now. */
 function usedUp(you: You, id: string | undefined): You {

@@ -7,7 +7,7 @@ import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
 import { type Machine, planOpen, PROGRAMS, programById, sessionById } from "../core";
 import { WHY } from "../core/words";
-import { dayNumber } from "../services/record";
+import { dayNumber, forRules } from "../services/record";
 import type { PlanView } from "../services/types";
 import { Note, Page, Row } from "./parts";
 import { usePlanChange } from "./usePlanChange";
@@ -23,7 +23,7 @@ export function Programs(p: {
   useEffect(() => {
     void Promise.all([cardio.you(), cardio.list()]).then(([you, log]) => {
       const opening = {
-        log,
+        log: forRules(log),
         today: dayNumber(today()),
         me: you.me,
         opened: you.opened,
@@ -79,7 +79,7 @@ export function ProgramPage(p: {
   const load = useCallback(async () => {
     const [mine, you, log] = await Promise.all([cardio.plan(today()), cardio.you(), cardio.list()]);
     const opening = {
-      log,
+      log: forRules(log),
       today: dayNumber(today()),
       me: you.me,
       opened: you.opened,
@@ -151,7 +151,7 @@ export function ProgramPage(p: {
             const session = sessionById(row.id);
             return (
               <View key={i}>
-                <Note>{`${session.name}, ${session.min} min${row.done ? ", done" : ""}`}</Note>
+                <Note>{`${session.name}, ${Math.round(session.min)} min${row.done ? ", done" : ""}`}</Note>
               </View>
             );
           })}

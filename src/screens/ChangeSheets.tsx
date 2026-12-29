@@ -90,7 +90,11 @@ export function useTaps() {
   const wait = useCallback(() => {
     at.current = Date.now();
   }, []);
-  const isTooSoon = useCallback(() => Date.now() - at.current < SECOND_TAP, []);
+  const isTooSoon = useCallback(() => {
+    const past = Date.now() - at.current;
+    // Below 0 the phone clock was set back, and every button would stand still until it is as late again
+    return past >= 0 && past < SECOND_TAP;
+  }, []);
   return { wait, isTooSoon };
 }
 
