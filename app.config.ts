@@ -118,7 +118,7 @@ const config: ExpoConfig = {
     "react-native-health-connect",
     "./plugins/withoutFirebase",
     // Without a picture in one color, Android shows a gray square.
-    ["expo-notifications", { icon: "./assets/icon/monochrome.png" }],
+    ["expo-notifications", { icon: "./assets/icon/notification.png" }],
     [
       "expo-splash-screen",
       {
