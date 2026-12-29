@@ -58,6 +58,7 @@ import { readTraining } from "./liveSettings";
 import { nextDay, nextTime } from "./nextTime";
 import type { ProgramServices } from "./programsTypes";
 import { restAlarm } from "./restAlarm";
+import { routinesNext } from "./routineNext";
 import { retarget } from "./retarget";
 import type { RestAlarm } from "./restAlarm";
 import { snapshotRow, takeBack } from "./takeBack";
@@ -446,7 +447,17 @@ export function liveWorkout(
       const day = nextDay(today);
       const view = await services.prepare(routineNextTime(r, saved), day, []);
       const [all, bodyThen] = await Promise.all([known(), body.read(day)]);
-      return nextTime(view, all, bodyThen, day);
+      const said = async (of: DayView) => nextTime(of, all, bodyThen, day);
+      const own = await said(view);
+      if (r.routineId !== null) return own;
+      const keys = Object.keys(own);
+      const repeats = await Promise.all(keys.map(repeatOf));
+      const ofRoutines = await routinesNext({
+        ...{ store, id: r.session.id, keys, today, day, said },
+        repeated: keys.filter((_, i) => repeats[i] !== null),
+        open: (on) => liveWorkout(on, body.on(on), NO_ALARM),
+      });
+      return { ...own, ...ofRoutines };
     } catch (error) {
       addLog(`[Lifting] Could not work out what comes next time: ${error}`, "ERROR");
       return {};
