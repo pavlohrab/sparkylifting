@@ -7,7 +7,7 @@ import type { InjuryArea } from "./body";
 import type { Intensity, PoolPart, PoolPartId, Sport } from "./poolTypes";
 
 /**
- * `stroke` is easy or steady freestyle, which only a shoulder or an arm that hurts can't take.
+ * `stroke` is freestyle as `easy` or `steady`, which only a shoulder or an arm that hurts can't take.
  * `arms` is every other part with arm strokes. `front` is an arm that stays out in front, `hands` work for the
  * grip, `back` a stroke that bends the back, `trunk` a back that twists, carries or holds hard,
  * and `jump` one strong push with the legs.
@@ -63,8 +63,8 @@ type Written = Omit<PartInfo, "id" | "pace" | "ball" | "partner" | "fixed"> &
 
 const WRITTEN: Record<PoolPartId, Written> = {
   easy: {
-    name: "Easy freestyle",
-    how: "Swim relaxed. You could keep talking.",
+    name: "Freestyle",
+    how: "Swim relaxed with long strokes.",
     group: "Swimming",
     sport: "swim",
     trains: "stamina",
@@ -86,7 +86,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     fixed: true,
   },
   steady: {
-    name: "Steady freestyle",
+    name: "Freestyle",
     how: "Swim every repeat at your steady pace.",
     group: "Swimming",
     sport: "swim",
@@ -131,7 +131,7 @@ const WRITTEN: Record<PoolPartId, Written> = {
     pace: -3,
   },
   fast: {
-    name: "Fast freestyle",
+    name: "Freestyle",
     how: "Swim fast and stay clean. Rest until you are ready for the next one.",
     group: "Swimming",
     sport: "swim",
@@ -977,9 +977,36 @@ export function poolMinutes(
   return minutes;
 }
 
-/** The usual one of the part, when nobody chose another. */
-export const intensityOf = ({ part, intensity }: PoolPart): Intensity => {
-  if (intensity) return intensity;
-  const { pace } = PARTS[part];
-  return pace < 0 ? 90 : pace > 0 ? 50 : 70;
+/** The usual intensity of a part that isn't 70%. */
+const USUAL_INTENSITY: Partial<Record<PoolPartId, Intensity>> = {
+  easy: 50,
+  catchup: 50,
+  single: 50,
+  scull: 50,
+  side: 50,
+  easythrow: 50,
+  kick: 60,
+  backkick: 60,
+  wallkick: 60,
+  pull: 60,
+  roll: 60,
+  pickup: 60,
+  four: 90,
+  jump: 90,
+  lunge: 90,
+  scissor: 90,
+  eggwall: 90,
+  break: 90,
+  counter: 90,
+  kcorner: 90,
+  oneone: 90,
+  fast: 100,
+  sprint: 100,
+  repeat: 100,
 };
+
+export const intensityOf = (part: PoolPart): Intensity =>
+  part.intensity ?? USUAL_INTENSITY[part.part] ?? 70;
+
+/** Old parts that differ from `steady` only in effort. They aren't offered to choose. */
+export const SAME_AS_STEADY: PoolPartId[] = ["easy", "fast"];

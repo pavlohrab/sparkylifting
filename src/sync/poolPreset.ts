@@ -38,6 +38,8 @@ export function poolSportOf(keys: (string | null)[]): "swim" | "polo" | null {
 export const poolKeys = ({ parts, sport }: PoolRoutine): string[] =>
   parts.map((part) => poolExercise(part.part, sport).sourceId);
 
+const isOurNote = (note: string | null | undefined) => !note || /^\d+%$/.test(note);
+
 /**
  * The body of a request. What the preset has besides our parts goes back, such as a note or an
  * exercise that was added on the web, because the server deletes what we don't send.
@@ -69,6 +71,8 @@ export function toPoolPreset(
         duration: part.seconds ?? null,
         reps: part.reps ?? null,
         rest_time: part.restSeconds,
+        // A preset has no rpe, so the intensity is the note of the set
+        ...(part.intensity && isOurNote(old?.sets[set]?.notes) && { notes: `${part.intensity}%` }),
       })),
     };
   });
@@ -102,6 +106,7 @@ function partsOf(key: string, part: PoolPartId, sets: PresetSet[]): PoolPart[] {
     meters: set.distance ? Math.round(set.distance * METERS_PER_KM * 100) / 100 : null,
     seconds: set.duration ?? null,
     reps: set.reps ?? null,
+    rpe: isOurNote(set.notes) && set.notes ? parseInt(set.notes, 10) / 10 : null,
     restSeconds: set.rest_time ?? PARTS[part].usual.restSeconds,
     // A routine was never swum
     startedAt: "",

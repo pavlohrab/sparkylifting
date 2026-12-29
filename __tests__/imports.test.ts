@@ -32,9 +32,10 @@ const RULES: {
 }[] = [
   {
     why: NOT_PURE,
-    // newUuid may import a library, and other pure files may still import it.
+    // newUuid may import a library. The formulas of cardio are pure too, and the pool shares them.
     about: (file) => PURE.test(file),
-    forbids: (target) => !PURE.test(target) && !/^(zod|src\/newUuid)$/.test(target),
+    forbids: (target) =>
+      !PURE.test(target) && !/^(zod|src\/newUuid|src\/cardio\/core\/calories)$/.test(target),
   },
   {
     why: ONLY_CORE,

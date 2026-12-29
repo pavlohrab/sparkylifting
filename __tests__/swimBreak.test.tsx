@@ -274,6 +274,6 @@ test("Do as planned under the sentence makes the part whole again", async () => 
   expect(screen.getAllByText("Shorter, because your last time was 5 weeks ago.")).toHaveLength(2);
   fireEvent.press(screen.getAllByRole("button", { name: "Do as planned" })[0]!);
   await moment();
-  expect(screen.getByText("10 × 100 m")).toBeTruthy();
+  expect(screen.getByText("10 × 100 m, 70%")).toBeTruthy();
   expect(screen.getAllByText("Shorter, because your last time was 5 weeks ago.")).toHaveLength(1);
 });

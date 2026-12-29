@@ -1,4 +1,4 @@
-/** How hard a part of a pool training is. */
+/** How hard a part of a pool training is, in one tap. */
 import { StyleSheet, Text, View } from "react-native";
 import type { Intensity } from "../core/poolTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -12,12 +12,13 @@ export function IntensityRow(p: { value: Intensity; onChange: (next: Intensity) 
     <View style={styles.wrap}>
       <Text style={[styles.label, { color: colors.ink2 }]}>Intensity</Text>
       <View style={styles.row}>
-        {ALL.map((each) => (
+        {ALL.map((value) => (
           <Chip
-            key={each}
-            label={`${each}%`}
-            on={each === p.value}
-            onPress={() => p.onChange(each)}
+            key={value}
+            label={`${value}%`}
+            spoken={`Intensity ${value}%`}
+            on={p.value === value}
+            onPress={() => p.onChange(value)}
           />
         ))}
       </View>

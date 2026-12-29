@@ -3,6 +3,7 @@ import { StackActions, useNavigation } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { type InjuryArea, momentOf } from "../core/body";
+import { kcalText, poolKcal } from "../core/poolCalories";
 import type { SwimCard } from "../core/swimCards";
 import type { FinishAnswers } from "../core/workoutTypes";
 import { addLog } from "../log";
@@ -37,6 +38,14 @@ export function FinishSwim({ running }: { running: Running }) {
   if (now && now !== cards) setCards(now);
   const seconds = useSecondsSince(running.session.startedAt);
   const [why, setWhy] = useState<string | null>(null);
+  const { settings } = useServices();
+  const [body, setBody] = useState<{ kg: number | null; pace: number | null } | null>(null);
+  useEffect(() => {
+    Promise.all([settings.weightKg(), swims.settings()]).then(
+      ([kg, { pace }]) => setBody({ kg, pace }),
+      (error: unknown) => addLog(`[Lifting] Could not read the body weight: ${error}`, "ERROR"),
+    );
+  }, [settings, swims]);
 
   const { feel, answer } = saidAtFinish(running);
   const water = [...new Set((running.pool?.hurt ?? []).map(({ area }) => area))];
@@ -102,6 +111,13 @@ export function FinishSwim({ running }: { running: Running }) {
 
   const meters = ticked.reduce((sum, card) => sum + card.ticked * (card.now?.meters ?? 0), 0);
   const open = cards.filter((card) => card.of > 0 && card.ticked === 0).length;
+  const kcal =
+    body &&
+    poolKcal(
+      ticked.flatMap((card) => (card.now ? [{ ...card.now, done: card.ticked }] : [])),
+      body.pace,
+      body.kg,
+    );
   const unit = meters ? "m swum" : ticked.length === 1 ? "part done" : "parts done";
   const places = [...new Set([...USUAL, ...water])];
   const names = places.map((area) => ({
@@ -122,6 +138,9 @@ export function FinishSwim({ running }: { running: Running }) {
           <Text style={[styles.centered, { color: colors.ink2 }]}>
             {`Time ${clock(seconds)}, ${counted(ticked.length, "part")}`}
           </Text>
+          {!!kcal && (
+            <Text style={[styles.centered, { color: colors.ink2 }]}>{kcalText(kcal)}</Text>
+          )}
           {open > 0 && (
             <Text style={[styles.centered, { color: colors.ink2 }]}>{notTicked(open, "part")}</Text>
           )}

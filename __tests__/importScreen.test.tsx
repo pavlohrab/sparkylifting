@@ -191,5 +191,5 @@ test("the swim question stands above the routines", async () => {
 test("a dose of jumps reads as it does in a swim", async () => {
   await draw();
   await check(file([["jump", "pool:jump"]]));
-  expect(screen.getByText("8 jumps")).toBeTruthy();
+  expect(screen.getByText("8 jumps, 90%")).toBeTruthy();
 });

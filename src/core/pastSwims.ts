@@ -1,12 +1,14 @@
 /** The parts of finished swims as they are shown, counted and corrected, read from the log. */
 import { NothingLeft } from "./pastWorkouts";
+import { show } from "../cardio/core/calories";
+import { poolKcal } from "./poolCalories";
 import { fromPoolSession } from "./poolSession";
 import type { DonePart } from "./swim";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "./workoutTypes";
 
 type Stored = {
   key: string;
-  sets: Partial<Pick<DoneSet, "meters" | "seconds" | "reps" | "restSeconds">>[];
+  sets: Partial<Pick<DoneSet, "meters" | "seconds" | "reps" | "restSeconds" | "rpe">>[];
 };
 
 /** The done parts of one exercise. Sets that differ are parts of their own. */
@@ -14,8 +16,8 @@ export const partsOf = ({ key, sets }: Stored): DonePart[] =>
   fromPoolSession([
     {
       exercise: { sourceId: key },
-      sets: sets.map(({ meters = null, seconds = null, reps = null, restSeconds }) => ({
-        ...{ meters, seconds, reps, restSeconds: restSeconds ?? 0 },
+      sets: sets.map(({ meters = null, seconds = null, reps = null, restSeconds, rpe }) => ({
+        ...{ meters, seconds, reps, restSeconds: restSeconds ?? 0, rpe: rpe ?? null },
       })),
     },
   ]);
@@ -61,5 +63,10 @@ export function changedSwim(w: WorkoutRecord, parts: DonePart[]): WorkoutRecord 
   if (!exercises.some(({ sets }) => sets.length > 0)) {
     throw new NothingLeft("One repeat has to stay. To remove everything, delete the swim.");
   }
-  return { ...w, exercises };
+  // The weight of that day isn't kept, so the calories change by as much as the swim did
+  const [before, after] = [w.exercises, exercises].map((list) =>
+    poolKcal(swimParts(list), null, null),
+  );
+  const kcal = w.kcal && before ? show((w.kcal * (after ?? 0)) / before) : undefined;
+  return { ...w, exercises, ...(w.kcal !== undefined && { kcal: kcal ?? 0 }) };
 }

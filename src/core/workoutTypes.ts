@@ -56,6 +56,8 @@ export type DoneExercise = {
 };
 
 export type WorkoutRecord = {
+  /** The calories of a swim, when the weight was known. */
+  kcal?: number;
   id: string;
   /** The local day it began, such as `2026-12-27`. */
   date: string;

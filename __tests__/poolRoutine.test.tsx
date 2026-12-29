@@ -111,7 +111,7 @@ test("the level is asked before the first routine", async () => {
   await go("100 m");
   await go("Start with an empty routine");
   await go("Add parts");
-  await go("Add Steady freestyle");
+  await go("Add Freestyle");
   await go("Done");
   typeName("Short");
   await go("Save");
@@ -122,7 +122,7 @@ test("the parts are saved in the order that they have on the screen", async () =
   await start();
   await make("Swimming");
   await go("Add parts");
-  for (const name of ["Easy freestyle", "Backstroke", "Breaststroke"]) await go(`Add ${name}`);
+  for (const name of ["Freestyle", "Backstroke", "Breaststroke"]) await go(`Add ${name}`);
   await go("Done");
   fireEvent.press(row("Breaststroke"));
   await go("Move up");
@@ -130,20 +130,20 @@ test("the parts are saved in the order that they have on the screen", async () =
   typeName("Three");
   await go("Save");
   await go(/^Three, /);
-  expect(names()).toEqual(["Easy freestyle", "Breaststroke", "Backstroke"]);
+  expect(names()).toEqual(["Freestyle", "Breaststroke", "Backstroke"]);
   expect(await routines.list()).toMatchObject([
-    { parts: [PARTS.easy.usual, { ...PARTS.breast.usual, repeats: 5 }, PARTS.back.usual] },
+    { parts: [PARTS.steady.usual, { ...PARTS.breast.usual, repeats: 5 }, PARTS.back.usual] },
   ]);
 });
 
 test("a removed part comes back with undo", async () => {
   await start([pool("Two", [PARTS.steady.usual, PARTS.back.usual])]);
   await go(/^Two, /);
-  fireEvent.press(row("Steady freestyle"));
+  fireEvent.press(row("Freestyle"));
   await go("Remove");
   expect(names()).toEqual(["Backstroke"]);
   await go("Undo");
-  expect(names()).toEqual(["Steady freestyle", "Backstroke"]);
+  expect(names()).toEqual(["Freestyle", "Backstroke"]);
 });
 
 test("parts can be filtered by what they train", async () => {
@@ -151,17 +151,17 @@ test("parts can be filtered by what they train", async () => {
   await make("Water polo");
   await go("Add parts");
   for (const [filter, inside, outside] of [
-    ["Stamina", "Steady freestyle", "Sprints"],
+    ["Stamina", "Freestyle", "Sprints"],
     ["Speed and power", "Sprints", "Eggbeater hold"],
     ["Staying up", "Eggbeater hold", "Sculling"],
-    ["Technique", "Sculling", "Steady freestyle"],
+    ["Technique", "Sculling", "Freestyle"],
   ] as const) {
     await go(filter);
     expect(screen.getByRole("button", { name: `Add ${inside}` })).toBeTruthy();
     expect(screen.queryByRole("button", { name: `Add ${outside}` })).toBeNull();
   }
   await go("Technique");
-  expect(screen.getByRole("button", { name: "Add Steady freestyle" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add Freestyle" })).toBeTruthy();
 });
 
 test.each([
@@ -195,7 +195,7 @@ test("one length is 1 length", async () => {
   fireEvent.press(row("Butterfly"));
   await moment();
   expect(screen.getByText("1 length each")).toBeTruthy();
-  fireEvent.press(row("Steady freestyle"));
+  fireEvent.press(row("Freestyle"));
   await moment();
   expect(screen.getByText("4 lengths each")).toBeTruthy();
   expect(screen.queryByText(/1 lengths/)).toBeNull();
@@ -355,7 +355,7 @@ const flipPlan = async () => {
 const makePlanned = async () => {
   await make("Swimming");
   await go("Add parts");
-  await go("Add Steady freestyle");
+  await go("Add Freestyle");
   await go("Done");
   typeName("Long swim");
   await flipPlan();
@@ -373,7 +373,7 @@ test("Your plan shows the next workout when it is a pool routine, and opens it",
   await start();
   await makePlanned();
   const card = screen.getByRole("button", {
-    name: /^Long swim is next, .*Steady freestyle 6 × 100 m/,
+    name: /^Long swim is next, .*Freestyle 6 × 100 m/,
   });
   fireEvent.press(card);
   await moment();
@@ -411,10 +411,10 @@ test("after Move down the list scrolls along, so the button stays under the fing
   await start();
   await make("Swimming");
   await go("Add parts");
-  await go("Add Easy freestyle");
+  await go("Add Freestyle");
   await go("Add Backstroke");
   await go("Done");
-  fireEvent.press(row("Easy freestyle"));
+  fireEvent.press(row("Freestyle"));
   let y = 0;
   screen.getAllByTestId("name").forEach((one, index) => {
     const height = index === 0 ? 300 : 74;

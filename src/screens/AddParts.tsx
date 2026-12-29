@@ -3,15 +3,24 @@ import { useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { MUSCLE_NAME } from "../catalog/labels";
 import { limitsOf } from "../core/allowed";
-import { fitToLevel, type PartInfo, PARTS, type SwimLevel, type Trains } from "../core/poolParts";
+import {
+  fitToLevel,
+  intensityOf,
+  type PartInfo,
+  PARTS,
+  SAME_AS_STEADY,
+  type SwimLevel,
+  type Trains,
+} from "../core/poolParts";
 import { affected, loadedBy } from "../core/poolSubstitute";
 import type { Place } from "../core/poolPlace";
-import type { PoolPart } from "../core/poolTypes";
+import type { PoolPart, Intensity } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
 import { doseText } from "../core/swim";
 import { placesOf, type Swimmer, swimNow } from "../core/swimNow";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
+import { IntensityRow } from "../ui/IntensityRow";
 import { Chip } from "../ui/Chip";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
@@ -42,6 +51,7 @@ function groupsOf(sport: PoolSport, trains: Trains | null, level: SwimLevel) {
     const inside = Object.values(PARTS).filter(
       (part) =>
         part.sport === from &&
+        !SAME_AS_STEADY.includes(part.id) &&
         (!trains || part.trains === trains) &&
         // At a low level a long medley is the short one, which is there already
         fitToLevel(part.usual, level).part === part.id,
@@ -158,10 +168,12 @@ function Choice(p: {
 }) {
   const { colors } = useTheme();
   const { info, count, open, lowHands, alone } = p;
-  const { part, form, note, how } = p.offer;
+  const { form, note, how } = p.offer;
+  const [intensity, setIntensity] = useState<Intensity | null>(null);
+  const part = intensity ? { ...p.offer.part, intensity } : p.offer.part;
   const { name } = form;
   const muscles = info.main.map((muscle) => MUSCLE_NAME[muscle]).join(", ");
-  const about = `${doseText(form.part)}. ${muscles}`;
+  const about = `${doseText({ ...form.part, ...(intensity && { intensity }) })}. ${muscles}`;
   return (
     <View testID={`add-${info.id}`} style={[styles.row, { borderColor: colors.line }]}>
       <View style={styles.head}>
@@ -190,6 +202,7 @@ function Choice(p: {
         <View style={styles.open}>
           <Figure part={part.part} moving large lowHands={lowHands} alone={alone} />
           <Text style={[styles.how, { color: colors.ink }]}>{how}</Text>
+          <IntensityRow value={intensityOf(part)} onChange={setIntensity} />
         </View>
       )}
     </View>

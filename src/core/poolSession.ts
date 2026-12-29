@@ -3,7 +3,7 @@
  * exercise and each repeat a set.
  */
 import { PARTS } from "./poolParts";
-import type { PoolPart, PoolPartId } from "./poolTypes";
+import type { Intensity, PoolPart, PoolPartId } from "./poolTypes";
 import type { DonePart } from "./swim";
 
 export type PoolExercise = {
@@ -18,6 +18,8 @@ export type PoolSet = {
   seconds: number | null;
   reps: number | null;
   restSeconds: number;
+  /** The intensity, as 5 to 10. */
+  rpe?: number;
   startedAt: string;
   completedAt: string;
 };
@@ -61,6 +63,7 @@ export function toPoolSession(
         seconds: seconds || null,
         reps: reps || null,
         restSeconds,
+        ...(part.intensity && { rpe: part.intensity / 10 }),
         startedAt: new Date(start).toISOString(),
         completedAt: new Date(end).toISOString(),
       });
@@ -80,7 +83,9 @@ export function poolPartOf(sourceId: string): PoolPartId | null {
 /** What `fromPoolSession` needs of an exercise. */
 type StoredEntry = {
   exercise: Pick<PoolExercise, "sourceId">;
-  sets: Pick<PoolSet, "meters" | "seconds" | "reps" | "restSeconds">[];
+  sets: (Pick<PoolSet, "meters" | "seconds" | "reps" | "restSeconds"> & {
+    rpe?: number | null;
+  })[];
 };
 
 const doseOf = ({
@@ -89,6 +94,12 @@ const doseOf = ({
   reps,
 }: StoredEntry["sets"][number]): Pick<PoolPart, "meters" | "seconds" | "reps"> =>
   meters ? { meters } : { ...(seconds && { seconds }), ...(reps && { reps }) };
+
+/** The nearest of our six, or nothing for a set without one. */
+export function intensityAt(rpe: number | null | undefined): Pick<PoolPart, "intensity"> {
+  if (!rpe) return {};
+  return { intensity: (Math.min(10, Math.max(5, Math.round(rpe))) * 10) as Intensity };
+}
 
 /**
  * The parts of a visit, also one that was changed on the server. Sets that differ become parts of
@@ -100,14 +111,16 @@ export function fromPoolSession(entries: StoredEntry[]): DonePart[] {
     const parts: DonePart[] = [];
     if (!part) return parts;
     for (const set of sets) {
-      const dose = doseOf(set);
-      if (Object.keys(dose).length === 0) continue;
+      const amounts = doseOf(set);
+      if (Object.keys(amounts).length === 0) continue;
+      const dose = { ...amounts, ...intensityAt(set.rpe) };
       const last = parts.at(-1);
       if (
         last &&
         last.meters === dose.meters &&
         last.seconds === dose.seconds &&
-        last.reps === dose.reps
+        last.reps === dose.reps &&
+        last.intensity === dose.intensity
       ) {
         last.repeats++;
         last.done++;

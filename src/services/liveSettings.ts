@@ -19,6 +19,7 @@ export function liveSettings(store: LocalStore): SettingsServices {
   let before: Promise<unknown> = Promise.resolve();
   return {
     started: async () => (await store.get("setting", "started")) === true,
+    weightKg: () => store.get<number>("setting", "body-weight"),
     setStarted: async () => {
       await store.write([{ kind: "setting", id: "started", value: true }]);
     },

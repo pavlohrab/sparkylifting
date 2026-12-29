@@ -5,6 +5,7 @@
 import { ofMinutes } from "./overview";
 import { type Muscle } from "../catalog/types";
 import { isHelp } from "./assisted";
+import { kcalText } from "./poolCalories";
 import { swimParts } from "./pastSwims";
 import { poolMinutes } from "./poolParts";
 import { poolPartOf } from "./poolSession";
@@ -83,6 +84,7 @@ export function summaryOf(record: WorkoutRecord, next: string): SavedSummary {
     summary.big = meters
       ? { value: meters, unit: "m swum" }
       : { value: count, unit: count === 1 ? "part done" : "parts done" };
+    if (record.kcal) summary.facts.push({ label: "Calories", value: kcalText(record.kcal) });
     return summary;
   }
 

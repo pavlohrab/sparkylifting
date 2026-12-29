@@ -85,7 +85,7 @@ test("a part with some repeats done stays the open one until a later part is tic
   const drawn = () => screen.queryAllByTestId("next-part").length;
   await press("More done");
   expect(drawn()).toBe(1);
-  expect(screen.getByTestId("next-part")).toHaveProp("accessibilityLabel", "Steady freestyle");
+  expect(screen.getByTestId("next-part")).toHaveProp("accessibilityLabel", "Freestyle");
   await press("More done", 1);
   expect(screen.getByTestId("next-part")).toHaveProp("accessibilityLabel", "Backstroke");
 });
@@ -129,16 +129,16 @@ test("an empty pool training is named Pool, and its parts are added, changed and
   expect(workout.running()).toMatchObject({ routineId: null, session: { name: "Pool" } });
   await draw();
   await press("Add part");
-  await press("Add Steady freestyle");
+  await press("Add Freestyle");
   await press("Done");
-  expect(has("6 × 100 m")).toBe(true);
+  expect(has("6 × 100 m, 70%")).toBe(true);
   expect(has("0 of 6")).toBe(true);
   await press("Change");
   await press("Less repeats");
   await press("More rest");
   expect(workout.running()!.pool!.parts[0]).toMatchObject({ repeats: 5, restSeconds: 25 });
   await press("Remove");
-  expect(has("Steady freestyle removed.")).toBe(true);
+  expect(has("Freestyle removed.")).toBe(true);
   expect(has("0 of 5")).toBe(false);
   await press("Undo");
   expect(has("0 of 5")).toBe(true);

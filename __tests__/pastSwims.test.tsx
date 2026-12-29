@@ -178,8 +178,8 @@ test("a swim opened in Workouts shows its parts and muscles", async () => {
   await draw(true);
   await press("Workouts");
   await press(/^Evening, /);
-  expect(screen.getByText("4 × 50 m")).toBeTruthy();
-  expect(screen.getByText("6 × 30 s")).toBeTruthy();
+  expect(screen.getByText("4 × 50 m, 70%")).toBeTruthy();
+  expect(screen.getByText("6 × 30 s, 70%")).toBeTruthy();
   expect(screen.getByText("Not done")).toBeTruthy();
   expect(screen.getByLabelText(/Quads/i)).toBeTruthy();
   // As on Saved
