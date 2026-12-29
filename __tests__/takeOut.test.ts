@@ -350,6 +350,41 @@ describe("an exercise that was taken out", () => {
     expect(setsOf(w)[0]).toMatchObject({ id: first!.id, completedAt: expect.anything() });
   });
 
+  it("keeps sets, warm-ups, rest and order in a superset, also after the app was stopped", async () => {
+    const w = await paired();
+    const [first, second] = setsOf(w, PRESS);
+    await w.change((r) => ({
+      ...r,
+      session: {
+        ...r.session,
+        exercises: r.session.exercises.map((e) => ({
+          ...e,
+          sets: e.sets.map((set) => (set.id === first!.id ? { ...set, warmup: true } : set)),
+        })),
+      },
+    }));
+    await tickSet(w, second!.id);
+    const before = structuredClone(w.running()!.session);
+    expect(before.rest?.setId).toBe(second!.id);
+    const warmup = takeSetOut(w, liveOf(w, PRESS).entryId, first!.id)!;
+    expect(warmup.number).toBe("W");
+    expect(setsOf(w, PRESS)).toHaveLength(2);
+    warmup.undo();
+    expect(w.running()!.session).toEqual(before);
+    const ticked = takeSetOut(w, liveOf(w, PRESS).entryId, second!.id)!;
+    ticked.undo();
+    expect(w.running()!.session.exercises).toEqual(before.exercises);
+    await w.change((r) => ({
+      ...r,
+      session: reorder(r.session, movedOrder(r.session, liveOf(w, CURL).entryId, -1)),
+    }));
+    const again = service();
+    await again.resume();
+    const [curl, ...pair] = again.running()!.session.exercises;
+    expect(curl!.key).toBe(CURL);
+    expect(pair).toEqual(before.exercises.slice(0, 2));
+  });
+
   it("comes back next to its partner, and never between two others, after a move", async () => {
     const move = (w: WorkoutServices, key: string, by: -1 | 1) =>
       w.change((r) => ({
