@@ -14,7 +14,7 @@ export type Capped = Pick<RoutineExercise, "catalogId" | "name" | "stepKg" | "ti
 /** One exercise in one workout. */
 export type LiftDay = Pick<
   DoneExercise,
-  "key" | "pain" | "program" | "planned" | "asked" | "full" | "state" | "left" | "removed"
+  "key" | "pain" | "program" | "planned" | "had" | "asked" | "full" | "state" | "left" | "removed"
 > & {
   date: string;
   /** The start of the workout. */
@@ -61,17 +61,32 @@ export function liftDays(all: WorkoutRecord[], key: string): LiftDay[] {
     const hard = workout.feel === "hard";
     return workout.exercises
       .filter((done) => done.key === key)
-      .map(({ pain, program, planned, asked, full, state, left, removed, otherSkipped, sets }) => ({
-        ...{ key, pain, program, asked, full, state, left, removed },
-        planned: planned - (left ?? 0),
-        date: workout.date,
-        at: workout.startedAt,
-        // With one of the two left out, fewer sets were done than the routine has
-        good: !hurt && !hard && !otherSkipped,
-        hard,
-        hurtAway: hurt && asked === null,
-        sets: sets.filter(({ warmup }) => !warmup),
-      }));
+      .map(
+        ({
+          pain,
+          program,
+          planned,
+          had,
+          asked,
+          full,
+          state,
+          left,
+          removed,
+          otherSkipped,
+          sets,
+        }) => ({
+          ...{ key, pain, program, asked, full, state, left, removed },
+          ...(had && { had }),
+          planned: planned - (left ?? 0),
+          date: workout.date,
+          at: workout.startedAt,
+          // With one of the two left out, fewer sets were done than the routine has
+          good: !hurt && !hard && !otherSkipped,
+          hard,
+          hurtAway: hurt && asked === null,
+          sets: sets.filter(({ warmup }) => !warmup),
+        }),
+      );
   });
 }
 

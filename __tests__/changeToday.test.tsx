@@ -4,7 +4,6 @@ import { Text } from "react-native";
 import { byId } from "../src/catalog/types";
 import { type Injury, type Mark, momentOf } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
-import { ChooseExercise } from "../src/screens/ChooseExercise";
 import { Ready } from "../src/screens/Ready";
 import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
@@ -15,7 +14,7 @@ import { mockStore } from "../src/services/store/mockStore";
 import type { LocalStore } from "../src/services/store/storeTypes";
 import type { WorkoutServices } from "../src/services/workoutTypes";
 import { drawScreen, moment } from "./helpers/drawScreen";
-import { later, openPlus } from "./helpers/plus";
+import { openPlus } from "./helpers/plus";
 
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 let mockIds = 0;
@@ -44,7 +43,6 @@ const shoulder: Injury = {
   ...{ id: "shoulder", area: "shoulder", side: "left", cleared: null },
   ...{ from: since(), to: null },
 };
-const chest: Mark = { id: "chest", muscle: "chest", kind: "hurt", from: since(), to: null };
 
 let workout: WorkoutServices;
 let store: LocalStore;
@@ -68,7 +66,6 @@ async function draw(
   drawScreen(
     Tabs,
     {
-      ChooseExercise,
       Ready,
       Workout: () => <Text>The workout is open</Text>,
       Builder: ({ route }) => <Text>Builder of {route.params.start.name}</Text>,
@@ -92,18 +89,6 @@ async function muscles(area = "Whole body") {
   await press("Choose muscles and time");
   await press(area);
 }
-/** The first exercise of an empty workout, from the full list. */
-/** `given`: the running workout is given up for it. */
-async function chooseFirst(name: string, given = false) {
-  await openPlus();
-  await press("Start an empty workout");
-  if (given) await press("Discard Upper and start Lifting");
-  fireEvent.changeText(screen.getByLabelText("Search exercises"), name);
-  await moment();
-  later();
-  await press(new RegExp(`^${name}`));
-}
-
 test("I have less time starts a shorter workout, and the routine stays", async () => {
   await draw(LONG);
   await press("More for Upper");
@@ -158,13 +143,6 @@ test("a second workout asks about the running one first", async () => {
   expect(running()!.name).toBe("Whole body");
 });
 
-test("Start an empty workout asks for the first exercise and starts with it", async () => {
-  await draw();
-  await chooseFirst("Barbell Bench Press");
-  expect(running()?.name).toBe("Workout");
-  expect(keys()).toEqual([BENCH]);
-});
-
 const runUpper = async () => {
   await act(async () => {
     await workout.start(routineOf(BENCH), momentOf(new Date()).day, []);
@@ -181,55 +159,6 @@ test("a second tap where Start was doesn't discard the running workout", async (
   await muscles();
   await press("Start");
   expect(lowest()).toBe("Back to Upper");
-});
-
-test("a second tap on Do as planned doesn't start the overhead press", async () => {
-  await draw(routineOf(BENCH), { injuries: [shoulder] });
-  await chooseFirst("Barbell Overhead Press");
-  await press("Do as planned");
-  expect(lowest()).toBe("Not today");
-});
-
-test("the running workout stays until the question about the shoulder has a yes", async () => {
-  await draw(routineOf(BENCH), { injuries: [shoulder] });
-  const first = await runUpper();
-  await chooseFirst("Barbell Overhead Press", true);
-  expect(screen.getByText("Not today. It loads your left shoulder.")).toBeOnTheScreen();
-  expect(running()!.id).toBe(first);
-  await press("Do as planned");
-  await press("Not today");
-  expect(running()!.id).toBe(first);
-
-  await chooseFirst("Barbell Overhead Press", true);
-  await press("Do as planned");
-  await press("Do it anyway");
-  expect(running()!.name).toBe("Workout");
-  expect(keys()).toEqual([PRESS]);
-});
-
-test("the running workout stays when no exercise is chosen for the empty one", async () => {
-  await draw(routineOf(BENCH));
-  const first = await runUpper();
-  await openPlus();
-  await press("Start an empty workout");
-  await press("Discard Upper and start Lifting");
-  expect(screen.getByLabelText("Search exercises")).toBeOnTheScreen();
-  expect(running()!.id).toBe(first);
-});
-
-test("a second quick tap on Discard chooses no exercise in the list that opens", async () => {
-  await draw(routineOf(BENCH));
-  const first = await runUpper();
-  await openPlus();
-  await press("Start an empty workout");
-  const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now());
-  await press("Discard Upper and start Lifting");
-  fireEvent.changeText(screen.getByLabelText("Search exercises"), "Barbell Bench Press");
-  await moment();
-  await press(/^Barbell Bench Press/);
-  clock.mockRestore();
-  expect(screen.getByLabelText("Search exercises")).toBeOnTheScreen();
-  expect(running()!.id).toBe(first);
 });
 
 test("the running workout stays when the new one can’t be started", async () => {
@@ -273,22 +202,4 @@ test("with an injured left shoulder, the muscles have no overhead press", async 
   ).toBeOnTheScreen();
   await press("Start");
   expect(keys()).not.toContain(PRESS);
-});
-
-test("an overhead press for an empty workout starts only after the question", async () => {
-  await draw(routineOf(BENCH), { injuries: [shoulder] });
-  await chooseFirst("Barbell Overhead Press");
-  expect(screen.getByText("Not today. It loads your left shoulder.")).toBeOnTheScreen();
-  expect(running()).toBeUndefined();
-  await press("Do as planned");
-  expect(screen.getByText("This loads your left shoulder. Do it anyway?")).toBeOnTheScreen();
-  expect(running()).toBeUndefined();
-  await press("Do it anyway");
-  expect(keys()).toEqual([PRESS]);
-});
-
-test("a chest that hurts asks nothing before the start", async () => {
-  await draw(routineOf(BENCH), { marks: [chest] });
-  await chooseFirst("Barbell Bench Press");
-  expect(keys()).toEqual([BENCH]);
 });

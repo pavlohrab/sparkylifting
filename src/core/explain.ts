@@ -12,6 +12,8 @@ type Input = {
   next: TargetSet[];
   range: [number, number];
   planned: number;
+  /** How many sets there were, when some were added. It changes only the words. */
+  had?: number | undefined;
   /** How many of those the person removed. */
   removed?: number;
   hold: Hold | null;
@@ -104,7 +106,7 @@ export function explain(input: Input): Explanation {
   if (isShort)
     return after(
       "same",
-      `You did ${done.length} of ${planned} sets, so the target stays the same.`,
+      `You did ${done.length} of ${Math.max(planned, input.had ?? 0)} sets, so the target stays the same.`,
     );
   if (hasMixedKg && hasOneKg && first.kg === lastSet.kg && isLighter && before(0).kg > 0) {
     const was = before(0).kg;

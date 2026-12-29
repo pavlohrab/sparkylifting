@@ -4,13 +4,14 @@ import { useRef, useState } from "react";
 import { StyleSheet, Text } from "react-native";
 import type { StartWhat } from "../cardio/services/types";
 import { momentOf } from "../core/body";
-import { keyOf, notToday } from "../core/dayPlan";
+import { keyOf } from "../core/dayPlan";
 import { waitText } from "../core/poolReady";
 import { isPool, type PoolRoutine, type Routine } from "../core/routineTypes";
 import { EASY, swum } from "../core/swimNow";
 import type { Change, DayItem } from "../core/targetTypes";
 import { addLog } from "../log";
 import type { LiftingStackParamList } from "../navigation";
+import { newUuid } from "../newUuid";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -25,30 +26,26 @@ import { useSwim } from "./useSwim";
 
 type Navigation = NativeStackNavigationProp<LiftingStackParamList>;
 type LeftOut = { changes: Change[]; items: DayItem[] };
-/** The one exercise of an empty workout, which the body leaves out. */
-type Refused = { routine: Routine; how: How; name: string; why: string; ask: string | null };
-/** `replaces`: the running workout is to be discarded for it. */
 type How = {
   asPlanned?: string[];
-  isFirst?: boolean;
+  /** The running workout is to be discarded for it. */
   replaces?: boolean;
   easy?: boolean;
-  /** The running workout that was already given up for this one. */
-  instead?: string | undefined;
+  /** What "Discard X and start …" calls it, when the name of the routine says too little. */
+  next?: string;
 };
 /** `next` is what was to be started, and `replace` starts it in place of the running one. */
 type Busy = { running: string; next: string; replace: () => void };
 
 /**
  * Starts a workout or a swim. While another one runs, `busy` asks about it. When the body leaves out
- * all of it, `leftOut` says what and why, or `refused` for the first exercise of an empty workout.
+ * all of it, `leftOut` says what and why.
  */
 export function useStart() {
-  const { workout, body, swims, cardio } = useServices();
+  const { workout, swims, cardio } = useServices();
   const { show } = useToast();
   const navigation = useNavigation<Navigation>();
   const [leftOut, setLeftOut] = useState<LeftOut | null>(null);
-  const [refused, setRefused] = useState<Refused | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const starting = useRef(false);
   /** Back from it leads to Train, also when it was started in the ready-made ones. */
@@ -62,15 +59,8 @@ export function useStart() {
     >[0];
     navigation.dispatch(CommonActions.reset(state));
   };
-  /** Asks or says what the body leaves out. */
-  const tell = async (routine: Routine, how: How, items: DayItem[], today: string) => {
-    const [first] = routine.sport === "lift" ? routine.exercises : [];
-    const why = how.isFirst && first && notToday(first, await body.read(today));
-    if (first && why) {
-      const ask = items[0]?.ask ?? null;
-      setRefused({ routine, how, name: first.name, why, ask });
-      return;
-    }
+  /** Says what the body leaves out. */
+  const tell = (routine: Routine, items: DayItem[]) => {
     const changes = items.map((item): Change => {
       const exercises = routine.sport === "lift" ? routine.exercises : [];
       const exercise = exercises.find((e) => keyOf(e) === item.key);
@@ -98,7 +88,6 @@ export function useStart() {
     const { asPlanned = [], easy = false } = how;
     if (starting.current) return;
     starting.current = true;
-    let isAgreed = false;
     try {
       const today = momentOf(new Date()).day;
       const result = isPool(routine)
@@ -107,17 +96,20 @@ export function useStart() {
       if (result.state === "started") goTo(isPool(routine) ? "Swim" : "Workout");
       else if (result.state === "running") {
         const replace = () => void discardAndStart(routine, how);
-        isAgreed = result.name === how.instead;
-        if (!isAgreed) setBusy({ running: result.name, next: routine.name, replace });
+        setBusy({ running: result.name, next: how.next ?? routine.name, replace });
       } else if (isPool(routine)) await tellSwim(routine, how, today);
-      else await tell(routine, how, result.items, today);
+      else tell(routine, result.items);
     } catch (error) {
       addLog(`[Lifting] Could not start the workout: ${error}`, "ERROR");
       show("The workout couldn’t be started. Try again.");
     } finally {
       starting.current = false;
     }
-    if (isAgreed) await discardAndStart(routine, how);
+  };
+  /** A lifting workout that gets its exercises while it runs. */
+  const startLift = () => {
+    const routine = { id: newUuid(), name: "Workout", folder: null, exercises: [] };
+    return start({ ...routine, sport: "lift" }, { next: "Lifting" });
   };
   /** Ends whatever goes on, without saving it. */
   const discardRunning = async () =>
@@ -131,7 +123,7 @@ export function useStart() {
   };
   /**
    * Does `then`, or first asks about the running workout. `next` is what would start. The running
-   * one stays until the new one starts, so `then` gets its name, for `instead`.
+   * one stays until the new cardio starts, so `then` gets its name, for `instead`.
    */
   const whenFree = async (next: string, then: (instead?: string) => void) => {
     try {
@@ -207,7 +199,7 @@ export function useStart() {
       } else {
         const { items } = await workout.prepare(routine, today, how.asPlanned ?? []);
         if (items.length && items.every((item) => item.kind === "out")) {
-          await tell(routine, { ...how, replaces: true }, items, today);
+          tell(routine, items);
           return;
         }
       }
@@ -223,10 +215,9 @@ export function useStart() {
     await start(routine, how);
   };
   return {
-    ...{ start, startCardio, startPool, whenFree, discardAndStart, leftOut, refused, busy },
+    ...{ start, startCardio, startLift, startPool, whenFree, discardAndStart, leftOut, busy },
     close: () => {
       setLeftOut(null);
-      setRefused(null);
       setBusy(null);
     },
   };
@@ -260,48 +251,8 @@ export function StartSheets({
       >
         {leftOut && <TodayList changes={leftOut.changes} items={leftOut.items} />}
       </Sheet>
-      <RefusedSheet starting={starting} />
       <BusySheet starting={starting} />
     </>
-  );
-}
-
-function RefusedSheet({ starting }: { starting: ReturnType<typeof useStart> }) {
-  const { colors } = useTheme();
-  const { refused, close, start, discardAndStart } = starting;
-  const [asked, setAsked] = useState<Refused | null>(null);
-  const isAsking = refused !== null && asked === refused;
-  const doIt = () => {
-    if (!refused) return;
-    close();
-    const { routine } = refused;
-    const asPlanned = routine.sport === "lift" ? routine.exercises.map(keyOf) : [];
-    const how = { ...refused.how, asPlanned };
-    void (how.replaces ? discardAndStart(routine, how) : start(routine, how));
-  };
-  return (
-    <Sheet
-      title={isAsking ? (refused.ask ?? "") : (refused?.name ?? "")}
-      open={refused !== null}
-      onClose={close}
-      footer={
-        isAsking ? (
-          // The safe one is where Do as planned was, so a second quick tap starts nothing
-          <>
-            <Button kind="danger" label="Do it anyway" onPress={doIt} />
-            <Button kind="soft" label="Not today" onPress={close} />
-          </>
-        ) : (
-          <Button
-            kind="soft"
-            label="Do as planned"
-            onPress={() => (refused?.ask ? setAsked(refused) : doIt())}
-          />
-        )
-      }
-    >
-      {!isAsking && <Text style={[styles.text, { color: colors.redInk }]}>{refused?.why}</Text>}
-    </Sheet>
   );
 }
 
@@ -333,6 +284,11 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
   // An empty workout has no length of its own
   const did = cardio?.running.free ? timed : `${isShort ? timed : done} of ${all}`;
   const lost = done ? ` If you discard ${name}, ${done === 1 ? "it" : "they"} won’t be saved.` : "";
+  const total = isSwim ? parts.length : sets.length;
+  const said =
+    !cardio && total === 0
+      ? `You haven’t added any ${isSwim ? "parts" : "exercises"}.`
+      : `You ${cardio ? "did" : "ticked"} ${did}.${lost}`;
   return (
     <Sheet
       title={`${name} is still running`}
@@ -357,9 +313,7 @@ function BusySheet({ starting }: { starting: ReturnType<typeof useStart> }) {
         </>
       }
     >
-      <Text style={[styles.text, { color: colors.ink }]}>
-        {`You ${cardio ? "did" : "ticked"} ${did}.${lost}`}
-      </Text>
+      <Text style={[styles.text, { color: colors.ink }]}>{said}</Text>
     </Sheet>
   );
 }

@@ -1,10 +1,9 @@
 /** The one button on Train that holds every way to start or add something. */
-import { CommonActions, useIsFocused, useNavigation } from "@react-navigation/native";
+import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { LiftingStackParamList } from "../navigation";
-import { newUuid } from "../newUuid";
 import { useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
@@ -26,35 +25,16 @@ export const PLUS_ROOM = PLUS + 2 * PLUS_GAP;
 export function StartPlus(p: {
   /** With swimming off there is no pool. */
   swimming: boolean;
-  start: ReturnType<typeof useStart>["start"];
+  startLift: ReturnType<typeof useStart>["startLift"];
   startPool: () => Promise<void>;
   whenFree: ReturnType<typeof useStart>["whenFree"];
 }) {
   const { colors } = useTheme();
   const navigation = useNavigation<Navigation>();
-  const focused = useIsFocused();
   const [open, setOpen] = useState(false);
   /** A new routine of cardio asks for its machine first. */
   const [machines, setMachines] = useState(false);
   const [sport, setSport] = useSport(p.swimming, undefined, open);
-  // In a tab, the stack with the parameter is one up
-  const stack = navigation.getParent<Navigation>() ?? navigation;
-
-  /** The running workout that the empty one may replace. */
-  const [instead, setInstead] = useState<string>();
-  /** The first exercise of an empty workout is back. */
-  const take = useEffectEvent(() => {
-    const tabs = stack.getState()?.routes.find((route) => route.name === "Tabs");
-    const added = (tabs?.params as LiftingStackParamList["Tabs"])?.added;
-    if (!tabs || !added) return;
-    stack.dispatch({ ...CommonActions.setParams({ added: undefined }), source: tabs.key });
-    const workout = { id: newUuid(), name: "Workout", folder: null, exercises: added };
-    void p.start({ ...workout, sport: "lift" }, { isFirst: true, instead });
-  });
-  useEffect(() => {
-    if (focused) take();
-  }, [focused]);
-
   // What opens or goes under the finger takes no second quick tap
   const { wait, isTooSoon } = useTaps();
   const tap = (then: () => void) => () => {
@@ -70,12 +50,9 @@ export function StartPlus(p: {
     close();
     // It starts at once, and asks by itself
     if (sport === "Pool") return void p.startPool();
-    // Asked before anything is chosen
-    void p.whenFree(sport, (name) => {
-      setInstead(name);
-      if (sport === "Cardio") navigation.navigate("Cardio", { empty: true, instead: name });
-      else navigation.navigate("ChooseExercise", { returnTo: "Tabs", one: true });
-    });
+    if (sport === "Lifting") return void p.startLift();
+    // Asked before the machine is chosen
+    void p.whenFree(sport, (instead) => navigation.navigate("Cardio", { empty: true, instead }));
   };
   const newRoutine = () => {
     if (sport === "Cardio") return setMachines(true);

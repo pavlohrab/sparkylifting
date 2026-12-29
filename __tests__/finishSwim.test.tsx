@@ -190,7 +190,7 @@ test("with nothing ticked there is no save, and the swim can be discarded", asyn
   expect(has("No part is ticked yet")).toBe(true);
   expect(button("Save workout")).toBe(false);
   expect(button("Back to Evening")).toBe(true);
-  await press("Workout menu");
+  await new Promise((done) => setTimeout(done, 600));
   await press("Discard workout");
   await press("Discard workout", -1);
   expect(workout.running()).toBeNull();

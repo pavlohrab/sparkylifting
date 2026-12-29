@@ -485,15 +485,13 @@ test("the stop card stays and says so when the chest pain can't be written", asy
   expect(screen.getByText("That couldn’t be saved. Try again.")).toBeOnTheScreen();
 });
 
-test("under a minute after chest pain, Close throws it away and the discard says it stays", async () => {
+test("under a minute after chest pain, Close is the one way to end it", async () => {
   await toPaused();
   await press("It hurts");
   await press("Chest pain or pressure");
   await press("Close");
-  await press("Workout menu");
-  await press("Discard workout");
-  expect(screen.getByText(/The chest pain stays noted/)).toBeOnTheScreen();
-  await press("Keep going");
+  expect(screen.queryByRole("button", { name: "Discard workout" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Workout menu" })).toBeNull();
   await press("Close");
   expect(await cardio.running()).toBeNull();
   expect((await cardio.you()).warning).not.toBeNull();
@@ -571,15 +569,20 @@ test("Finish opens when the clock can't be stopped, and a failed Close says so",
   expect(screen.getByText("The workout couldn’t be discarded. Try again.")).toBeOnTheScreen();
 });
 
-test("Finish has the menu only when there is no running screen to go back to", async () => {
+test("Discard under Save keeps what was said to hurt there", async () => {
   await toRunning();
   await wait(120_000);
   await press("Pause");
   await press("Finish");
   expect(screen.queryByRole("button", { name: "Workout menu" })).toBeNull();
-  await press("Back");
-  await wait(3_600_000);
-  expect(screen.getByRole("button", { name: "Workout menu" })).toBeOnTheScreen();
+  await press("Did something hurt?");
+  await press("Knee");
+  const hurt = jest.spyOn(cardio, "hurt");
+  await press("Discard workout");
+  expect(screen.getByText("It won’t be saved.")).toBeOnTheScreen();
+  await press("Discard workout");
+  expect(await cardio.running()).toBeNull();
+  expect(hurt).toHaveBeenCalledWith("knee", "worse");
 });
 
 test("Back does not leave Finish while the workout is being saved", async () => {
@@ -616,7 +619,7 @@ test("a workout under a minute can be discarded from its Finish", async () => {
   await toRunning();
   await press("Pause");
   await press("Finish");
-  await press("Workout menu");
+  await wait();
   await press("Discard workout");
   await press("Discard workout");
   expect(await cardio.running()).toBeNull();

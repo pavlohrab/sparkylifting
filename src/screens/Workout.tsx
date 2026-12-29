@@ -8,7 +8,7 @@ import {
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { momentOf } from "../core/body";
 import { seeWhy } from "../core/capped";
@@ -31,7 +31,7 @@ import { newUuid } from "../newUuid";
 import { useServices } from "../services/types";
 import { asFew } from "../services/lighterStart";
 import type { DayView, Running, WorkoutServices } from "../services/workoutTypes";
-import { SIZE, useTheme } from "../theme";
+import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Burst } from "../ui/Burst";
 import { Button } from "../ui/Button";
@@ -172,6 +172,7 @@ export function Workout() {
   const sets = session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup);
   const done = sets.filter((set) => set.completedAt !== null).length;
   const nextId = nextSetId(session);
+  const isEmpty = session.exercises.length === 0;
 
   const onRest = (f: (s: LiveSession) => LiveSession) =>
     void workout.change((r) => ({ ...r, session: f(r.session) }));
@@ -207,7 +208,8 @@ export function Workout() {
         right={
           <View style={styles.right}>
             <Button
-              kind="main"
+              // Add exercise is the main one while there is nothing to finish
+              kind={isEmpty ? "soft" : "main"}
               small
               label="Finish"
               onPress={() => {
@@ -230,7 +232,7 @@ export function Workout() {
           <View ref={pad.content} collapsable={false} style={styles.page}>
             <View style={[styles.stats, { borderColor: colors.line }]}>
               <Time startedAt={session.startedAt} />
-              <Stat name="Sets" value={`${done} of ${sets.length}`} />
+              {!isEmpty && <Stat name="Sets" value={`${done} of ${sets.length}`} />}
             </View>
             {/* A lighter weight, or the same one, is said at its exercise */}
             {day.changes.some(({ kind }) => kind === "out") && (
@@ -297,8 +299,11 @@ export function Workout() {
                 />
               );
             })}
+            {isEmpty && (
+              <Text style={[styles.text, { color: colors.ink2 }]}>No exercises yet.</Text>
+            )}
             <Button
-              kind="soft"
+              kind={isEmpty ? "main" : "soft"}
               icon="plus"
               label="Add exercise"
               onPress={() => {
@@ -348,6 +353,7 @@ export function Workout() {
 
 const styles = StyleSheet.create({
   body: { flex: 1 },
+  text: { fontFamily: FONT.medium, fontSize: SIZE.text },
   right: { flexDirection: "row", alignItems: "center", gap: 4 },
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
   stats: {

@@ -1237,6 +1237,7 @@ function whyOf(
     ...{ last: done, next: sets, range: [e.repsMin, e.repsMax], hold },
     // Only a target that waits can miss sets. Without it, the routine may just have more of them now
     planned: waits && last && !isNothing ? last.planned : done.length,
+    had: waits && last && !isNothing ? last.had : undefined,
     assisted: isHelp(e.catalogId) && e.stepKg > 0,
     tooHard: !hold && !!last && wasTooHard(last),
     weighted: e.stepKg > 0,

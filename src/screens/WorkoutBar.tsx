@@ -30,7 +30,11 @@ function LiftBar(p: Props) {
   const sets = p.session.exercises.flatMap((e) => e.sets).filter((set) => !set.warmup);
   const done = sets.filter((set) => set.completedAt !== null).length;
   return (
-    <Bar {...p} screen="Workout" text={`${done} of ${sets.length} sets`}>
+    <Bar
+      {...p}
+      screen="Workout"
+      text={p.session.exercises.length ? `${done} of ${sets.length} sets` : "No exercises yet"}
+    >
       {left > 0 ? restClock(left) : ""}
     </Bar>
   );

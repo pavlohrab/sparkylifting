@@ -1,4 +1,4 @@
-import { useNavigation } from "@react-navigation/native";
+import { StackActions, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -13,7 +13,7 @@ import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
-import { DiscardMenu } from "./DiscardMenu";
+import { setsLost } from "./DiscardMenu";
 import { hurtOf, OTHER } from "./finishHurt";
 import { FinishFoot } from "./FinishFoot";
 import { canRepeat, doneSets, FinishNext } from "./FinishNext";
@@ -86,21 +86,26 @@ export function Finish() {
   const sets = done.reduce((sum, e) => sum + doneSets(e).length, 0);
   const onSave = () => void save(() => workout.finish(answers, momentOf(new Date()).day));
 
+  const discard = {
+    lost: setsLost(session),
+    discard: () => workout.discard(),
+    onGone: () => navigation.dispatch(StackActions.popTo("Tabs", { screen: "Train" })),
+  };
+
   if (sets === 0 && said.length === 0) {
     return (
       <Screen>
-        <BackBar
-          title={`Finish ${session.name}`}
-          onBack={navigation.goBack}
-          right={<DiscardMenu session={session} onGone={navigation.goBack} />}
-        />
-        <View style={styles.page}>
+        <BackBar title={`Finish ${session.name}`} onBack={navigation.goBack} />
+        <View style={[styles.page, styles.grow]}>
           <Text style={[styles.head, { color: colors.ink }]}>No sets are ticked yet</Text>
           <Text style={[styles.text, { color: colors.ink2 }]}>
-            Go back and tick the sets you did.
+            {session.exercises.length
+              ? "Go back and tick the sets you did."
+              : "Go back and add an exercise."}
           </Text>
           <Button kind="soft" label={`Back to ${session.name}`} onPress={navigation.goBack} />
         </View>
+        <FinishFoot discard={discard} />
       </Screen>
     );
   }
@@ -145,13 +150,14 @@ export function Finish() {
           })}
         </View>
       </ScrollView>
-      <FinishFoot state={state} onSave={onSave} />
+      <FinishFoot state={state} onSave={onSave} discard={discard} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
+  grow: { flex: 1 },
   head: { fontFamily: FONT.bold, fontSize: SIZE.h2, marginTop: 16 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
 });
