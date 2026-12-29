@@ -49,7 +49,11 @@ export function useStart() {
     const tabs = navigation.getState().routes.find((route) => route.name === "Tabs");
     // On Train itself this is the navigation of the tabs
     if (!tabs) return navigation.navigate(name);
-    navigation.dispatch(CommonActions.reset({ index: 1, routes: [tabs, { name }] }));
+    // Its type doesn't take a route as it is, but without its state the tabs would begin again
+    const state = { index: 1, routes: [tabs, { name }] } as Parameters<
+      typeof CommonActions.reset
+    >[0];
+    navigation.dispatch(CommonActions.reset(state));
   };
   /** Asks or says what the body leaves out. */
   const tell = async (routine: Routine, how: How, items: DayItem[], today: string) => {
