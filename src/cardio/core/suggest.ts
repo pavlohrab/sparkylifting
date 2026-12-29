@@ -1,6 +1,6 @@
 /** The one suggested workout, the other lengths, and what is still locked. */
 import { PROGRAMS } from "./programs";
-import { easyLen, LENGTHS, type Length } from "./rules/free";
+import { easyLen, FREE, freeId, ladderLen, LENGTHS, type Length } from "./rules/free";
 import { met } from "./rules/targets";
 import { offerTest } from "./rules/start";
 import { SESSIONS } from "./sessions";
@@ -39,10 +39,17 @@ export function nextLength(m: Machine, all: readonly Entry[], today: number, hol
     .slice(-2);
   const isHard = (e?: CardioEntry) => e?.feel === "hard" && !e.free;
   const isAgain = isHard(before) && isHard(newest) && before!.planned === newest!.planned;
-  if (isAgain && len > 10) {
+  /* a step between the tapped lengths goes down the ladder, not down a tapped length */
+  const isStep =
+    !!newest && FREE[m].includes(newest.id) && !LENGTHS.some((n) => n * 60 === newest.planned);
+  if (isAgain && !isStep && len > 10) {
     return { len: LENGTHS[LENGTHS.indexOf(len) - 1]!, why: WHY.stepShorter };
   }
-  /* only "Too easy" twice makes it longer than the last ones */
+  /* nothing grows while something holds the machine. Running follows its plan */
+  const step = hold || m === "run" ? { min: len, more: 0 } : ladderLen(m, all, today, len);
+  if (isAgain && step.min * 60 < newest!.planned) return { len: step.min, why: WHY.stepShorter };
+  if (step.min > len) return { len: step.min, why: step.more ? WHY.finished(step.more) : "" };
+  /* "Too easy" twice makes it a tapped length longer than the last ones */
   const isLonger = !!newest && len > easyLen(m, log, today, true);
   return { len, why: isLonger ? WHY.easyTwice : "" };
 }
@@ -57,15 +64,17 @@ export function length(
   len: Lengths,
   today: number,
   hold: boolean,
-): Length {
+): number {
   const pick = len[m];
   if (typeof pick === "number") return pick;
   return pick?.own === savedOn(m, log) ? pick.len : nextLength(m, log, today, hold).len;
 }
 
-export function easyId(m: Machine, log: readonly Entry[], min: Length): string | undefined {
+export function easyId(m: Machine, log: readonly Entry[], min: number): string | undefined {
   if (min === 10 && FIRST10[m] && !cardio(log).some((e) => e.machine === m)) return FIRST10[m];
-  return m === "run" ? undefined : EASY[m][LENGTHS.indexOf(min)];
+  if (m === "run") return undefined;
+  const tapped = LENGTHS.indexOf(min as Length);
+  return tapped < 0 ? freeId(m, min) : EASY[m][tapped];
 }
 
 export const planIds = (plan: string): string[] => PROGRAMS[plan]?.weeks.flatMap((w) => w.s) ?? [];
@@ -138,7 +147,7 @@ export function suggest(
   m: Machine,
   given: {
     log: readonly Entry[];
-    chosen: Length;
+    chosen: number;
     plan: { id: string } | null;
     next: NextResult | null;
   },

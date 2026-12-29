@@ -21,6 +21,7 @@ import {
   sessionById,
 } from "../core";
 import { WHY } from "../core/words";
+import { FREE } from "../core/rules/free";
 import { forRules } from "../services/record";
 import type { Session } from "../core/types";
 import type { CardioServices, Offer, PlanView, StartWhat } from "../services/types";
@@ -97,7 +98,8 @@ export function MachinePage(p: {
     // Where the body allows only less, a longer one isn't offered
     const fits = await Promise.all(
       ids.map(async (each) => {
-        if (!each || !id || !ids.includes(id)) return false;
+        // The offer can be a step of the ladder between the three
+        if (!each || !id || !(ids.includes(id) || FREE[machine].includes(id))) return false;
         const got = await cardio.today(today(), machine, each);
         return got.state === "offer" && got.min >= sessionById(each).min;
       }),

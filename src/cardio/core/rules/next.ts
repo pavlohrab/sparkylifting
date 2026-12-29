@@ -97,6 +97,9 @@ export function next(
   const own = all.filter(isCardio).filter((e) => onMachine(e, machine));
   let out: Out = { kind: st.last.kind, row: st.last.row, why: st.last.why, notch: st.notch };
   let max = st.max;
+  /* "this one hurt" of free workouts is about the last one. Kept, it would hold the machine */
+  if (loose && machine !== "run" && out.row === 2 && !own.at(-1)?.hurt)
+    out = { ...out, row: 11, kind: "go", why: WHY.sameAsLast };
   const limit = (m: number | null | undefined) => {
     if (m) max = Math.min(max || 5, m);
   };
