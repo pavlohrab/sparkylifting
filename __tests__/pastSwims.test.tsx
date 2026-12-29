@@ -315,6 +315,17 @@ test("an opened swim has the time and the meters of its row, also a corrected ti
   expect(screen.getByText(/^8 min, (about )?\d+ m$/)).toBeTruthy();
 });
 
+test("a swim that came without a time and meters claims neither, in its row and opened", async () => {
+  const bare = record("Bare", [part("pool:egg:polo", PARTS.egg.name, sets(4, null))], {
+    finishedAt: `${TODAY}T10:00:00.000Z`,
+  });
+  await draw(true, mockStore(rows(bare)));
+  await press("Workouts");
+  await press(/^Bare, \d+ [A-Z][a-z]{2}$/);
+  expect(screen.getByRole("button", { name: "Delete workout" })).toBeTruthy();
+  expect(screen.queryByText(/\d min|\d m$/)).toBeNull();
+});
+
 test("two parts with one name are numbered in Change parts", async () => {
   const two = record("Two", [
     part("pool:easy", PARTS.easy.name, sets(1, 200)),

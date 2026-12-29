@@ -112,7 +112,7 @@ export function PastRow({
   onPress: (entry: WorkoutEntry) => void;
 }) {
   const { colors } = useTheme();
-  const said = `${dayText(entry.date)}, ${factsOf(entry)}`;
+  const said = [dayText(entry.date), factsOf(entry)].filter(Boolean).join(", ");
   return (
     <Press
       label={`${entry.name}, ${said}`}

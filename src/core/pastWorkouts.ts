@@ -19,6 +19,7 @@ export type WorkoutEntry = {
   date: string;
   name: string;
   sport: Sport | "cardio";
+  /** 0 when nobody knows how long it took. */
   minutes: number;
   kgLifted: number;
   meters: number;
@@ -82,7 +83,7 @@ function entryOf(w: WorkoutRecord, pace: number | null): WorkoutEntry {
   const time = Date.parse(finishedAt) - Date.parse(startedAt);
   return {
     ...{ sessionId: id, date, name, sport },
-    minutes: Math.max(1, Math.round(time / 60_000)),
+    minutes: time > 0 ? Math.max(1, Math.round(time / 60_000)) : 0,
     kgLifted: workoutKg(exercises),
     meters,
     ...(isAbout && { isAbout }),

@@ -53,6 +53,8 @@ export function WorkoutSheet({
     );
   }, [lift, services]);
 
+  const facts = lift || pace === undefined ? "" : factsOf(entriesOf([workout], 0, 1, [], pace)[0]!);
+
   async function run(act: () => Promise<{ undo(): Promise<void> }>, said: string, failed: string) {
     if (busy.current) return;
     busy.current = true;
@@ -158,10 +160,8 @@ export function WorkoutSheet({
             {view === "delete" ? `${name}, ${dayText(date)}` : dayText(date)}
           </Text>
           {/* As its row in the list has them */}
-          {view === "show" && !lift && pace !== undefined && (
-            <Text style={[styles.text, { color: colors.ink2 }]}>
-              {factsOf(entriesOf([workout], 0, 1, [], pace)[0]!)}
-            </Text>
+          {view === "show" && facts !== "" && (
+            <Text style={[styles.text, { color: colors.ink2 }]}>{facts}</Text>
           )}
           {view === "show" && !!workout.kcal && (
             <Text style={[styles.text, { color: colors.ink2 }]}>{kcalText(workout.kcal)}</Text>

@@ -12,9 +12,15 @@ export function dayText(date: string): string {
   return `${day} ${MONTHS[(month ?? 1) - 1]}`;
 }
 
+/** Empty when nothing of it is known, such as of an import without times and meters. */
 export function factsOf({ minutes, kgLifted, meters, isAbout }: WorkoutEntry): string {
-  const lifted = kgLifted > 0 ? `, ${kgLifted} kg` : "";
-  return `${minutes} min${lifted}${meters > 0 ? `, ${isAbout ? "about " : ""}${meters} m` : ""}`;
+  return [
+    minutes > 0 && `${minutes} min`,
+    kgLifted > 0 && `${kgLifted} kg`,
+    meters > 0 && `${isAbout ? "about " : ""}${meters} m`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 const kgText = (key: string, kg: number) => `${kg} kg${isHelp(key) ? " help" : ""}`;
