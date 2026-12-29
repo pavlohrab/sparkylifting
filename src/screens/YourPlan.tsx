@@ -68,7 +68,7 @@ type Next = { title: string; again?: Again } & (
       rows: HeroRow[];
       art: HeroArt | null;
       changes: Change[];
-      /** Why cardio is another one than last time. */
+      /** Why cardio is easier or another one than last time. */
       why?: string | undefined;
     }
 );
@@ -217,8 +217,8 @@ export function YourPlan(p: {
     const cardioToday = (row: Extract<Entry, { shows: string }>): Next => {
       const { catalogId } = MACHINES[row.routine.machine];
       const art: HeroArt = { kind: "lift", catalogId, kg: 0 };
-      const { name: title, routine, size, why } = row;
-      return { title, routine, size, rows: [], art, changes: [], why };
+      const { name: title, routine, size, line, why } = row;
+      return { title, routine, size, rows: [], art, changes: [], why: line || why };
     };
     const liftToday = async (routine: Lift) => {
       const [planned, now] = await Promise.all([

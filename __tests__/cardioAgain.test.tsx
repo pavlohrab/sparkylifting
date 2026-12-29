@@ -248,7 +248,12 @@ test("the row of a routine says what starts today, and not the length that the b
     ...{ area: "knee", side: "left", cleared: null },
     from: { day: DAY, at: new Date().toISOString() },
   });
-  expect(await row()).toMatchObject({ size: "Your knee is injured, so this is easier." });
+  expect(await row()).toMatchObject({
+    size: "Treadmill, 10 min",
+    line: "Your knee is injured, so this is easier.",
+  });
+  await cardio.start({ id: "tread-walk-30m" }, DAY);
+  expect((await cardio.running())!.running.planned).toBe(600);
 });
 
 function Starter() {

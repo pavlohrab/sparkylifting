@@ -34,7 +34,7 @@ export { easyVersion, capEffort, cut, dropOne, noStand, stairBreaks } from "./ru
 export { afterBreak } from "./rules/breaks";
 export { canPlace, timerEntry, timerRounds } from "./rules/day";
 export { isHard, weekMinutes } from "./rules/effort";
-export { good } from "./rules/plan";
+export { replay } from "./rules/plan";
 export { muscles, notRested } from "./rules/muscles";
 export { next } from "./rules/next";
 export { area, jumps, swap, timerColumn } from "./rules/pain";

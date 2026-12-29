@@ -69,12 +69,13 @@ export function CardioToday(p: {
   const { session, min } = offer;
   const reason = offer.line || offer.why;
   const { machine } = session;
-  const isOfPlan = !!plan && (offer.asked ?? session.id) === plan.next;
+  const ofPlan =
+    plan && (offer.asked ?? session.id) === plan.next ? `${plan.name}, week ${plan.week}` : "";
   const text = `${MACHINES[machine].name}, ${min} min`;
   return (
     <View style={[styles.row, isLarge && styles.wraps, { borderColor: colors.line }]}>
       <Press
-        label={[session.name, text, reason].filter(Boolean).join(", ")}
+        label={[session.name, text, ofPlan, reason].filter(Boolean).join(", ")}
         onPress={() => navigation.navigate("Cardio", { machine })}
         scale={0.98}
         style={isLarge ? { ...styles.open, ...styles.alone } : styles.open}
@@ -85,11 +86,7 @@ export function CardioToday(p: {
         <View style={[styles.grow, isLarge && styles.wide]}>
           <Text style={[styles.name, { color: colors.ink }]}>{session.name}</Text>
           <Text style={[styles.sub, { color: colors.ink2 }]}>{text}</Text>
-          {isOfPlan && (
-            <Text style={[styles.sub, { color: colors.ink2 }]}>
-              {`${plan.name}, week ${plan.week}`}
-            </Text>
-          )}
+          {!!ofPlan && <Text style={[styles.sub, { color: colors.ink2 }]}>{ofPlan}</Text>}
           {!!reason && <Text style={[styles.sub, { color: colors.ink2 }]}>{reason}</Text>}
         </View>
       </Press>

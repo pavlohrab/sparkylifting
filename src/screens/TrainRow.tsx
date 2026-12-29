@@ -20,8 +20,15 @@ export type Entry = About &
     /** `waits`: `size` says why it can't be started yet. */
     | { routine: PoolRoutine; size: string; drawing: Drawing | null; waits?: boolean }
     /** `shows`: the workout that Start begins today. */
-    /** `why`: the reason why it is another one than last time. */
-    | { routine: CardioRoutine; size: string; shows: string; waits?: boolean; why?: string }
+    /** `line`: why it is easier today. `why`: why it is another one than last time. */
+    | {
+        routine: CardioRoutine;
+        size: string;
+        shows: string;
+        waits?: boolean;
+        line?: string;
+        why?: string;
+      }
   );
 
 /** A routine on Train. */
@@ -36,10 +43,11 @@ export function RoutineRow(p: {
   const { name, hasDraft } = p.entry;
   const text = hasDraft ? "Not saved yet." : sizeOf(p.entry);
   const waits = "waits" in p.entry && p.entry.waits;
+  const line = !hasDraft && "line" in p.entry && p.entry.line;
   return (
     <View style={[styles.row, isLarge && styles.wraps, { borderColor: colors.line }]}>
       <Press
-        label={`${name}, ${text}`}
+        label={[name, text, line].filter(Boolean).join(", ")}
         onPress={p.onOpen}
         scale={0.98}
         style={isLarge ? { ...styles.open, ...styles.alone } : styles.open}
@@ -52,6 +60,7 @@ export function RoutineRow(p: {
           <Text style={[styles.sub, { color: waits && !hasDraft ? colors.redInk : colors.ink2 }]}>
             {text}
           </Text>
+          {!!line && <Text style={[styles.sub, { color: colors.ink2 }]}>{line}</Text>}
         </View>
       </Press>
       {/* Its place stays while another workout runs, so the rows don’t jump */}

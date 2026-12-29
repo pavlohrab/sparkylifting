@@ -333,6 +333,7 @@ export const WHY = {
   nextOfPlan: "The next workout of your plan.",
   thirdStart: "You started this week three times, so we stay one week lower first.",
   weekCounts: "This week counts, so the next one is open.",
+  oneADay: "Your plan takes one workout a day.",
   painDoesNotCount: "A workout with pain does not count.",
   planGoesOn: "Your plan goes on.",
   staysHard: "It stayed too hard. Keep it very easy.",

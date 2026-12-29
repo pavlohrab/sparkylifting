@@ -54,6 +54,8 @@ export function FinishCardio(p: {
   const [tries, setTries] = useState(0);
   // Also kept with the running workout. Here it shows at once
   const [atFinish, setAtFinish] = useState<Said | null>(null);
+  // For Save, which takes a number that is still being typed and then reads it before a new draw
+  const latest = useRef<Said | null>(null);
   const saving = useRef(false);
   const [state, setState] = useState<"asking" | "saving" | "saved" | "failed">("asking");
 
@@ -107,7 +109,8 @@ export function FinishCardio(p: {
   const given = atFinish ?? running.atFinish ?? NOTHING_SAID;
   const { feel, answer, km = "" } = given;
   const say = (change: Partial<Said>) => {
-    const next = { ...given, ...change };
+    const next = { ...(latest.current ?? given), ...change };
+    latest.current = next;
     setAtFinish(next);
     cardio.say(next).catch((error: unknown) => {
       addLog(`[Cardio] Could not keep the answers: ${error}`, "ERROR");
@@ -133,8 +136,8 @@ export function FinishCardio(p: {
   const back = () => {
     if (!saving.current && !isTooSoon()) p.onBack();
   };
-  const distance = () => {
-    const typed = Number(km.trim().replace(",", "."));
+  const distance = (text = km) => {
+    const typed = Number(text.trim().replace(",", "."));
     return typed > 0 ? typed : undefined;
   };
   /* the time of each part of an empty workout, as it is saved */
@@ -155,15 +158,16 @@ export function FinishCardio(p: {
     if (saving.current || isTooSoon()) return;
     saving.current = true;
     setState("saving");
+    const { feel, answer, km, minutes } = latest.current ?? given;
     const [hurt = null, ...more] = saidPlaces({ answer });
     try {
       // The workout holds one place. The others go on the body first
       for (const area of more) await cardio.hurt(area, "worse");
-      const length = distance();
+      const length = distance(km);
       const result = await cardio.finish(running.uid, {
         ...{ feel, hurt },
         ...(length !== undefined && { km: length }),
-        ...(given.minutes && { minutes: given.minutes }),
+        ...(minutes && { minutes }),
       });
       if (result.state === "saved") {
         setState("saved");
