@@ -62,6 +62,8 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
     used: 0,
     last: { row: 11, kind: "go", why: WHY.nextOfPlan } as Last,
     seen: [] as Entry[],
+    /** The workouts that took the plan on. */
+    counted: [] as Entry[],
   };
   st.starts[st.week] = 1;
   const week = () => at(p.weeks, st.week - 1);
@@ -146,6 +148,13 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
       continue;
     }
     if (!mine || !isCardio(e)) continue;
+    /* a day gives one step at most, as in the pool and in lifting */
+    const isGood = !e.eased && e.feel !== "hard" && enough(e, SESSIONS[e.id]);
+    if (isGood && st.counted.at(-1)?.day === e.day) {
+      /* a lighter one keeps its own reason */
+      if (!st.notch) st.last = { row: 11, kind: "same", why: WHY.oneADay };
+      continue;
+    }
     const queued = st.queue[0] === eid;
     const inWeek = (w: number) => at(p.weeks, w - 1).s.includes(eid);
     let slot = week().s.findIndex((id, i) => id === eid && !st.done[i]);
@@ -210,6 +219,7 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
       e.feel === "easy"
         ? { row: 10, kind: "go", why: WHY.easyOn }
         : { row: 11, kind: "go", why: WHY.nextOfPlan };
+    if (queued || slot >= 0) st.counted.push(e);
     if (queued) {
       st.queue.shift();
       if (slot < 0) continue;
