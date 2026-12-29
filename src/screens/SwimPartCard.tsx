@@ -2,7 +2,10 @@
 import type { ReactNode } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { NEEDS, type Place } from "../core/poolPlace";
+import { groups } from "../core/poolRows";
+import type { PoolPart } from "../core/poolTypes";
 import { doseText } from "../core/swim";
+import { isLastTime } from "../core/swimSpeed";
 import type { SwimCard } from "../core/swimCards";
 import type { Repeats } from "../services/swimsTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -52,12 +55,15 @@ export function SwimPartCard(p: {
   const rest = full && full.restSeconds > 0 ? `Rest ${clock(full.restSeconds)}` : "";
   const isDone = ticked > 0;
   /** With some of it done, the tick does the rest. */
-  const isAll = isDone && ticked >= of;
+  const all = card.rows.length || of;
+  const isAll = isDone && ticked >= all;
   const isDeep = !!now && NEEDS[now.part].includes("deep");
+  const dose = full ? saidDose(card, full) : "";
+  const isOpen = !!p.amounts;
   const words = (
     <>
       <Text style={[styles.name, { color: colors.ink }]}>{card.name}</Text>
-      {full && <Text style={[styles.dose, { color: colors.ink }]}>{doseText(full)}</Text>}
+      {full && <Text style={[styles.dose, { color: colors.ink }]}>{dose}</Text>}
       {ticked > 0 && ticked < of && (
         <Text style={[styles.dose, { color: colors.ink }]}>{`${ticked} of ${of} done`}</Text>
       )}
@@ -76,26 +82,26 @@ export function SwimPartCard(p: {
       <View style={[styles.row, isLarge && styles.wraps]}>
         {p.onToggle ? (
           <Press
-            label={[p.part && `Part ${p.part}`, card.name, full && doseText(full)]
-              .filter(Boolean)
-              .join(", ")}
+            label={[p.part && `Part ${p.part}`, card.name, dose].filter(Boolean).join(", ")}
             state={{ expanded: !!p.amounts }}
             onPress={p.onToggle}
             scale={0.98}
             style={{ ...styles.words, ...styles.toggle, ...(isLarge && styles.under100) }}
           >
-            <View style={styles.words}>{words}</View>
+            <View style={[styles.words, !isOpen && styles.line]}>{words}</View>
             <Icon name={p.amounts ? "chevron-up" : "chevron-down"} />
           </Press>
         ) : (
-          <View style={[styles.words, isLarge && styles.under100]}>{words}</View>
+          <View style={[styles.words, !isOpen && styles.line, isLarge && styles.under100]}>
+            {words}
+          </View>
         )}
         {of > 0 && (
           <Press
             role="checkbox"
             state={{ checked: isAll || (isDone && "mixed") }}
             label={`${spoken} done`}
-            onPress={() => p.onTick(isAll ? 0 : of)}
+            onPress={() => p.onTick(isAll ? 0 : all)}
             style={{ ...styles.tick, backgroundColor: isAll ? colors.action : colors.soft2 }}
           >
             <Icon name="check" color={isAll ? colors.onAction : colors.ink} />
@@ -108,7 +114,8 @@ export function SwimPartCard(p: {
         </Text>
       )}
       {card.why !== "" && <Text style={[styles.sub, { color: colors.redInk }]}>{card.why}</Text>}
-      {(card.how !== "" || rest !== "" || lengths !== "") && (
+      {p.amounts}
+      {isOpen && (card.how !== "" || rest !== "" || lengths !== "") && (
         <Text style={[styles.sub, { color: colors.ink2 }]}>
           {card.how !== "" && <Text>{card.how}</Text>}
           {card.how !== "" && rest !== "" && "\n"}
@@ -133,20 +140,29 @@ export function SwimPartCard(p: {
         <>
           {p.canKeep && <Button kind="soft" label="Do as planned" onPress={p.onKeep} />}
           {p.onTakeBack && <Button kind="soft" label={p.takeBackLabel} onPress={p.onTakeBack} />}
-          {p.canSayNoCorner && isDeep && ticked === 0 && !card.closed && (
+          {p.canSayNoCorner && isDeep && ticked === 0 && !card.closed && isOpen && (
             <Button kind="soft" label="Not possible here" onPress={p.onNoCorner} />
           )}
         </>
       )}
-      {p.amounts}
     </View>
   );
+}
+
+/** As its rows are once one was changed, and the time of all of them after it. */
+function saidDose({ rows, time, now }: SwimCard, full: PoolPart): string {
+  const alike = rows.length && now ? groups(rows) : [full];
+  const amounts = alike.length === 1 ? doseText(alike[0]!) : alike.map(doseText).join("; ");
+  if (!time) return amounts;
+  return isLastTime({ now }) ? `${amounts}, last one ${time} s` : `${amounts}, ${clock(time)}`;
 }
 
 const styles = StyleSheet.create({
   card: { paddingVertical: 12, gap: 6, borderBottomWidth: 1 },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
   words: { flex: 1, minHeight: 48, justifyContent: "center" },
+  // A part that isn't open is one line, which wraps where there is no room
+  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10 },
   wraps: { flexWrap: "wrap", justifyContent: "flex-end" },
   under100: { flex: 0, width: "100%" },
   toggle: { flexDirection: "row", alignItems: "center", gap: 8 },

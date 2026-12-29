@@ -8,6 +8,7 @@ import { intensityOf, PARTS } from "../core/poolParts";
 import { doseOfPart } from "../core/pastSwims";
 import { poolKcal } from "../core/poolCalories";
 import { atWall, inPlace } from "../core/poolPlace";
+import { groups } from "../core/poolRows";
 import { poolExercise, toPoolSession } from "../core/poolSession";
 import type { PoolPart, PoolPartId } from "../core/poolTypes";
 import { isPool, type Routine } from "../core/routineTypes";
@@ -23,6 +24,7 @@ import {
 } from "../core/swimNext";
 import { cardsOf, type SwimCard } from "../core/swimCards";
 import { steadyPace, type SwimPlan, type Swimmer, swimTitle } from "../core/swimNow";
+import { isLastTime } from "../core/swimSpeed";
 import type { DoneExercise, WorkoutRecord } from "../core/workoutTypes";
 import { newUuid } from "../newUuid";
 import { finishWorkout } from "./finishRecord";
@@ -44,7 +46,7 @@ const SAVED_AS: Partial<Record<PoolPartId, string>> = {
 const MEDLEYS: PoolPartId[] = ["medley", "medley2", "strokes"];
 
 /** A part as it was swum, or was to be swum: `repeats` of it, and `done` of those. */
-type Swum = { planned: PoolPart; part: DonePart };
+type Swum = { planned: PoolPart; part: DonePart; rows: DonePart[]; time?: number };
 type Entries = ReturnType<typeof toPoolSession>;
 
 /** Also the parts that are open or were skipped. One that is left out today isn't in it. */
@@ -55,9 +57,21 @@ function swumParts(plan: SwimPlan, cards: SwimCard[]): Swum[] {
     // An unticked card that today's body closes has no repeats left in its row
     const repeats = row.now?.repeats || card.of;
     if (!row.now || repeats === 0) return [];
+    const isLast = isLastTime(card);
+    // The time of a speed part is that of its last repeat, and not of all of them
+    const time = card.time && !isLast && { time: card.time };
+    const last = card.time && isLast && { last: card.time };
+    if (plan.sets?.[index] && card.rows.length) {
+      const rows = groups(card.rows);
+      const done = card.rows.filter((each) => each.done).length;
+      const first = card.rows.find((each) => each.done) ?? card.rows[0]!;
+      const all = card.rows.length;
+      const part = { ...first.part, repeats: all, done, ok: done >= all };
+      return [{ planned: row.planned, part: { ...part, ...last }, rows, ...time }];
+    }
     const done = finished?.repeats ?? 0;
     const part = { ...row.now, repeats, done, ok: done >= repeats };
-    return [{ planned: row.planned, part }];
+    return [{ planned: row.planned, part: { ...part, ...last }, rows: [part], ...time }];
   });
 }
 
@@ -81,26 +95,46 @@ function doneExercises(
   pace: number,
   from: string | null,
 ): DoneExercise[] {
-  const parts = swum.map(({ part }) => part);
-  // One for each part with a finished repeat, in the same order
-  const entries = within(toPoolSession(parts, sport, endedAt, pace), from, endedAt);
+  // One for each group of rows with a finished repeat, in the same order
+  const all = swum.flatMap(({ rows }) => rows);
+  const entries = within(toPoolSession(all, sport, endedAt, pace), from, endedAt);
   let next = 0;
-  return parts.map((part) => {
+  return swum.map(({ part, rows, time }) => {
     const { sourceId, name } = poolExercise(part.part, sport);
-    const sets = part.done > 0 ? entries[next++]!.sets : [];
+    const sets = rows
+      .filter((row) => row.done > 0)
+      .flatMap((row) =>
+        entries[next++]!.sets.map((set) => ({ ...set, rpe: intensityOf(row) / 10 })),
+      );
     const throws = PARTS[part.part].loads.includes("throw");
     return {
       ...{ entryId: newUuid(), key: sourceId, name, supersetGroup: null },
       ...{ pain: null, state: null, program: false, asked: null, full: null },
       planned: part.repeats,
+      ...(time && sets.length > 0 && { seconds: time }),
+      ...(part.last && sets.length > 0 && { last: part.last }),
       ...(sets.length === 0 && { dose: doseOfPart({ ...part, intensity: intensityOf(part) }) }),
       ...(throws && { step: (part.step ?? null) as NonNullable<DoneExercise["step"]> | null }),
       sets: sets.map((set) => ({
         ...{ ...set, kg: 0, warmup: false },
-        ...{ setType: null, rir: null, rpe: intensityOf(part) / 10 },
+        ...{ setType: null, rir: null },
       })),
     };
   });
+}
+
+/** The minutes of the parts together, when they are more than the clock. */
+export function partMinutes(
+  cards: { ticked: number; time?: number; now: PoolPart | null }[],
+  startedAt: string,
+  now: string,
+): number | undefined {
+  const seconds = cards.reduce(
+    (sum, c) => sum + (c.ticked > 0 && !isLastTime(c) ? (c.time ?? 0) : 0),
+    0,
+  );
+  const clock = (Date.parse(now) - Date.parse(startedAt)) / 1000;
+  return seconds > clock ? Math.ceil(seconds / 60) : undefined;
 }
 
 /**
@@ -207,9 +241,10 @@ export function swimFinisher(
       [planned, part].some((each) => PARTS[each.part].sport === "polo"),
     );
     const sport = isPolo ? "polo" : "swim";
-    const times = timesOf(r.session.startedAt, now.at, a.minutes);
+    const minutes = a.minutes ?? partMinutes(cards, r.session.startedAt, now.at);
+    const times = timesOf(r.session.startedAt, now.at, minutes);
     const endedAt = times.finishedAt;
-    const from = a.minutes ? times.startedAt : null;
+    const from = minutes ? times.startedAt : null;
     const exercises = doneExercises(swum, sport, endedAt, steadyPace(state.pace), from);
 
     const said = Array.isArray(a.hurt) ? a.hurt : [];
@@ -231,7 +266,7 @@ export function swimFinisher(
     // Shorter than the routine on the way back, so the way goes on from it
     const eased = state.back && isChanged(plan, cards, state) ? { eased: true as const } : {};
     const kg = await store.get<number>("setting", "body-weight");
-    const done = swum.map(({ part }) => part);
+    const done = swum.flatMap(({ rows }) => rows);
     const kcal = poolKcal(done, state.pace, kg);
     const record = {
       ...base.record,
@@ -265,7 +300,7 @@ export function swimFinisher(
     if (JSON.stringify(saved.parts) !== JSON.stringify(started.parts)) return unchanged;
     // What was changed or removed by hand is for today only. An added part is too.
     const own = plan.parts.slice(0, saved.parts.length);
-    const isCorrected = saved.parts.some((_, i) => plan.corrected?.[i]);
+    const isCorrected = saved.parts.some((_, i) => plan.corrected?.[i] || plan.sets?.[i]?.byHand);
     const byHand =
       isCorrected || !!plan.removed?.length || JSON.stringify(own) !== JSON.stringify(saved.parts);
     // A pain makes the routine lighter all the same

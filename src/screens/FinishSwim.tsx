@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { type InjuryArea, momentOf } from "../core/body";
 import { kcalText, poolKcal } from "../core/poolCalories";
+import { groups } from "../core/poolRows";
 import { hasNoParts, type SwimCard } from "../core/swimCards";
 import { metersSwum } from "../core/swimNow";
 import type { FinishAnswers } from "../core/workoutTypes";
 import { addLog } from "../log";
 import { saidAtFinish } from "../services/finishRecord";
+import { partMinutes } from "../services/finishSwim";
 import { useServices } from "../services/types";
 import type { Running } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
@@ -52,7 +54,10 @@ export function FinishSwim({ running }: { running: Running }) {
   }, [settings, swims]);
 
   const { feel, answer, minutes } = saidAtFinish(running);
-  const time = minutes ?? Math.max(1, Math.round(seconds / 60));
+  // Parts that took longer than the clock say how long it was
+  const started = running.session.startedAt;
+  const ofParts = partMinutes(cards ?? [], started, new Date().toISOString());
+  const time = minutes ?? ofParts ?? Math.max(1, Math.round(seconds / 60));
   const water = [...new Set((running.pool?.hurt ?? []).map(({ area }) => area))];
   const said = hurtOf(running, answer);
   // A swim has no exercises, so a pain names none
@@ -111,10 +116,7 @@ export function FinishSwim({ running }: { running: Running }) {
   }
 
   // As it was swum and is saved, also when the rest of a part is lighter today
-  const done = cards.flatMap((card, i) => {
-    const part = running.pool?.done[i]?.now ?? card.now;
-    return part && card.ticked > 0 ? [{ ...part, repeats: card.ticked, done: card.ticked }] : [];
-  });
+  const done = cards.flatMap((card) => groups(card.rows.filter((row) => row.done)));
   const { meters, isAbout } = metersSwum(done, body?.pace ?? null);
   const open = cards.filter((card) => card.of > 0 && card.ticked === 0).length;
   const kcal = body && poolKcal(done, body.pace, body.kg);

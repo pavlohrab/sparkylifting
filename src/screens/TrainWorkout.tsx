@@ -145,7 +145,7 @@ export function useStart() {
     starting.current = true;
     try {
       const result = await swims.startEmpty(momentOf(new Date()).day);
-      if (result.state === "started") navigation.navigate("Swim");
+      if (result.state === "started") navigation.navigate("Swim", { add: true });
       else if (result.state === "running")
         setBusy({ running: result.name, next: "Pool", replace: () => inItsPlace(startPool) });
     } catch (error) {

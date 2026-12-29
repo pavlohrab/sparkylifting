@@ -23,6 +23,9 @@ export const hasLast = (part: PoolPart) =>
 
 export const speedRest = (meters: number) => (meters <= 15 ? 45 : meters <= 25 ? 60 : 120);
 
+/** Whether the time of a card is that of its last repeat. */
+export const isLastTime = ({ now }: { now: PoolPart | null }) => !!now && hasLast(now);
+
 /** A full rest, where the part still has the one of the level. A rest of your own stays. */
 export function withSpeedRest(part: PoolPart, level: SwimLevel): PoolPart {
   const { usual } = PARTS[part.part];

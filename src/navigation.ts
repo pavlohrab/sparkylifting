@@ -13,7 +13,8 @@ export type LiftingStackParamList = {
   /** `added`: what ChooseExercise brings back, used once. */
   Workout: { added?: RoutineExercise[] } | undefined;
   /** The running swim. */
-  Swim: undefined;
+  /** `add`: the sheet of the parts is open at once. */
+  Swim: { add?: boolean } | undefined;
   Finish: undefined;
   /** `summary`: of a cardio workout. Without it the workout that was just finished. */
   Saved: { summary?: SavedSummary } | undefined;

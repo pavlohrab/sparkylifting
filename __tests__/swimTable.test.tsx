@@ -1,0 +1,158 @@
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { PARTS } from "../src/core/poolParts";
+import type { WorkoutRecord } from "../src/core/workoutTypes";
+import { Swim } from "../src/screens/Swim";
+import { Train } from "../src/screens/Train";
+import { momentOf } from "../src/core/body";
+import { SwimDone } from "../src/screens/SwimSheetParts";
+import { mockBody } from "../src/services/mockBody";
+import { mockSwims } from "../src/services/mockSwims";
+import { mockWorkout } from "../src/services/mockWorkout";
+import { mockStore } from "../src/services/store/mockStore";
+import type { SwimServices } from "../src/services/swimsTypes";
+import type { WorkoutServices } from "../src/services/workoutTypes";
+import { toSession } from "../src/sync/workouts";
+import { drawScreen, moment } from "./helpers/drawScreen";
+import { later, plus, sportTab } from "./helpers/plus";
+
+jest.mock("../src/log", () => ({ addLog: jest.fn() }));
+let mockIds = 0;
+jest.mock("../src/newUuid", () => ({ newUuid: () => `new-${++mockIds}` }));
+jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
+
+const today = () => momentOf(new Date()).day;
+let store: ReturnType<typeof mockStore>;
+let workout: WorkoutServices;
+let swims: SwimServices;
+
+beforeEach(async () => {
+  store = mockStore();
+  const body = mockBody();
+  workout = mockWorkout(store, body);
+  swims = mockSwims({ on: true, level: 400 }, store, body, workout);
+  drawScreen(Train, { Swim }, { swims, body, workout });
+  await moment();
+  if (expect.getState().currentTestName?.startsWith("after the swim")) return;
+  await plus("Pool", "Start an empty workout");
+});
+
+const press = async (name: string | RegExp, at = 0) => {
+  fireEvent.press(screen.getAllByRole("button", { name })[at]!);
+  await moment();
+};
+const tick = async (name: string | RegExp) => {
+  fireEvent.press(screen.getByRole("checkbox", { name }));
+  await moment();
+};
+const type = async (digits: string) => {
+  // A set number is read as its digit too, so the key is the one labelled so
+  for (const key of digits) {
+    fireEvent.press(screen.getByLabelText(key, { exact: true }));
+    await moment();
+  }
+};
+const has = (text: string | RegExp) => screen.queryAllByText(text).length > 0;
+/** Adds a freestyle of so many sets as the sheet offers them. */
+const addFreestyle = async (less: number) => {
+  await press(/^Freestyle, /);
+  for (let i = 0; i < less; i++) await press("Less repeats");
+  await press(/^Add \d/);
+  await act(() => new Promise((done) => setTimeout(done, 600)));
+  await press("Done");
+};
+const finish = () => swims.finish({ feel: "ok", hurt: "no", repeat: [] }, today());
+const record = async () => (await store.list<WorkoutRecord>("workout"))[0]!;
+
+test("after the swim: from the plus to 2 × 4 lengths, 70%, 5:00, saved, opened and sent", async () => {
+  let taps = 0;
+  const tap = async (name: string | RegExp) => {
+    taps++;
+    await press(name);
+  };
+  later();
+  await tap("Start or add");
+  later();
+  taps++;
+  await sportTab("Pool");
+  await tap("Start an empty workout");
+  // The sheet of the parts is open by itself
+  await tap(/^Freestyle, /);
+  taps++;
+  await fireEvent.press(screen.getByLabelText(/^Repeats, 6/));
+  await fireEvent.changeText(screen.getByLabelText("Repeats"), "2");
+  await fireEvent(screen.getByLabelText("Repeats"), "submitEditing");
+  await tap("Add 2 × 100 m");
+  await act(() => new Promise((done) => setTimeout(done, 600)));
+  await tap("Done");
+  taps++;
+  await tick("Freestyle done");
+  expect(taps).toBe(8);
+  await press("Freestyle, time, not set");
+  await type("5");
+  await press("Done");
+  expect(has("2 × 100 m, 70%, 5:00")).toBe(true);
+  for (const set of [1, 2]) {
+    const row = `Freestyle, set ${set}`;
+    expect(screen.getByRole("button", { name: `${row}, 4 lengths` })).toBeTruthy();
+    expect(screen.getByRole("button", { name: `${row}, 70 percent` })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: `${row} done` })).toBeChecked();
+  }
+
+  await act(finish);
+  const saved = await record();
+  expect(saved.exercises[0]).toMatchObject({ seconds: 300, planned: 2 });
+  expect(saved.exercises[0]!.sets.map((set) => [set.meters, set.rpe])).toEqual([
+    [100, 7],
+    [100, 7],
+  ]);
+  // Longer than the clock, so the training took as long
+  expect(Date.parse(saved.finishedAt) - Date.parse(saved.startedAt)).toBe(300_000);
+  expect(toSession(saved, (key) => key, null).exercises![0]).toMatchObject({ duration_minutes: 5 });
+  drawScreen(() => <SwimDone workout={saved} />);
+  expect(screen.getByText("2 × 100 m, 70%, 5:00")).toBeTruthy();
+});
+
+test("a row has numbers of its own, and they go on to the rows after it", async () => {
+  await addFreestyle(3);
+  await press("Freestyle, set 2, 4 lengths");
+  await type("2");
+  await press("Next");
+  await type("90");
+  await press("Set done");
+  const [card] = (await swims.running(today()))!;
+  expect(card!.rows.map(({ part, done }) => [part.meters, part.intensity, done])).toEqual([
+    [100, undefined, false],
+    [50, 90, true],
+    [50, 90, false],
+  ]);
+  await tick("Freestyle, set 1 done");
+  await act(finish);
+  const [first] = (await record()).exercises;
+  expect(first!.planned).toBe(3);
+  expect(first!.sets.map((set) => [set.meters, set.rpe])).toEqual([
+    [100, 7],
+    [50, 9],
+  ]);
+});
+
+test("a set is added, and removed with a way back", async () => {
+  await addFreestyle(5);
+  await press("Add set");
+  expect(screen.getAllByRole("checkbox", { name: /set \d done/ })).toHaveLength(2);
+  await press("Options for Freestyle, set 2");
+  await press("Remove set");
+  expect(screen.getAllByRole("checkbox", { name: /set \d done/ })).toHaveLength(1);
+  await press("Undo");
+  expect(screen.getAllByRole("checkbox", { name: /set \d done/ })).toHaveLength(2);
+});
+
+test("the next training shows what was swum last time", async () => {
+  await addFreestyle(5);
+  await tick("Freestyle done");
+  await act(finish);
+  await swims.startEmpty(today());
+  await swims.addPart(PARTS.steady.usual);
+  drawScreen(Swim, {}, { swims, body: mockBody(), workout });
+  await moment();
+  expect(screen.getAllByText("4, 70%").length).toBeGreaterThan(0);
+});
