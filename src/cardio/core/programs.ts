@@ -1,4 +1,5 @@
 /** Every plan, by its id. The workouts themselves are in sessions.ts. */
+import { distancePlans } from "./distance/plans";
 import { EXT_CODES, FIVE, RUN_CODES, RUNS_CODES } from "./sessions/run";
 import type { Machine, PlanRule, PlanWeek, Program } from "./types";
 import {
@@ -164,6 +165,8 @@ plan(
   ),
   { must: 2 },
 );
+
+list.push(...distancePlans);
 
 plan(
   "bike-1",

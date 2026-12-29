@@ -1,4 +1,5 @@
 /** Every workout, by its id, and the one timer. */
+import { distanceSessions } from "./distance/plans";
 import { bikeAndClimbSessions } from "./sessions/other";
 import { ellipSessions } from "./sessions/ellip";
 import { st } from "./sessions/kit";
@@ -15,6 +16,7 @@ export const SESSIONS: Readonly<Record<string, Session>> = Object.fromEntries(
     ...ellipSessions,
     ...rowSessions,
     ...runSessions,
+    ...distanceSessions,
     ...bikeAndClimbSessions,
     ...ladderSessions,
   ].map((s) => [s.id, s]),

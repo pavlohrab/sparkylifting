@@ -2,6 +2,7 @@
 import {
   CHECK,
   column,
+  fit,
   easyId,
   judgeSession,
   length,
@@ -12,6 +13,7 @@ import {
   planIds,
   planOpen,
   PROGRAMS,
+  shutFor,
   suggest,
   swap,
   isHard,
@@ -332,7 +334,10 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
   /** The timer is in no list of workouts, so it comes as it is. */
   function judged(a: Around, what: string | Session, n: NextResult | null) {
     const id = typeof what === "string" ? what : what.id;
-    const session = typeof what === "string" ? sessionById(what) : what;
+    /* a distance plan has its own limits of the day, which come before all the others */
+    const listed = typeof what === "string" ? sessionById(what) : what;
+    const { session, me, closed } = fit(listed, { log: a.all, today: a.day, me: a.you.me });
+    if (closed) return { ...shutFor(id, session, closed), me };
     const injured = a.place.injured ?? [];
     // "Do as planned" never opens a machine that an injury closes
     const shut = injured.some((x) => swap(column(session), [x]).ok === "no");
@@ -343,12 +348,12 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
         open: a.hurt,
         injured,
         day: a.place,
-        me: a.you.me,
+        me,
         own: !shut && a.you.asDone[id] === a.today,
       },
       n,
     );
-    const shown = { ...judged, ses: flatNames(judged.ses) };
+    const shown = { ...judged, ses: flatNames(judged.ses), me };
     return shut ? { ...shown, can: false } : shown;
   }
 
@@ -582,7 +587,14 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
     start: async (what, today) => {
       if ("empty" in what) return startEmpty(what.empty, today);
       const a = await around(today);
-      let c: { id: string; kind: string; line: string; ses: Session; eased?: boolean };
+      let c: {
+        id: string;
+        kind: string;
+        line: string;
+        ses: Session;
+        eased?: boolean;
+        me: You["me"];
+      };
       let step = 0;
       if ("timer" in what) c = judged(a, timer(what.timer.pattern, what.timer.options), null);
       else {
@@ -617,7 +629,7 @@ export function liveCardio(store: CardioStore, deps: CardioDeps = {}): CardioSer
           session: named ? { ...c.ses, name: named } : c.ses,
           ...(named && { named: true }),
           steps: c.ses.steps,
-          me: a.you.me,
+          me: c.me,
           at: 0,
           since: now(),
           skipped: [],

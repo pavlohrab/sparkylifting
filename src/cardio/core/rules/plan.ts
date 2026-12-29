@@ -1,5 +1,6 @@
 /** A plan, worked out from the log every time. */
 import { at } from "../at";
+import { isDistance, reached } from "../distance/plans";
 import { SESSIONS } from "../sessions";
 import type { CardioEntry, Entry, NextKind, Program, Session } from "../types";
 import { WHY } from "../words";
@@ -102,7 +103,8 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
   };
   const breakAt = (day: number, hist: readonly Entry[], ill?: boolean) => {
     const g = gap(p.machine, hist, day);
-    const i = g.never ? 0 : level(g.days, ill);
+    /* a distance plan goes on after a week or two, and two weeks back after more (5-race.md) */
+    const i = g.never ? 0 : isDistance(p.id) ? (g.days >= 14 ? 2 : 0) : level(g.days, ill);
     if (!i) return 0;
     goto(Math.min(st.week, backWeek(st.week, i)));
     st.queue = [];
@@ -189,7 +191,7 @@ export function replay(p: Program, start: number, log: readonly Entry[], skip = 
       continue;
     }
     st.hard = 0;
-    if (!enough(e, SESSIONS[e.id])) {
+    if (!(isDistance(p.id) ? reached(e) : enough(e, SESSIONS[e.id]))) {
       const stops = (st.stops[eid] || 0) + 1;
       st.stops[eid] = stops;
       st.short = stops >= 3;

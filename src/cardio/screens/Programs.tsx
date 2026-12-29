@@ -5,7 +5,17 @@ import { useTaps } from "../../screens/ChangeSheets";
 import { useServices } from "../../services/types";
 import { BackBar } from "../../ui/BackBar";
 import { Button } from "../../ui/Button";
-import { type Machine, planOpen, PROGRAMS, programById, sessionById } from "../core";
+import {
+  door,
+  DOOR,
+  hidden,
+  leadsTo,
+  type Machine,
+  planOpen,
+  PROGRAMS,
+  programById,
+  sessionById,
+} from "../core";
 import { WHY } from "../core/words";
 import { dayNumber, forRules } from "../services/record";
 import type { PlanView } from "../services/types";
@@ -31,7 +41,7 @@ export function Programs(p: {
       };
       setRows(
         Object.values(PROGRAMS)
-          .filter((one) => one.machine === p.machine)
+          .filter((one) => one.machine === p.machine && !hidden.has(one.id))
           .map(({ id, name, weeks }) => ({
             id,
             name,
@@ -75,6 +85,7 @@ export function ProgramPage(p: {
   const plans = usePlanChange();
   const [plan, setPlan] = useState<PlanView | null | undefined>(undefined);
   const [open, setOpen] = useState(true);
+  const [lead, setLead] = useState<{ id: string; line: string } | null>(null);
   const program = programById(p.id);
   const load = useCallback(async () => {
     const [mine, you, log] = await Promise.all([cardio.plan(today()), cardio.you(), cardio.list()]);
@@ -85,10 +96,19 @@ export function ProgramPage(p: {
       opened: you.opened,
       plan: you.plan,
     };
-    return { open: planOpen(p.id, opening), plan: mine?.id === p.id ? mine : null };
+    /* a distance plan has a door of its own, and the way to the plan that leads to it */
+    const facts = { log, today: opening.today, pace: you.me.easyrun ?? 7 };
+    const gate = mine?.id === p.id ? null : door(p.id, facts);
+    const lead = gate && !gate.ok ? { id: leadsTo(p.id, facts), line: gate.line } : null;
+    return {
+      open: gate?.ok ?? planOpen(p.id, opening),
+      lead,
+      plan: mine?.id === p.id ? mine : null,
+    };
   }, [cardio, p.id]);
-  const set = useCallback((found: { open: boolean; plan: PlanView | null }) => {
+  const set = useCallback((found: Awaited<ReturnType<typeof load>>) => {
     setOpen(found.open);
+    setLead(found.lead);
     setPlan(found.plan);
   }, []);
   const read = () => load().then(set);
@@ -109,6 +129,7 @@ export function ProgramPage(p: {
   };
   const follow = (id: string) => tap(() => plans.follow(id, p.onUsed));
   const needs =
+    lead?.line ??
     program.needs?.text ??
     sessionById(program.weeks[0]!.s[0]!).needs?.text ??
     "After six easy workouts";
@@ -136,9 +157,9 @@ export function ProgramPage(p: {
               {!open && <Note>{`Not open yet. ${needs}`}</Note>}
               <Button
                 kind="main"
-                label="Use this plan"
-                disabled={!open}
-                onPress={() => follow(p.id)}
+                label={lead ? DOOR.button(programById(lead.id).name) : "Use this plan"}
+                disabled={!open && !lead}
+                onPress={() => follow(lead?.id ?? p.id)}
               />
             </>
           )

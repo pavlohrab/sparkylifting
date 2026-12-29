@@ -1,0 +1,139 @@
+/**
+ * The distance plans (5-race.md, section 3): three runs a week, the easy one, the one with harder
+ * parts and the long one. The optional fourth run is left out.
+ */
+import { ER, I4, JOG, rep, session, st, TE } from "../sessions/kit";
+import type { CardioEntry, PlanWeek, Program, Session, Speed, Step, StepKind } from "../types";
+import { STEP, type Title } from "../words";
+import { DISTANCE, SESSION } from "./words";
+
+/** Kilometres an hour that the lists are worked out with, the app's own easy speed. */
+export const LIST_PACE = 7;
+
+/** Run B: repeats of minutes at an effort with easy minutes after each, or easy with strides. */
+type B =
+  | { n: number; len: number; effort: 3 | 4; rest: number; total: number }
+  | { strides: number }
+  | { short: number };
+/** Kilometres of run A, run B, kilometres of the long run. */
+export type Row = readonly [a: number, b: B, far: number];
+
+const blocks = (n: number, len: number, effort: 3 | 4, total: number, rest = 2): B => ({
+  n,
+  len,
+  effort,
+  rest,
+  total,
+});
+const strides = (min: number): B => ({ strides: min });
+
+export const TEN: readonly Row[] = [
+  [4, blocks(3, 5, 3, 36), 6.5],
+  [4, blocks(4, 5, 3, 43), 7],
+  [5, blocks(5, 3, 4, 40), 7.5],
+  [4, strides(25), 6],
+  [5, blocks(6, 3, 4, 45), 8],
+  [5, blocks(4, 5, 4, 45, 2.5), 8.5],
+  [6, blocks(5, 4, 4, 45), 9],
+  [6, blocks(3, 8, 3, 45), 9.5],
+  [5, blocks(4, 3, 4, 35), 6.5],
+  [3, blocks(3, 2, 4, 27), 10],
+];
+/* for a longest run of 5 to 6 km, before week 1: its other runs, with long runs of 5.5 and 6 km */
+export const TEN_FIRST: readonly Row[] = [
+  [4, TEN[0]![1], 5.5],
+  [4, TEN[0]![1], 6],
+];
+
+const r = (min: number, effort: number, name: string, kind: StepKind, speed: Speed) =>
+  st(min, effort, name, kind, { speed, inc: 0, run: true });
+
+/** A run of a distance at an easy pace of `v` km/h: 5 minutes very easy, then easy. */
+export function distanceSteps(km: number, v: number): Step[] {
+  const warm = 5 / 60;
+  const rest = Math.max(1 / 60, (km - warm * v * JOG.x) / v);
+  return [r(5, 1, STEP.easyStart, "warm", JOG), r(rest * 60, 2, STEP.easyRun, "work", ER)];
+}
+
+function bSteps(b: B): Step[] {
+  if ("short" in b)
+    return [r(5, 1, STEP.easyStart, "warm", JOG), r(b.short - 5, 2, STEP.easyRun, "work", ER)];
+  if ("strides" in b) {
+    /* four strides of 20 s with 100 s easy, in the second half */
+    const warm = Math.max(10, b.strides / 2);
+    return [
+      r(warm, 2, STEP.easyRun, "warm", ER),
+      ...rep(4, () => [
+        r(1 / 3, 4, STEP.quickRelaxed, "work", I4),
+        r(5 / 3, 2, STEP.easy, "easy", ER),
+      ]),
+      r(b.strides - warm - 8, 2, STEP.easy, "cool", ER),
+    ];
+  }
+  const speed = b.effort === 4 ? I4 : TE;
+  return [
+    r(10, 2, STEP.easyRun, "warm", ER),
+    ...rep(b.n, () => [
+      r(b.len, b.effort, b.effort === 4 ? STEP.fast : STEP.steady, "work", speed),
+      r(b.rest, 1, STEP.walkOrJog, "easy", JOG),
+    ]),
+    r(b.total - 10 - b.n * (b.len + b.rest), 1, STEP.easy, "cool", JOG),
+  ];
+}
+const bName = (b: B) =>
+  "short" in b
+    ? SESSION.short
+    : "strides" in b
+      ? SESSION.strides
+      : b.effort === 4
+        ? SESSION.hard
+        : SESSION.steady;
+
+/** What a session of these plans is made of, for the limits of the day. */
+export type Part = { plan: string; week: number; kind: "a" | "b" | "long"; km?: number };
+
+export const parts: Record<string, Part> = {};
+export const distanceSessions: Session[] = [];
+export const distancePlans: Program[] = [];
+
+/** The plans that are offered by a door only, and are in no list. */
+export const hidden = new Set<string>();
+export const isDistance = (id: string) => distancePlans.some((p) => p.id === id);
+
+/**
+ * A distance plan also counts a run by the distance that was typed in, which can be reached before
+ * the time is over. A day that was shortened is measured against itself, not against the list.
+ */
+export function reached(e: CardioEntry): boolean {
+  if (e.done >= 0.8 * e.planned) return true;
+  const all = (e as { all?: CardioEntry["steps"] }).all ?? e.steps;
+  const km = all.reduce((a, s) => a + ((s.speed ?? 0) * s.sec) / 3600, 0);
+  return !!e.km && km > 0 && e.km >= 0.8 * km;
+}
+
+function plan(id: string, rows: readonly Row[], isHidden = false) {
+  if (isHidden) hidden.add(id);
+  const [name, line] = DISTANCE[id] as Title;
+  const weeks: PlanWeek[] = rows.map(([a, b, far], i) => {
+    const week = i + 1;
+    const text = SESSION.line(week, name);
+    const add = (x: string, kind: Part["kind"], title: string, steps: Step[], km?: number) => {
+      const sid = `${id}-w${week}-${x}`;
+      distanceSessions.push(session(sid, "run", [title, text], "some", steps));
+      parts[sid] = { plan: id, week, kind, km };
+      return sid;
+    };
+    const s = [
+      add("a", "a", SESSION.easy(a), distanceSteps(a, LIST_PACE), a),
+      add("b", "b", bName(b), bSteps(b)),
+      add("c", "long", SESSION.long(far), distanceSteps(far, LIST_PACE), far),
+    ];
+    /* the lighter weeks */
+    return "strides" in b ? { light: true, s } : { s };
+  });
+  /* the long run has to be done: with two runs a week run A is left out */
+  distancePlans.push({ id, machine: "run", name, line, weeks, rule: { must: 2 } });
+}
+
+plan("run-10", TEN);
+plan("run-10-start", [...TEN_FIRST, ...TEN], true);

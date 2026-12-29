@@ -17,6 +17,7 @@ import * as settings from "../../src/cardio/core/rules/settings";
 import * as start from "../../src/cardio/core/rules/start";
 import * as targets from "../../src/cardio/core/rules/targets";
 import { SESSIONS, timer } from "../../src/cardio/core/sessions";
+import { isDistance } from "../../src/cardio/core/distance/plans";
 import { PLACE, WHY } from "../../src/cardio/core/words";
 import golden from "./golden/golden.json";
 
@@ -26,10 +27,14 @@ type Kit = {
 };
 const kit: Kit = require("./golden/make.mjs");
 
+/* the mock has no distance plans; they are held to the notes in distance.test.ts */
+const without = <T>(all: Readonly<Record<string, T>>, of: (id: string) => string) =>
+  Object.fromEntries(Object.entries(all).filter(([id]) => !isDistance(of(id))));
+
 const api = {
   CD: {
-    sessions: SESSIONS,
-    programs: programs.PROGRAMS,
+    sessions: without(SESSIONS, (id) => id.replace(/-w\d+-[abc]$/, "")),
+    programs: without(programs.PROGRAMS, (id) => id),
     timer,
   },
   CR: {
