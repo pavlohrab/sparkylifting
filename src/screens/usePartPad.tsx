@@ -19,6 +19,9 @@ type Cursor = {
 
 export type PartPad = ReturnType<typeof usePartPad>;
 
+/** The same as the steppers of a part allow. */
+const MOST_OF = { meters: 3000, seconds: 1800, reps: 30 };
+
 const snapped = (percent: number) => Math.round(percent / 10) * 10;
 
 export function usePartPad(p: {
@@ -73,7 +76,10 @@ export function usePartPad(p: {
     const effort = field === "intensity";
     const stored = effort ? `${intensityOf(shown.part)}` : `${valueIn(shown, column)}`;
     const write = (value: number) => {
-      if (!effort) p.onValue(part, at, column.key, value * column.each, also);
+      if (!effort) {
+        const most = MOST_OF[column.key];
+        p.onValue(part, at, column.key, Math.min(most, value * column.each), also);
+      }
       // "7" is on the way to "70"
       else if (value >= 45) {
         const percent = Math.min(100, Math.max(50, snapped(value))) as Intensity;

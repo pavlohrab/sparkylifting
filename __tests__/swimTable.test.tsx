@@ -23,11 +23,12 @@ jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID
 const today = () => momentOf(new Date()).day;
 let store: ReturnType<typeof mockStore>;
 let workout: WorkoutServices;
+let body: ReturnType<typeof mockBody>;
 let swims: SwimServices;
 
 beforeEach(async () => {
   store = mockStore();
-  const body = mockBody();
+  body = mockBody();
   workout = mockWorkout(store, body);
   swims = mockSwims({ on: true, level: 400 }, store, body, workout);
   drawScreen(Train, { Swim }, { swims, body, workout });
@@ -152,7 +153,35 @@ test("the next training shows what was swum last time", async () => {
   await act(finish);
   await swims.startEmpty(today());
   await swims.addPart(PARTS.steady.usual);
-  drawScreen(Swim, {}, { swims, body: mockBody(), workout });
+  drawScreen(Swim, {}, { swims, body, workout });
   await moment();
   expect(screen.getAllByText("4, 70%").length).toBeGreaterThan(0);
+});
+
+test("an old count of repeats opens unchanged, and a pain leaves what was swum", async () => {
+  await addFreestyle(4);
+  await swims.tick(0, 1, today());
+  const [card] = (await swims.running(today()))!;
+  expect(card!.rows.map(({ done }) => done)).toEqual([true, false]);
+  expect(workout.running()!.pool!.sets).toBeUndefined();
+});
+
+test("with an injured knee an open row gets no harder than today", async () => {
+  await addFreestyle(5);
+  await act(() =>
+    body.addInjury({
+      area: "knee",
+      side: "left",
+      cleared: null,
+      from: { day: today(), at: new Date().toISOString() },
+    }),
+  );
+  await swims.changeRows(
+    0,
+    { kind: "value", at: 0, key: "intensity", value: 100, also: [] },
+    today(),
+  );
+  const [card] = (await swims.running(today()))!;
+  // The knee makes it the easy freestyle at 50%
+  expect(card!.rows[0]!.part.intensity).toBe(50);
 });
