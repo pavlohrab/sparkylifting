@@ -1,7 +1,7 @@
 /** What the builder and Train say about a pool routine, from the rows of `show`. */
 import type { SwimLevel } from "../core/poolParts";
 import { partText } from "../core/poolParts";
-import { atWall, type Need, type Place, publicForm } from "../core/poolPlace";
+import { atWall, isHalfway, type Need, type Place, publicForm } from "../core/poolPlace";
 import type { PoolPart, PoolPartId, Sport } from "../core/poolTypes";
 import type { PoolRoutine } from "../core/routineTypes";
 import { doseText } from "../core/swim";
@@ -101,8 +101,10 @@ export function drawingOf(rows: SwimRow[], swimmer: Swimmer, place: Place): Draw
   return { part: main.part, lowHands: hasLowHands(swimmer), alone: place === "alone" };
 }
 
-/** "1 length each", or an empty text when it doesn't end at a wall. */
-export function lengthsText({ repeats, meters, seconds }: PoolPart, poolMeters: number): string {
+/** "1 length each". In a long pool it says when a repeat doesn't end at a wall. */
+export function lengthsText(part: PoolPart, poolMeters: number): string {
+  const { repeats, meters, seconds } = part;
+  if (isHalfway(part, poolMeters)) return "This doesn’t end at a wall in your pool.";
   if (!meters || seconds || meters % poolMeters) return "";
   const count = meters / poolMeters;
   return `${count} ${count === 1 ? "length" : "lengths"}${repeats > 1 ? " each" : ""}`;

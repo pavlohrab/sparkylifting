@@ -14,7 +14,17 @@ import {
 } from "./allowed";
 import { type Body, type InjuryArea, partOf } from "./body";
 import { EGG_HANDS_LOW, intensityOf, PARTS, partText, type SwimLevel } from "./poolParts";
-import { inPlace, insteadOf, lacking, type Need, NEEDS, type Place, publicForm } from "./poolPlace";
+import {
+  atWall,
+  inPlace,
+  insteadOf,
+  isHalfway,
+  lacking,
+  type Need,
+  NEEDS,
+  type Place,
+  publicForm,
+} from "./poolPlace";
 import {
   type Affected,
   affected,
@@ -99,28 +109,28 @@ const CALM: Partial<Record<PoolPartId, Record<Place, string>>> = {
   sprint: {
     team: "Start from floating, not from the wall. Swim fast, but not as fast as you can.",
     alone:
-      "Start floating next to the wall. Swim fast to about 15 m, but not as fast as you can, then swim easy to the other side. Wait for a gap.",
+      "Start floating next to the wall. Swim fast to about 15 m, but not as fast as you can, then swim slowly to the other side. Wait for a gap.",
   },
   turn: {
     team: "Swim 5 m fast, but not as fast as you can. Stop upright, turn and swim back.",
     alone:
-      "Start upright with your face to the wall. Sit up for 3 seconds, turn, swim 5 m fast, but not as fast as you can, then swim easy to the other side. Wait for a gap.",
+      "Start upright with your face to the wall. Sit up for 3 seconds, turn, swim 5 m fast, but not as fast as you can, then swim slowly to the other side. Wait for a gap.",
   },
 };
 
 /** With less force. */
 const SOFT: Partial<Record<PoolPartId, string>> = {
   jump: "From the eggbeater, push up a little and reach up.",
-  lunge: "From the eggbeater, move to one side with one easy kick. Change sides.",
-  scissor: "One easy scissor kick and reach up with one hand.",
+  lunge: "From the eggbeater, move to one side with one light kick. Change sides.",
+  scissor: "One light scissor kick and reach up with one hand.",
   kcorner: "From the middle, jump a little to each side.",
   khands: "Hands up, then relax.",
 };
 
 /** What to do in each of the five throwing steps. */
 const THROW_HOW = [
-  "Easy throws from 3 to 4 m, half your strength.",
-  "Easy throws from 5 m, half your strength.",
+  "Light throws from 3 to 4 m, half your strength.",
+  "Light throws from 5 m, half your strength.",
   "Throws from 8 m. Your legs do the work.",
   "Throws from 8 to 10 m, harder, but not your hardest.",
   "Shots from 5 m. Count them.",
@@ -166,8 +176,37 @@ function once<T>(find: (key: PoolPartId) => T): (key: PoolPartId) => T {
   };
 }
 
-/** One row for each part of the plan. No swim is longer than the stage allows. */
+/** A stage, a long break, or something injured or sore now. */
+const isLimited = ({ rows, back, comeback, body }: Swimmer): boolean => {
+  const { meters, holds } = limitsOf(rows);
+  const isNow = ({ to }: { to: unknown }) => to === null;
+  if (meters !== null || holds || back || comeback) return true;
+  return body.injuries.some(isNow) || body.marks.some(isNow);
+};
+
+/**
+ * One row for each part of the plan. No swim is longer than the stage allows. With a limit, a longer
+ * pool has the swim of a 25 m pool in whole lengths, so its lengths never add meters.
+ */
 export function swimNow(plan: SwimPlan, state: Swimmer): SwimRow[] {
+  const { poolMeters, level } = state;
+  if (poolMeters <= 25) return rowsIn(plan, state);
+  const isShort = isLimited(state);
+  const rows = rowsIn(plan, isShort ? { ...state, poolMeters: 25 } : state);
+  return rows.map((row, i) => {
+    if (!row.now || plan.done[i]) return row;
+    const now = isShort ? atWall(row.now, poolMeters, level) : row.now;
+    // Nobody gets to the other side with a repeat that ends halfway
+    const how = isHalfway(now, poolMeters)
+      ? row.how
+          .replace("to the other side", `to ${now.meters} m`)
+          .replace("the whole length", `${now.meters} m`)
+      : row.how;
+    return { ...row, now, how };
+  });
+}
+
+function rowsIn(plan: SwimPlan, state: Swimmer): SwimRow[] {
   const all = affected(state.body, state.comeback);
   const limits = limitsOf(state.rows);
   const { place } = plan;

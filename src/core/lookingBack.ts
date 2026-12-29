@@ -109,19 +109,25 @@ export function pastOf(
   pages: number,
   today: string,
   cardio: CardioDone[] = [],
+  pace: number | null = null,
 ) {
   const from = firstDayShown(today);
   const dates = [...all, ...cardio].map((w) => w.date);
   const days = new Set(dates.filter((date) => date >= from && date <= today));
   return {
-    entries: entriesOf(all, 0, pages * PAGE, cardio),
+    entries: entriesOf(all, 0, pages * PAGE, cardio, pace),
     more: dates.length > pages * PAGE,
     days: [...days].sort(),
-    numbers: numbersOf(all, today, cardio),
+    numbers: numbersOf(all, today, cardio, pace),
   };
 }
 
-export function numbersOf(all: WorkoutRecord[], today: string, cardio: CardioDone[] = []): Numbers {
+export function numbersOf(
+  all: WorkoutRecord[],
+  today: string,
+  cardio: CardioDone[] = [],
+  pace: number | null = null,
+): Numbers {
   const past = all.filter((w) => w.date <= today);
   const thisWeek = mondayOf(today);
   const walked = cardio.filter((c) => c.date <= today);
@@ -148,7 +154,7 @@ export function numbersOf(all: WorkoutRecord[], today: string, cardio: CardioDon
     if (w.date < first) continue;
     const week = mondayOf(w.date);
     kg.set(week, (kg.get(week) ?? 0) + Math.round(workoutKg(w.exercises) * 100));
-    if (w.sport !== "lift") meters.set(week, (meters.get(week) ?? 0) + metersOf(w.exercises));
+    if (w.sport !== "lift") meters.set(week, (meters.get(week) ?? 0) + metersOf(w, pace).meters);
   }
   const minutes = new Map<string, number>();
   for (const c of walked) {

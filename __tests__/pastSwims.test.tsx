@@ -101,7 +101,7 @@ test("a correction leaves the sets of what is not a part as they are", async () 
 test("a correction that would leave nothing is refused", async () => {
   const history = liveHistory(mockStore(rows(evening)), mockExercises());
   const none = changeableParts(evening.exercises).map((p) => ({ ...p, repeats: 0, done: 0 }));
-  await expect(history.changeSwim("Evening", none)).rejects.toThrow("delete the swim");
+  await expect(history.changeSwim("Evening", none)).rejects.toThrow("delete the workout");
 });
 
 test("hard eggbeater repeats leave the quads not rested the next morning", async () => {
@@ -200,7 +200,7 @@ test("repeats and meters of a swim are changed like sets, with Undo", async () =
     (await store.get<WorkoutRecord>("workout", "Evening"))!.exercises[0]!.sets.map((s) => s.meters);
   await press("Workouts");
   await press(/^Evening, /);
-  await press("Change swim");
+  await press("Change parts");
   fireEvent.changeText(screen.getByLabelText(`${PARTS.steady.name}, repeats`), "3");
   fireEvent.changeText(screen.getByLabelText(`${PARTS.steady.name}, meters`), "100");
   await press("Save changes");
@@ -277,7 +277,7 @@ test("a part that wasn't ticked is not shown, and can be filled in with its inte
   expect(screen.queryByText(PARTS.back.name)).toBeNull();
   expect(screen.queryByText("Not done")).toBeNull();
 
-  await press("Change swim");
+  await press("Change parts");
   fireEvent.changeText(screen.getByLabelText(`${PARTS.back.name}, repeats`), "3");
   fireEvent.press(screen.getAllByRole("button", { name: "Intensity 90%" })[1]!);
   await press("Save changes");
@@ -292,7 +292,7 @@ test("only the intensity of a past part can be changed", async () => {
   const store = await draw(true);
   await press("Workouts");
   await press(/^Evening, /);
-  await press("Change swim");
+  await press("Change parts");
   fireEvent.press(screen.getAllByRole("button", { name: "Intensity 50%" })[0]!);
   await press("Save changes");
   const changed = (await store.get<WorkoutRecord>("workout", "Evening"))!;
@@ -307,7 +307,7 @@ test("a swim opened in Workouts shows the calories that Saved showed", async () 
   expect(screen.getByText("About 180 kcal")).toBeTruthy();
 });
 
-test("two parts with one name are numbered in Change swim", async () => {
+test("two parts with one name are numbered in Change parts", async () => {
   const two = record("Two", [
     part("pool:easy", PARTS.easy.name, sets(1, 200)),
     part("pool:steady", PARTS.steady.name, sets(2, 50)),
@@ -315,7 +315,7 @@ test("two parts with one name are numbered in Change swim", async () => {
   await draw(true, mockStore(rows(two)));
   await press("Workouts");
   await press(/^Two, /);
-  await press("Change swim");
+  await press("Change parts");
   expect(screen.getByLabelText("Freestyle, repeats")).toBeTruthy();
   expect(screen.getByLabelText("Freestyle 2, repeats")).toBeTruthy();
 });

@@ -94,7 +94,7 @@ export function WorkoutSheet({
           {(lift || changeableParts(exercises).length > 0) && (
             <Button
               kind="soft"
-              label={lift ? "Change sets" : "Change swim"}
+              label={lift ? "Change sets" : "Change parts"}
               onPress={() => open("change")}
             />
           )}
@@ -127,7 +127,7 @@ export function WorkoutSheet({
       </View>
     ),
   }[view];
-  const change = lift ? "Change sets" : "Change swim";
+  const change = lift ? "Change sets" : "Change parts";
   const title = { show: name, delete: "Delete this workout?", change }[view];
 
   return (

@@ -44,7 +44,7 @@ describe("publicForm", () => {
 
   it("says how to end the lengths that could hit somebody", () => {
     for (const id of ["repeat", "break"] as const) {
-      expect(form(id).how).toContain("Easy for the last 5 m.");
+      expect(form(id).how).toContain("Slow down for the last 5 m.");
     }
     expect(form("turn").how).toContain("Sit up for 3 seconds");
     for (const id of ["backkick", "backpolo"] as const) {
@@ -73,7 +73,7 @@ describe("publicForm", () => {
   it("swims a form of 25 m as one length of a 50 m pool, with the fast part first", () => {
     const sprint = form("sprint", 50);
     expect(sprint.part.meters).toBe(50);
-    expect(sprint.how).toMatch(/Sprint to about 15 m, then swim easy/);
+    expect(sprint.how).toMatch(/Sprint to about 15 m, then swim slowly/);
   });
 
   it("names the parts that have no buoy and no goal", () => {

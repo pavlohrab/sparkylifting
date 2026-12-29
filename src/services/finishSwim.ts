@@ -7,7 +7,7 @@ import type { Moment } from "../core/body";
 import { intensityOf, PARTS } from "../core/poolParts";
 import { doseOfPart } from "../core/pastSwims";
 import { poolKcal } from "../core/poolCalories";
-import { inPlace } from "../core/poolPlace";
+import { atWall, inPlace } from "../core/poolPlace";
 import { poolExercise, toPoolSession } from "../core/poolSession";
 import type { PoolPart, PoolPartId } from "../core/poolTypes";
 import { isPool, type Routine } from "../core/routineTypes";
@@ -171,8 +171,10 @@ export function swimFinisher(
     const routineCards = cards.slice(0, saved.parts.length);
     if (!pain && isChanged(plan, routineCards, state)) return { ...unchanged, why: CHANGED };
 
-    const { parts, why } = nextPool(
-      saved.parts,
+    // One more repeat is one more length of this pool, so a part grows from what was swum here
+    const here = saved.parts.map((part) => atWall(part, state.poolMeters, state.level));
+    const next = nextPool(
+      pain ? saved.parts : here,
       swumParts(plan, routineCards).map(({ part }) => part),
       {
         feel: a.feel,
@@ -186,6 +188,10 @@ export function swimFinisher(
         longestIn30Days: await longestSwim(store, now),
         level: state.level,
       },
+    );
+    const { why } = next;
+    const parts = saved.parts.map((part, i) =>
+      JSON.stringify(next.parts[i]) === JSON.stringify(here[i]) ? part : next.parts[i]!,
     );
     if (JSON.stringify(parts) === JSON.stringify(saved.parts)) return { ...unchanged, why };
     return {

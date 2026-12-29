@@ -2,6 +2,7 @@
  * A workout that was changed on the phone and on the web keeps both changes. `base` is what both had
  * at the last sync. Each exercise takes the side that changed it, and the phone when both did.
  */
+import { poolPartOf } from "../core/poolSession";
 import type { DoneExercise, DoneSet, WorkoutRecord } from "../core/workoutTypes";
 import { sameInstant, sameNumber } from "./keepTheirs";
 
@@ -37,6 +38,9 @@ const sameExercise = (a: DoneExercise | undefined, b: DoneExercise | undefined) 
       a.sets.length === b.sets.length &&
       a.sets.every((set, i) => sameSet(set, b.sets[i]!))
     : a === b;
+
+/** A part of a swim without a tick. It stays, so that it can be filled in later. */
+const isOpen = ({ key, sets }: DoneExercise) => !sets.length && poolPartOf(key) !== null;
 
 const byId = (list: DoneExercise[]) => new Map(list.map((e) => [e.entryId, e]));
 
@@ -115,6 +119,8 @@ export function merge(
       ) ?? before.get(id);
     // A pain is never taken away by the web
     const added = b?.pain || !t ? null : t.pain;
+    // The server never has a part of a swim that wasn't ticked, so there it wasn't removed
+    if (p && !t && isOpen(p) && !b?.sets.length) return p;
     const isPhone = !sameExercise(p, b);
     const isWeb = !sameExercise(t, b);
     if (!isPhone && isWeb) {
@@ -141,7 +147,7 @@ export function merge(
 
   const exercises = order.flatMap((id) => {
     const e = exerciseOf(id);
-    return e && (e.sets.length || e.pain) ? [e] : [];
+    return e && (e.sets.length || e.pain || isOpen(e)) ? [e] : [];
   });
   return {
     ...w,

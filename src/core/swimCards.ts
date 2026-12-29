@@ -62,7 +62,14 @@ export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
     if (card.repeats >= full) continue;
     // Repeats that were added on top don't count against today
     const before = best?.now && isSameForm(best.now, card.now) ? Math.min(full, best.repeats) : 0;
-    const today = swimNow({ ...plan, done: without(done, i) }, state)[i]!;
+    const rest = { ...plan, done: without(done, i) };
+    const inPool = (poolMeters: number) => swimNow(rest, { ...state, poolMeters })[i]!;
+    let today = inPool(state.poolMeters);
+    // The pool length was changed after the first repeat, so the part goes on as it began
+    if (card.repeats > 0 && today.now?.part === card.now.part && !isSameForm(today.now, card.now)) {
+      const other = [25, 50].filter((meters) => meters !== state.poolMeters).map(inPool);
+      today = other.find(({ now }) => now && isSameForm(now, card.now!)) ?? today;
+    }
     const now =
       today.now && isSameForm(today.now, card.now) ? Math.min(full, today.now.repeats) : 0;
     if (!plan.done[i]) {
