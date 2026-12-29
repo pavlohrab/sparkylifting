@@ -41,7 +41,7 @@ SparkyLifting is a private, open-source Android app that tracks your lifting, sw
 
 ## Download
 
-You can download the app under [Releases](https://github.com/pavlohrab/sparkylifting/releases) when the first version is out. It needs Android 9 or later.
+You can download the app under [Releases](https://github.com/pavlohrab/sparkylifting/releases/latest). It needs Android 9 or later.
 
 ## Run the tests
 
