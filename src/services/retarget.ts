@@ -42,7 +42,9 @@ export function retarget(r: Running, day: DayView): Running {
       if (to)
         session = changeSet(session, set.id, { kg: to.kg, reps: to.reps, seconds: to.seconds });
     });
-    targets[key] = isSameBody ? given : { ...old, sets: given.sets, why: given.why };
+    const { first: _, ...had } = old;
+    const guess = given.first && { first: given.first };
+    targets[key] = isSameBody ? given : { ...had, sets: given.sets, why: given.why, ...guess };
   }
   return { ...r, session, day: { ...r.day, targets } };
 }

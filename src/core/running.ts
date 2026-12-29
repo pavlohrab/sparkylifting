@@ -176,11 +176,24 @@ export function addSet(s: LiveSession, key: string, id: string): LiveSession {
   return { ...s, exercises: s.exercises.map((e) => (e === exercise ? longer : e)) };
 }
 
+/** A typed weight goes on to the next open set that holds it, so that it stays the person's own. */
+function withoutSet(sets: LiveSet[], setId: string): LiveSet[] {
+  const at = sets.findIndex((set) => set.id === setId);
+  const gone = sets[at];
+  if (!gone) return sets;
+  const rest = sets.filter((set) => set !== gone);
+  if (!gone.kgTyped) return rest;
+  const next = sets
+    .slice(at + 1)
+    .find((set) => set.warmup === gone.warmup && set.completedAt === null && set.kg === gone.kg);
+  return rest.map((set) => (set === next ? { ...set, kgTyped: true } : set));
+}
+
 export function removeSet(s: LiveSession, setId: string): LiveSession {
   if (!findSet(s, setId)) return s;
   const exercises = s.exercises.map((exercise) => ({
     ...exercise,
-    sets: exercise.sets.filter((set) => set.id !== setId),
+    sets: withoutSet(exercise.sets, setId),
   }));
   return withoutLostRest({ ...s, exercises });
 }

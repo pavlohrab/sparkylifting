@@ -118,7 +118,7 @@ type Props = {
 export function ChangeSheets(p: Props) {
   const { colors } = useTheme();
   const { workout, body } = useServices();
-  const { show } = useToast();
+  const { show, hide } = useToast();
   const { swapping, onSwapping, added, onAddedUsed, running } = p;
   const [where, setWhere] = useState<string | null>(null);
   const [leftOut, setLeftOut] = useState<LeftOut[]>([]);
@@ -202,6 +202,10 @@ export function ChangeSheets(p: Props) {
   useEffect(() => {
     if (p.menu || p.chosenSet) wait();
   }, [p.menu, p.chosenSet, wait]);
+  // A message would lie over "It hurts", the last button of the menu
+  useEffect(() => {
+    if (p.menu) hide();
+  }, [p.menu, hide]);
   const moves = (by: -1 | 1) =>
     !!inMenu &&
     movedOrder(running.session, inMenu.entryId, by).some((id, i) => id !== exercises[i]?.entryId);

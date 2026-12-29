@@ -16,6 +16,8 @@ type Props = {
   exercise: LiveExercise;
   /** The sets where you do as many reps as you can. */
   orMore?: boolean[] | undefined;
+  /** The sets whose weight is still a guess. */
+  guessed: string[];
   /** As it was at the start. */
   planned: RoutineExercise | undefined;
   reason: string;
@@ -109,6 +111,7 @@ export function WorkoutExercise(p: Props) {
       <SetTable
         exercise={exercise}
         orMore={p.orMore}
+        guessed={p.guessed}
         nextId={p.nextId}
         onTick={p.onTick}
         onSet={p.onSet}

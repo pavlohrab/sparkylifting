@@ -1,7 +1,7 @@
 import { byId } from "../src/catalog/types";
 import { platesPerSide } from "../src/core/plates";
 import { routineExercise } from "../src/core/routineTypes";
-import { kgLifted, setsPerMuscle, workoutKg } from "../src/core/volume";
+import { isPair, isSaidEach, kgLifted, setsPerMuscle, workoutKg } from "../src/core/volume";
 
 const bench = routineExercise(byId("barbell-bench-press")!);
 const set = (kg: number, reps: number, more: { warmup?: boolean; done?: boolean } = {}) => ({
@@ -33,6 +33,25 @@ describe("setsPerMuscle", () => {
   it("counts nothing when the muscles are unknown", () => {
     expect(setsPerMuscle([{ muscles: null, sets: 3 }])).toEqual({});
   });
+});
+
+describe("the word kg each", () => {
+  it.each([
+    "dumbbell-bench-press",
+    "dumbbell-walking-lunge",
+    "dumbbell-alternating-curl",
+    "dumbbell-bulgarian-split-squat",
+    "dumbbell-kickstand-deadlift",
+  ])("is said for %s", (key) => expect(isSaidEach(key)).toBe(true));
+
+  it.each([
+    "dumbbell-cossack-squat",
+    "dumbbell-woodchop",
+    "dumbbell-single-arm-row",
+    "goblet-squat",
+    "barbell-bench-press",
+    "own-1",
+  ])("is not said for %s", (key) => expect(isSaidEach(key)).toBe(false));
 });
 
 describe("platesPerSide", () => {
@@ -71,6 +90,17 @@ describe("workoutKg", () => {
       done("my-own-exercise", 2.5),
     ];
     expect(workoutKg(workout)).toBe(725);
+  });
+});
+
+describe("isPair", () => {
+  it("knows two dumbbells from one", () => {
+    expect(isPair("dumbbell-bench-press")).toBe(true);
+    expect(isPair("dumbbell-squat-to-curl")).toBe(true);
+    expect(isPair("dumbbell-goblet-squat")).toBe(false);
+    expect(isPair("dumbbell-sumo-squat")).toBe(false);
+    expect(isPair("barbell-bench-press")).toBe(false);
+    expect(isPair("an own exercise")).toBe(false);
   });
 });
 

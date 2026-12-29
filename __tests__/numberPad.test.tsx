@@ -324,3 +324,18 @@ test("after a pain, the corrected weight of a done set makes no open set heavier
   await type("60");
   expect(sets()[2]!.kg).toBe(third!.kg);
 });
+
+test("the weight of two dumbbells is said for each, in the head, the field and the pad", async () => {
+  await draw(lift("dumbbell-bench-press"));
+  expect(screen.getByText("kg each")).toBeOnTheScreen();
+  fireEvent.press(screen.getAllByRole("button", { name: /Weight not set$/ })[0]!);
+  await moment();
+  expect(screen.getByText("Each dumbbell, set 1")).toBeOnTheScreen();
+  await type("20");
+  expect(screen.getByRole("button", { name: /set 1, 20 kg each$/ })).toBeOnTheScreen();
+});
+
+test("a lunge with two dumbbells says kg each too", async () => {
+  await draw(lift("dumbbell-walking-lunge"));
+  expect(screen.getByText("kg each")).toBeOnTheScreen();
+});

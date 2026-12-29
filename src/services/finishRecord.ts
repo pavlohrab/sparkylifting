@@ -6,12 +6,13 @@ import { isArea, momentOf, musclesOf, NO_BODY } from "../core/body";
 import type { Body, Mark, Moment } from "../core/body";
 import type { BodyState } from "../core/bodyState";
 import { stateToday } from "../core/dayPlan";
+import { withoutGuess } from "../core/guess";
 import type { RoutineExercise } from "../core/routineTypes";
 import type { LiveExercise, LiveSet } from "../core/running";
 import { notAsked } from "../core/painCap";
 import { holdAfter } from "../core/targets";
 import type { Hold } from "../core/targets";
-import type { LoggedSet, TargetSet } from "../core/targetTypes";
+import type { LoggedSet, TargetSet, TargetView } from "../core/targetTypes";
 import type {
   DoneExercise,
   DoneSet,
@@ -76,7 +77,12 @@ export function finishWorkout(r: Running, a: FinishAnswers, body: Body, now: Mom
   );
   const bodyAfter = bodyWith(body, marks);
 
-  const exercises = [...r.session.exercises, ...goneButHurt(r, a)].flatMap((live) => {
+  // A guess that nobody lifted goes first, so that it never counts as a weight that hurt
+  const session = r.session.exercises.reduce(
+    (s, { key }) => withoutGuess(s, key, r.day.targets[key]),
+    r.session,
+  );
+  const exercises = [...session.exercises, ...goneButHurt(r, a)].flatMap((live) => {
     const pain = painOf(live, r, a);
     const sets = live.sets.filter(({ completedAt }) => completedAt !== null).map(withoutId);
     return sets.length > 0 || pain ? [doneExercise(live, sets, pain, r, bodyAfter, now)] : [];
@@ -225,12 +231,16 @@ function doneExercise(
     program: !!e?.program,
     planned,
     ...(working > planned - (target?.left ?? 0) && { had: working }),
-    asked: target?.sets ?? null,
+    // Nothing was asked of a guess. A list all the same, because `null` means made elsewhere
+    asked: target ? askedOf(target, target.sets) : null,
     ...(target?.left && { left: target.left }),
-    full: target?.full ?? null,
+    full: target ? askedOf(target, target.full) : null,
     ...(removed > 0 && { removed }),
   };
 }
+
+const askedOf = ({ first }: TargetView, sets: TargetSet[]): TargetSet[] =>
+  first ? sets.map((set) => ({ ...set, kg: 0 })) : sets;
 
 function holdsOf(exercises: DoneExercise[], r: Running, a: FinishAnswers): Finished["holds"] {
   const holds: Finished["holds"] = {};

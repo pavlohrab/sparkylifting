@@ -89,8 +89,11 @@ export function FinishNext({ running, exercise, next, repeats, onRepeat }: Props
     });
   const offers =
     onRepeat && (repeats || (!!next && !hurt && !isSame && !isLighter(key, done, next)));
+  // Nothing was done, so nothing is said to come from how it went. From the third pain on it is
+  const isUntried = done.length === 0 && !!next && next.pains > 0 && next.pains < 3;
   const why =
     next &&
+    !isUntried &&
     (repeats && !isLighter(key, done, next)
       ? "You repeat today’s sets."
       : next.why.replace(/^Last time/, "Today"));

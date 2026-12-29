@@ -21,6 +21,17 @@ export type DayView = {
   targets: Record<string, TargetView>;
 };
 
+/**
+ * What a first weight is worked out from. `workouts` are those of `body.forTargets`, with what hurt
+ * in the ones that weren't finished.
+ */
+export type FirstFrom = {
+  workouts: WorkoutRecord[];
+  body: Body;
+  today: string;
+  suggest: boolean;
+};
+
 export type StartResult =
   | { state: "started" }
   /** Another workout is going on, and this is its name. */
@@ -185,6 +196,8 @@ export interface WorkoutServices {
    * has the ids of sets that come back after a Remove, which don't count as new after a pain.
    */
   change(f: (r: Running) => Running, back?: string[]): Promise<void>;
+  /** What a first weight is worked out from, as a workout that starts today does it. */
+  firstFrom(today: string): Promise<FirstFrom>;
   /** After Suggest the next weight was switched. Only the exercises that aren't started change. */
   suggestChanged(today: string): Promise<void>;
   /**

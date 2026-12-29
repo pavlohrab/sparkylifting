@@ -45,16 +45,33 @@ export function kgLifted(
 
 /** Exercises with one dumbbell, or with one that isn't lifted by each hand. */
 const ONE_DUMBBELL =
-  /goblet|pullover|overhead-triceps|squat-to|plie|sumo|glute-bridge|hip-thrust|waiter|leg-raise|leg-curl/;
+  /goblet|pullover|overhead-triceps|plie|sumo|glute-bridge|hip-thrust|waiter|leg-raise|leg-curl/;
 
 /** Two dumbbells, so the weight of a set counts twice. An own exercise counts once. */
-function isPair(key: string): boolean {
+export function isPair(key: string): boolean {
   const exercise = byId(key);
   return (
     !!exercise &&
     exercise.laterality === "bilateral" &&
     gearOf(exercise) === "dumbbell" &&
     !ONE_DUMBBELL.test(key)
+  );
+}
+
+/** Also two dumbbells, where each hand or leg takes its turn. */
+const SAID_TOO =
+  /^dumbbell-(bulgarian-split-squat|split-squat|step-up|step-up-to-curl|kickstand-deadlift)$/;
+const ONE_IN_TURN = /cossack-squat|woodchop/;
+
+/** Whether the weight is said as that of one dumbbell. The kg lifted goes by `isPair` alone. */
+export function isSaidEach(key: string): boolean {
+  if (isPair(key) || SAID_TOO.test(key)) return true;
+  const exercise = byId(key);
+  return (
+    !!exercise &&
+    exercise.laterality === "alternating" &&
+    gearOf(exercise) === "dumbbell" &&
+    !ONE_IN_TURN.test(key)
   );
 }
 

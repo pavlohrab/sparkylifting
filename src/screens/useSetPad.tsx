@@ -5,6 +5,7 @@ import { useReducedMotion } from "react-native-reanimated";
 import { isHelp } from "../core/assisted";
 import { stepped } from "../core/loads";
 import { changeSet, type LiveSet } from "../core/running";
+import { isSaidEach } from "../core/volume";
 import { addLog } from "../log";
 import type { Effort } from "../services/settingsTypes";
 import { useServices } from "../services/types";
@@ -70,6 +71,8 @@ export function usePad<C>(id: (cursor: C) => string) {
       onLayout: (e: { nativeEvent: { layout: { height: number } } }) => {
         height.current = e.nativeEvent.layout.height;
         keepInView();
+        // Without animations the jump comes before the list has its new height, so once more
+        requestAnimationFrame(keepInView);
       },
     },
     content,
@@ -169,7 +172,8 @@ export function useSetPad(running: Running | null, onTick: (set: LiveSet) => voi
     };
 
     const help = isHelp(exercise.key);
-    const what = kg ? (help ? "kg of help" : "Weight") : exercise.timed ? "Seconds" : "Reps";
+    const weight = help ? "kg of help" : isSaidEach(exercise.key) ? "Each dumbbell" : "Weight";
+    const what = kg ? weight : exercise.timed ? "Seconds" : "Reps";
     const place = exercise.sets.filter((s) => !s.warmup).indexOf(set) + 1;
     pad = (
       <NumberPad

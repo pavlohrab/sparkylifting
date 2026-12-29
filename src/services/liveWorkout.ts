@@ -7,6 +7,7 @@ import { dayPlan, stateToday } from "../core/dayPlan";
 import { explain } from "../core/explain";
 import type { OneStep } from "../core/explain";
 import { withFreeWork, withoutHardFree } from "../core/freeWork";
+import { withoutGuess } from "../core/guess";
 import {
   heldAgain,
   isWarmupOrDropSetType,
@@ -41,6 +42,7 @@ import { addLog } from "../log";
 import { newUuid } from "../newUuid";
 import type { BodyServices } from "./bodyTypes";
 import { previewOf } from "./finishPreview";
+import { withFirstWeights } from "./firstWeights";
 import {
   chosenHurt,
   finishWorkout,
@@ -68,6 +70,7 @@ import type {
   AddResult,
   DayView,
   FinishResult,
+  FirstFrom,
   Running,
   SaidNow,
   StartResult,
@@ -225,6 +228,15 @@ export function liveWorkout(
     const all = await finished();
     const now = current && painRecord(current);
     return now ? [...all, now] : all;
+  }
+
+  async function firstFrom(today: string): Promise<FirstFrom> {
+    const [workouts, bodyNow, { suggest }] = await Promise.all([
+      known(),
+      body.read(today),
+      readTraining(store),
+    ]);
+    return { workouts, body: bodyNow, today, suggest };
   }
 
   /** The open marks, also those that aren't saved yet. */
@@ -505,12 +517,19 @@ export function liveWorkout(
       // Sets that the person took out of the old one are still planned in its place
       const taken = from && open ? takenFrom(before, from) : 0;
       const bodyBefore = await body.read(today);
-      const one = await services.prepare(routine, today, isAsPlanned ? [key] : []);
+      const prepared = await services.prepare(routine, today, isAsPlanned ? [key] : []);
       const all = await known();
+      const { suggest } = await readTraining(store);
       const bodyNow = await body.read(today);
       // A tick, a pain or another exercise can have come in between, so all of it is asked again
       if (current !== before || JSON.stringify(bodyNow) !== JSON.stringify(bodyBefore)) continue;
 
+      const one = await withFirstWeights(prepared, {
+        workouts: all,
+        body: bodyNow,
+        today,
+        suggest,
+      });
       const item = one.items[0];
       const target = one.targets[key];
       if (!item || !target) throw new Error(`No plan for ${key}`);
@@ -638,7 +657,10 @@ export function liveWorkout(
         const cardio = await runningCardio();
         if (cardio) return { state: "running", name: cardio };
 
-        const day = await lighterDay(store, await services.prepare(routine, today, asPlanned));
+        const prepared = await services.prepare(routine, today, asPlanned);
+        const from = await firstFrom(today);
+        const { body: bodyNow } = from;
+        const day = await lighterDay(store, await withFirstWeights(prepared, from));
         // `prepare` has thrown for a swim
         if (routine.sport !== "lift") throw new Error("start is for lifts and not for a swim");
         const { exercises } = routine;
@@ -646,14 +668,11 @@ export function liveWorkout(
         // An empty workout has nothing that could be left out
         if (exercises.length > 0 && isAllOut) return { state: "left-out", items: day.items };
 
-        const [all, bodyNow, saved] = await Promise.all([
-          finished(),
-          body.read(today),
-          store.get<Routine>("routine", routine.id),
-        ]);
+        const saved = await store.get<Routine>("routine", routine.id);
         const savedExercises = saved?.sport === "lift" ? saved.exercises : [];
         const running: Running = {
-          session: sessionOf(day, exercises, all),
+          // Nothing runs yet, so these are the finished ones
+          session: sessionOf(day, exercises, from.workouts),
           routineId: saved ? routine.id : null,
           sport: routine.sport,
           asPlanned,
@@ -709,10 +728,12 @@ export function liveWorkout(
         void alarm.set(null);
         tellAll();
       }),
+    firstFrom,
     suggestChanged: async (today) => {
       const r = current ?? (await savedRunning(store))?.value;
       if (!r || r.day.routine.sport !== "lift") return;
-      const day = await services.prepare(r.day.routine, today, r.asPlanned);
+      const prepared = await services.prepare(r.day.routine, today, r.asPlanned);
+      const day = await withFirstWeights(prepared, await firstFrom(today));
       await services.change((now) => retarget(now, day));
     },
     change: async (f, back) => {
@@ -807,6 +828,8 @@ function withPain(r: Running, given: string, area: InjuryArea): { running: Runni
   const live = exercises.find((e) => e.entryId === given) ?? exercises.find((e) => e.key === given);
   if (!live) throw new Error(`No exercise ${given} in the running workout`);
   const { key, name } = live;
+  // A guess that nobody lifted goes before the pain, so that it isn't the weight that hurt
+  r = { ...r, session: withoutGuess(r.session, key, r.day.targets[key]) };
   const sets = workingSets(r.session, key);
   const open = sets.filter(({ completedAt }) => completedAt === null);
   const done = sets.filter(({ completedAt }) => completedAt !== null);
