@@ -37,5 +37,13 @@
   "dumbbell-romanian-deadlift": { "move": "romanian", "tool": "free", "share": 42, "two": true },
   "lying-leg-curl": { "move": "leg-curl", "tool": "machine", "share": 65 },
   "barbell-hip-thrust": { "move": "hip-thrust", "tool": "free", "share": 140 },
-  "machine-hip-thrust": { "move": "hip-thrust", "tool": "machine", "share": 140 }
+  "machine-hip-thrust": { "move": "hip-thrust", "tool": "machine", "share": 140 },
+  "dumbbell-pullover": { "move": "pullover", "tool": "free", "share": 33 },
+  "dumbbell-front-raise": { "move": "front-raise", "tool": "free", "share": 14, "two": true },
+  "cable-face-pull": { "move": "face-pull", "tool": "machine", "share": 43 },
+  "pec-deck-fly": { "move": "fly", "tool": "machine", "share": 76 },
+  "cable-standing-chest-fly": { "move": "fly", "tool": "machine", "share": 21 },
+  "cable-low-to-high-fly": { "move": "fly", "tool": "machine", "share": 16 },
+  "cable-lateral-raise": { "move": "lateral-raise", "tool": "machine", "share": 10 },
+  "cable-single-arm-lateral-raise": { "move": "lateral-raise", "tool": "machine", "share": 11 }
 }
