@@ -170,6 +170,7 @@ describe("Undo of a swap", () => {
     await draw([BENCH]);
     const before = live();
     await press(`Options for ${NAME}`);
+    await press("Swap");
     await press(new RegExp(`^${OTHER.name.replace(/[()]/g, "\\$&")}(,|$)`));
     expect(screen.getByText("Swapped for today.")).toBeOnTheScreen();
     await press("Undo");

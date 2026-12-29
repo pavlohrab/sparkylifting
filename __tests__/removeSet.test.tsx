@@ -86,6 +86,16 @@ it("removes the set whose number was tapped, ticked or not, and Undo brings it b
   expect(workout.running()!.removed?.[BENCH]).toBe(0);
 });
 
+it("doesn't take the second of two quick taps on a number for Remove set", async () => {
+  await draw();
+  await number(1);
+  fireEvent.press(screen.getByRole("button", { name: "Remove set" }));
+  await moment();
+  expect(sets()).toHaveLength(3);
+  await press("Remove set");
+  expect(sets()).toHaveLength(2);
+});
+
 it("removes an exercise with its ticked sets, and Undo brings it back", async () => {
   await draw();
   await tickSet(1);

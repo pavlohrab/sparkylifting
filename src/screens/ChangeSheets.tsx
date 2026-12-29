@@ -194,6 +194,10 @@ export function ChangeSheets(p: Props) {
     return p.own.find((one) => one.id === exercise?.key)?.name ?? exercise?.name ?? "";
   };
   const inMenu = exercises.find((e) => e.entryId === p.menu);
+  // The second of two quick taps on the dots or a number lands on a button that nobody has read
+  useEffect(() => {
+    if (p.menu || p.chosenSet) wait();
+  }, [p.menu, p.chosenSet, wait]);
   const moves = (by: -1 | 1) =>
     !!inMenu &&
     movedOrder(running.session, inMenu.entryId, by).some((id, i) => id !== exercises[i]?.entryId);
