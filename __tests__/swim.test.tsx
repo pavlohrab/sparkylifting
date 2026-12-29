@@ -145,11 +145,11 @@ test("a part is ticked, lowered and unticked", async () => {
   await press("Less repeats");
   expect(done()[1]!.repeats).toBe(3);
   expect(has("3 of 4 done")).toBe(true);
-  // A second tick takes all out, and the next one does all
-  await tick("Freestyle", 1);
-  expect(done()).toEqual({});
+  // The tick does the rest, and a second one takes all out
   await tick("Freestyle", 1);
   expect(done()[1]!.repeats).toBe(4);
+  await tick("Freestyle", 1);
+  expect(done()).toEqual({});
 });
 
 test("an injury marked in the middle changes the open parts, and the ticked one stays", async () => {

@@ -71,6 +71,11 @@ export type WorkoutRecord = {
   date: string;
   startedAt: string;
   finishedAt: string;
+  /**
+   * When it was saved, where the person said at Finish that it ended earlier. A pain that was said
+   * between the two belongs to this workout.
+   */
+  savedAt?: string;
   name: string;
   sport: Sport;
   routineId: string | null;

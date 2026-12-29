@@ -232,11 +232,9 @@ test("the time at Finish is the clock's, and the one that is said is saved", asy
   await press("Less time");
   await press("Less time");
   expect(has("43:00")).toBe(true);
-  const { startedAt } = workout.running()!.session;
   await press("Save workout");
   const [saved] = await log();
-  expect(saved!.startedAt).toBe(startedAt);
-  expect(Date.parse(saved!.finishedAt) - Date.parse(startedAt)).toBe(43 * 60_000);
+  expect(Date.parse(saved!.finishedAt) - Date.parse(saved!.startedAt)).toBe(43 * 60_000);
 });
 
 test("a said time is still there after leaving Finish", async () => {

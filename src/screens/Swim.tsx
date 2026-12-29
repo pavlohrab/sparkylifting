@@ -7,6 +7,7 @@ import { useKeepAwake } from "expo-keep-awake";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
+import type { PoolPart } from "../core/poolTypes";
 import type { SwimCard } from "../core/swimCards";
 import { metersSwum, mostIntensity, swimNow } from "../core/swimNow";
 import { addLog } from "../log";
@@ -26,7 +27,7 @@ import { DiscardMenu, partsLost } from "./DiscardMenu";
 import { hasLowHands } from "./poolWords";
 import { SwimHurts } from "./SwimHurts";
 import { SwimPartCard } from "./SwimPartCard";
-import { SwimPartChange, SwumRepeats } from "./SwimPartChange";
+import { SwimPartChange, SwumAmounts } from "./SwimPartChange";
 import { useRunning } from "./useRunning";
 import { useSwim } from "./useSwim";
 import { Time } from "./Time";
@@ -96,6 +97,12 @@ export function Swim() {
     // Every tap is kept, also while the one before it is saved
     swims.tick(index, repeats, momentOf(new Date()).day).catch((error: unknown) => {
       addLog(`[Lifting] Could not tick the part: ${error}`, "ERROR");
+      show("The swim couldn’t be changed. Try again.");
+    });
+  };
+  const correct = (index: number, next: (part: PoolPart) => PoolPart) => {
+    swims.correctPart(index, next, momentOf(new Date()).day).catch((error: unknown) => {
+      addLog(`[Lifting] Could not correct the part: ${error}`, "ERROR");
       show("The swim couldn’t be changed. Try again.");
     });
   };
@@ -194,7 +201,7 @@ export function Swim() {
                 if (plan.removed?.includes(i)) return null;
                 // A part that went into another one has no amounts of its own
                 const part = card.joined === null ? plan.parts[i] : undefined;
-                const hasAmounts = card.ticked > 0 ? card.of > 0 : !!part;
+                const hasAmounts = card.ticked > 0 ? !!card.now : !!part;
                 const isShown = hasAmounts && (i === next || i === shown);
                 return (
                   <SwimPartCard
@@ -243,7 +250,15 @@ export function Swim() {
                     }
                     amounts={
                       !isShown ? null : card.ticked > 0 ? (
-                        <SwumRepeats card={card} onTick={(repeats) => tick(i, repeats)} />
+                        <SwumAmounts
+                          card={card}
+                          now={card.now!}
+                          place={plan.place}
+                          poolMeters={swimmer.poolMeters}
+                          level={swimmer.level}
+                          onTick={(repeats) => tick(i, repeats)}
+                          onChange={(next) => correct(i, next)}
+                        />
                       ) : (
                         <SwimPartChange
                           part={part!}

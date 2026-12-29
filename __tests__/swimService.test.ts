@@ -595,3 +595,58 @@ test("an injury after a yes needs a second one, also after a restart", async () 
   await again.swims.notHere(0);
   expect((await rowsOf(again))[3]!.now?.part).not.toBe("kick");
 });
+
+describe("the amounts of a ticked part", () => {
+  const meters100 = (old: PoolPart): PoolPart => ({ ...old, meters: 100, intensity: 100 });
+  const meters25 = (old: PoolPart): PoolPart => ({ ...old, meters: 25, intensity: 50 });
+
+  test("are corrected both ways, survive a restart, and go with the tick", async () => {
+    const all = await started();
+    const before = (await rowsOf(all))[1]!.now;
+    await all.swims.tick(1, 4, TODAY);
+    await all.swims.correctPart(1, meters25, TODAY);
+    await all.swims.correctPart(1, meters100, TODAY);
+    const again = services();
+    await again.workout.resume();
+    const [, card] = await rowsOf(again);
+    expect(card).toMatchObject({ ticked: 4, of: 4, now: { meters: 100, intensity: 100 } });
+    await again.swims.tick(1, 0, TODAY);
+    expect((await rowsOf(again))[1]).toMatchObject({ ticked: 0, of: 4, now: before });
+    await again.swims.tick(1, 4, TODAY);
+    expect((await rowsOf(again))[1]!.now).toEqual(before);
+  });
+
+  test("of a part with some repeats done are shown as they were corrected", async () => {
+    const all = await started();
+    await all.swims.tick(1, 1, TODAY);
+    await all.swims.correctPart(1, (old) => ({ ...old, intensity: 90, restSeconds: 60 }), TODAY);
+    expect((await rowsOf(all))[1]).toMatchObject({
+      ...{ ticked: 1, of: 4 },
+      now: { intensity: 90, restSeconds: 60 },
+    });
+  });
+
+  test("get no more than was ticked with an injury, and open nothing", async () => {
+    const all = await started();
+    await all.swims.tick(1, 1, TODAY);
+    const { meters: far, intensity } = (await rowsOf(all))[1]!.now!;
+    await injure(all);
+    await all.swims.correctPart(1, meters25, TODAY);
+    expect((await rowsOf(all))[1]!.now).toMatchObject({ meters: 25, intensity: 50 });
+    await all.swims.correctPart(1, meters100, TODAY);
+    const rows = await rowsOf(all);
+    expect(all.workout.running()!.pool!.done[1]!.now).toMatchObject({ meters: far });
+    expect(all.workout.running()!.pool!.done[1]!.now!.intensity).toBe(intensity ?? 70);
+    expect(rows[1]!.ticked).toBe(1);
+    await all.swims.tick(1, 4, TODAY);
+    expect((await rowsOf(all))[1]!.ticked).toBe(1);
+    expectFirstStage((await rowsOf(all)).filter((_, i) => i !== 1));
+  });
+
+  test("of an open part stay with changePart", async () => {
+    const all = await started();
+    const before = await rowsOf(all);
+    await all.swims.correctPart(1, meters25, TODAY);
+    expect(await rowsOf(all)).toEqual(before);
+  });
+});

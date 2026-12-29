@@ -57,10 +57,13 @@ export function PartSteppers(p: {
   place: Place;
   poolMeters: number;
   level: SwimLevel;
+  /** A ticked part: its repeats are beside it, and today can hold the others at these. */
+  ticked?: { atMost: PoolPart | undefined };
   /** Gets the part as it is by then. */
   onChange: (next: (part: PoolPart) => PoolPart) => void;
 }) {
-  const { place, poolMeters, level } = p;
+  const { place, poolMeters, level, ticked } = p;
+  const mostOf = (key: Amount) => (key !== "restSeconds" && ticked?.atMost?.[key]) || MOST[key];
   const form = (part: PoolPart) => formOf(part, place, poolMeters, level);
   const { part } = form(p.part);
 
@@ -69,7 +72,7 @@ export function PartSteppers(p: {
     // A step starts from what is on the screen, which in a long pool ends at a wall
     const old = asShown(given, place, poolMeters, level);
     const least = leastOf(key, old, poolMeters);
-    const next = { ...old, [key]: Math.min(MOST[key], Math.max(least, value)) };
+    const next = { ...old, [key]: Math.min(mostOf(key), Math.max(least, value)) };
     // The form of a public pool can keep an amount as it is
     return form(next).part[key] === form(old).part[key] ? null : next;
   };
@@ -91,7 +94,8 @@ export function PartSteppers(p: {
           label={LABEL[key]}
           value={isClock ? clock(value) : String(value)}
           min={leastOf(key, part, poolMeters)}
-          max={MOST[key]}
+          max={mostOf(key)}
+          {...(ticked && { back: "bg" as const })}
           onLess={less && (() => p.onChange((old) => step(old, key, -1) ?? old))}
           onMore={more && (() => p.onChange((old) => step(old, key, 1) ?? old))}
           onType={(typed) => {
@@ -107,5 +111,8 @@ export function PartSteppers(p: {
     );
   };
 
-  return <>{(["repeats", "meters", "seconds", "reps", "restSeconds"] as const).map(stepper)}</>;
+  const amounts = (["repeats", "meters", "seconds", "reps", "restSeconds"] as const).filter(
+    (key) => !ticked || key !== "repeats",
+  );
+  return <>{amounts.map(stepper)}</>;
 }

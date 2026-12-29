@@ -49,6 +49,11 @@ export interface SwimServices {
   addPart(part: PoolPart): Promise<void>;
   /** Changes a part that has nothing ticked, as it is written. */
   changePart(index: number, next: (part: PoolPart) => PoolPart): Promise<void>;
+  /**
+   * Corrects the distance, time, rest or intensity of a ticked part to what was swum. The routine
+   * stays as it is. Never more than `atMost` of its card.
+   */
+  correctPart(index: number, next: (part: PoolPart) => PoolPart, today: string): Promise<void>;
   /** Takes a part with nothing ticked out of the running swim. */
   removePart(index: number): Promise<{ undo(): Promise<void> }>;
   /** The rows as they are today, one for each part of the plan. `null` when no swim runs. */

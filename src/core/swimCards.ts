@@ -1,7 +1,7 @@
 import { limitsOf } from "./allowed";
 import { affected, loadedBy } from "./poolSubstitute";
 import { intensityOf } from "./poolParts";
-import type { PoolPart } from "./poolTypes";
+import type { Intensity, PoolPart } from "./poolTypes";
 import { type SwimPlan, type Swimmer, type SwimRow, swimNow } from "./swimNow";
 
 /** A row of the running swim. */
@@ -14,6 +14,11 @@ export type SwimCard = SwimRow & {
   closed?: boolean;
   /** Its repeats are all done and one more can be added, because nothing holds it back today. */
   more?: true;
+  /**
+   * Only of a ticked card: something holds it back today, so what was swum is corrected to no more
+   * than this.
+   */
+  atMost?: PoolPart;
 };
 
 type Done = SwimPlan["done"];
@@ -93,16 +98,26 @@ export function cardsOf(plan: SwimPlan, state: Swimmer): SwimCard[] {
     const ticked = card.repeats;
     // While some are open, the text is the one of today, because the body can have changed
     const shown = open.get(i) ?? row;
-    const now = shown.now && card.now ? { ...shown.now, repeats: ticked } : null;
+    const asDone = shown.now && card.now ? { ...shown.now, repeats: ticked } : null;
+    const isFree = canAdd(shown, state);
+    const first = ticked > 0 ? plan.corrected?.[i] : undefined;
+    const now = asDone && first ? asCorrected(asDone, card.now!, isFree) : asDone;
+    const held = ticked > 0 && !isFree && card.now && { atMost: first ?? card.now };
     // What is shown only to be ticked again takes no choice
     const none = swum.has(i) ? { lacks: [], ask: null } : {};
     const past = closed.has(i) && { closed: true };
-    const more = !past &&
-      ticked > 0 &&
-      !of.has(i) &&
-      canAdd(shown, state) && { more: true as const };
-    return { ...shown, ...none, ...past, ...more, now, ticked, of: of.get(i) ?? ticked };
+    const more = !past && ticked > 0 && !of.has(i) && isFree && { more: true as const };
+    const all = { ...shown, ...none, ...past, ...more, ...held };
+    return { ...all, now, ticked, of: of.get(i) ?? ticked };
   });
+}
+
+/** The amounts that the person gave, and never harder than today where something holds it back. */
+function asCorrected(today: PoolPart, given: PoolPart, isFree: boolean): PoolPart {
+  const intensity = isFree
+    ? intensityOf(given)
+    : (Math.min(intensityOf(today), intensityOf(given)) as Intensity);
+  return { ...today, restSeconds: given.restSeconds, intensity };
 }
 
 /** Only a part that nothing holds back today gets more than it was planned with. */
@@ -113,7 +128,48 @@ function canAdd(row: SwimRow, state: Swimmer): boolean {
 }
 
 /** The row without what only the screen needs. */
-const rowOf = ({ ticked: _, of: __, closed: ___, more: ____, ...row }: SwimCard): SwimRow => row;
+const rowOf = (card: SwimCard): SwimRow => {
+  const { ticked: _, of: __, closed: ___, more: ____, atMost: _____, ...row } = card;
+  return row;
+};
+
+/** The amounts that can be corrected. The repeats of a ticked card are its tick. */
+const AMOUNTS = ["meters", "seconds", "reps", "restSeconds", "intensity"] as const;
+
+/**
+ * The plan with other amounts of a ticked card, as a record of what was swum. A part that something
+ * holds back today gets less, and never more than it was ticked with. `form`: as this pool has it.
+ */
+export function corrected(
+  plan: SwimPlan,
+  cards: SwimCard[],
+  index: number,
+  next: (part: PoolPart) => PoolPart,
+  form: (part: PoolPart) => PoolPart,
+): SwimPlan {
+  const row = plan.done[index];
+  const card = cards[index];
+  if (!row?.now || !card?.now) return plan;
+  const old = row.now;
+  const [before, after] = [form(old), form(next(old))];
+  const now = { ...old };
+  for (const key of AMOUNTS) {
+    const value = after[key];
+    if (value === undefined || value === before[key]) continue;
+    const { atMost } = card;
+    const most = {
+      ...{ ...atMost, restSeconds: undefined },
+      intensity: atMost && intensityOf(atMost),
+    }[key];
+    Object.assign(now, { [key]: most === undefined ? value : Math.min(value, most) });
+  }
+  if (AMOUNTS.every((key) => now[key] === old[key])) return plan;
+  return {
+    ...plan,
+    done: { ...plan.done, [index]: { ...row, now } },
+    corrected: { ...plan.corrected, [index]: plan.corrected?.[index] ?? old },
+  };
+}
 
 /** The plan with this many repeats of the card done, which is 0 for an untick. */
 export function ticked(
@@ -126,7 +182,11 @@ export function ticked(
   if (!card) return plan;
   const { done } = plan;
   const count = Math.max(0, Math.min(Math.floor(repeats), card.of + (card.more ? 1 : 0)));
-  if (count === 0) return { ...plan, done: without(done, index) };
+  // Without the tick it is the planned part again
+  const { [index]: first, ...others } = plan.corrected ?? {};
+  if (count === 0) {
+    return { ...plan, done: without(done, index), ...(first && { corrected: others }) };
+  }
   const best = plan.most?.[index]?.[index];
   // A ticked card keeps its full row, so that the rest of it can be ticked later
   const isSwumAgain = card.ticked === 0 && card.now?.repeats === 0;
