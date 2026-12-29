@@ -82,11 +82,12 @@ export function PartSteppers(p: {
     const more = step(p.part, key, 1);
     if (!less && !more) return null;
     const isRest = key === "restSeconds";
+    const isClock = isRest || (key === "seconds" && value >= 60);
     return (
       <Cell key={key}>
         <Stepper
           label={LABEL[key]}
-          value={isRest ? clock(value) : String(value)}
+          value={isClock ? clock(value) : String(value)}
           min={leastOf(key, part, poolMeters)}
           max={MOST[key]}
           onLess={less && (() => p.onChange((old) => step(old, key, -1) ?? old))}
@@ -98,7 +99,7 @@ export function PartSteppers(p: {
           }}
           {...(isRest && { spoken: timeSaid(value) })}
           {...(key === "meters" && { unit: "m" })}
-          {...(key === "seconds" && { unit: "s", spoken: timeSaid(value) })}
+          {...(key === "seconds" && { spoken: timeSaid(value), ...(!isClock && { unit: "s" }) })}
         />
       </Cell>
     );

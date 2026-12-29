@@ -219,6 +219,15 @@ function held(rows: SwimRow[], plan: SwimPlan, state: Swimmer): SwimRow[] {
   });
 }
 
+/** The hardest that a part can be today, by the same rules as `swimNow`. */
+export function mostIntensity(plan: SwimPlan, index: number, state: Swimmer): Intensity {
+  const parts = plan.parts.map((part, i) =>
+    i === index ? { ...part, intensity: 100 as const } : part,
+  );
+  const now = swimNow({ ...plan, parts }, state)[index]?.now;
+  return now ? intensityOf(now) : 100;
+}
+
 /**
  * The part of a long break comes last and is taken off the written part, so a body or a stage that
  * takes more already doesn't get less for it too.
@@ -401,16 +410,25 @@ function shortEnough(
 export const steadyPace = (pace: number | null): number =>
   pace ?? UNKNOWN_PACE.reduce((sum, each) => sum + each, 0) / UNKNOWN_PACE.length;
 
+/** The meters of these parts. What is swum by time is an estimate from the pace. */
+export function metersSwum(
+  parts: PoolPart[],
+  pace: number | null,
+): { meters: number; isAbout: boolean } {
+  const known = parts.reduce((sum, { repeats, meters = 0 }) => sum + repeats * meters, 0);
+  const steady = steadyPace(pace);
+  const all = parts.reduce((sum, part) => sum + metersOf(part, steady), 0);
+  if (all <= known) return { meters: known, isAbout: false };
+  return { meters: Math.round(all / 50) * 50, isAbout: true };
+}
+
 /** The meters and the time of what is swum, with the rests. */
 export function swimSize(
   rows: SwimRow[],
   pace: number | null,
-): { meters: number; minutes: number } {
+): { meters: number; isAbout: boolean; minutes: number } {
   const parts = swum(rows);
-  return {
-    meters: parts.reduce((sum, { repeats, meters = 0 }) => sum + repeats * meters, 0),
-    minutes: minutesOf(parts, pace),
-  };
+  return { ...metersSwum(parts, pace), minutes: minutesOf(parts, pace) };
 }
 
 /** With the rests, and at least 1. */
