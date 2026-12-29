@@ -13,6 +13,7 @@ import { mockWorkout } from "../src/services/mockWorkout";
 import { mockStore } from "../src/services/store/mockStore";
 import { drawScreen, moment } from "./helpers/drawScreen";
 
+import { plus } from "./helpers/plus";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
 jest.mock("../src/cardio/switch", () => ({ CARDIO: true }));
@@ -48,8 +49,7 @@ const lift: Routine = { id: "l1", name: "Push", folder: "Monday", sport: "lift",
 test("closing a new one asks first, as for a ready-made swim", async () => {
   const t = make();
   await t.draw();
-  await press("New routine");
-  await press("Cardio");
+  await plus("Cardio", "New empty routine");
   await press("Treadmill");
   await screen.findByText("Changes as you get better");
   await press("Close");

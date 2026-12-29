@@ -1,4 +1,4 @@
-import { EFFORTS } from "./settingsTypes";
+import { EFFORTS, SPORTS } from "./settingsTypes";
 import type { SettingsServices, Training } from "./settingsTypes";
 import type { LocalStore } from "./store/storeTypes";
 
@@ -7,7 +7,9 @@ const ROW = { kind: "setting", id: "training" } as const;
 /** Each setting that can't be read has its first value. */
 export async function readTraining(store: LocalStore): Promise<Training> {
   const saved = (await store.get<Partial<Training>>(ROW.kind, ROW.id)) ?? {};
+  const sport = SPORTS.find((each) => each === saved.sport);
   return {
+    ...(sport && { sport }),
     suggest: saved.suggest !== false,
     effort: EFFORTS.find((effort) => effort === saved.effort) ?? "words",
     dark: typeof saved.dark === "boolean" ? saved.dark : null,

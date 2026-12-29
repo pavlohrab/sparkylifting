@@ -22,7 +22,7 @@ const isCardio = (routine: AnyRoutine | null | undefined): routine is Kept =>
   routine?.sport === "cardio";
 
 export function CardioRoutine(props: Props) {
-  const { routineId, machine = "tread" } = props.route.params;
+  const { routineId, machine = "tread", workout = null } = props.route.params;
   const { cardioRoutines } = useServices();
   const empty = (): Kept => ({
     id: newUuid(),
@@ -32,8 +32,9 @@ export function CardioRoutine(props: Props) {
     machine,
     workout: null,
   });
+  const named = workout ? sessionById(workout).name : MACHINES[machine].name;
   // The chosen machine is a start, like a ready-made swim: closing asks, and it is kept till then
-  const chosen = () => ({ start: { ...empty(), name: MACHINES[machine].name } });
+  const chosen = () => ({ start: { ...empty(), workout, name: named } });
   return (
     <Screen>
       <Opening

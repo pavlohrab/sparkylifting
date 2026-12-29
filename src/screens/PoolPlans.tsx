@@ -1,4 +1,5 @@
-/** The ready-made pool routines of a sport, as New routine and Something else today list them. */
+/** The ready-made pool routines of a sport. */
+import { useIsFocused } from "@react-navigation/native";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { momentOf } from "../core/body";
@@ -13,10 +14,10 @@ import { newUuid } from "../newUuid";
 import { useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
 import { Chip } from "../ui/Chip";
-import { Icon, type IconName } from "../ui/Icon";
-import { Press } from "../ui/Press";
+import type { IconName } from "../ui/Icon";
 import { useToast } from "../ui/Toast";
 import { Figure } from "./PoolPartRow";
+import { ReadyRow } from "./ReadyRow";
 import { drawingOf, hasLowHands, planOf, sizeText, SPORT_NAME } from "./poolWords";
 import { clock } from "./words";
 
@@ -105,21 +106,15 @@ export function PoolPlanList(p: {
             const { ready, line, wait, drawing } = plan;
             return (
               <Fragment key={ready.id}>
-                <Press
+                <ReadyRow
                   label={`${ready.name}, ${ready.text}, ${line}`}
+                  name={ready.name}
+                  line={line}
+                  waits={!!wait}
+                  picture={drawing && <Figure {...drawing} moving={false} />}
+                  end={p.icon(plan)}
                   onPress={() => p.onPress(plan)}
-                  style={{ ...styles.row, borderColor: colors.line }}
-                >
-                  {drawing && <Figure {...drawing} moving={false} />}
-                  <View style={styles.grow}>
-                    <Text style={[styles.name, { color: colors.ink }]}>{ready.name}</Text>
-                    <Text style={[styles.sub, { color: colors.ink2 }]}>{ready.text}</Text>
-                    <Text style={[styles.sub, { color: wait ? colors.redInk : colors.ink2 }]}>
-                      {line}
-                    </Text>
-                  </View>
-                  <Icon name={p.icon(plan)} />
-                </Press>
+                />
                 {p.under?.(plan)}
               </Fragment>
             );
@@ -130,12 +125,24 @@ export function PoolPlanList(p: {
   );
 }
 
+/** Over the ready-made ones of swimming and of water polo, which are one Pool. */
+export function Group({ name }: { name: string }) {
+  const { colors } = useTheme();
+  return (
+    <Text accessibilityRole="header" style={[styles.group, { color: colors.ink }]}>
+      {name}
+    </Text>
+  );
+}
+
 /** What is swum today, part by part. */
 export function PlanParts({ plan }: { plan: PlanRow }) {
   const { colors } = useTheme();
+  const { colors: theme } = useTheme();
   const { rows, lowHands, ready } = plan;
   return (
     <View>
+      <Text style={[styles.sub, styles.about, { color: theme.ink2 }]}>{ready.text}</Text>
       {rows.map(({ planned, now, name, loads }, i) => {
         if (!now) return null;
         const rest = now.restSeconds ? `, rest ${clock(now.restSeconds)}` : "";
@@ -175,12 +182,14 @@ export function NoBall({ changed }: { changed: () => void }) {
   const { show } = useToast();
   const [on, setOn] = useState<boolean | null>(null);
   const today = momentOf(new Date()).day;
+  // It can be changed on another screen
+  const focused = useIsFocused();
   useEffect(() => {
     swims.settings().then(
       ({ noBallOn }) => setOn(noBallOn === today),
       (error: unknown) => addLog(`[Lifting] Could not read No ball today: ${error}`, "ERROR"),
     );
-  }, [swims, today]);
+  }, [swims, today, focused]);
   const flip = async () => {
     try {
       await swims.set({ noBallOn: on ? null : today });
@@ -209,7 +218,9 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderBottomWidth: 1,
   },
+  about: { paddingTop: 8 },
   heading: { marginTop: 18, fontFamily: FONT.semibold, fontSize: SIZE.h3 },
+  group: { marginTop: 18, fontFamily: FONT.bold, fontSize: SIZE.h2 },
   name: { fontFamily: FONT.semibold, fontSize: SIZE.h3 },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
   button: { flexDirection: "row", paddingVertical: 8 },

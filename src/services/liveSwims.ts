@@ -175,6 +175,7 @@ export function runningSwim(
         return workout.finish(a, today, finisher);
       });
     },
+    // Until the join: r2-running owns the real one
     start: async (given, today, easy) => {
       // As it is now, because the caller may go on changing it
       const routine = structuredClone(given);

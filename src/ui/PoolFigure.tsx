@@ -93,12 +93,15 @@ export function PoolFigure({
   part,
   moving,
   large,
+  bare,
   lowHands,
   alone,
 }: {
   part: PoolPartId;
   moving: boolean;
   large?: boolean;
+  /** Without its own ground, on a color. */
+  bare?: boolean;
   lowHands?: boolean;
   /** One person in a public pool. */
   alone?: boolean;
@@ -155,10 +158,10 @@ export function PoolFigure({
       style={[
         styles.box,
         large ? styles.large : styles.small,
-        { backgroundColor: theme.colors.soft },
+        { backgroundColor: bare ? undefined : theme.colors.soft },
       ]}
     >
-      <Svg width="100%" height="100%" viewBox="0 -30 240 180">
+      <Svg width="100%" height="100%" viewBox={large ? "0 -30 240 180" : "36 -30 180 180"}>
         {playing
           ? playing.map((slot, i) => (
               <Moving
@@ -183,7 +186,7 @@ export function PoolFigure({
 }
 
 const styles = StyleSheet.create({
-  box: { aspectRatio: 4 / 3, overflow: "hidden" },
-  large: { width: "100%", borderRadius: 20 },
-  small: { width: 84, borderRadius: 14 },
+  box: { overflow: "hidden" },
+  large: { width: "100%", aspectRatio: 4 / 3, borderRadius: 20 },
+  small: { width: 52, aspectRatio: 1, borderRadius: 12 },
 });

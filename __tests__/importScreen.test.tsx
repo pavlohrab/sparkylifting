@@ -4,7 +4,7 @@ import { byId } from "../src/catalog/types";
 import type { Body } from "../src/core/body";
 import { routineExercise, type Routine } from "../src/core/routineTypes";
 import { ImportPlan } from "../src/screens/ImportPlan";
-import { Train } from "../src/screens/Train";
+import { Settings } from "../src/screens/Settings";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
 import { mockPlan } from "../src/services/mockPlan";
@@ -95,9 +95,8 @@ const draw = async (body?: Partial<Body>) => {
     mode: "in-order",
     weekday: {},
   });
-  drawScreen(Train, { ImportPlan }, { plan, routines, swims: swimming, body: mockBody(body) });
+  drawScreen(Settings, { ImportPlan }, { plan, routines, swims: swimming, body: mockBody(body) });
   await moment();
-  await go("New routine");
   await go("Import a plan");
 };
 const go = async (name: string | RegExp) => {

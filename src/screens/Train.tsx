@@ -11,22 +11,25 @@ import { isEmptyName } from "../services/exercisesTypes";
 import type { RoutineServices } from "../services/routinesTypes";
 import { type LiftingServices, useServices } from "../services/types";
 import { FONT, SIZE, useTheme } from "../theme";
+import { Svg } from "react-native-svg";
 import { Bands } from "../ui/Bands";
+import { BARBELL, BarSteel, Plate } from "../ui/Gear";
 import { Button } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
+import { Week } from "./Week";
 import { counted } from "./BuilderRow";
 import { CardioToday } from "./CardioToday";
 import { readCardio } from "./cardioEntries";
 import { useTaps } from "./ChangeSheets";
-import { NewRoutine } from "./NewRoutine";
 import { drawingOf, placeOf, planOf, sizeText } from "./poolWords";
 import { TodayCard } from "./TodayCard";
 import { type Entry, type LiftRoutine, RoutineRow } from "./TrainRow";
-import { ShortSheet, TodayStarts } from "./TrainToday";
+import { ShortSheet } from "./ShortSheet";
+import { PLUS_ROOM, StartPlus } from "./StartPlus";
 import { StartSheets, useStart } from "./TrainWorkout";
 import { useCardioRun } from "./useCardioRun";
 import { useKept } from "./useKept";
@@ -100,7 +103,6 @@ export function Train() {
   const [tries, setTries] = useState(0);
   /** Counts the changes of what holds for today. */
   const [day, setDay] = useState(0);
-  const [making, setMaking] = useState(false);
   const [menu, setMenu] = useState<Entry | null>(null);
   const running = useRunning();
   const cardioRun = useCardioRun(false);
@@ -110,7 +112,6 @@ export function Train() {
     const keys = await asPlanned.keysFor(routine);
     await starting.start(routine, { ...(keys.length > 0 && { asPlanned: keys }), ...how });
   };
-  const [other, setOther] = useState(false);
   const [short, setShort] = useState<LiftRoutine | null>(null);
   const page = useRef<ScrollViewInstance>(null);
   // A card above goes with its button, and a Start moves to where the second quick tap lands
@@ -199,7 +200,7 @@ export function Train() {
 
   return (
     <Screen top="now">
-      <ScrollView ref={page}>
+      <ScrollView ref={page} contentContainerStyle={styles.end}>
         <View style={[styles.head, { backgroundColor: colors.now }]}>
           <View style={styles.bands}>
             <Bands height={114} />
@@ -207,6 +208,8 @@ export function Train() {
           <Text accessibilityRole="header" style={[styles.title, { color: colors.onNow }]}>
             Train
           </Text>
+          {/* Before the first routine there is no week to look back on */}
+          {(entries === "failed" || !!entries?.length) && <Week />}
         </View>
         {entries && (
           <View style={styles.inside}>
@@ -234,17 +237,12 @@ export function Train() {
               </View>
             ) : entries.length ? (
               <>
-                <View style={styles.top}>
-                  <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
-                    Routines
-                  </Text>
-                  <Button
-                    kind="soft"
-                    icon="plus"
-                    label="New routine"
-                    onPress={() => setMaking(true)}
-                  />
-                </View>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.heading, styles.top, { color: colors.ink }]}
+                >
+                  Routines
+                </Text>
                 {byFolder(entries).map(([folder, inside]) => (
                   <View key={folder ?? ""} style={styles.folder}>
                     {folder !== null && <Folder name={folder} />}
@@ -262,47 +260,27 @@ export function Train() {
               </>
             ) : (
               <View style={styles.few}>
+                <View style={[styles.invite, { backgroundColor: colors.now }]}>
+                  <Svg width="100%" height="100%" viewBox="-20 0 200 120">
+                    <BarSteel />
+                    {BARBELL.flat().map((plate, i) => (
+                      <Plate key={i} {...plate} />
+                    ))}
+                  </Svg>
+                </View>
                 <Text style={[styles.text, { color: colors.ink }]}>You have no routines yet.</Text>
                 <Button
                   kind="main"
-                  label="Ready-made plans"
-                  onPress={() => navigation.navigate("Plans", { readyOnly: true })}
-                />
-                <Button
-                  kind="soft"
-                  icon="plus"
-                  label="New routine"
-                  onPress={() => setMaking(true)}
+                  label="Ready-made routines"
+                  onPress={() => navigation.navigate("Ready")}
                 />
               </View>
             )}
-            <TodayStarts
-              open={other}
-              setOpen={setOther}
-              start={start}
-              onDay={() => setTries((n) => n + 1)}
-            />
           </View>
         )}
       </ScrollView>
-      <NewRoutine
-        open={making}
-        onClose={() => setMaking(false)}
-        onPlans={() => navigation.navigate("Plans", { readyOnly: true })}
-        onImport={() => navigation.navigate("ImportPlan")}
-        onImportHevy={() => navigation.navigate("ImportHevy")}
-        onCardio={(machine) => navigation.navigate("CardioRoutine", { machine })}
-        onPool={
-          swimming
-            ? (sport, start) =>
-                navigation.navigate("PoolRoutine", { sport, ...(start && { start }) })
-            : undefined
-        }
-        onStart={(start, note) =>
-          navigation.navigate("Builder", start && { start, ...(note && { note }) })
-        }
-      />
-      <StartSheets starting={starting} onOther={() => setOther(true)} />
+      <StartPlus swimming={swimming} start={start} />
+      <StartSheets starting={starting} onOther={() => navigation.navigate("Ready")} />
       <ShortSheet routine={short} onClose={() => setShort(null)} start={start} />
       <Sheet title={menu?.name ?? ""} open={menu !== null} onClose={() => setMenu(null)}>
         <Action icon="pencil" label="Edit" onPress={fromMenu(open)} />
@@ -357,16 +335,12 @@ const styles = StyleSheet.create({
   head: { paddingVertical: 12, paddingHorizontal: SIZE.gutter, overflow: "hidden" },
   bands: { position: "absolute", top: 0, right: 0 },
   title: { fontFamily: FONT.bold, fontSize: SIZE.title, letterSpacing: -1 },
-  inside: { paddingTop: 16, paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
+  inside: { paddingHorizontal: SIZE.gutter, paddingBottom: 24 },
+  invite: { marginHorizontal: -SIZE.gutter, aspectRatio: 200 / 100 },
   few: { gap: 16 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
-  top: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
+  top: { marginTop: 24 },
+  end: { paddingBottom: PLUS_ROOM },
   heading: { fontFamily: FONT.bold, fontSize: SIZE.h2 },
   folder: { marginTop: 12 },
   folderName: { flexDirection: "row", alignItems: "center", gap: 6 },

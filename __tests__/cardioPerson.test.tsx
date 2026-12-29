@@ -10,6 +10,8 @@ import { mockWorkout } from "../src/services/mockWorkout";
 import { mockStore } from "../src/services/store/mockStore";
 import { drawScreen } from "./helpers/drawScreen";
 
+import { plus } from "./helpers/plus";
+import { Ready } from "../src/screens/Ready";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
 jest.mock("../src/cardio/switch", () => ({ CARDIO: true }));
@@ -22,14 +24,13 @@ async function draw() {
   const workout = mockWorkout(store, body);
   const cardio = liveAppCardio(store, { body, workout });
   const services = { body, workout, cardio, routines: mockRoutines({ routines: [] }) };
-  await drawScreen(Train, { Cardio }, services);
+  await drawScreen(Train, { Ready, Cardio }, services);
   return { cardio, body, store };
 }
 
 test("Something else today offers no timer, which has no screen yet", async () => {
   await draw();
-  await press("Something else today");
-  await press("Cardio");
+  await plus("Cardio", "Ready-made routines");
   expect(await screen.findByRole("button", { name: "Treadmill" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Timer" })).toBeNull();
 });
@@ -48,8 +49,7 @@ test("after a workout today a machine page still has its workout and Start", asy
     ...{ area: "knee", side: "left", cleared: null },
     from: { day, at: new Date().toISOString() },
   });
-  await press("Something else today");
-  await press("Cardio");
+  await plus("Cardio", "Ready-made routines");
   await press("Run");
   // The knee closes running, and the page says so instead of showing nothing
   expect(await screen.findByText("Your knee is injured, so no run today.")).toBeOnTheScreen();

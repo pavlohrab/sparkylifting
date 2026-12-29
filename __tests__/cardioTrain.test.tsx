@@ -14,6 +14,8 @@ import { mockWorkout } from "../src/services/mockWorkout";
 import { mockStore } from "../src/services/store/mockStore";
 import { drawScreen } from "./helpers/drawScreen";
 
+import { plus, startMuscles } from "./helpers/plus";
+import { Ready } from "../src/screens/Ready";
 jest.mock("../src/log", () => ({ addLog: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("crypto").randomUUID() }));
 jest.mock("../src/cardio/switch", () => ({ CARDIO: true }));
@@ -53,7 +55,7 @@ async function draw(isRunning = false) {
       state: "started",
     });
   const services = { body, workout, cardio, routines: mockRoutines({ routines: [push] }) };
-  await drawScreen(Tabs, { Workout, Cardio, CardioRun }, services);
+  await drawScreen(Tabs, { Ready, Workout, Cardio, CardioRun }, services);
   return { cardio, workout };
 }
 const press = async (name: string | RegExp) =>
@@ -69,8 +71,7 @@ test("Start on Train starts cardio, and the bar shows it", async () => {
 test("a lift asks about the running cardio, and can take its place", async () => {
   const { cardio, workout } = await draw(true);
   expect(await screen.findByTestId("workout bar", { includeHiddenElements: true })).toBeTruthy();
-  await press("Something else today");
-  await press("Start");
+  await startMuscles();
   expect(await screen.findByText(/is still running/)).toBeTruthy();
   await press(/^Discard .* and start /);
   await screen.findByTestId("workout bar", { includeHiddenElements: true });
@@ -80,8 +81,7 @@ test("a lift asks about the running cardio, and can take its place", async () =>
 
 test("Something else today has a tab Cardio with the machines", async () => {
   const { cardio } = await draw();
-  await press("Something else today");
-  await press("Cardio");
+  await plus("Cardio", "Ready-made routines");
   await press("Rower");
   expect(await cardio.running()).toBeNull();
 });

@@ -34,12 +34,13 @@ const RING = "rgba(0,0,0,.28)";
 const LIGHT_RING = "rgba(255,255,255,.4)";
 
 // Color, size and color of the number.
-const PLATES = {
+export const PLATES = {
   25: [RED, 54, WHITE_INK],
   20: [BLUE, 54, WHITE_INK],
   15: [YELLOW, 46, BLACK_INK],
   10: [GREEN, 38, WHITE_INK],
   5: [CHALK, 30, BLACK_INK],
+  2.5: ["#24292f", 24, WHITE_INK],
   1.25: [ALUMINIUM, 20, BLACK_INK],
 } as const;
 

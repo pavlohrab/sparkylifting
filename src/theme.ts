@@ -30,6 +30,7 @@ export type ColorName =
   | "shade"
   | "mus"
   | "goal"
+  | "onGoal"
   | "timer"
   | "sel"
   | "onSel";
@@ -68,6 +69,7 @@ const LIGHT: Theme = {
     shade: "rgba(10,38,58,.55)",
     mus: "#0b7a4b",
     goal: "#fbd13d",
+    onGoal: "#12344d",
     timer: "#f5a03a",
     sel: "#12344d",
     onSel: "#fff",
@@ -107,6 +109,7 @@ const DARK: Theme = {
     shade: "rgba(10,38,58,.55)",
     mus: "#5fd19a",
     goal: "#fbd13d",
+    onGoal: "#12344d",
     timer: "#f5a03a",
     sel: "#eef6fa",
     onSel: "#0c1e2b",

@@ -2,7 +2,7 @@ import { byId } from "../src/catalog/types";
 import type { CatalogExercise, Muscle } from "../src/catalog/types";
 import { musclesOf, NO_BODY } from "../src/core/body";
 import type { Body, InjuryArea } from "../src/core/body";
-import { buildRoutine, fewest, suggest, today } from "../src/core/build";
+import { buildRoutine, fewest, suggest } from "../src/core/build";
 import { leftOut } from "../src/core/dayPlan";
 import { routineExercise } from "../src/core/routineTypes";
 import { shorten } from "../src/core/shorten";
@@ -43,18 +43,6 @@ const isLeftOut = ({ id, primary, secondary }: CatalogExercise, body: Body): boo
   leftOut({ catalogId: id, muscles: { main: primary, helping: secondary } }, body);
 
 describe("with an injury", () => {
-  test("today has no press over the head for an injured shoulder", () => {
-    const lifts = today("upper", 45, true, SHOULDER);
-    expect(ids(lifts)).not.toContain(PRESS);
-    expect(lifts.filter(({ pattern }) => pattern === "vertical-push")).toEqual([]);
-    expect(ids(today("upper", 45, true, NO_BODY))).toContain(PRESS);
-  });
-
-  test("today fills the time when no lift of a movement is left", () => {
-    const lifts = today("lower", 45, false, injured("knee"));
-    expect(lifts.filter(({ mechanic }) => mechanic === "isolation")).not.toEqual([]);
-  });
-
   test.each(["gym", "dumbbells", "none"] as const)(
     "a routine for chosen muscles has nothing that is left out, with %s",
     (kit) => {

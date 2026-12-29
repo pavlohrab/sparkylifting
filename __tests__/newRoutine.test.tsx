@@ -1,11 +1,11 @@
 import type { ViewStyle } from "react-native";
-import { ImportHevy } from "../src/screens/ImportHevy";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
-import { BackHandler, Dimensions, StyleSheet, Text } from "react-native";
+import { Dimensions, StyleSheet, Text } from "react-native";
 import { byId } from "../src/catalog/types";
 import type { Body } from "../src/core/body";
 import { type Routine, routineExercise } from "../src/core/routineTypes";
 import { Builder } from "../src/screens/Builder";
+import { Ready } from "../src/screens/Ready";
 import { Train } from "../src/screens/Train";
 import { liveRoutines } from "../src/services/liveRoutines";
 import { mockBody } from "../src/services/mockBody";
@@ -42,8 +42,6 @@ const lifting = (id: string, name: string, folder: string | null = null): Liftin
   exercises: [PRESS, CURL].map((each) => routineExercise(byId(each)!)),
 });
 const EMPTY = "You have no routines yet.";
-/** On Train with routines and without. */
-const ALWAYS = ["Something else today", "Start an empty workout"];
 const BIG = { fontScale: 2, width: 320, height: 640, scale: 2 };
 const USUAL = { fontScale: 1, width: 412, height: 915, scale: 2 };
 
@@ -55,8 +53,8 @@ const start = async (given: Parameters<typeof mockRoutines>[0] = {}, body?: Part
 const draw = async (body?: Partial<Body>) => {
   const others = {
     Builder,
+    Ready,
     ChooseExercise: () => <Text>Choose</Text>,
-    ImportHevy,
   };
   drawScreen(Train, others, { routines, body: mockBody(body) });
   await moment();
@@ -79,21 +77,6 @@ const builderIsOpen = (title: string) =>
 const nameField = () => screen.getByLabelText("Routine name").props.value;
 const window = (size: typeof BIG) => act(() => Dimensions.set({ window: size, screen: size }));
 
-/** Takes the phone's Back button. The function presses it. */
-function phoneBack() {
-  const listeners: Parameters<typeof BackHandler.addEventListener>[1][] = [];
-  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, listener) => {
-    listeners.unshift(listener);
-    return { remove: () => listeners.splice(listeners.indexOf(listener), 1) };
-  });
-  return async () => {
-    act(() => {
-      listeners.some((listener) => listener({ type: "hardwareBackPress", timeStamp: 0 }));
-    });
-    await moment();
-  };
-}
-
 const before = Dimensions.get("window");
 beforeEach(() => window(USUAL));
 afterEach(() => {
@@ -101,40 +84,29 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-describe("New routine", () => {
-  const open = async (way: string) => {
+describe("the plus and the muscles", () => {
+  const muscles = async () => {
+    await go("Start or add");
+    await go("Ready-made routines");
+    await go("Choose muscles and time");
+  };
+  const open = async (_?: string) => {
     await start();
-    await go("New routine");
-    await go(way);
+    await muscles();
   };
 
-  test("has six ways to start, and says nothing of SparkyFitness", async () => {
+  test("has three ways to start, and says nothing of SparkyFitness", async () => {
     await start();
-    await go("New routine");
-    const ways = within(screen.getByTestId("ways")).getAllByRole("button");
-    expect(ways.map(({ props }) => props.accessibilityLabel)).toEqual([
-      "Use a ready-made plan",
-      "Choose muscles and time",
-      "Cardio",
-      "Import a plan",
-      "Import from Hevy",
-      "Start with an empty routine",
-    ]);
-    expect(words().join("\n")).not.toMatch(/SparkyFitness/);
-  });
-
-  test("Import from Hevy opens its screen, and Back returns to Train", async () => {
-    await open("Import from Hevy");
-    expect(screen.getByText("Import from Hevy")).toBeTruthy();
-    await go("Back");
-    expect(screen.getByText(EMPTY)).toBeTruthy();
+    await go("Start or add");
+    ["Start an empty workout", "New empty routine", "Ready-made routines"].forEach(button);
+    expect(words().join("\n")).not.toMatch(/SparkyFitness|Import/);
   });
 
   test("Choose muscles and time opens the builder with the built routine", async () => {
     await open("Choose muscles and time");
     ["Chest", "Lats", "Biceps"].forEach(pick);
     pick("45 min");
-    await go("Make the routine");
+    await go("Save as routine");
     builderIsOpen("New routine");
     expect(nameField()).toBe("Chest, lats and biceps");
     expect(names()).toEqual(expect.arrayContaining(["Barbell Bench Press", "Lat Pulldown"]));
@@ -154,7 +126,7 @@ describe("New routine", () => {
     await open("Choose muscles and time");
     ["Chest", "Lats", "Upper Back", "Biceps", "Quads"].forEach(pick);
     pick("30 min");
-    await go("Make the routine");
+    await go("Save as routine");
     expect(names()).toEqual(["Barbell Bench Press", "Lat Pulldown", "Cable Seated Row"]);
     expect(screen.getByText("Biceps and quads didn’t fit in 30 minutes.")).toBeTruthy();
   });
@@ -163,7 +135,7 @@ describe("New routine", () => {
     await open("Choose muscles and time");
     ["Chest", "Lats", "Biceps"].forEach(pick);
     pick("No equipment");
-    await go("Make the routine");
+    await go("Save as routine");
     expect(names()).toContain("Push-Up");
     expect(
       screen.getByText("We found no exercise for lats and biceps without equipment."),
@@ -174,14 +146,14 @@ describe("New routine", () => {
     await open("Choose muscles and time");
     pick("Lats");
     pick("No equipment");
-    await go("Make the routine");
+    await go("Save as routine");
     const why = "We found no exercise for lats without equipment.";
     expect(screen.getByText(why)).toBeTruthy();
     expect(screen.queryByLabelText("Routine name")).toBeNull();
     expect(await routines.drafts()).toEqual([]);
     pick("Gym");
     expect(screen.queryByText(why)).toBeNull();
-    await go("Make the routine");
+    await go("Save as routine");
     builderIsOpen("New routine");
   });
 
@@ -191,7 +163,7 @@ describe("New routine", () => {
     expect(screen.queryByText(/twice a week/)).toBeNull();
     pick("Fewest sets");
     expect(screen.getByText(/twice a week/)).toBeTruthy();
-    await go("Make the routine");
+    await go("Save as routine");
     const [draft] = (await routines.drafts()) as Lifting[];
     expect(draft!.exercises.map(({ sets }) => sets)).toEqual([2, 2]);
   });
@@ -232,13 +204,13 @@ describe("New routine", () => {
     );
     pick(time);
     pick(kit);
-    await go("Make the routine");
+    await go("Save as routine");
     expect(nameField()).toBe(name);
   });
 
   test("needs a muscle, from the body or by its name", async () => {
     await open("Choose muscles and time");
-    expect(button("Choose a muscle first")).toBeDisabled();
+    expect(button("Start")).toBeDisabled();
     fireEvent(screen.getByTestId("body"), "layout", {
       nativeEvent: { layout: { x: 0, y: 0, width: 380, height: 330 } },
     });
@@ -247,23 +219,24 @@ describe("New routine", () => {
     const chips = within(screen.getByTestId("muscles"));
     expect(chips.getByRole("button", { name: "Quads" })).toBeSelected();
     fireEvent.press(chips.getByRole("button", { name: "Quads" }));
-    expect(button("Choose a muscle first")).toBeDisabled();
+    expect(button("Start")).toBeDisabled();
   });
 
   test.each(["45 min", "Fewest sets"])(
     "in %s it says which muscles an injury leaves without an exercise",
     async (time) => {
       await start({}, INJURED);
-      await go("New routine");
-      await go("Choose muscles and time");
+      await muscles();
       ["Front Delts", "Side Delts"].forEach(pick);
       pick(time);
-      await go("Make the routine");
+      await go("Save as routine");
       const why = "Nothing for front delts and side delts while your left shoulder is injured.";
-      expect(screen.getByText(why)).toBeTruthy();
+      const none =
+        "No exercise is left for today, because your left shoulder is injured. Choose another part of the body.";
+      expect(screen.getByText(none)).toBeTruthy();
       pick("Chest");
-      expect(screen.queryByText(why)).toBeNull();
-      await go("Make the routine");
+      expect(screen.queryByText(none)).toBeNull();
+      await go("Save as routine");
       expect(nameField()).toBe("Chest");
       expect(names()).toContain("Barbell Bench Press");
       expect(names()).not.toContain(byId("dumbbell-shoulder-press")!.name);
@@ -274,17 +247,18 @@ describe("New routine", () => {
   test("a muscle that hurts still gets its exercise, and only the equipment is to blame", async () => {
     const from = { day: "2026-12-27", at: "2026-12-27T10:00:00.000Z" };
     await start({}, { marks: [{ id: "mark-1", muscle: "chest", kind: "hurt", from, to: null }] });
-    await go("New routine");
-    await go("Choose muscles and time");
+    await muscles();
     ["Chest", "Biceps"].forEach(pick);
     pick("No equipment");
-    await go("Make the routine");
+    await go("Save as routine");
     const why = "We found no exercise for biceps without equipment.";
     expect(screen.getByText(why)).toBeTruthy();
   });
 
-  test("Start with an empty routine opens an empty builder and leaves nothing behind", async () => {
-    await open("Start with an empty routine");
+  test("New empty routine opens an empty builder and leaves nothing behind", async () => {
+    await start();
+    await go("Start or add");
+    await go("New empty routine");
     builderIsOpen("New routine");
     expect(nameField()).toBe("");
     expect(names()).toEqual([]);
@@ -293,48 +267,30 @@ describe("New routine", () => {
     expect(await routines.drafts()).toEqual([]);
   });
 
-  describe.each(["the phone", "the arrow"])("Back on %s", (where) => {
-    test("goes from the muscles to New routine, and then to Train", async () => {
-      const [way, chosen] = ["Choose muscles and time", ["Chest", "60 min", "Dumbbells"]];
-      const onPhone = phoneBack();
-      const back = where === "the phone" ? onPhone : () => go("Back");
-      await open(way);
-      chosen.forEach(pick);
-      await back();
-      expect(screen.getByTestId("ways")).toBeTruthy();
-      expect(screen.queryByText("How long")).toBeNull();
-
-      await go(way);
-      chosen.forEach((name) => expect(screen.getByLabelText(name)).toBeSelected());
-      await back();
-      expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
-      await onPhone();
-      expect(screen.queryByTestId("ways")).toBeNull();
-      expect(words()).toEqual(["Train", EMPTY, "Ready-made plans", "New routine", ...ALWAYS]);
-    });
-  });
-
-  test("Close on a question goes to Train at once", async () => {
-    await open("Choose muscles and time");
-    await go("Close");
-    expect(words()).toEqual(["Train", EMPTY, "Ready-made plans", "New routine", ...ALWAYS]);
+  test("Start begins the workout of the chosen muscles and saves no routine", async () => {
+    await open();
+    pick("Push");
+    await go("Start");
+    expect(await routines.list()).toEqual([]);
+    expect(screen.queryByText("How long")).toBeNull();
   });
 
   test("a saved one stands on Train", async () => {
     await open("Choose muscles and time");
     pick("Chest");
-    await go("Make the routine");
+    await go("Save as routine");
     await go("Save");
+    await go("Back");
     expect(button(/^Chest, \d exercises?, about \d+ min$/)).toBeTruthy();
     expect(screen.queryByText("Not saved yet.")).toBeNull();
   });
 });
 
 describe("Train", () => {
-  test("with nothing saved has one sentence and four buttons", async () => {
+  test("with nothing saved has one sentence and two buttons", async () => {
     await start();
-    expect(words()).toEqual(["Train", EMPTY, "Ready-made plans", "New routine", ...ALWAYS]);
-    expect(screen.getAllByRole("button")).toHaveLength(4);
+    expect(words()).toEqual(["Train", EMPTY, "Ready-made routines"]);
+    expect(screen.getAllByRole("button")).toHaveLength(2);
   });
 
   test("shows the routines in their folders, and those without one below", async () => {
@@ -345,12 +301,25 @@ describe("Train", () => {
     ];
     await start({ routines: [...saved, lifting("l", "Legs", "Gym")] });
     const about = "2 exercises, about 15 min";
-    expect(words()).toEqual(
-      ["Train", "Routines", "New routine"].concat(
+    // The week, then the first card with the routine that was done the longest ago
+    const week = words().slice(1, 15);
+    expect(week.filter((_, i) => i % 2 === 0)).toEqual([
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun",
+    ]);
+    const card = ["Arms", "about 15 min", "Barbell Bench Press", "3 × 8–12"];
+    card.push("Barbell Curl", "3 × 8–12", "Start");
+    expect(words().slice(15)).toEqual(
+      card.concat(
+        ["Routines"],
         ["Gym", "Legs", about, "Start", "Push", about, "Start"],
         ["Home", "Floor", about, "Start"],
         ["Arms", about, "Start"],
-        ALWAYS,
       ),
     );
     expect(screen.queryByText(/SparkyFitness/)).toBeNull();
@@ -367,7 +336,7 @@ describe("Train", () => {
   test("a routine with unsaved changes says so, and opens with them", async () => {
     const changed = { ...lifting("p", "Push"), exercises: lifting("p", "").exercises.slice(1) };
     await start({ routines: [lifting("p", "Push")], drafts: [changed] });
-    expect(screen.getAllByRole("button", { name: /^Push/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Push, / })).toHaveLength(1);
     await go("Push, Not saved yet.");
     builderIsOpen("Edit routine");
     expect(names()).toEqual(["Barbell Curl"]);
@@ -470,8 +439,8 @@ describe("Train", () => {
     const db = createRawTestDb();
     routines = liveRoutines(await openStore(db));
     await draw();
-    await go("New routine");
-    await go("Start with an empty routine");
+    await go("Start or add");
+    await go("New empty routine");
     fireEvent.changeText(screen.getByLabelText("Routine name"), "Back");
     fireEvent.changeText(screen.getByLabelText("Routine name"), "");
     await go("Close");
@@ -501,14 +470,15 @@ describe.each([USUAL, BIG])("the buttons on a screen of $width with text $fontSc
     await go("More for Push");
     expect(tooSmall(/Change|Delete/)).toEqual([]);
     await go("Close");
-    await go("New routine");
-    expect(tooSmall(/muscles|Compound|empty/)).toEqual([]);
+    await go("Start or add");
+    expect(tooSmall(/empty|Ready-made/)).toEqual([]);
   });
 
   test("take touches on 48 in the questions too", async () => {
     window(size);
     await start();
-    await go("New routine");
+    await go("Start or add");
+    await go("Ready-made routines");
     await go("Choose muscles and time");
     const all = [...screen.getAllByRole("button"), ...screen.queryAllByRole("tab")];
     const small = all.filter(({ props }) => {
@@ -522,7 +492,8 @@ describe.each([USUAL, BIG])("the buttons on a screen of $width with text $fontSc
   test("have room for their words", async () => {
     window(size);
     await start();
-    await go("New routine");
+    await go("Start or add");
+    await go("Ready-made routines");
     await go("Choose muscles and time");
     // Side by side, the longest words don't fit in large text.
     expect(screen.queryAllByRole("tab")).toHaveLength(size === BIG ? 0 : 7);
