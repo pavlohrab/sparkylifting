@@ -32,8 +32,14 @@ export function doneSteps(r: Running, now: number): number[] {
 
 export function view(r: Running, now: number): RunView {
   const at = position(r, now);
-  const { i, step, start } = place(r, Math.max(0, at));
+  let { i, step, start } = place(r, Math.max(0, at));
   const over = r.over || at >= total(r.steps);
+  /* a change cuts the part at a whole second, up to half a second after the clock: what is shown
+     is the rest of the part, which comes now */
+  while (r.steps[i + 1]?.same && start + step.sec - at <= 0.5) {
+    start += step.sec;
+    step = r.steps[++i]!;
+  }
   return {
     running: r,
     position: at,
@@ -42,7 +48,7 @@ export function view(r: Running, now: number): RunView {
     step,
     part: r.steps.slice(0, i + 1).filter((s) => !s.same).length,
     parts: r.steps.filter((s) => !s.same).length,
-    left: Math.max(0, start + step.sec - Math.max(start, at)),
+    left: Math.max(0, start + step.sec - Math.max(0, at)),
     done: doneSteps(r, now).reduce((a, b) => a + b, 0),
   };
 }

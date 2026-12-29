@@ -2,7 +2,7 @@
 import { settings } from "../src/cardio/core/rules/settings";
 import { SESSIONS } from "../src/cardio/core/sessions";
 import type { Me, Session } from "../src/cardio/core/types";
-import { eased, moves, notched } from "../src/cardio/services/clock";
+import { eased, moves, notched, view } from "../src/cardio/services/clock";
 import type { Running } from "../src/cardio/services/types";
 
 const running = (session: Session, me: Me, at: number): Running => ({
@@ -86,4 +86,36 @@ test("a pain makes no later part faster than Easier had left it", () => {
   const before = speeds(now);
   const after = speeds(eased(now, "arm", 0)!);
   expect(after.filter((v, sec) => v > before[sec]!)).toEqual([]);
+});
+
+/* A change cuts the part at a whole second, which here is just after the clock */
+test("a place or Easier leaves the time that is left as it was", () => {
+  const wrong: string[] = [];
+  for (const { session, start } of PARTS) {
+    const now = running(session, {}, start + 1.8);
+    const { left } = view(now, 0);
+    const hurt = eased(now, "knee", 0);
+    const made = [hurt, hurt && eased(hurt, "arm", 0), notched(now, -1, 0), notched(now, 1, 0)];
+    for (const after of made) {
+      if (!after) continue;
+      /* as read again after the app was killed */
+      const read = view(JSON.parse(JSON.stringify(after)) as Running, 0).left;
+      if (Math.abs(read - left) > 0.001) wrong.push(`${session.id} at ${start}: ${left} ${read}`);
+    }
+  }
+  expect(wrong.slice(0, 20)).toEqual([]);
+});
+
+test("after a place or Easier the part on the screen is the changed one, also paused", () => {
+  const wrong: string[] = [];
+  for (const { session, start } of PARTS) {
+    const now = running(session, {}, start + 1.8);
+    for (const after of [eased(now, "knee", 0), notched(now, -1, 0)]) {
+      if (!after || after.steps.length === now.steps.length) continue;
+      const shown = view(after, 0);
+      if (!shown.step.same || shown.part !== view(now, 0).part)
+        wrong.push(`${session.id} at ${start}`);
+    }
+  }
+  expect(wrong.slice(0, 20)).toEqual([]);
 });
