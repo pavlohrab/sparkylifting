@@ -5,11 +5,11 @@
  */
 import { isWarmupOrDropSetType } from "../sparkyfitness/dropSetCalculator";
 import { daysBetween } from "./body";
-import { LONG_BREAK_DAYS, lightAgain } from "./capped";
+import { isHeldBack, LONG_BREAK_DAYS } from "./capped";
 import { keyOf } from "./dayPlan";
 import { newestFirst, whyKept } from "./history";
 import { easier } from "./loads";
-import { daysUntil, hadPain, hardest, isWeightMissing, liftDays, painCap, wasLess } from "./painCap";
+import { daysUntil, hadPain, hardest, isWeightMissing, liftDays, wasLess } from "./painCap";
 import type { LiftDay } from "./painCap";
 import type { RoutineExercise } from "./routineTypes";
 import type { TargetSet } from "./targetTypes";
@@ -79,14 +79,7 @@ function isCareful(
     (date, i) => i > 0 && daysBetween(days[i - 1]!, date) >= LONG_BREAK_DAYS,
   );
   const stopped = daysBetween(days.at(-1) ?? lastOwn.date, today) >= LONG_BREAK_DAYS;
-  return (
-    hurt ||
-    bad ||
-    afterBreak ||
-    stopped ||
-    painCap(history, e, today) !== null ||
-    lightAgain(history, today) !== null
-  );
+  return hurt || bad || afterBreak || stopped || isHeldBack(history, e, today);
 }
 
 /** The working sets that count. The lighter ones that led up to the weight are left out. */

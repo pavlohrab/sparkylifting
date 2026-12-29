@@ -150,6 +150,10 @@ export function lightAgain(history: LiftDay[], today: string): LightAgain | null
   return { kind: "way", ...way };
 }
 
+/** If a limit from a pain still stands, or it is lighter after a break or a too hard day. */
+export const isHeldBack = (history: LiftDay[], e: Capped, today: string): boolean =>
+  painCap(history, e, today) !== null || lightAgain(history, today) !== null;
+
 /** Whether it is light on `day` because the lighter weight of the time before felt too hard. */
 export function isAgainTooHard(history: LiftDay[], day: string): boolean {
   const light = lightAgain(history, day);

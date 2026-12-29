@@ -1138,7 +1138,8 @@ function startOf(
   const used = free ?? all;
   // Light work elsewhere doesn't end a repeat either
   const ended = isOver && (!free || isRepeatOver(used, snapshots, key));
-  const [past, anywhere] = pastSetsBoth(used, key, routineId, false, !!free);
+  // After a repeat the routine starts from the lighter of its own and the other, as before
+  const [past, anywhere] = pastSetsBoth(used, key, routineId, false, !!free && !ended);
   const history = liftDays(used, key);
   const wait = waiting(history);
   // While it waits, only what was known on the first of those days counts. Later the answers to the
@@ -1153,9 +1154,7 @@ function startOf(
   const answers = signal(known, key, lastDay, wasHeldTired);
 
   const baseOf = (from: typeof past) => {
-    const made = e.timed
-      ? timedTarget(e, lastSets(from), answers)
-      : baseTarget(e, from, answers);
+    const made = e.timed ? timedTarget(e, lastSets(from), answers) : baseTarget(e, from, answers);
     return free ? { ...made, sets: filled(made.sets, made.last.length, free, key) } : made;
   };
   // The routine's own history can be older than the workout that ended the repeat
@@ -1247,11 +1246,13 @@ function whyOf(
   const hold = isFree || isNothing ? null : waits;
   // While the target waits, the last time isn't the one that it comes from
   const done = waits && last ? last.sets : base.last.map((set) => ({ ...set, warmup: false }));
+  // Fewer sets than the routine in a workout from elsewhere are no reason for a harder version
+  const isFew = !waits && last?.asked === null && done.length < e.sets;
   return explain({
     removed: waits && last && !isNothing ? (last.removed ?? 0) : 0,
     ...{ last: done, next: sets, range: [e.repsMin, e.repsMax], hold },
     // Only a target that waits can miss sets. Without it, the routine may just have more of them now
-    planned: waits && last && !isNothing ? last.planned : done.length,
+    planned: waits && last && !isNothing ? last.planned : isFew ? e.sets : done.length,
     had: waits && last && !isNothing ? last.had : undefined,
     assisted: isHelp(e.catalogId) && e.stepKg > 0,
     tooHard: !hold && !!last && wasTooHard(last),
