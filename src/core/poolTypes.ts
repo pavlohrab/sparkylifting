@@ -89,3 +89,7 @@ export type PoolPart = {
     over?: true;
   };
 };
+
+/** The amounts of a part for next time, and why. */
+export type NextAmount = { part: PoolPart; why: string };
+export type NextAmounts = Partial<Record<PoolPartId, NextAmount>>;

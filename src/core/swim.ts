@@ -4,24 +4,11 @@
  * what it is.
  */
 import { intensityOf, PARTS, partText, type SwimLevel } from "./poolParts";
-import type { Goal, PoolPart, PoolPartId } from "./poolTypes";
+import type { PoolPart, PoolPartId } from "./poolTypes";
 import { isSpeed, speedNext } from "./swimSpeed";
-import type { Feel } from "./workoutTypes";
+import type { DonePart, NextPool, SwimResult } from "./swimTypes";
 
-/** `last`: the seconds of the last repeat of a speed part. */
-export type DonePart = PoolPart & { done: number; ok: boolean; last?: number };
-export type SwimResult = {
-  feel: Feel | null;
-  hurt: string | null;
-  metersDone: number;
-  longestIn30Days: number;
-  level: SwimLevel;
-  goal?: Goal;
-  poolMeters?: number;
-  /** The speed swims in the 7 days before this one. */
-  speedSwims?: number;
-};
-export type NextPool = { parts: PoolPart[]; kind: "up" | "same" | "less"; why: string };
+export type { DonePart, NextPool, SwimResult };
 
 /** A medley swims each stroke for a set length, so it never gets longer repeats. */
 const MEDLEYS: PoolPartId[] = [

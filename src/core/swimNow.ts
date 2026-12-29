@@ -33,9 +33,8 @@ import {
   secondsOf,
   UNKNOWN_PACE,
 } from "./poolSubstitute";
-import type { Intensity, PoolPart, PoolPartId } from "./poolTypes";
+import type { Intensity, NextAmounts, PoolPart, PoolPartId } from "./poolTypes";
 import { mostRepeats } from "./swim";
-import type { NextAmounts } from "./swimNext";
 import type { WayBack } from "./longBreak";
 import type { PartRows } from "./poolRows";
 import { breakText, shortened, waits } from "./swimBreak";

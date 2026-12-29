@@ -6,7 +6,7 @@ import { limitsOf } from "./allowed";
 import { intensityOf, PARTS, type SwimLevel } from "./poolParts";
 import { intensityAt, poolPartOf } from "./poolSession";
 import { affected, loadedBy } from "./poolSubstitute";
-import type { Goal, Intensity, PoolPart, PoolPartId } from "./poolTypes";
+import type { Goal, Intensity, NextAmounts, PoolPart } from "./poolTypes";
 import { type DonePart, type NextPool, nextPool, type SwimResult } from "./swim";
 import type { Swimmer } from "./swimNow";
 import { isSpeed, withSpeedRest } from "./swimSpeed";
@@ -107,8 +107,7 @@ export function nextSwim(
   });
 }
 
-export type NextAmount = { part: PoolPart; why: string };
-export type NextAmounts = Partial<Record<PoolPartId, NextAmount>>;
+export type { NextAmounts };
 
 /**
  * For each part that was swum, its amounts for next time and why, from the last swim that had it.

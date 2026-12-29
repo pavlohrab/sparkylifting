@@ -5,7 +5,7 @@
  */
 import { fitToLevel, intensityOf, PARTS, type SwimLevel } from "./poolParts";
 import type { PoolPart, PoolPartId } from "./poolTypes";
-import type { DonePart, NextPool, SwimResult } from "./swim";
+import type { DonePart, NextPool, SwimResult } from "./swimTypes";
 
 const MOST_REPEATS = 10;
 const MOST_METERS = 250;
