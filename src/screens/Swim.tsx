@@ -136,14 +136,20 @@ export function Swim() {
   const ticked = cards?.filter((card) => card.ticked > 0).length ?? 0;
   const question = asking === null ? null : (cards?.[asking]?.ask ?? null);
   return (
-    <Screen>
+    <Screen top="now">
       <BackBar
+        back="now"
         title={running.session.name}
         icon="chevron-down"
         onBack={navigation.goBack}
         right={
           <View style={styles.right}>
-            <Button kind="main" label="Finish" onPress={() => navigation.navigate("Finish")} />
+            <Button
+              kind="main"
+              small
+              label="Finish"
+              onPress={() => navigation.navigate("Finish")}
+            />
             <DiscardMenu
               name={running.session.name}
               lost={
@@ -175,7 +181,7 @@ export function Swim() {
           )}
           {cards && swimmer && (
             <>
-              <View style={styles.stats}>
+              <View style={[styles.stats, { borderColor: colors.line }]}>
                 <Time startedAt={running.session.startedAt} />
                 <Stat
                   name="Swum"
@@ -315,7 +321,14 @@ export function Swim() {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
-  stats: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
+  stats: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 28,
+    rowGap: 8,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+  },
   right: { flexDirection: "row", alignItems: "center", gap: 4 },
   note: { fontFamily: FONT.medium, fontSize: SIZE.small },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },

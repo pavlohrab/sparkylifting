@@ -14,6 +14,7 @@ import type { Running } from "../services/workoutTypes";
 import { FONT, SIZE, useTheme } from "../theme";
 import { BackBar } from "../ui/BackBar";
 import { Button } from "../ui/Button";
+import { DoneCard } from "../ui/DoneCard";
 import { Screen } from "../ui/Screen";
 import { DiscardMenu } from "./DiscardMenu";
 import { FinishFoot } from "./FinishFoot";
@@ -23,7 +24,7 @@ import { PLACES } from "./places";
 import { useFinish } from "./useFinish";
 import { useSecondsSince } from "./useRunning";
 import { useSwim } from "./useSwim";
-import { clock, counted, notTicked } from "./words";
+import { clock, notTicked } from "./words";
 
 /** The places that the prototype has as chips. The others are behind "Something else". */
 const USUAL: InjuryArea[] = ["shoulder", "knee", "back"];
@@ -129,21 +130,17 @@ export function FinishSwim({ running }: { running: Running }) {
       <BackBar title={title} onBack={navigation.goBack} />
       <ScrollView>
         <View style={styles.page}>
-          <View accessible style={styles.big}>
-            <Text style={[styles.number, { color: colors.ink }]}>
-              {isAbout && "About "}
-              {(meters || ticked.length).toLocaleString("en")}
-            </Text>
-            <Text style={[styles.centered, { color: colors.ink2 }]}>{unit}</Text>
-          </View>
-          <Text style={[styles.centered, { color: colors.ink2 }]}>
-            {`Time ${clock(seconds)}, ${counted(ticked.length, "part")}`}
-          </Text>
-          {!!kcal && (
-            <Text style={[styles.centered, { color: colors.ink2 }]}>{kcalText(kcal)}</Text>
-          )}
+          <DoneCard
+            value={`${isAbout ? "About " : ""}${(meters || ticked.length).toLocaleString("en")}`}
+            unit={unit}
+            stats={[
+              { name: "Time", value: clock(seconds) },
+              { name: "Parts", value: String(ticked.length) },
+            ]}
+          />
+          {!!kcal && <Text style={[styles.text, { color: colors.ink2 }]}>{kcalText(kcal)}</Text>}
           {open > 0 && (
-            <Text style={[styles.centered, { color: colors.ink2 }]}>{notTicked(open, "part")}</Text>
+            <Text style={[styles.text, { color: colors.ink2 }]}>{notTicked(open, "part")}</Text>
           )}
           <FinishQuestions
             water
@@ -177,7 +174,4 @@ const styles = StyleSheet.create({
   page: { paddingHorizontal: SIZE.gutter, paddingBottom: 32, gap: 8 },
   head: { fontFamily: FONT.bold, fontSize: SIZE.h2, marginTop: 16 },
   text: { fontFamily: FONT.medium, fontSize: SIZE.text },
-  big: { alignItems: "center" },
-  number: { fontFamily: FONT.bold, fontSize: SIZE.h2 * 2 },
-  centered: { fontFamily: FONT.medium, fontSize: SIZE.text, textAlign: "center" },
 });

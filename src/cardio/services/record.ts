@@ -120,5 +120,8 @@ export function scaled(e: SavedCardio): SavedCardio {
 export const kcal = (e: Record_, kg?: number): number =>
   calories.cardio(e.kind === "timer" ? e : scaled(e), kg);
 
+/** What is shown on the phone and sent to SparkyFitness. 0 under 10 kcal, which nothing shows. */
+export const sentKcal = (e: Record_, kg?: number): number => calories.show(kcal(e, kg));
+
 export const endOf = (e: Record_): string =>
   e.endedAt ?? e.finishedAt ?? new Date(Date.parse(e.startedAt) + e.done * 1000).toISOString();

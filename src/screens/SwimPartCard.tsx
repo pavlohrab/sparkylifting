@@ -46,11 +46,16 @@ export function SwimPartCard(p: {
   const full = now && { ...now, repeats: of };
   const spoken = p.part && full ? `Part ${p.part}, ${card.name}, ${doseText(full)},` : card.name;
   const lengths = full ? lengthsText(full, p.poolMeters) : "";
+  const rest = full && full.restSeconds > 0 ? `Rest ${clock(full.restSeconds)}` : "";
   const isAll = of > 0 && ticked >= of;
   const isDeep = !!now && NEEDS[now.part].includes("deep");
   return (
     <View
-      style={[styles.card, { borderColor: colors.line }]}
+      style={[
+        styles.card,
+        { borderColor: colors.line },
+        isAll && [styles.done, { backgroundColor: colors.greenSoft }],
+      ]}
       onLayout={(e) => p.onPlace(e.nativeEvent.layout.y)}
       {...(p.isNext && { testID: "next-part", accessibilityLabel: card.name })}
     >
@@ -65,7 +70,7 @@ export function SwimPartCard(p: {
             state={{ checked: isAll }}
             label={`${spoken} done`}
             onPress={() => p.onTick(isAll ? 0 : of)}
-            style={{ ...styles.tick, backgroundColor: isAll ? colors.action : colors.soft }}
+            style={{ ...styles.tick, backgroundColor: isAll ? colors.action : colors.soft2 }}
           >
             <Icon name="check" color={isAll ? colors.onAction : colors.ink} />
           </Press>
@@ -77,27 +82,33 @@ export function SwimPartCard(p: {
         </Text>
       )}
       {card.why !== "" && <Text style={[styles.sub, { color: colors.redInk }]}>{card.why}</Text>}
-      {card.how !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{card.how}</Text>}
-      {full && full.restSeconds > 0 && (
-        <Text
-          style={[styles.sub, { color: colors.ink2 }]}
-        >{`Rest ${clock(full.restSeconds)}`}</Text>
+      {(card.how !== "" || rest !== "" || lengths !== "") && (
+        <Text style={[styles.sub, { color: colors.ink2 }]}>
+          {card.how !== "" && <Text>{card.how}</Text>}
+          {card.how !== "" && rest !== "" && "\n"}
+          {rest !== "" && <Text>{rest}</Text>}
+          {(card.how !== "" || rest !== "") && lengths !== "" && "\n"}
+          {lengths !== "" && <Text>{lengths}</Text>}
+        </Text>
       )}
-      {lengths !== "" && <Text style={[styles.sub, { color: colors.ink2 }]}>{lengths}</Text>}
       {of > 0 && (
-        <Stepper
-          label="Done"
-          value={`${ticked} of ${of}`}
-          onLess={ticked > 0 ? () => p.onTick((n) => n - 1) : null}
-          onMore={
-            ticked < of
-              ? // A second quick tap never adds one more than planned
-                () => p.onTick((n) => Math.min(of, n + 1))
-              : card.more
-                ? () => p.onTick((n) => n + 1)
-                : null
-          }
-        />
+        <View style={styles.counter}>
+          <Stepper
+            bare
+            label="Done"
+            back={isAll ? "bg" : "soft"}
+            value={`${ticked} of ${of}`}
+            onLess={ticked > 0 ? () => p.onTick((n) => n - 1) : null}
+            onMore={
+              ticked < of
+                ? // A second quick tap never adds one more than planned
+                  () => p.onTick((n) => Math.min(of, n + 1))
+                : card.more
+                  ? () => p.onTick((n) => n + 1)
+                  : null
+            }
+          />
+        </View>
       )}
       {/* Below what is tapped, so that a tick moves nothing under the finger */}
       {p.isNext && now && (
@@ -132,9 +143,11 @@ const styles = StyleSheet.create({
   name: { fontFamily: FONT.bold, fontSize: 18 },
   dose: { fontFamily: FONT.semibold, fontSize: SIZE.text, fontVariant: ["tabular-nums"] },
   sub: { fontFamily: FONT.medium, fontSize: SIZE.small },
+  done: { marginHorizontal: -SIZE.gutter, paddingHorizontal: SIZE.gutter },
+  counter: { width: 180 },
   tick: {
-    width: 56,
-    height: 56,
+    width: 52,
+    height: 52,
     borderRadius: SIZE.buttonRadius,
     alignItems: "center",
     justifyContent: "center",

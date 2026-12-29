@@ -46,7 +46,7 @@ const sent = (server: ReturnType<typeof fakeServer>) => {
   return workout.exercises[0]!;
 };
 const kcal = (e: Record_, kg?: number) =>
-  Math.round(calories.cardio(e as Parameters<typeof calories.cardio>[0], kg));
+  calories.show(calories.cardio(e as Parameters<typeof calories.cardio>[0], kg));
 
 test.each([50, 100])("the calories are for the %i kg that SparkyFitness knows", async (kg) => {
   const phone = await newPhone();
