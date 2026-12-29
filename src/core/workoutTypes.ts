@@ -40,7 +40,7 @@ export type DoneExercise = {
   planned: number;
   /** How many of them the lighter workout of the week left out. Those weren't asked for. */
   left?: number;
-  /** How many of them the person removed, or left out of a repeat. */
+  /** How many of them weren’t in the workout at the end: removed, or left out of a repeat. */
   removed?: number;
   /** The routine has this exercise twice, and one of the two has no set of this workout. */
   otherSkipped?: boolean;
