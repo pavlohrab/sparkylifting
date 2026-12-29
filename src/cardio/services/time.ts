@@ -27,7 +27,9 @@ export function split(r: Running, now: number): { r: Running; from: number } {
   if (run <= 0) return { r, from: i };
   if (run >= step.sec) return { r, from: i + 1 };
   const steps = [...r.steps];
-  steps.splice(i, 1, { ...step, sec: run }, { ...step, sec: step.sec - run, same: true });
+  // What is behind has its length now
+  const { open: _, ...behind } = step;
+  steps.splice(i, 1, { ...behind, sec: run }, { ...step, sec: step.sec - run, same: true });
   const left = [...r.skipped];
   left.splice(i, 1, left[i] ?? 0, 0);
   return { r: { ...r, steps, skipped: left }, from: i + 1 };

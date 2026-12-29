@@ -1,5 +1,6 @@
 /** Days, records of an older version, and the numbers that are worked out from a record. */
 import { calories, type CardioEntry, type Me } from "../core";
+import { isRun } from "./free";
 import type { Record_, SavedCardio, You } from "./types";
 
 export const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
@@ -72,9 +73,28 @@ export function stepsUpTo(all: CardioEntry["steps"], sec: number): CardioEntry["
   return out;
 }
 
+/** The distance of an empty workout is of its time on foot. Parts without a speed get the rest. */
+function freeScaled({ km: _, ...e }: SavedCardio, km: number): SavedCardio {
+  // Nobody knows how much of it was rowed
+  if (e.steps.some((s) => s.machine === "row")) return e;
+  const onFoot = e.steps.filter((s) => s.machine === "tread" || s.machine === "run");
+  const hours = (steps: CardioEntry["steps"]) => steps.reduce((a, s) => a + s.sec, 0) / 3600;
+  const unset = onFoot.filter((s) => s.speed === undefined);
+  const known = onFoot.reduce((a, s) => a + ((s.speed ?? 0) * s.sec) / 3600, 0);
+  const steps = e.steps.map((s) => {
+    if (!onFoot.includes(s)) return s;
+    let speed = ((s.speed ?? 0) * km) / known;
+    if (unset.length && km > known) speed = s.speed ?? (km - known) / hours(unset);
+    else if (unset.length) speed = km / hours(onFoot);
+    return { ...s, speed, run: isRun({ ...s, speed }) };
+  });
+  return { ...e, steps };
+}
+
 /** With a real distance every speed or split is scaled to it. */
 export function scaled(e: SavedCardio): SavedCardio {
   if (!e.km) return e;
+  if (e.free) return freeScaled(e, e.km);
   const planned = e.steps.reduce(
     (a, s) =>
       a +
